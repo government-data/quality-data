@@ -294,6 +294,20 @@ permissions:
         - quality:ViewPipelines
         - quality:ViewResults
         - quality:ViewRules
+    - name: quality:Auditor
+      description:
+        en: "Internal control: everything quality shows, without personal data; with the core's auditor, the audit log too."
+        es: "Control interno: todo lo que muestra calidad, sin datos personales; con el auditor del núcleo, también la auditoría."
+      actions:
+        - quality:ViewSources
+        - quality:ViewEtl
+        - quality:ViewDatasets
+        - quality:ViewRules
+        - quality:ViewPipelines
+        - quality:ViewResults
+        - quality:ViewOwnAdvisor
+        - quality:ViewOfficeAdvisors
+        - quality:ViewAllAdvisors
     - name: quality:Advisor
       description:
         en: "An advisor: their own quality, in the advisors' dashboard only."
