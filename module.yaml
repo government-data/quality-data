@@ -34,8 +34,11 @@ menu:
 health:
   services: [server, dolt]
 
-# The engine its jobs run on, and who runs them.
+# The core it runs against (sdk decision 0026: every module requires it;
+# its `/v1` routes as of 1.4.0), the engine its jobs run on, and who runs
+# them.
 requires:
+  core: ">=1.4.0"
   capabilities:
     - name: sql-query
       version: 1
