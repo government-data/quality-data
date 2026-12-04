@@ -1,13 +1,12 @@
-//! The module's machine client's access token for the core, from the
-//! provider's `<issuer>/oauth/token` (client credentials, audience
-//! `core`), kept until a minute before it expires.
+//! The module's machine client's access token for an audience (the core's
+//! `core`, the orchestrator's `orchestrator`), from the provider's
+//! `<issuer>/oauth/token` (client credentials), kept until a minute before
+//! it expires.
 
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tokio::sync::Mutex;
-
-use super::CORE_AUDIENCE;
 
 /// A token is no longer used this long before it expires.
 const MARGIN: Duration = Duration::from_secs(60);
@@ -32,15 +31,22 @@ pub(crate) struct CoreToken {
     http: reqwest::Client,
     url: String,
     client: MachineClient,
+    audience: String,
     held: Mutex<Option<(String, Instant)>>,
 }
 
 impl CoreToken {
-    pub(crate) fn new(http: reqwest::Client, issuer: &str, client: MachineClient) -> Self {
+    pub(crate) fn new(
+        http: reqwest::Client,
+        issuer: &str,
+        client: MachineClient,
+        audience: &str,
+    ) -> Self {
         Self {
             http,
             url: format!("{issuer}/oauth/token"),
             client,
+            audience: audience.to_string(),
             held: Mutex::new(None),
         }
     }
@@ -74,7 +80,7 @@ impl CoreToken {
             .basic_auth(&self.client.id, Some(&self.client.secret))
             .form(&[
                 ("grant_type", "client_credentials"),
-                ("audience", CORE_AUDIENCE),
+                ("audience", self.audience.as_str()),
             ])
             .send()
             .await

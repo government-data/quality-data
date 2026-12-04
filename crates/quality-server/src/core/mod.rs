@@ -49,12 +49,27 @@ impl std::fmt::Display for CoreError {
 /// The core: where it is, how the module is known to it, and its keys.
 #[derive(Debug)]
 pub(crate) struct Core {
-    http: reqwest::Client,
+    pub(crate) http: reqwest::Client,
     base: String,
     token: CoreToken,
+    /// The module's machine client, for a token of another audience.
+    pub(crate) client: MachineClient,
     pub(crate) keys: CoreKeys,
     /// The provider's issuer, as its tokens name it.
     pub(crate) issuer: String,
+}
+
+impl Core {
+    /// The master's name, as `CORE_URL` names it: where the other modules'
+    /// internal routes are too (`https://<name>/modules/<module>/…`).
+    pub(crate) fn host(&self) -> Option<&str> {
+        self.base
+            .split_once("://")?
+            .1
+            .split(['/', ':'])
+            .next()
+            .filter(|h| !h.is_empty())
+    }
 }
 
 fn setting(name: &str) -> Option<String> {
@@ -97,7 +112,8 @@ impl Core {
     ) -> Self {
         let issuer = issuer.trim_end_matches('/').to_string();
         Self {
-            token: CoreToken::new(http.clone(), &issuer, client),
+            token: CoreToken::new(http.clone(), &issuer, client.clone(), CORE_AUDIENCE),
+            client,
             keys: CoreKeys::new(http.clone(), &issuer),
             http,
             base: base.trim_end_matches('/').to_string(),

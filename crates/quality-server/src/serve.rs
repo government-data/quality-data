@@ -40,6 +40,9 @@ pub(crate) async fn serve() -> Result<(), Failure> {
     if let Some(d) = &dolt {
         crate::config_release_wiring::spawn_check(d.clone(), &pool);
     }
+    let main = dolt
+        .clone()
+        .map(|d| d as Arc<dyn quality::catalog::Catalog>);
     let core = core()?;
     let people = core.clone().map(People::new);
     let outside = crate::modules::Outside {
@@ -50,9 +53,13 @@ pub(crate) async fn serve() -> Result<(), Failure> {
     let modules =
         crate::modules::serving(&pool, SecretBox::from_secret(SEALING_KEY)?, dolt, &outside)?;
     modules.init()?;
-    background(&pool, &outside, people.clone());
+    background(&pool, &outside, people.clone(), main.clone());
 
-    let app = app(&modules, pool, &outside, people);
+    let app = app(&modules, pool.clone(), &outside, people);
+    let app = match &outside.core {
+        Some(core) => app.merge(crate::grants_wiring::routes(core, main, &pool)),
+        None => app,
+    };
     let listener = tokio::net::TcpListener::bind(config.socket_addr()).await?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
     axum::serve(
@@ -90,13 +97,19 @@ fn core() -> Result<Option<Arc<Core>>, Failure> {
 
 /// The scheduler, and with the core: who may call the runners' routes, the
 /// platform's time zone and machines, and the core's events.
-fn background(pool: &PgPool, outside: &crate::modules::Outside, people: Option<People>) {
-    crate::background::spawn_scheduler(pool.clone());
+fn background(
+    pool: &PgPool,
+    outside: &crate::modules::Outside,
+    people: Option<People>,
+    catalog: Option<Arc<dyn quality::catalog::Catalog>>,
+) {
+    crate::background::spawn_scheduler(pool.clone(), outside.core.is_some());
     let Some(core) = &outside.core else {
         return;
     };
     crate::runners::spawn_callers(core.clone(), outside.callers.clone());
     crate::platform_sync::spawn(core.clone(), pool.clone());
+    crate::orchestrator_wiring::spawn(core, pool, catalog);
     crate::events_wiring::spawn(
         core.clone(),
         crate::events_wiring::Handlers {
