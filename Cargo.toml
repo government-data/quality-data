@@ -156,6 +156,8 @@ testcontainers-modules = { version = "0.15", features = ["postgres"] }
 # CORS as an explicit-allowlist tower layer (never a wildcard), and `util` for
 # `ServiceExt::oneshot` in the api crate's own HTTP-level tests.
 tower = { version = "0.5", features = ["util"] }
+# quality-server serves the module's web (its built files) under /quality/.
+tower-http = { version = "0.6", features = ["fs"] }
 # Orchestration: dates with a time zone for the schedules, and the cron
 # expression in the standard 5-field syntax (crontab's) that `croner` takes
 # as is.

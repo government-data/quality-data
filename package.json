@@ -1,9 +1,9 @@
 {
-  "name": "quality-data-core",
+  "name": "quality",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Quality Data core: platform and the data quality module",
+  "description": "The quality module: datasets, rules, cuts and campaigns",
   "packageManager": "pnpm@9.15.4",
   "engines": {
     "node": ">=20",
@@ -16,7 +16,7 @@
     "lint": "pnpm -r run lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "gen:openapi": "cargo run --quiet -p server -- openapi > openapi.json",
+    "gen:openapi": "cargo run --quiet -p quality-server -- openapi > openapi.json",
     "gen:api-client": "pnpm --filter @knime-orchestador/api-client run generate",
     "gen:api": "pnpm run gen:openapi && pnpm run gen:api-client",
     "check:api": "pnpm run gen:api && git diff --exit-code -- openapi.json packages/api-client/src/schema.ts"

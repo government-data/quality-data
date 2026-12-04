@@ -1,6 +1,6 @@
 name: CI
 
-# Lint + test + build for the quality-data core monorepo. The pipeline is split into a
+# Lint + test + build for the quality module's repository. The pipeline is split into a
 # Rust `backend` job and a pnpm `frontend` job, and the `check` job gates each
 # so a PR that only touches one stack never compiles the other. Dependency
 # caches (cargo + pnpm) keep repeat runs fast.
@@ -9,7 +9,7 @@ name: CI
 # work (what changed, secrets, audit) goes together in `check`, and the heavy
 # work (`backend`, `frontend`) runs where the repository variable `CI_RUNNER`
 # says — `["self-hosted","linux","x64","orq"]` with the ephemeral runners of
-# infra/aws/ci; without it, on GitHub's.
+# the core repository's infra/aws/ci; without it, on GitHub's.
 
 on:
   # On PRs and in the merge queue: a PR reaches main only through the queue,
@@ -55,9 +55,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
-      image-api: ${{ steps.filter.outputs.image-api }}
-      image-web: ${{ steps.filter.outputs.image-web }}
-      image-lake-rustfs-admin: ${{ steps.filter.outputs.image-lake-rustfs-admin }}
+      image: ${{ steps.filter.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,32 +87,16 @@ jobs:
               - '.prettierignore'
               - '.npmrc'
               - '.github/workflows/ci.yml'
-            # What goes into each image: a broken Dockerfile fails in the merge queue
-            # (the image jobs do not run on pull_request). The
-            # API's and the web's report version.txt's version.
-            image-api:
-              - 'infra/docker/api.Dockerfile'
+            # What goes into the module's image: a broken Dockerfile fails in
+            # the merge queue (the image job does not run on pull_request). It
+            # reports version.txt's version.
+            image:
+              - 'Dockerfile'
               - 'version.txt'
               - '.dockerignore'
               - 'crates/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
-              - '.github/workflows/ci.yml'
-            # The lake admin adapter (decision 0078) links contracts alone
-            # among the core's crates.
-            image-lake-rustfs-admin:
-              - 'infra/docker/lake-rustfs-admin.Dockerfile'
-              - '.dockerignore'
-              - 'crates/lake-rustfs-admin/**'
-              - 'crates/contracts/**'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - '.github/workflows/ci.yml'
-            image-web:
-              - 'infra/docker/web.Dockerfile'
-              - 'version.txt'
-              - 'infra/web/**'
-              - '.dockerignore'
               - 'apps/**'
               - 'packages/**'
               - 'package.json'
@@ -274,22 +256,15 @@ jobs:
       - name: Build
         run: pnpm run build
 
-  # The images, built as a release builds them but not pushed: a Dockerfile
-  # that no longer matches the workspace fails here, not at release time.
-  # Each is kept as a workflow artifact for a week (decision 0082), for the
-  # verifications and the test installation, until a release pushes them;
-  # a manual run (workflow_dispatch) builds all three from its ref.
-  # On GitHub's runners (they have Docker), with no secrets: the token only
-  # reads.
-  #
-  # The API image has no Actions cache: a release build would add gigabytes
-  # to the repository's 10 GB and evict the backend's Rust caches. It only
-  # has to prove the image builds, and runs only when its inputs change. The
-  # runner's disk is freed first: a release build can need more than the
-  # free space an ubuntu-latest runner starts with.
-  image-api:
+  # The module's image (quality-server and its web), built as a release
+  # builds it but not pushed: a Dockerfile that no longer matches the
+  # workspace fails here, not at release time. Kept as a workflow artifact
+  # for a week (decision 0082); a manual run (workflow_dispatch) builds it
+  # from its ref. No Actions cache: a release build would evict the
+  # backend's Rust caches. The runner's disk is freed first.
+  image:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-api == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -306,94 +281,23 @@ jobs:
       - name: The version to build
         id: version
         run: echo "version=$(tr -d '[:space:]' < version.txt)" >> "$GITHUB_OUTPUT"
-      - name: Build the API image
+      - name: Build the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: infra/docker/api.Dockerfile
+          file: Dockerfile
           push: false
-          tags: qd-api:${{ github.sha }}
+          tags: qd-quality:${{ github.sha }}
           build-args: |
             APP_VERSION=${{ steps.version.outputs.version }}
             APP_COMMIT=${{ github.event.pull_request.head.sha || github.sha }}
-          outputs: type=docker,dest=${{ runner.temp }}/qd-api.tar
-      # Kept for a week (decision 0082): `gh run download -n image-api`,
-      # then `docker load -i qd-api.tar`.
-      - name: Keep the API image
+          outputs: type=docker,dest=${{ runner.temp }}/qd-quality.tar
+      # `gh run download -n image-quality`, then `docker load -i qd-quality.tar`.
+      - name: Keep the image
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: image-api
-          path: ${{ runner.temp }}/qd-api.tar
-          retention-days: 7
-          if-no-files-found: error
-
-  # The lake admin adapter's image (decision 0078, step 13), as the
-  # API's: built and kept, never pushed (it reaches ECR from the
-  # government-data/rustfs repository, step 15).
-  image-lake-rustfs-admin:
-    needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-lake-rustfs-admin == 'true' || github.event_name == 'workflow_dispatch') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build the lake admin adapter's image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infra/docker/lake-rustfs-admin.Dockerfile
-          push: false
-          tags: qd-lake-rustfs-admin:${{ github.sha }}
-          outputs: type=docker,dest=${{ runner.temp }}/qd-lake-rustfs-admin.tar
-      # Kept for a week (decision 0082): `gh run download -n
-      # image-lake-rustfs-admin`, then `docker load -i qd-lake-rustfs-admin.tar`.
-      - name: Keep the lake admin adapter's image
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-lake-rustfs-admin
-          path: ${{ runner.temp }}/qd-lake-rustfs-admin.tar
-          retention-days: 7
-          if-no-files-found: error
-
-  # The web image keeps a small Actions cache (about 180 MB), deleted with the
-  # PR's other caches when it closes (cache-cleanup.yml).
-
-  image-web:
-    needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image-web == 'true' || github.event_name == 'workflow_dispatch') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # The version it reports is the module's (version.txt), as the update
-      # agent checks it, and its commit the one built.
-      - name: The version to build
-        id: version
-        run: echo "version=$(tr -d '[:space:]' < version.txt)" >> "$GITHUB_OUTPUT"
-      - name: Build the web image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infra/docker/web.Dockerfile
-          push: false
-          tags: qd-web:${{ github.sha }}
-          build-args: |
-            APP_VERSION=${{ steps.version.outputs.version }}
-            APP_COMMIT=${{ github.event.pull_request.head.sha || github.sha }}
-          outputs: type=docker,dest=${{ runner.temp }}/qd-web.tar
-          cache-from: type=gha,scope=image-web
-          cache-to: type=gha,scope=image-web,mode=max
-      # Kept for a week (decision 0082): `gh run download -n image-web`,
-      # then `docker load -i qd-web.tar`.
-      - name: Keep the web image
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: image-web
-          path: ${{ runner.temp }}/qd-web.tar
+          name: image-quality
+          path: ${{ runner.temp }}/qd-quality.tar
           retention-days: 7
           if-no-files-found: error
 
@@ -401,7 +305,7 @@ jobs:
   # affected job passed. Skipped stacks (unaffected) do not fail the gate.
   ci:
     if: always()
-    needs: [check, backend, frontend, image-api, image-web, image-lake-rustfs-admin]
+    needs: [check, backend, frontend, image]
     runs-on: ${{ fromJSON(vars.CI_RUNNER_LIVIANO || '"ubuntu-latest"') }}
     steps:
       - name: Aggregate result
@@ -410,14 +314,12 @@ jobs:
           if [ "${{ needs.check.result }}" != "success" ]; then
             echo "check job did not succeed"; exit 1
           fi
-          for stack in backend frontend image-api image-web image-lake-rustfs-admin; do
+          for stack in backend frontend image; do
             affected=""
             case "$stack" in
               backend) result="${{ needs.backend.result }}" ;;
               frontend) result="${{ needs.frontend.result }}" ;;
-              image-api) result="${{ needs.image-api.result }}"; affected="${{ needs.check.outputs.image-api }}" ;;
-              image-web) result="${{ needs.image-web.result }}"; affected="${{ needs.check.outputs.image-web }}" ;;
-              image-lake-rustfs-admin) result="${{ needs.image-lake-rustfs-admin.result }}"; affected="${{ needs.check.outputs.image-lake-rustfs-admin }}" ;;
+              image) result="${{ needs.image.result }}"; affected="${{ needs.check.outputs.image }}" ;;
             esac
             if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
               echo "$stack job $result"; exit 1

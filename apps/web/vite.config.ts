@@ -31,7 +31,9 @@ const CODEMIRROR = [
 
 export default defineConfig({
   plugins: [solid()],
-  // The release's version and commit (see infra/docker/web.Dockerfile), for
+  // Served by quality-server under the module's route (its manifest).
+  base: "/quality/",
+  // The release's version and commit (see the Dockerfile), for
   // the foot of the menu; in development, «dev» and git's commit.
   define: {
     __APP_VERSION__: JSON.stringify(process.env.APP_VERSION || "dev"),

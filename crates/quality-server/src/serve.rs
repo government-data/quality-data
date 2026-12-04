@@ -1,17 +1,11 @@
 //! `quality-server serve`: the module's database migrated, its scheduler
 //! and metrics started, and its routes served behind Traefik.
 //!
-//! Served now: the module's routes that need nothing of the core (`GET
-//! /health`; the workers' routes come with their tokens). The people's
-//! routes need who calls and what they may do, which the core answers
-//! (`/v1/iam/effective`); they are mounted with that client (decision 0107,
-//! step 3).
+//! What it serves is [`crate::routes`].
 
 use std::net::SocketAddr;
 
-use axum::routing::get;
-use axum::Router;
-use quality_store::{PgConfig, PgPool, SecretBox};
+use quality_store::{PgConfig, SecretBox};
 
 use crate::config::Config;
 use crate::{database, init_tracing};
@@ -50,7 +44,15 @@ pub(crate) async fn serve() -> Result<(), Failure> {
     modules.init()?;
     crate::background::spawn_scheduler(pool.clone());
 
-    let app = app(&modules, pool);
+    let metrics = crate::metrics_wiring::start(pool.clone());
+    let app = crate::routes::app(&modules, pool, &crate::routes::web_dir())
+        .layer(axum::middleware::from_fn_with_state(
+            metrics,
+            http_kit::metrics::track,
+        ))
+        .layer(axum::middleware::from_fn(
+            http_kit::telemetry::request_context,
+        ));
     let listener = tokio::net::TcpListener::bind(config.socket_addr()).await?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
     axum::serve(
@@ -59,28 +61,4 @@ pub(crate) async fn serve() -> Result<(), Failure> {
     )
     .await?;
     Ok(())
-}
-
-fn app(modules: &contracts::ModuleRegistry, pool: PgPool) -> Router {
-    let metrics = crate::metrics_wiring::start(pool.clone());
-    modules
-        .router(Router::new().route("/health", get(health)).with_state(pool))
-        .layer(axum::middleware::from_fn_with_state(
-            metrics,
-            http_kit::metrics::track,
-        ))
-        .layer(axum::middleware::from_fn(
-            http_kit::telemetry::request_context,
-        ))
-}
-
-/// `200` when the database answers, `503` otherwise: the container's
-/// healthcheck.
-async fn health(
-    axum::extract::State(pool): axum::extract::State<PgPool>,
-) -> axum::http::StatusCode {
-    match sqlx::query("SELECT 1").execute(&pool).await {
-        Ok(_) => axum::http::StatusCode::OK,
-        Err(_) => axum::http::StatusCode::SERVICE_UNAVAILABLE,
-    }
 }

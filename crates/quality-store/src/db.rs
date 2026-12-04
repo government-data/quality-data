@@ -7,13 +7,13 @@ use std::str::FromStr;
 use std::time::Duration;
 
 pub use sqlx::postgres::PgPool;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 
 /// Connection-pool configuration, sourced entirely from the environment.
 #[derive(Debug, Clone)]
 pub struct PgConfig {
-    /// sqlx/libpq connection string, e.g. `postgres://user:pass@host/db`.
-    pub url: String,
+    /// Where and as whom to connect.
+    pub options: PgConnectOptions,
     /// Upper bound on the number of pooled connections.
     pub max_connections: u32,
     /// Connections kept open even while idle.
@@ -25,6 +25,13 @@ pub struct PgConfig {
 impl PgConfig {
     /// Read pool configuration from the environment.
     ///
+    /// Installed as a module, the update agent's variables (quality-sdk
+    /// decision 0012), as every module reads them: `QD_DB_HOST`,
+    /// `QD_DB_PORT` (5432), `QD_DB_USER`, `QD_DB_NAME`, the password in
+    /// `QD_DB_PASSWORD_FILE` (`/run/secrets/database-password`),
+    /// `QD_DB_CA_FILE` and `QD_DB_SSLMODE` (`verify-full`). Without
+    /// `QD_DB_HOST` (development, tests):
+    ///
     /// - `DATABASE_URL` — connection string (required). May instead be supplied
     ///   as a file via `DATABASE_URL_FILE` (the Docker-secrets convention, where
     ///   a secret is mounted under `/run/secrets`); the direct variable wins when
@@ -33,25 +40,81 @@ impl PgConfig {
     /// - `DATABASE_MIN_CONNECTIONS` — warm minimum (default `0`)
     /// - `DATABASE_ACQUIRE_TIMEOUT_SECS` — acquire timeout in seconds (default `30`)
     pub fn from_env() -> Result<Self, PgConfigError> {
-        let url = resolve_secret(
-            "DATABASE_URL",
-            std::env::var("DATABASE_URL").ok(),
-            std::env::var("DATABASE_URL_FILE").ok(),
-        )?
-        .filter(|u| !u.trim().is_empty())
-        .ok_or(PgConfigError::MissingUrl)?;
+        let options = match std::env::var("QD_DB_HOST")
+            .ok()
+            .filter(|h| !h.trim().is_empty())
+        {
+            Some(host) => module_options(&host)?,
+            None => {
+                let url = resolve_secret(
+                    "DATABASE_URL",
+                    std::env::var("DATABASE_URL").ok(),
+                    std::env::var("DATABASE_URL_FILE").ok(),
+                )?
+                .filter(|u| !u.trim().is_empty())
+                .ok_or(PgConfigError::MissingUrl)?;
+                url.parse().map_err(|_| PgConfigError::InvalidValue {
+                    key: "DATABASE_URL".into(),
+                    value: "(not shown)".into(),
+                })?
+            }
+        };
 
         let max_connections = parse_env("DATABASE_MAX_CONNECTIONS", 10)?;
         let min_connections = parse_env("DATABASE_MIN_CONNECTIONS", 0)?;
         let acquire_secs = parse_env::<u64>("DATABASE_ACQUIRE_TIMEOUT_SECS", 30)?;
 
         Ok(Self {
-            url,
+            options,
             max_connections,
             min_connections,
             acquire_timeout: Duration::from_secs(acquire_secs),
         })
     }
+}
+
+/// The module's database as the update agent provisioned it.
+fn module_options(host: &str) -> Result<PgConnectOptions, PgConfigError> {
+    let var = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .ok_or_else(|| PgConfigError::Missing(key.to_string()))
+    };
+    let port = parse_env::<u16>("QD_DB_PORT", 5432)?;
+    let password_file = std::env::var("QD_DB_PASSWORD_FILE")
+        .unwrap_or_else(|_| "/run/secrets/database-password".to_string());
+    let password = resolve_secret("QD_DB_PASSWORD", None, Some(password_file))?
+        .ok_or_else(|| PgConfigError::Missing("QD_DB_PASSWORD_FILE".into()))?;
+    let mode = std::env::var("QD_DB_SSLMODE").unwrap_or_else(|_| "verify-full".into());
+    let ssl = match mode.as_str() {
+        "verify-full" => PgSslMode::VerifyFull,
+        "verify-ca" => PgSslMode::VerifyCa,
+        "require" => PgSslMode::Require,
+        "disable" => PgSslMode::Disable,
+        _ => {
+            return Err(PgConfigError::InvalidValue {
+                key: "QD_DB_SSLMODE".into(),
+                value: mode,
+            })
+        }
+    };
+    let options = PgConnectOptions::new()
+        .host(host)
+        .port(port)
+        .username(&var("QD_DB_USER")?)
+        .database(&var("QD_DB_NAME")?)
+        .password(&password)
+        .ssl_mode(ssl);
+    Ok(
+        match std::env::var("QD_DB_CA_FILE")
+            .ok()
+            .filter(|v| !v.is_empty())
+        {
+            Some(ca) => options.ssl_root_cert(ca),
+            None => options,
+        },
+    )
 }
 
 /// Resolve a secret from a direct value or a `*_FILE` indirection.
@@ -111,7 +174,7 @@ pub async fn connect(config: &PgConfig) -> Result<PgPool, sqlx::Error> {
         .max_connections(config.max_connections)
         .min_connections(config.min_connections)
         .acquire_timeout(config.acquire_timeout)
-        .connect(&config.url)
+        .connect_with(config.options.clone())
         .await
 }
 
@@ -120,6 +183,8 @@ pub async fn connect(config: &PgConfig) -> Result<PgPool, sqlx::Error> {
 pub enum PgConfigError {
     /// Neither `DATABASE_URL` nor `DATABASE_URL_FILE` yielded a non-empty value.
     MissingUrl,
+    /// A variable of the module's database the agent writes.
+    Missing(String),
     /// A numeric setting was present but could not be parsed.
     InvalidValue { key: String, value: String },
     /// A `*_FILE` secret indirection pointed at a file that could not be read.
@@ -137,6 +202,7 @@ impl fmt::Display for PgConfigError {
                 f,
                 "DATABASE_URL is required and must be non-empty (or provide DATABASE_URL_FILE)"
             ),
+            Self::Missing(key) => write!(f, "{key} is required"),
             Self::InvalidValue { key, value } => write!(f, "invalid {key}: {value:?}"),
             Self::UnreadableSecretFile { key, path, error } => {
                 write!(

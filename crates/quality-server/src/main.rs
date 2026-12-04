@@ -20,6 +20,7 @@ mod metrics_wiring;
 mod modules;
 mod quality;
 mod quality_catalog;
+mod routes;
 mod serve;
 
 /// The module's version, as its package is published (`version.txt`).
@@ -50,7 +51,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     .info(
                         utoipa::openapi::InfoBuilder::new()
                             .title("quality")
-                            .version(env!("CARGO_PKG_VERSION"))
+                            .version(VERSION)
                             .build(),
                     )
                     .build(),

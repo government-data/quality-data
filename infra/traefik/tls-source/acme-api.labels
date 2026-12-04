@@ -1,3 +1,0 @@
-# The API's routers' certificate resolver with QD_TLS_MODE=acme (decision 0087).
-traefik.http.routers.api.tls.certresolver=letsencrypt
-traefik.http.routers.api-events.tls.certresolver=letsencrypt
