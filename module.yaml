@@ -71,6 +71,16 @@ consumes:
 drain:
   path: /internal/drain
 
+# The part of an entity's configuration release it imports (quality-sdk
+# decision 0024; core decision 0107): the catalog (datasets, mappings,
+# rules), its sources, campaigns and schedules. The agent hands it to the
+# server's routes under `path` on the module's internal route, with its
+# certificate.
+configuration:
+  consumes: catalog
+  service: server
+  path: /updater/v1/configuration
+
 # Its own database, the catalog's volume, and the keys of both.
 data:
   databases:

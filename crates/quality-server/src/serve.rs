@@ -57,16 +57,16 @@ pub(crate) async fn serve() -> Result<(), Failure> {
         links,
         accounts,
     };
-    let modules =
-        crate::modules::serving(&pool, SecretBox::from_secret(SEALING_KEY)?, dolt, &outside)?;
+    let modules = crate::modules::serving(
+        &pool,
+        SecretBox::from_secret(SEALING_KEY)?,
+        dolt.clone(),
+        &outside,
+    )?;
     modules.init()?;
-    background(&pool, &outside, people.clone(), main.clone());
+    background(&pool, &outside, people.clone(), main);
 
-    let app = app(&modules, pool.clone(), &outside, people);
-    let app = match &outside.core {
-        Some(core) => app.merge(crate::grants_wiring::routes(core, main, &pool)),
-        None => app,
-    };
+    let app = app(&modules, pool, &outside, people, dolt);
     let listener = tokio::net::TcpListener::bind(config.socket_addr()).await?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
     axum::serve(
@@ -140,19 +140,33 @@ fn background(
 }
 
 /// Every route, with the bundles' keys, the metrics and the request's
-/// context.
+/// context; with the core, the job grants and the update agent's
+/// configuration releases.
 fn app(
     modules: &contracts::ModuleRegistry,
     pool: PgPool,
     outside: &crate::modules::Outside,
     people: Option<People>,
+    dolt: Option<Arc<DoltSnapshots>>,
 ) -> Router {
     let metrics = crate::metrics_wiring::start(pool.clone());
-    let app = crate::routes::app(modules, pool, &crate::routes::web_dir(), people);
-    let app = match &outside.bundle_key {
-        Some(key) => app.merge(key.routes()),
-        None => app,
-    };
+    let mut app = crate::routes::app(modules, pool.clone(), &crate::routes::web_dir(), people);
+    if let Some(key) = &outside.bundle_key {
+        app = app.merge(key.routes());
+    }
+    if let Some(core) = &outside.core {
+        let main = dolt
+            .clone()
+            .map(|d| d as Arc<dyn quality::catalog::Catalog>);
+        app = app.merge(crate::grants_wiring::routes(core, main, &pool));
+        if let Some(d) = dolt {
+            app = app.merge(crate::configuration_api::routes(
+                d,
+                quality::config_release::ReleaseStore::new(pool),
+                core.clone(),
+            ));
+        }
+    }
     app.layer(axum::middleware::from_fn_with_state(
         metrics,
         http_kit::metrics::track,
