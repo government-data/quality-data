@@ -1,5 +1,6 @@
 import type { ParentProps } from "solid-js";
 import { A } from "@solidjs/router";
+import { BASE } from "./base";
 import { isRoleAllowed, useSession } from "@knime-orchestador/feature-kit";
 import { t } from "@knime-orchestador/i18n";
 
@@ -28,7 +29,7 @@ export function RequireRole(props: RequireRoleProps) {
         <h1 class="feature__title">{t("web:shell.denied.title")}</h1>
         <p class="feature__subtitle">{t("web:shell.denied.body")}</p>
       </header>
-      <A class="link" href="/">
+      <A class="link" href={`${BASE}/`}>
         {t("web:shell.backHome")}
       </A>
     </section>

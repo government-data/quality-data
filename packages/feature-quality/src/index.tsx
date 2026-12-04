@@ -52,6 +52,13 @@ export const qualityFeature = defineFeature({
   },
   routes: [
     {
+      path: "/quality",
+      component: view(
+        () => import("./Start"),
+        (m) => m.Start,
+      ),
+    },
+    {
       path: "/quality/sources",
       component: only(
         SOURCES,

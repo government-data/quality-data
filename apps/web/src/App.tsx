@@ -6,7 +6,6 @@ import { AppQueryProvider } from "@knime-orchestador/query/provider";
 import { AdminLayout } from "./shell/AdminLayout";
 import { FeatureRoutes } from "./shell/routes";
 import { RequireSession } from "./auth/session";
-import { BASE } from "./shell/base";
 
 /**
  * Every page needs the core's session; the module's chrome wraps whatever
@@ -32,7 +31,7 @@ export const App: Component = () => {
           data stays. */}
       <For each={[lang()]}>
         {() => (
-          <Router base={BASE}>
+          <Router>
             <Route path="/" component={Shell}>
               {FeatureRoutes()}
             </Route>
