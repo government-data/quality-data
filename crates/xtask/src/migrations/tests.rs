@@ -126,7 +126,7 @@ fn each_finding_says_which_statement() {
 
 #[test]
 fn the_repository_migrations_comply() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../infrastructure/migrations");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../quality/migrations");
     let findings = check_dir(&dir).unwrap();
     assert!(findings.is_empty(), "{findings:#?}");
 }

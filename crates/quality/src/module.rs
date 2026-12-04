@@ -192,57 +192,9 @@ impl Module for QualityModule {
     }
 
     fn migrations(&self) -> Vec<Migration> {
-        vec![
-            migration!("0001_jobs"),
-            migration!("0002_queue"),
-            migration!("0003_results"),
-            migration!("0004_schedules"),
-            migration!("0005_manifests"),
-            migration!("0006_sources"),
-            migration!("0007_source_tables"),
-            migration!("0008_rule_tests"),
-            migration!("0009_lake_tables"),
-            migration!("0010_source_records"),
-            migration!("0011_schedule_triggers"),
-            migration!("0012_console"),
-            migration!("0013_rule_results_grouping"),
-            migration!("0014_field_quality"),
-            migration!("0015_entity_keys"),
-            migration!("0016_icd"),
-            migration!("0017_recency"),
-            migration!("0018_group_metrics"),
-            migration!("0019_distribution_checks"),
-            migration!("0020_job_stats"),
-            migration!("0021_cells"),
-            migration!("0022_queue_findings"),
-            migration!("0023_remediation_slas"),
-            migration!("0024_queue_machines"),
-            migration!("0025_trino_hold"),
-            migration!("0026_jobs_uses_trino"),
-            migration!("0027_claim_in_maintenance"),
-            migration!("0028_claim_without_trino_hold"),
-            migration!("0029_gold_run_seq"),
-            migration!("0030_job_bundles"),
-            migration!("0031_field_quality_floating"),
-            migration!("0032_job_reports"),
-            migration!("0033_job_bundles_source"),
-            migration!("0034_schedule_fires"),
-            migration!("0035_chain_starts"),
-            migration!("0036_entity_lookups"),
-            migration!("0037_event_cursors"),
-            migration!("0040_catalog_jobs"),
-            migration!("0041_gold_install"),
-            migration!("0042_cut_failed_step"),
-            migration!("0043_configuration_releases"),
-            migration!("0044_advisor_links"),
-            migration!("0045_tenants_contract"),
-            migration!("0046_campaigns"),
-            migration!("0047_slas_jobs"),
-            migration!("0048_campaigns_marked_rules"),
-            migration!("0049_campaigns_name_en"),
-            migration!("0050_declared_sources"),
-            migration!("0051_release_campaigns_schedules"),
-        ]
+        // One baseline when the module left the core (decision 0107); each
+        // migration after it only adds (`cargo xtask migrations`).
+        vec![migration!("0001_baseline")]
     }
 
     /// Its jobs and schedules, counted on the pool its routes use.

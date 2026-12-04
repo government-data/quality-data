@@ -14,9 +14,9 @@ import type { paths } from "./schema";
 /** Options for {@link createApiClient}. */
 export interface ApiClientOptions {
   /**
-   * Base URL the API is served from. Defaults to `/api` — the path Traefik
-   * routes to the backend (it strips the prefix before the request reaches
-   * axum), so the same-origin admin app needs no configuration.
+   * Base URL the API is served from. Defaults to `/quality/api`, under the
+   * module's route: quality-server takes the prefix off before routing, so
+   * the schema's paths (`/quality/…`) follow it as they are.
    */
   baseUrl?: string;
 }
@@ -30,7 +30,7 @@ export interface ApiClientOptions {
  */
 export function createApiClient(options: ApiClientOptions = {}): Client<paths> {
   return createClient<paths>({
-    baseUrl: options.baseUrl ?? "/api",
+    baseUrl: options.baseUrl ?? "/quality/api",
     credentials: "include",
   });
 }

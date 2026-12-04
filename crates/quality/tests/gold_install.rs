@@ -3,10 +3,10 @@
 //! key generated once, kept sealed, the same at every ask.
 
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::gold_install::{findings_key, queue_if_due};
 use quality::module::QualityModule;
 use quality::source_store::Sealer;
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 

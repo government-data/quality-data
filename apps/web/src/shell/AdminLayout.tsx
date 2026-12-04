@@ -11,9 +11,8 @@ import {
 } from "@knime-orchestador/feature-kit";
 import { collectNav, collectOverlays, collectPanels, collectSettingsCards } from "./compose";
 import { features } from "./registry";
+import { BASE } from "./base";
 import { useSession } from "../auth/session";
-import { FrameTitle } from "./FrameTitle";
-import { ProfileMenu } from "./ProfileMenu";
 import { SidebarResizer } from "./SidebarResizer";
 import { useSidebarWidth } from "./sidebarWidth";
 import { VersionFooter } from "./VersionFooter";
@@ -88,9 +87,10 @@ function SidebarPanels(props: { panels: SidebarPanel[] }) {
 }
 
 /**
- * The responsive admin chrome: a sidebar of feature navigation, a top header
- * showing the signed-in admin with a sign-out control, and the content area
- * where the matched route renders. `props.children` is the active route's view.
+ * The responsive chrome of the module's web: a sidebar of feature navigation,
+ * a top bar (the core's frame draws its own bar over it: the person, the
+ * apps, the language and the theme), and the content area where the matched
+ * route renders. `props.children` is the active route's view.
  *
  * Rendered only inside `<RequireSession>`, so {@link useSession} always resolves
  * to a real identity here.
@@ -159,15 +159,13 @@ export function AdminLayout(props: ParentProps) {
           </button>
         </div>
         <div class="sidebar__brand">
-          <img class="sidebar__mark" src="/logo-64.png" alt="" width="22" height="22" />
+          <img class="sidebar__mark" src={`${BASE}/icon.svg`} alt="" width="22" height="22" />
           <span class="sidebar__label">{t("web:app.name")}</span>
         </div>
         <SidebarNav items={nav} onPick={closeNav} />
         <SidebarPanels panels={panels} />
-        <VersionFooter
-          api={session.version ? { version: session.version, commit: session.commit } : undefined}
-          role={session.role}
-        />
+        {/* The module's version only: the session's is the core's. */}
+        <VersionFooter role={session.role} />
         <Show when={hasPanel() && !collapsed()}>
           <SidebarResizer width={width()} onResize={sidebarWidth.set} />
         </Show>
@@ -190,10 +188,7 @@ export function AdminLayout(props: ParentProps) {
           >
             ☰
           </button>
-          <FrameTitle />
           <div class="topbar__spacer" />
-
-          <ProfileMenu />
         </header>
 
         <main class="content">

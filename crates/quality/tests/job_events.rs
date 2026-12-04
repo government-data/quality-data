@@ -4,11 +4,11 @@
 //! and the core's cursor that never goes back. Synthetic ids only.
 
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::job_events::{
     apply, confirm, cursor, parse, settle_ended, CHAIN_FINISHED, RUN_STARTED, VERSION,
 };
 use quality::module::QualityModule;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;
@@ -322,7 +322,7 @@ async fn an_opened_cuts_chain_runs_its_extract_job() {
 #[tokio::test]
 async fn at_start_an_opened_cut_whose_chain_ended_is_settled_failed() {
     let (db, app) = app().await;
-    sqlx::query("GRANT SELECT ON public.module_events TO app")
+    sqlx::query("GRANT SELECT ON quality.received_events TO app")
         .execute(&db.pool)
         .await
         .unwrap();
@@ -340,8 +340,8 @@ async fn at_start_an_opened_cut_whose_chain_ended_is_settled_failed() {
         .unwrap();
     }
     sqlx::query(
-        "INSERT INTO public.module_events (id, topic, version, publisher, occurred_at, data)
-         VALUES (gen_random_uuid(), $1, 1, 'orchestrator', now(), $2)",
+        "INSERT INTO quality.received_events (seq, id, topic, version, publisher, occurred_at, data)
+         VALUES (1, gen_random_uuid(), $1, 1, 'orchestrator', now(), $2)",
     )
     .bind(CHAIN_FINISHED)
     .bind(json!({ "chain_id": "c", "state": "failed", "origin": format!("core-job:{ended}") }))

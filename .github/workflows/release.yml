@@ -1,6 +1,6 @@
 name: Release
 
-# A `v*` tag pushes the module's images to ECR (quality-sdk decision 0002
+# A `v*` tag pushes the module's image to ECR (quality-sdk decision 0002
 # step 15), replacing the interim artifacts of ci.yml (decision 0082). The
 # tag must be `v` + version.txt at the tagged commit; each image is tagged
 # with that version, without the `v`. The tags are immutable and builds are
@@ -9,8 +9,8 @@ name: Release
 # fixed by a new version.
 #
 # GitHub's OIDC token is exchanged for the module's role
-# (`quality-data-publish-quality-data`), which may push only to this module's
-# api and web repositories. A person sets the repository variables
+# (`quality-data-publish-quality`), which may push only to this module's
+# repository. A person sets the repository variables
 # AWS_PUBLISH_ROLE and AWS_REGION from quality-sdk's Terraform output.
 
 on:
@@ -52,10 +52,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, web]
+        image: [quality]
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      REPOSITORY: quality-data/quality-data/${{ matrix.image }}
+      REPOSITORY: quality-data/quality/${{ matrix.image }}
     steps:
       - name: AWS credentials from the module's role
         id: aws
@@ -102,7 +102,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          file: infra/docker/${{ matrix.image }}.Dockerfile
+          file: Dockerfile
           push: true
           provenance: false
           sbom: false

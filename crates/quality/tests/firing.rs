@@ -6,10 +6,10 @@
 
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::firing::{self, Outcome};
 use quality::module::QualityModule;
 use quality::scheduler::Scheduler;
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use uuid::Uuid;

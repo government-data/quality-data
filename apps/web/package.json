@@ -1,5 +1,5 @@
 {
-  "name": "@knime-orchestador/web",
+  "name": "@knime-orchestador/quality-web",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -11,11 +11,8 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@knime-orchestador/api-client": "workspace:*",
     "@knime-orchestador/feature-kit": "workspace:*",
-    "@knime-orchestador/feature-platform": "workspace:*",
     "@knime-orchestador/feature-quality": "workspace:*",
-    "@knime-orchestador/feature-settings": "workspace:*",
     "@knime-orchestador/i18n": "workspace:*",
     "@knime-orchestador/query": "workspace:*",
     "@knime-orchestador/shared": "workspace:*",

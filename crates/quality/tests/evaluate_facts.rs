@@ -7,10 +7,10 @@
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping, RulesSource};
 use quality::job_inputs::{evaluate_facts, FactsError, ReferenceFacts};
 use quality::module::QualityModule;
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 
 const MAPPING: &str = "dataset: loans\nsource: loans\nfields:\n  \

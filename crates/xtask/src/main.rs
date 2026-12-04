@@ -21,8 +21,8 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Some("migrations") => {
-            // One directory, or every crate's `migrations/`: infrastructure's
-            // and the feature modules' (contracts::Module).
+            // One directory, or every module crate's `migrations/`
+            // (contracts::Module).
             let dirs = match args.next() {
                 Some(dir) => vec![PathBuf::from(dir)],
                 None => migration_dirs(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..")),
@@ -127,15 +127,13 @@ Tasks:
     );
 }
 
-/// The migrations on the platform's database: infrastructure's and those of
-/// the feature modules (the crates that implement `contracts::Module`), in
-/// name order. Other applications (the cloud's licensing) keep their own.
+/// The migrations on the module's database: those of the crates that
+/// implement `contracts::Module`, in name order.
 fn migration_dirs(crates: &Path) -> Vec<PathBuf> {
     let is_platform = |dir: &Path| {
-        dir.ends_with("infrastructure")
-            || std::fs::read_to_string(dir.join("Cargo.toml")).is_ok_and(|toml| {
-                toml.contains("contracts.workspace = true") && !dir.ends_with("server")
-            })
+        std::fs::read_to_string(dir.join("Cargo.toml")).is_ok_and(|toml| {
+            toml.contains("contracts.workspace = true") && !dir.ends_with("quality-server")
+        })
     };
     let mut dirs: Vec<PathBuf> = std::fs::read_dir(crates)
         .into_iter()

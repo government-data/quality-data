@@ -4,9 +4,9 @@
 //! that step ended done. Synthetic ids only.
 
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::job_events::{apply, parse, CHAIN_FINISHED};
 use quality::module::QualityModule;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use uuid::Uuid;

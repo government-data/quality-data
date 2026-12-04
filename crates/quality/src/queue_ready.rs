@@ -152,13 +152,26 @@ mod tests {
             .iter()
             .rev()
             .map(|f| std::fs::read_to_string(f).unwrap())
-            .find(|sql| sql.contains("ADD CONSTRAINT jobs_kind_check"))
+            .find(|sql| sql.contains("CONSTRAINT jobs_kind_check"))
             .unwrap();
+        // `CHECK (kind IN ('map', …))` or, as the baseline's dump writes
+        // it, `CHECK ((kind = ANY (ARRAY['map'::text, …])))`.
         let check = sql.split("jobs_kind_check").last().unwrap();
-        let list = &check[check.find("IN (").unwrap() + 4..];
-        list[..list.find(')').unwrap()]
+        let (open, close) = match (check.find("ARRAY["), check.find("IN (")) {
+            (Some(a), Some(i)) if a < i => (a + 6, ']'),
+            (Some(a), None) => (a + 6, ']'),
+            (_, Some(i)) => (i + 4, ')'),
+            (None, None) => panic!("no list of kinds"),
+        };
+        let list = &check[open..];
+        list[..list.find(close).unwrap()]
             .split(',')
-            .map(|k| k.trim().trim_matches('\'').to_string())
+            .map(|k| {
+                k.trim()
+                    .trim_end_matches("::text")
+                    .trim_matches('\'')
+                    .to_string()
+            })
             .collect()
     }
 

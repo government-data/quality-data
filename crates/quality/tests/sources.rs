@@ -6,10 +6,10 @@
 use std::collections::BTreeMap;
 
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::module::QualityModule;
 use quality::source::{Source, SourceError};
 use quality::source_store::{self, Put, Sealer, StoreError};
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 

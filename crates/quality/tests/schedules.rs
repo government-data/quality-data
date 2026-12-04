@@ -4,10 +4,10 @@
 
 use chrono::{DateTime, TimeZone, Utc};
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::firing::{self, Outcome};
 use quality::module::QualityModule;
 use quality::schedule_store::{self, Deleted, ScheduleSpec};
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::json;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;

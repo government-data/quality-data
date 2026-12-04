@@ -8,13 +8,13 @@ use std::sync::Mutex;
 
 use chrono::{TimeZone, Utc};
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping};
 use quality::chain_starts::{hand_over, Chains};
 use quality::firing::{open_cut, CutRequest};
 use quality::module::QualityModule;
 use quality::schedule::Rerun;
 use quality::schedules_api::Step;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;

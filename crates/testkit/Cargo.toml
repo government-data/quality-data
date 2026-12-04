@@ -15,29 +15,18 @@ workspace = true
 # testcontainers and applies `infrastructure`'s embedded migrations against
 # it. Test-only by nature — every crate that needs a real database for its
 # integration tests takes this as a `[dev-dependencies]` entry, never a
-# regular dependency, so it never ships in the production binary. Depending on
-# `infrastructure` here (to call `run_migrations`) while `infrastructure`
-# depends on `testkit` in *its own* dev-dependencies is a dev-dependency
-# cycle, which Cargo explicitly supports — it is not a build-graph cycle.
+# regular dependency, so it never ships in the production binary.
 [dependencies]
-infrastructure.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 testcontainers.workspace = true
 testcontainers-modules.workspace = true
-# A lake in memory behind `application`'s lake ports (src/lake.rs, decision
-# 0078).
-application.workspace = true
-async-trait.workspace = true
-# lake-admin/1 served in process with mTLS of a test CA (src/lake_admin.rs,
-# src/tls.rs), over ring as the rest of the workspace.
-contracts.workspace = true
+# A test CA for the mutual TLS tests (src/tls.rs), over ring as the rest of
+# the workspace.
 rcgen.workspace = true
 rustls.workspace = true
 tokio-rustls.workspace = true
 x509-parser.workspace = true
-serde.workspace = true
-serde_json.workspace = true
 
 [dev-dependencies]
 reqwest.workspace = true

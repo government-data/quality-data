@@ -16,10 +16,10 @@ use axum::{Extension, Router};
 use contracts::{
     Access, AuditEntry, AuditTrail, Caller, Change, Module, ModuleRegistry, ViewDetail, ViewPurpose,
 };
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::draft_api::{Approval, DraftCatalog, DraftFiles, DraftInfo, FileEdit, FileSaved};
 use quality::module::QualityModule;
 use quality::source_store::Sealer;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;

@@ -7,7 +7,9 @@
 //! successfully ends done. The events are read in order with the core's
 //! own cursor, kept here per topic and version; applying one twice changes
 //! nothing. Engine-neutral: any engine the orchestrator runs reports the
-//! same events. Only ids and states are read, never a value.
+//! same events. Only ids and states are read, never a value. The events
+//! are the module's copy of the core's (`quality.received_events`, read
+//! from the core's `/v1/events`, decision 0107).
 //!
 //! A cut a person opened (_Run now_, a map's first cut) is a chain keyed
 //! by its `extract` job ([`crate::chain_starts`]): that job follows its
@@ -238,7 +240,7 @@ pub async fn settle_ended(pool: &PgPool) -> Result<u64, sqlx::Error> {
         "UPDATE quality.cuts c SET state = 'failed'
           WHERE c.state IN ('extracting', 'evaluating')
             AND EXISTS (
-                SELECT 1 FROM public.module_events e
+                SELECT 1 FROM quality.received_events e
                  WHERE e.topic = $1 AND e.version = $2
                    AND (e.data->>'origin' = $3 || c.extract_job::text
                         OR e.data->>'origin' = $4 || c.schedule_id::text || ':'
