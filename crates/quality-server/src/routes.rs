@@ -5,6 +5,7 @@
 //! | `/quality/api/…`     | the people's API: the module's routes (`/quality/…`) |
 //! | `/quality/…`         | the web, its files; any other page, its `index.html` |
 //! | `/internal/…`        | the workers' routes (the internal entry point)       |
+//! | `/internal/drain`    | the module's work, for the update agent's drain      |
 //! | `/health`            | the container's healthcheck                          |
 //!
 //! The people's API is nested under `/quality/api`, so the client calls
@@ -58,8 +59,14 @@ pub(crate) fn app(
             )),
         None => Router::new().route("/{*path}", any(|| async { unconfigured() })),
     };
+    let drains = Drains(modules.drains().into_iter().map(|(_, d)| d).collect());
     modules
         .router(Router::new().route("/health", get(health)).with_state(pool))
+        .merge(
+            Router::new()
+                .route("/internal/drain", get(drain))
+                .with_state(drains),
+        )
         .nest(&format!("{ROUTE}/api"), api)
         .nest_service(ROUTE, site)
 }
@@ -70,6 +77,44 @@ fn unconfigured() -> Response {
         Json(json!({ "error": "people_not_configured" })),
     )
         .into_response()
+}
+
+/// The module's work counters (its jobs).
+#[derive(Clone)]
+struct Drains(Vec<std::sync::Arc<dyn contracts::Drain>>);
+
+#[derive(serde::Deserialize)]
+struct DrainQuery {
+    #[serde(default)]
+    horizon_secs: u64,
+}
+
+/// `GET /internal/drain?horizon_secs=N` (quality-sdk decision 0003), on
+/// the internal entry point, which a machine of the installation reaches
+/// alone: `{"running", "scheduled_soon"}`, the queued counted as due.
+async fn drain(
+    axum::extract::State(drains): axum::extract::State<Drains>,
+    axum::extract::Query(q): axum::extract::Query<DrainQuery>,
+) -> Response {
+    let horizon = std::time::Duration::from_secs(q.horizon_secs);
+    let (mut running, mut soon) = (0u64, 0u64);
+    for d in &drains.0 {
+        match d.work(horizon).await {
+            Ok(w) => {
+                running += w.running;
+                soon += w.queued + w.scheduled_soon;
+            }
+            Err(e) => {
+                tracing::warn!("drain: {e}");
+                return (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    Json(json!({ "error": "unavailable" })),
+                )
+                    .into_response();
+            }
+        }
+    }
+    Json(json!({ "running": running, "scheduled_soon": soon })).into_response()
 }
 
 /// `200` when the database answers, `503` otherwise.

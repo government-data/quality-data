@@ -28,7 +28,8 @@
 # Required environment (the module's .env, written by the agent): its
 # QD_SECRETS_DIR, QD_DB_* and QD_DB_CA_FILE; QD_MACHINE_DIR (the master's
 # machine certificate: ca.crt, machine.pem); QD_CORE_NAME and QD_CORE_URL
-# (the core's internal entry point), as every module it provisions.
+# (the core's internal entry point); QD_OIDC_ISSUER, its host QD_OIDC_HOST
+# and QD_OIDC_MACHINE_CLIENT_ID, as every module it provisions.
 name: quality
 
 networks:
@@ -48,6 +49,10 @@ volumes:
 secrets:
   sealing-key:
     file: ${QD_SECRETS_DIR:?}/sealing-key
+  bundle-key:
+    file: ${QD_SECRETS_DIR:?}/bundle-key
+  oidc-machine-secret:
+    file: ${QD_SECRETS_DIR:?}/oidc-machine-secret
   database-password:
     file: ${QD_SECRETS_DIR:?}/database-password
   dolt-root-password:
@@ -75,7 +80,7 @@ services:
         aliases: [quality-server]
       db: {}
       catalog: {}
-    secrets: [sealing-key, database-password, dolt-app-password, db-ca]
+    secrets: [sealing-key, bundle-key, oidc-machine-secret, database-password, dolt-app-password, db-ca]
     environment:
       QD_DB_HOST: ${QD_DB_HOST:?}
       QD_DB_PORT: ${QD_DB_PORT:-5432}
@@ -85,6 +90,11 @@ services:
       QD_DB_CA_FILE: /run/secrets/db-ca
       QD_DB_SSLMODE: ${QD_DB_SSLMODE:-verify-full}
       QUALITY_SEALING_KEY_FILE: /run/secrets/sealing-key
+      QUALITY_BUNDLE_KEY_FILE: /run/secrets/bundle-key
+      QD_OIDC_ISSUER: ${QD_OIDC_ISSUER:?}
+      QD_OIDC_MACHINE_CLIENT_ID: ${QD_OIDC_MACHINE_CLIENT_ID:?}
+      QD_OIDC_MACHINE_SECRET_FILE: /run/secrets/oidc-machine-secret
+      QD_MACHINE_DIR: /run/qd-node
       # The catalog, its name verified against the machine certificate
       # (which names `dolt`).
       DOLT_URL: "mysql://qd_app@dolt:3306?ssl-mode=VERIFY_IDENTITY&ssl-ca=/run/qd-node/ca.crt&ssl-cert=/run/qd-node/machine.pem&ssl-key=/run/qd-node/machine.pem"
@@ -92,7 +102,9 @@ services:
       CORE_URL: ${QD_CORE_URL:?}
       QD_METRICS_ADDR: 0.0.0.0:9464
       QD_METRICS_TLS_DIR: /run/qd-node
-    extra_hosts: ["${QD_CORE_NAME:?}:host-gateway"]
+    # The master's name and the issuer's host resolve to the host, where
+    # the core's Traefik passes them on 443 by SNI.
+    extra_hosts: ["${QD_CORE_NAME:?}:host-gateway", "${QD_OIDC_HOST:?}:host-gateway"]
     volumes:
       - ${QD_MACHINE_DIR:?}:/run/qd-node:ro
     depends_on:
