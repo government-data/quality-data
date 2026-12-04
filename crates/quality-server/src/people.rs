@@ -37,6 +37,10 @@ const USER: &str = "x-auth-user";
 pub(crate) struct People {
     core: Arc<Core>,
     held: Arc<Mutex<HashMap<String, (Held, Instant)>>>,
+    /// Who links a person to their advisor code, the first time the
+    /// module sees them (decision 0098, ruling 1).
+    links: Option<Arc<quality::advisor_links::Linker>>,
+    seen: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 impl People {
@@ -44,6 +48,34 @@ impl People {
         Self {
             core,
             held: Arc::default(),
+            links: None,
+            seen: Arc::default(),
+        }
+    }
+
+    pub(crate) fn with_links(mut self, links: Option<Arc<quality::advisor_links::Linker>>) -> Self {
+        self.links = links;
+        self
+    }
+
+    /// Links `account` again, once per process: as the core did at each
+    /// sign-in. A failure is logged, never the request's.
+    fn seen(&self, account: &str) {
+        let Some(links) = self.links.clone() else {
+            return;
+        };
+        let first = self
+            .seen
+            .lock()
+            .map(|mut seen| seen.insert(account.to_string()))
+            .unwrap_or(false);
+        if first {
+            let account = account.to_string();
+            tokio::spawn(async move {
+                if let Err(e) = links.relink(&account).await {
+                    tracing::warn!("advisor link at first sight: {e}");
+                }
+            });
         }
     }
 
@@ -135,6 +167,7 @@ pub(crate) async fn caller(
         .get(axum::http::header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
+    people.seen(&account);
     let held = match people.held(&account).await {
         Ok(h) => h,
         Err(StatusCode::UNAUTHORIZED) => return refused(StatusCode::UNAUTHORIZED, "unauthorized"),

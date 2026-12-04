@@ -10,8 +10,10 @@
 use std::sync::Arc;
 
 use contracts::{MigrationReport, ModuleRegistry};
+use quality::advisor_links::Linker;
 use quality::bundle::BundleSigner;
 use quality::bundle_api::BundleServices;
+use quality::campaigns::accounts::Accounts;
 use quality::job_sources::IssueLog;
 use quality::lake::TableCatalog;
 use quality::machine_tokens::MachineTokens;
@@ -43,6 +45,9 @@ pub(crate) struct Outside {
     pub(crate) core: Option<Arc<Core>>,
     pub(crate) bundle_key: Option<Arc<BundleKey>>,
     pub(crate) callers: Provider,
+    /// The advisor links and a campaign's accounts, over the core's.
+    pub(crate) links: Option<Arc<Linker>>,
+    pub(crate) accounts: Option<Arc<dyn Accounts>>,
 }
 
 /// The module with the services its routes use: the sources' secrets
@@ -68,6 +73,18 @@ pub(crate) fn serving(
     }
     .with_sources(pool.clone(), sealer.clone(), catalog.clone())
     .with_patterns(semantic_patterns()?);
+    let quality = match &outside.links {
+        Some(links) => quality.with_links(links.clone()),
+        None => quality,
+    };
+    let quality = match &outside.accounts {
+        Some(accounts) => quality.with_campaigns(quality::campaigns_api::CampaignServices {
+            pool: pool.clone(),
+            accounts: accounts.clone(),
+            catalog: catalog.clone(),
+        }),
+        None => quality,
+    };
     let quality = match dolt.clone() {
         Some(d) => quality
             .with_drafts(d.clone() as Arc<dyn quality::draft_api::DraftCatalog>)
@@ -112,7 +129,7 @@ pub(crate) fn serving(
         catalog: catalog.clone(),
         sealer: Some(sealer.clone()),
         log: Some(log.clone()),
-        links: None,
+        links: outside.links.clone(),
     };
     let quality = quality
         .with_bundles(pool.clone(), bundles)

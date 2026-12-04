@@ -11,6 +11,7 @@
 //!     catalog (see [`quality_catalog`]).
 
 mod access;
+mod advisors;
 mod background;
 mod catalog_wiring;
 mod config;

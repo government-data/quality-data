@@ -45,10 +45,17 @@ pub(crate) async fn serve() -> Result<(), Failure> {
         .map(|d| d as Arc<dyn quality::catalog::Catalog>);
     let core = core()?;
     let people = core.clone().map(People::new);
+    let links = core.as_ref().map(|c| crate::advisors::linker(c, &pool));
+    let accounts = core.clone().zip(links.clone()).map(|(c, l)| {
+        crate::advisors::CoreAccounts::new(c, l) as Arc<dyn quality::campaigns::accounts::Accounts>
+    });
+    let people = people.map(|p| p.with_links(links.clone()));
     let outside = crate::modules::Outside {
         core: core.clone(),
         bundle_key: BundleKey::from_env()?.map(Arc::new),
         callers: quality::orchestrator_callers::Provider::default(),
+        links,
+        accounts,
     };
     let modules =
         crate::modules::serving(&pool, SecretBox::from_secret(SEALING_KEY)?, dolt, &outside)?;
@@ -110,12 +117,24 @@ fn background(
     crate::runners::spawn_callers(core.clone(), outside.callers.clone());
     crate::platform_sync::spawn(core.clone(), pool.clone());
     crate::orchestrator_wiring::spawn(core, pool, catalog);
+    if let Some(accounts) = &outside.accounts {
+        crate::advisors::spawn_notifier(core, pool, accounts.clone());
+    }
     crate::events_wiring::spawn(
         core.clone(),
         crate::events_wiring::Handlers {
             pool: pool.clone(),
             people,
-            deleted: None,
+            deleted: outside.links.clone().map(|links| {
+                Arc::new(move |account: String| {
+                    let links = links.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = links.forget(&account, None).await {
+                            tracing::warn!("advisor link of a deleted account: {e}");
+                        }
+                    });
+                }) as Arc<dyn Fn(String) + Send + Sync>
+            }),
         },
     );
 }
