@@ -1,0 +1,143 @@
+//! The core's events the module consumes (quality-sdk decision 0017;
+//! decision 0107), read from `/v1/events` with the core's cursor, one task
+//! per topic, each read waiting up to 30 s for one:
+//!
+//! - `orchestrator.run.started` and `orchestrator.chain.finished` (v1): a
+//!   quality job's state (decision 0090, ruling 99). Each is kept in
+//!   `quality.received_events` (which settles, at start, the opened cuts
+//!   whose chain already ended) and applied to its jobs at once; applying
+//!   one twice changes nothing.
+//! - `core.iam.changed` (v1): what each person holds is read again.
+//! - `core.account.deleted` (v1): the account's advisor link and offices go.
+//!
+//! The cursor is confirmed once a batch is handled; a batch that fails is
+//! read again. `data` is never logged.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use quality::job_events::{apply, parse, settle_ended, CHAIN_FINISHED, RUN_STARTED};
+use quality_store::PgPool;
+use reqwest::Method;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::core::Core;
+
+/// The core's topic for a change of its IAM.
+const IAM_CHANGED: &str = "core.iam.changed";
+/// The core's topic for an account deleted.
+pub(crate) const ACCOUNT_DELETED: &str = "core.account.deleted";
+
+/// What is done with a topic's events.
+#[derive(Clone)]
+pub(crate) struct Handlers {
+    pub(crate) pool: PgPool,
+    pub(crate) people: Option<crate::people::People>,
+    pub(crate) deleted: Option<Arc<dyn Fn(String) + Send + Sync>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Received {
+    seq: i64,
+    id: String,
+    topic: String,
+    version: i32,
+    publisher: String,
+    occurred_at: chrono::DateTime<chrono::Utc>,
+    data: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct Batch {
+    events: Vec<Received>,
+    cursor: i64,
+}
+
+/// Starts a reader per topic, and settles the cuts whose chain ended.
+pub(crate) fn spawn(core: Arc<Core>, handlers: Handlers) {
+    let pool = handlers.pool.clone();
+    tokio::spawn(async move {
+        match settle_ended(&pool).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(cuts = n, "opened cuts whose chain had ended settled failed"),
+            Err(e) => tracing::warn!("settling the opened cuts whose chain ended: {e}"),
+        }
+    });
+    for topic in [RUN_STARTED, CHAIN_FINISHED, IAM_CHANGED, ACCOUNT_DELETED] {
+        let (core, handlers) = (core.clone(), handlers.clone());
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = round(&core, &handlers, topic).await {
+                    tracing::warn!(topic, "the core's events: {e}");
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                }
+            }
+        });
+    }
+}
+
+/// One read of `topic`, its events handled and the cursor confirmed.
+async fn round(core: &Core, h: &Handlers, topic: &str) -> Result<(), String> {
+    let path = format!("/v1/events?topic={topic}&version=1&wait=30");
+    let answer = core.get(&path).await.map_err(|e| e.to_string())?;
+    let batch: Batch = serde_json::from_value(answer).map_err(|_| "a batch's shape")?;
+    if batch.events.is_empty() {
+        return Ok(());
+    }
+    for e in &batch.events {
+        handle(h, e).await?;
+    }
+    let body = json!({ "version": 1, "cursor": batch.cursor });
+    core.call(
+        Method::PUT,
+        &format!("/v1/events/cursors/{topic}"),
+        Some(&body),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+async fn handle(h: &Handlers, e: &Received) -> Result<(), String> {
+    match e.topic.as_str() {
+        RUN_STARTED | CHAIN_FINISHED => {
+            keep(&h.pool, e).await.map_err(|e| e.to_string())?;
+            if let Some(event) = parse(&e.topic, &e.data) {
+                apply(&h.pool, &event).await.map_err(|e| e.to_string())?;
+            }
+        }
+        IAM_CHANGED => {
+            if let Some(people) = &h.people {
+                people.forget();
+            }
+        }
+        ACCOUNT_DELETED => {
+            if let (Some(deleted), Some(account)) = (&h.deleted, e.data["account"].as_str()) {
+                deleted(account.to_string());
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Keeps an orchestrator's event as the core gave it.
+async fn keep(pool: &PgPool, e: &Received) -> Result<(), sqlx::Error> {
+    let id = uuid::Uuid::parse_str(&e.id).unwrap_or_else(|_| uuid::Uuid::new_v4());
+    sqlx::query(
+        "INSERT INTO quality.received_events (seq, id, topic, version, publisher, occurred_at, data)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(e.seq)
+    .bind(id)
+    .bind(&e.topic)
+    .bind(e.version)
+    .bind(&e.publisher)
+    .bind(e.occurred_at)
+    .bind(&e.data)
+    .execute(pool)
+    .await
+    .map(|_| ())
+}

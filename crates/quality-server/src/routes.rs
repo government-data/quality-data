@@ -9,9 +9,9 @@
 //!
 //! The people's API is nested under `/quality/api`, so the client calls
 //! `/quality/api/quality/datasets` and the module sees `/quality/datasets`:
-//! its pages and its routes never meet. Until the core tells who calls and
-//! what they may do (decision 0107, step 3), the people's API answers `503
-//! people_not_configured`.
+//! its pages and its routes never meet. Who calls and what they may do is
+//! [`crate::people`]'s; without the core (a development server alone) the
+//! people's API answers `503 people_not_configured`.
 
 use std::path::{Path, PathBuf};
 
@@ -23,6 +23,8 @@ use contracts::ModuleRegistry;
 use quality_store::PgPool;
 use serde_json::json;
 use tower_http::services::{ServeDir, ServeFile};
+
+use crate::people::People;
 
 /// Where the module's route is (its manifest's `route.path`).
 pub(crate) const ROUTE: &str = "/quality";
@@ -40,17 +42,26 @@ pub(crate) fn web_dir() -> PathBuf {
 }
 
 /// Every route of the server.
-pub(crate) fn app(modules: &ModuleRegistry, pool: PgPool, web: &Path) -> Router {
+pub(crate) fn app(
+    modules: &ModuleRegistry,
+    pool: PgPool,
+    web: &Path,
+    people: Option<People>,
+) -> Router {
     let site = ServeDir::new(web).fallback(ServeFile::new(web.join("index.html")));
+    let api = match people {
+        Some(people) => modules
+            .user_router()
+            .layer(axum::middleware::from_fn_with_state(
+                people,
+                crate::people::caller,
+            )),
+        None => Router::new().route("/{*path}", any(|| async { unconfigured() })),
+    };
     modules
         .router(Router::new().route("/health", get(health)).with_state(pool))
-        .nest(&format!("{ROUTE}/api"), people())
+        .nest(&format!("{ROUTE}/api"), api)
         .nest_service(ROUTE, site)
-}
-
-/// The people's API: not served until the core says who calls.
-fn people() -> Router {
-    Router::new().route("/{*path}", any(|| async { unconfigured() }))
 }
 
 fn unconfigured() -> Response {
@@ -105,7 +116,7 @@ mod tests {
     #[tokio::test]
     async fn the_web_its_pages_and_the_peoples_api_never_meet() {
         let dir = web();
-        let app = app(&crate::modules::registry(), pool(), &dir);
+        let app = app(&crate::modules::registry(), pool(), &dir, None);
         assert_eq!(get(&app, "/quality/assets/app.js").await.1, "app()");
         // A page of the web is its index, whatever the route.
         for page in ["/quality/", "/quality/datasets", "/quality/rules/loans"] {
