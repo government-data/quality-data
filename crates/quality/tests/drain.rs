@@ -5,9 +5,9 @@
 use std::time::Duration;
 
 use contracts::{Drain, ModuleRegistry, Work};
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::drain::QualityDrain;
 use quality::module::QualityModule;
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 

@@ -3,9 +3,9 @@
 //! dataset's SLAs. Synthetic names only.
 
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::job_inputs::{dataset_slas, next_run_seq, DatasetSla};
 use quality::module::QualityModule;
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 
 #[tokio::test]

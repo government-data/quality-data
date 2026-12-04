@@ -8,7 +8,6 @@
 use std::sync::Mutex;
 
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::DatasetMapping;
 use quality::config_release::flow::{self, Choice, FlowError, Landing, ReleaseCatalog};
 use quality::config_release::{
@@ -16,6 +15,7 @@ use quality::config_release::{
     Submission,
 };
 use quality::module::QualityModule;
+use quality_store::module_migrations::PgModuleMigrator;
 
 const LOANS: &str =
     "dataset: loans\nsource: loans\nfrom: { source: core_db, table: dbo.loans }\nkey: [Id]\nfields:\n  Id: { column: id, type: text }\n";
