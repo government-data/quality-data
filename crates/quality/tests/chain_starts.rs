@@ -151,10 +151,12 @@ async fn a_cut_a_person_opened_starts_its_chain_once_and_a_schedules_does_not() 
 #[tokio::test]
 async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
     let (db, app) = app().await;
-    sqlx::query("ALTER TABLE quality.sources OWNER TO app")
-        .execute(&db.pool)
-        .await
-        .unwrap();
+    for sql in [
+        "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+    ] {
+        sqlx::query(sql).execute(&db.pool).await.unwrap();
+    }
     sqlx::query(
         "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
          '{\"host\": \"db\", \"database\": \"core\"}', 'sealed')",
