@@ -180,7 +180,19 @@
       "prepare": "Falló al preparar",
       "extract": "Falló al extraer",
       "evaluate": "Falló al evaluar",
-      "derive": "Falló al derivar"
+      "derive": "Falló al derivar",
+      "fingerprint": "Falló al leer la fuente antes de extraer"
+    },
+    "why": {
+      "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
+      "source_database_not_listed": "la base de datos de la tabla no está listada; ábrela en el explorador de la fuente",
+      "window_column_not_listed": "la fuente no lista la columna de la ventana",
+      "load_field_not_listed": "la fuente no lista el campo por el que avanza la carga",
+      "fingerprint_not_supported": "la huella por día solo está disponible en SQL Server y PostgreSQL",
+      "cdc_not_supported": "la carga por cambios (cdc) solo está disponible en SQL Server y PostgreSQL",
+      "changes_not_tracked": "la tabla no registra sus cambios: activa Change Tracking en SQL Server, o crea el slot qd_<dataset> con test_decoding en PostgreSQL",
+      "source_version_missing": "no se leyó la versión de la fuente antes de extraer; corre el corte de nuevo",
+      "mapping_has_no_source": "el mapeo no dice de qué tabla leer"
     }
   },
   "schedules": {

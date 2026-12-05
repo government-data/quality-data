@@ -71,7 +71,9 @@ const Cuts: Component<{ dataset: string }> = (props) => {
                 {(at) => (
                   <small class="qd-error" title={cut.error ?? undefined}>
                     {t(`quality:cuts.failedAt.${at()}`)}
-                    {cut.error ? `: ${cut.error}` : ""}
+                    {cut.error
+                      ? `: ${t(`quality:cuts.why.${cut.error}`, { defaultValue: cut.error })}`
+                      : ""}
                   </small>
                 )}
               </Show>

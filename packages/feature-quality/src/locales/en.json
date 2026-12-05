@@ -180,7 +180,19 @@
       "prepare": "Failed preparing",
       "extract": "Failed extracting",
       "evaluate": "Failed evaluating",
-      "derive": "Failed deriving"
+      "derive": "Failed deriving",
+      "fingerprint": "Failed reading the source before extracting"
+    },
+    "why": {
+      "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
+      "source_database_not_listed": "the table's database is not listed; open it in the source's explorer",
+      "window_column_not_listed": "the source does not list the window's column",
+      "load_field_not_listed": "the source does not list the field the load advances by",
+      "fingerprint_not_supported": "the fingerprint per day is only available on SQL Server and PostgreSQL",
+      "cdc_not_supported": "loading by changes (cdc) is only available on SQL Server and PostgreSQL",
+      "changes_not_tracked": "the table does not track its changes: enable Change Tracking on SQL Server, or create the slot qd_<dataset> with test_decoding on PostgreSQL",
+      "source_version_missing": "the source's version was not read before extracting; run the cut again",
+      "mapping_has_no_source": "the mapping does not say which table to read"
     }
   },
   "schedules": {
