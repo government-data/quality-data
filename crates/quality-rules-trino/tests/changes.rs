@@ -246,3 +246,142 @@ async fn on_trino_a_postgres_fingerprint_is_one_row_per_day() {
         .collect();
     assert_eq!(changed, [&json!("2026-12-02")]);
 }
+
+/// An `upsert` by SQL Server's `rowversion` (decision 0109): Trino lists it
+/// as `varbinary`; the rows changed between two bounds are read, and a
+/// cut read by key holds the corrected row once.
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one scenario
+async fn on_trino_an_upsert_by_rowversion_reads_the_rows_changed_between_two_bounds() {
+    use quality_rules_trino::{extract_counted, Counted, Counter};
+    let Some(base) = trino::url() else { return };
+    if !sources().iter().any(|s| s == "sqlserver") {
+        return;
+    }
+    let table = TablePath {
+        catalog: "src_sqlserver".into(),
+        namespace: "dbo".into(),
+        table: "QdCdcTest".into(),
+    };
+    let ty = trino::rows(
+        &base,
+        "SELECT data_type FROM src_sqlserver.information_schema.columns \
+         WHERE table_schema = 'dbo' AND table_name = 'qdcdctest' AND column_name = 'rv'",
+    )
+    .await;
+    assert_eq!(ty, [[json!("varbinary")]]);
+    let counter = Counter::RowVersion { source: "RV" };
+    let bronze = TablePath {
+        catalog: "lake".into(),
+        namespace: "upsert_rv".into(),
+        table: "bronze".into(),
+    };
+    let listed: Vec<(String, String)> = [("id", "integer"), ("valor", "decimal(18,2)")]
+        .iter()
+        .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
+        .collect();
+    trino::rows(&base, "CREATE SCHEMA IF NOT EXISTS lake.upsert_rv").await;
+    trino::rows(&base, "DROP TABLE IF EXISTS lake.upsert_rv.bronze").await;
+    trino::rows(&base, &create_bronze(&bronze, &listed).unwrap().sql).await;
+    let v1 = bound(&base, counter).await;
+    let c1 = Cut::parse("2026-12-07").unwrap();
+    let whole = extract(
+        &bronze,
+        &Source::whole(&table),
+        &listed,
+        (&c1, "whole"),
+        None,
+    )
+    .unwrap()
+    .sql;
+    trino::rows(&base, &whole).await;
+    trino::rows(
+        &base,
+        "UPDATE src_sqlserver.dbo.qdcdctest SET valor = 27 WHERE id = 2",
+    )
+    .await;
+    let v2 = bound(&base, counter).await;
+    assert!(v2 > v1, "{v1} {v2}");
+    let columns: Vec<SourceColumn> = listed
+        .iter()
+        .zip(["Id", "Valor"])
+        .map(|((l, ty), s)| SourceColumn {
+            source: s.into(),
+            listed: l.clone(),
+            ty: ty.clone(),
+        })
+        .collect();
+    let c2 = Cut::parse("2026-12-14").unwrap();
+    let counted = Counted {
+        table: &table,
+        counter,
+        columns: &columns,
+        from: v1,
+        to: v2,
+    };
+    let load = extract_counted(&bronze, &counted, (&c2, "delta"))
+        .unwrap()
+        .sql;
+    trino::rows(&base, &load).await;
+    let delta = trino::rows(
+        &base,
+        "SELECT id, CAST(valor AS double) FROM lake.upsert_rv.bronze WHERE _load = 'delta'",
+    )
+    .await;
+    assert_eq!(delta, [vec![json!(2), json!(27.0)]]);
+    let pieces = [("2026-12-07", "whole"), ("2026-12-14", "delta")].map(|(cut, l)| Piece {
+        cut: Cut::parse(cut).unwrap(),
+        load: Some(l.into()),
+        first: Cut::parse("2025-12-14").unwrap(),
+        until: c2.clone(),
+    });
+    let key = ["id".to_string()];
+    let pinned = Pinned {
+        table: bronze.clone(),
+        snapshot: snapshot(&base, &bronze).await,
+    };
+    let a = Accepted {
+        cut: &c2,
+        load: Some("delta"),
+        across: Some(Across {
+            column: "",
+            pieces: &pieces,
+            key: &key,
+            deletions: false,
+        }),
+    };
+    let rel = accepted(&pinned, &a).unwrap();
+    let cut = trino::rows(
+        &base,
+        &format!("SELECT id, CAST(valor AS double) FROM {rel} x ORDER BY id"),
+    )
+    .await;
+    trino::rows(
+        &base,
+        "UPDATE src_sqlserver.dbo.qdcdctest SET valor = 20 WHERE id = 2",
+    )
+    .await;
+    assert_eq!(
+        cut,
+        [
+            vec![json!(1), json!(10.0)],
+            vec![json!(2), json!(27.0)],
+            vec![json!(3), json!(30.0)],
+        ]
+    );
+}
+
+async fn bound(base: &str, counter: quality_rules_trino::Counter<'_>) -> i64 {
+    let sql = quality_rules_trino::counter_version(&table_of(), counter)
+        .unwrap()
+        .sql;
+    trino::rows(base, &sql).await[0][0].as_i64().unwrap()
+}
+
+fn table_of() -> TablePath {
+    TablePath {
+        catalog: "src_sqlserver".into(),
+        namespace: "dbo".into(),
+        table: "QdCdcTest".into(),
+    }
+}
