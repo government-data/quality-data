@@ -1209,6 +1209,18 @@ export interface components {
             table: string;
         };
         /**
+         * @description How each cut loads a dataset (decision 0109): `snapshot`, the whole
+         *     table or window, or `incremental`, the days since the last load less
+         *     `overlap_days`, the window read again on the first cut of each
+         *     `reload` period (`weekly`, `monthly`).
+         */
+        DatasetLoad: {
+            /** Format: int32 */
+            overlap_days?: number | null;
+            reload?: string | null;
+            strategy: string;
+        };
+        /**
          * @description A dataset of the catalog's `main`, and where its mapping reads it
          *     (decision 0043, point 1): nothing of it if the mapping does not read.
          */
@@ -1225,6 +1237,8 @@ export interface components {
             last_cut?: string | null;
             /** @description The server its latest cut was read from (decision 0108, point 5). */
             last_server?: string | null;
+            /** @description How each cut loads it (decision 0109). */
+            load: components["schemas"]["DatasetLoad"];
             name: string;
             /**
              * @description Its silver table in `<name>_silver`; none when it is read from

@@ -3767,11 +3767,38 @@
           }
         }
       },
+      "DatasetLoad": {
+        "type": "object",
+        "description": "How each cut loads a dataset (decision 0109): `snapshot`, the whole\ntable or window, or `incremental`, the days since the last load less\n`overlap_days`, the window read again on the first cut of each\n`reload` period (`weekly`, `monthly`).",
+        "required": [
+          "strategy"
+        ],
+        "properties": {
+          "overlap_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "reload": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "strategy": {
+            "type": "string"
+          }
+        }
+      },
       "DatasetOut": {
         "type": "object",
         "description": "A dataset of the catalog's `main`, and where its mapping reads it\n(decision 0043, point 1): nothing of it if the mapping does not read.",
         "required": [
           "name",
+          "load",
           "fields"
         ],
         "properties": {
@@ -3813,6 +3840,10 @@
               "null"
             ],
             "description": "The server its latest cut was read from (decision 0108, point 5)."
+          },
+          "load": {
+            "$ref": "#/components/schemas/DatasetLoad",
+            "description": "How each cut loads it (decision 0109)."
           },
           "name": {
             "type": "string"

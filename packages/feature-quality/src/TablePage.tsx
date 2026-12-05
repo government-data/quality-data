@@ -167,6 +167,21 @@ const DatasetProperties: Component<{
               ? t("quality:explorer.props.days", { days: props.dataset.window_days })
               : t("quality:explorer.props.wholeTable")}
           </Prop>
+          <Prop name={t("quality:explorer.props.load")}>
+            {props.dataset.load.strategy === "incremental"
+              ? t("quality:explorer.props.incremental", {
+                  days: props.dataset.load.overlap_days ?? 0,
+                })
+              : t("quality:explorer.props.snapshot")}
+            <Show when={props.dataset.load.reload}>
+              {(every) => (
+                <small class="qd-hint">
+                  {" · "}
+                  {t(`quality:explorer.props.reload.${every()}`)}
+                </small>
+              )}
+            </Show>
+          </Prop>
           <Prop name={t("quality:explorer.props.lastRun")}>
             {props.dataset.last_cut ?? t("quality:explorer.props.noRun")}
             <Show when={props.dataset.last_cut && props.dataset.last_server}>

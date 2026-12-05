@@ -30,6 +30,7 @@ const loans: DatasetOut = {
   name: "loans",
   from: { source: "core", schema: "public", table: "loans" },
   bronze: "loans",
+  load: { strategy: "snapshot" },
   fields: [
     { field: "id", column: "ID" },
     { field: "amount", column: "amount" },
@@ -87,7 +88,13 @@ describe("sourceSchemas", () => {
 });
 
 describe("lakeSchemas", () => {
-  const byHand: DatasetOut = { name: "cards", from: null, bronze: "cards", fields: [] };
+  const byHand: DatasetOut = {
+    name: "cards",
+    from: null,
+    bronze: "cards",
+    load: { strategy: "snapshot" },
+    fields: [],
+  };
   const lake = listing([
     { schema: "loans_bronze", name: "loans", columns: [] },
     { schema: "cards_bronze", name: "cards", columns: [] },
@@ -336,6 +343,7 @@ describe("a server's databases (decision 0108)", () => {
     bronze: name,
     silver: null,
     window_days: null,
+    load: { strategy: "snapshot", overlap_days: null, reload: null },
     fields: [],
     last_cut: null,
   });

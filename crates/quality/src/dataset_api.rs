@@ -69,6 +69,8 @@ pub struct DatasetOut {
     /// The days before each cut its extraction reads (decision 0100); none
     /// when it reads the whole table.
     pub window_days: Option<u32>,
+    /// How each cut loads it (decision 0109).
+    pub load: DatasetLoad,
     /// Each field of the mapping and the column it reads.
     pub fields: Vec<FieldColumn>,
     /// Its latest cut's date (`YYYY-MM-DD`); none before its first run
@@ -76,6 +78,27 @@ pub struct DatasetOut {
     pub last_cut: Option<String>,
     /// The server its latest cut was read from (decision 0108, point 5).
     pub last_server: Option<String>,
+}
+
+/// How each cut loads a dataset (decision 0109): `snapshot`, the whole
+/// table or window, or `incremental`, the days since the last load less
+/// `overlap_days`, the window read again on the first cut of each
+/// `reload` period (`weekly`, `monthly`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DatasetLoad {
+    pub strategy: String,
+    pub overlap_days: Option<u32>,
+    pub reload: Option<String>,
+}
+
+impl DatasetLoad {
+    fn snapshot() -> Self {
+        Self {
+            strategy: "snapshot".into(),
+            overlap_days: None,
+            reload: None,
+        }
+    }
 }
 
 /// A source's table: the source by name, its schema if the mapping names
@@ -106,6 +129,7 @@ impl DatasetOut {
                 bronze: None,
                 silver: None,
                 window_days: None,
+                load: DatasetLoad::snapshot(),
                 fields: Vec::new(),
                 last_cut: None,
                 last_server: None,
@@ -117,6 +141,17 @@ impl DatasetOut {
             .as_ref()
             .and_then(|f| f.value.window.as_ref())
             .map(|w| w.days);
+        let load = m.incremental().map_or_else(DatasetLoad::snapshot, |inc| DatasetLoad {
+            strategy: "incremental".into(),
+            overlap_days: Some(inc.overlap_days),
+            reload: inc.reload.map(|r| {
+                match r {
+                    crate::mapping::ReloadEvery::Weekly => "weekly",
+                    crate::mapping::ReloadEvery::Monthly => "monthly",
+                }
+                .to_string()
+            }),
+        });
         let from = m.from.map(|f| {
             let (schema, table) = f.value.schema_and_table();
             DatasetFrom {
@@ -140,6 +175,7 @@ impl DatasetOut {
             bronze: Some(m.source.value),
             silver,
             window_days,
+            load,
             fields,
             last_cut: None,
             last_server: None,

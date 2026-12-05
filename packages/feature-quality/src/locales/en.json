@@ -679,6 +679,13 @@
       "window": "Window",
       "days": "{{days}} days before each cut",
       "wholeTable": "The whole table",
+      "load": "Load",
+      "snapshot": "Whole on each cut",
+      "incremental": "Incremental: what is new since the last cut, reading {{days}} days again",
+      "reload": {
+        "weekly": "the whole window each week",
+        "monthly": "the whole window each month"
+      },
       "lastRun": "Last run",
       "noRun": "No cuts yet",
       "lake": "Lake"

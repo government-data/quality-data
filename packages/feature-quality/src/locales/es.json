@@ -679,6 +679,13 @@
       "window": "Ventana",
       "days": "{{days}} días antes de cada corte",
       "wholeTable": "La tabla completa",
+      "load": "Carga",
+      "snapshot": "Completa en cada corte",
+      "incremental": "Incremental: lo nuevo desde el último corte, releyendo {{days}} días",
+      "reload": {
+        "weekly": "la ventana completa cada semana",
+        "monthly": "la ventana completa cada mes"
+      },
       "lastRun": "Última corrida",
       "noRun": "Sin cortes aún",
       "lake": "Lago"
