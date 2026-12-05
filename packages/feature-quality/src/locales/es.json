@@ -123,7 +123,8 @@
       "refused": "No se pudieron pedir de nuevo las tablas."
     },
     "link": "Vincular una base de datos",
-    "unverified": "Tablas que leen sus datasets, sin verificar hasta que se escriban sus credenciales."
+    "unverified": "Tablas que leen sus datasets, sin verificar hasta que se escriban sus credenciales.",
+    "notListed": "sin listar"
   },
   "cron": {
     "daily": "Todos los días a las {{time}}",

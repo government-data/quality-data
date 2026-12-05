@@ -7,7 +7,14 @@
  * fold them differently.
  */
 
-import type { DatasetOut, ListingView, RulesOut, SourceColumn, SourceTable } from "./api";
+import type {
+  DatabaseView,
+  DatasetOut,
+  ListingView,
+  RulesOut,
+  SourceColumn,
+  SourceTable,
+} from "./api";
 import { validName } from "./sources";
 
 /** What a table or column is: read by a mapping, read by none, or read and no longer listed. */
@@ -365,3 +372,56 @@ export function withDatasets(
 
 /** The datasets read from no source: their bronze tables are the lake's own. */
 export const lakeOnly = (datasets: DatasetOut[]) => datasets.filter((d) => !d.from);
+
+/**
+ * The datasets that read a database of `source`'s server (decision 0108):
+ * `database` (none: the source's own, `own`), as each mapping's full name
+ * says; a name without a database reads the source's own.
+ */
+export function inDatabase(
+  datasets: DatasetOut[],
+  source: string,
+  own: string | undefined,
+  database?: string,
+): DatasetOut[] {
+  return datasets.filter((d) => {
+    const from = d.from;
+    if (!from || from.source !== source) return false;
+    const reads = from.database ?? undefined;
+    if (database === undefined) return !reads || (!!own && same(reads, own));
+    return !!reads && same(reads, database) && !(own && same(reads, own));
+  });
+}
+
+/** A database of a server other than its source's own, as the tree shows it. */
+export interface OtherDatabase {
+  name: string;
+  /** It has a catalog and a listing of its own (opened or mapped). */
+  opened: boolean;
+}
+
+/**
+ * The databases of `source`'s server other than its own (decision 0108):
+ * those its listing found and those opened, and any its datasets name not
+ * listed yet (opened when its source was saved), once each, by name.
+ */
+export function otherDatabases(
+  source: string,
+  own: string | undefined,
+  listed: DatabaseView[],
+  datasets: DatasetOut[],
+): OtherDatabase[] {
+  const out: OtherDatabase[] = [];
+  const add = (name: string, opened: boolean) => {
+    if (own && same(name, own)) return;
+    const there = out.find((d) => same(d.name, name));
+    if (there) there.opened = there.opened || opened;
+    else out.push({ name, opened });
+  };
+  for (const d of listed) if (!d.own) add(d.name, d.opened);
+  for (const d of datasets) {
+    const db = d.from?.source === source ? d.from.database : undefined;
+    if (db) add(db, true);
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}

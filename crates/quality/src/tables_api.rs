@@ -31,6 +31,7 @@ pub fn routes(pool: PgPool) -> Router {
 
 /// Which database of the source's server (decision 0108); none for its own.
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct InDatabase {
     /// A database of the source's server other than its own.
     pub database: Option<String>,

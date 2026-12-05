@@ -123,7 +123,8 @@
       "refused": "The tables could not be asked for again."
     },
     "link": "Link a database",
-    "unverified": "Tables its datasets read, not checked until its credentials are written."
+    "unverified": "Tables its datasets read, not checked until its credentials are written.",
+    "notListed": "not listed"
   },
   "cron": {
     "daily": "Every day at {{time}}",

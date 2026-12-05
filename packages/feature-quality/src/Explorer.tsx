@@ -12,6 +12,8 @@ import { may, me, sourcesApi, type DatasetOut, type DeclaredSource, type SourceV
 import {
   databaseOf,
   filterSchemas,
+  inDatabase,
+  otherDatabases,
   lakeOnly,
   matches,
   readsWhat,
@@ -189,11 +191,18 @@ const ServerBranch: Component<{
         );
         const timer = setInterval(() => onItsWay(listing()) && void refetch(), POLL_MS);
         onCleanup(() => clearInterval(timer));
+        // Its server's other databases (decision 0108), asked as its listings are.
+        const [found] = createResource(listings, () =>
+          sourcesApi.databases(props.source.name).catch(() => []),
+        );
+        const others = () =>
+          otherDatabases(props.source.name, database, found() ?? [], props.datasets);
+        const own = () => inDatabase(props.datasets, props.source.name, database);
         const schemas = () =>
           withDatasets(
-            listing() ? sourceSchemas(props.source.name, listing()!, props.datasets) : [],
+            listing() ? sourceSchemas(props.source.name, listing()!, own()) : [],
             props.source.name,
-            props.datasets,
+            own(),
           );
         const tree = () => (
           <Schemas
@@ -218,12 +227,105 @@ const ServerBranch: Component<{
             <InDatabase id={props.source.name} database={database}>
               {tree}
             </InDatabase>
+            <For each={others()}>
+              {(db) => (
+                <DatabaseBranch
+                  source={props.source.name}
+                  own={database}
+                  database={db.name}
+                  opened={db.opened}
+                  datasets={props.datasets}
+                  query={props.query}
+                  pipelines={props.pipelines}
+                  onMap={props.onMap}
+                />
+              )}
+            </For>
           </>
         );
       }}
     </Branch>
   );
 };
+
+/**
+ * Another database of a source's server (decision 0108): its schemas and
+ * tables from its own listing, each dataset in place of the table it reads;
+ * one never opened says so, and opening it lists it (its catalog made).
+ */
+const DatabaseBranch: Component<{
+  source: string;
+  own?: string;
+  database: string;
+  opened: boolean;
+  datasets: DatasetOut[];
+  query: string;
+  pipelines: boolean;
+  onMap: (table: string) => void;
+}> = (props) => (
+  <Branch
+    id={`${props.source}/+db/${props.database}`}
+    class="qd-tree-schema"
+    label={
+      <span>
+        <span class="qd-tree-icon">
+          <SourcesNavIcon size={14} />
+        </span>
+        <span class="qd-mono">{props.database}</span>
+        <Show when={!props.opened}>
+          <span class="qd-pill">{t("quality:sources.notListed")}</span>
+        </Show>
+      </span>
+    }
+  >
+    {() => {
+      const [refused, setRefused] = createSignal(false);
+      const ask = async () => {
+        setRefused(false);
+        try {
+          await sourcesApi.listTables(props.source, props.database);
+          listingsChanged();
+        } catch {
+          setRefused(true);
+        }
+      };
+      const [listing, { refetch }] = createResource(listings, () =>
+        sourcesApi.tables(props.source, props.database),
+      );
+      // Opened for the first time: listed now.
+      if (!props.opened) void ask();
+      const timer = setInterval(() => onItsWay(listing()) && void refetch(), POLL_MS);
+      onCleanup(() => clearInterval(timer));
+      const mine = () => inDatabase(props.datasets, props.source, props.own, props.database);
+      const schemas = () =>
+        withDatasets(
+          listing() ? sourceSchemas(props.source, listing()!, mine()) : [],
+          props.source,
+          mine(),
+        );
+      return (
+        <>
+          <li class="qd-tree-note">
+            <LoadFailed when={listing.error} />
+            <Show when={listing()}>{(l) => <ListingStatus listing={l()} />}</Show>
+            <Show when={refused()}>
+              <p class="qd-error">{t("quality:sources.tables.refused")}</p>
+            </Show>
+          </li>
+          <Schemas
+            schemas={schemas()}
+            shown={keptBy(schemas(), props.query)}
+            source={props.source}
+            datasets={props.datasets}
+            query={props.query}
+            pipelines={props.pipelines}
+            onMap={(table) => props.onMap(`${props.database}.${table}`)}
+          />
+        </>
+      );
+    }}
+  </Branch>
+);
 
 /**
  * A server's name in the tree (decision 0108): its host once an

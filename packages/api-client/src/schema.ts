@@ -5008,13 +5008,14 @@ export interface operations {
     };
     quality_source_tables: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A database of the source's server other than its own. */
+                database?: string;
+            };
             header?: never;
             path: {
                 /** @description The source's name */
                 name: string;
-                /** @description A database of the source's server other than its own. */
-                database: string | null;
             };
             cookie?: never;
         };
@@ -5054,13 +5055,14 @@ export interface operations {
     };
     quality_list_source_tables: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A database of the source's server other than its own. */
+                database?: string;
+            };
             header?: never;
             path: {
                 /** @description The source's name */
                 name: string;
-                /** @description A database of the source's server other than its own. */
-                database: string | null;
             };
             cookie?: never;
         };

@@ -12,6 +12,8 @@ import {
   newDataset,
   datasetName,
   fullName,
+  inDatabase,
+  otherDatabases,
   propertiesPath,
   sourceSchemas,
   withDatasets,
@@ -323,6 +325,47 @@ describe("a dataset's derived fields", () => {
     expect(columnsOf(table, loans, declared).derived).toEqual([
       { field: "edad", from: ["birth"], rules: [{ id: "R1", file: "loans.yaml", also: [] }] },
       { field: "years", from: ["opened"], rules: [] },
+    ]);
+  });
+});
+
+describe("a server's databases (decision 0108)", () => {
+  const reads = (name: string, database?: string): DatasetOut => ({
+    name,
+    from: { source: "ms", database: database ?? null, schema: "dbo", table: name },
+    bronze: name,
+    silver: null,
+    window_days: null,
+    fields: [],
+    last_cut: null,
+  });
+  const clients = reads("clientes", "DMTransaccional");
+  const loose = reads("loose");
+  const advisors = reads("asesores", "DMBdAgencias");
+  const all = [
+    clients,
+    loose,
+    advisors,
+    { ...reads("other"), from: { ...reads("other").from!, source: "pg" } },
+  ];
+  it("place each dataset in the database its full name names, the source's own by default", () => {
+    expect(inDatabase(all, "ms", "dmtransaccional").map((d) => d.name)).toEqual([
+      "clientes",
+      "loose",
+    ]);
+    expect(inDatabase(all, "ms", "DMTransaccional", "DMBdAgencias").map((d) => d.name)).toEqual([
+      "asesores",
+    ]);
+    expect(inDatabase(all, "ms", "DMTransaccional", "DMTransaccional")).toEqual([]);
+  });
+  it("list the other databases found, opened or named, once each", () => {
+    const found = [
+      { name: "DMTransaccional", own: true, opened: true },
+      { name: "DMContable", own: false, opened: false },
+    ];
+    expect(otherDatabases("ms", "DMTransaccional", found, all)).toEqual([
+      { name: "DMBdAgencias", opened: true },
+      { name: "DMContable", opened: false },
     ]);
   });
 });

@@ -2998,14 +2998,11 @@
           },
           {
             "name": "database",
-            "in": "path",
+            "in": "query",
             "description": "A database of the source's server other than its own.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
@@ -3049,14 +3046,11 @@
           },
           {
             "name": "database",
-            "in": "path",
+            "in": "query",
             "description": "A database of the source's server other than its own.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],
