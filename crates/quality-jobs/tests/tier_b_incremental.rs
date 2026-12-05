@@ -25,6 +25,7 @@ use stand_in::runner::{rows, run_bundle, url};
 const ADMIN: &str = "qd-quality";
 const FIRST: &str = "0b9c6a1e-0000-4000-8000-0000000001b1";
 const SECOND: &str = "0b9c6a1e-0000-4000-8000-0000000001b2";
+const THIRD: &str = "0b9c6a1e-0000-4000-8000-0000000001b3";
 
 const MAPPING: &str = "dataset: tx
 source: tx
@@ -102,6 +103,18 @@ async fn setup(base: &str) {
 
 /// Extract and derive `cut` as load `run`, reading the `days` before it.
 async fn load(base: &str, mapping: &Mapping, run: &str, cut: &str, days: u32) {
+    load_also(base, mapping, run, cut, days, &[]).await;
+}
+
+/// [`load`] reading `also` too: days a fingerprint found changed.
+async fn load_also(
+    base: &str,
+    mapping: &Mapping,
+    run: &str,
+    cut: &str,
+    days: u32,
+    also: &[(Cut, Cut)],
+) {
     let listed = listed();
     let input = ExtractInput {
         source: TablePath {
@@ -115,7 +128,7 @@ async fn load(base: &str, mapping: &Mapping, run: &str, cut: &str, days: u32) {
         window: Some(SourceWindow {
             column: "fecha",
             days,
-            also: &[],
+            also,
         }),
     };
     let x = extract(&job(run, "extract", Some(cut), None), &input).unwrap();
@@ -237,7 +250,7 @@ async fn an_incremental_cut_reads_its_days_and_its_window_holds_each_row_once() 
         first: first2,
         until: until2,
     };
-    let across = pieces(day("2026-12-07"), 10, &[loaded1, loaded2]);
+    let across = pieces(day("2026-12-07"), 10, &[loaded1.clone(), loaded2.clone()]);
     let tp = trino_pieces(&across);
     let cut = Cut::parse("2026-12-07").unwrap();
     let snapshot = rows(
@@ -311,4 +324,89 @@ async fn an_incremental_cut_reads_its_days_and_its_window_holds_each_row_once() 
     )
     .await;
     assert_eq!(results, [[json!("A1"), json!(10), json!(1)]]);
+
+    // An audit corrects 11-29 (its amount removed) and deletes the late
+    // row of 11-28 at the source: the fingerprint finds both days changed
+    // and the third cut (12-08) reads them again besides its own days.
+    // (The memory connector modifies no row: the table is made again.)
+    for sql in [
+        "CREATE TABLE memory.ops.tx_next AS SELECT id, fecha, \
+         CASE WHEN id = 10 THEN CAST(NULL AS double) ELSE valor END AS valor \
+         FROM memory.ops.tx WHERE id <> 11",
+        "DROP TABLE memory.ops.tx",
+        "ALTER TABLE memory.ops.tx_next RENAME TO memory.ops.tx",
+    ] {
+        rows(&base, ADMIN, sql).await;
+    }
+    let (first3, until3) = next_range(day("2026-12-08"), &inc, &[loaded1.clone(), loaded2.clone()]);
+    assert_eq!((first3, until3), (day("2026-12-05"), day("2026-12-08")));
+    let c = |s: &str| Cut::parse(s).unwrap();
+    let corrected = [
+        (c("2026-11-28"), c("2026-11-29")),
+        (c("2026-11-29"), c("2026-11-30")),
+    ];
+    load_also(&base, &mapping, THIRD, "2026-12-08", 3, &corrected).await;
+    let read3 = rows(
+        &base,
+        ADMIN,
+        &format!("SELECT count(*) FROM lake.tx_bronze.tx WHERE _load = '{THIRD}'"),
+    )
+    .await;
+    assert_eq!(read3, [[json!(4)]], "11-28, 11-29, 12-05 and 12-06");
+    let range = |first: &str, until: &str| Loaded {
+        cut: day("2026-12-08"),
+        load: Some(THIRD.into()),
+        first: day(first),
+        until: day(until),
+    };
+    let loaded = [
+        loaded1,
+        loaded2,
+        range("2026-12-05", "2026-12-08"),
+        range("2026-11-28", "2026-11-29"),
+        range("2026-11-29", "2026-11-30"),
+    ];
+    let tp = trino_pieces(&pieces(day("2026-12-08"), 10, &loaded));
+    let cut8 = Cut::parse("2026-12-08").unwrap();
+    let snapshot = rows(
+        &base,
+        ADMIN,
+        &trino::current_snapshot(&lake("tx_silver")).unwrap(),
+    )
+    .await[0][0]
+        .as_i64()
+        .unwrap();
+    let relation = trino::accepted(
+        &Pinned {
+            table: lake("tx_silver"),
+            snapshot,
+        },
+        &Accepted {
+            cut: &cut8,
+            load: Some(THIRD),
+            across: Some(
+                Window {
+                    field: "Day",
+                    column: "fecha",
+                    pieces: &tp,
+                }
+                .silver(),
+            ),
+        },
+    )
+    .unwrap();
+    let seen = rows(
+        &base,
+        ADMIN,
+        &format!(
+            "SELECT count(*), count(DISTINCT \"Id\"), count_if(\"Amount\" IS NULL), \
+             count_if(\"Id\" = '11') FROM {relation} s"
+        ),
+    )
+    .await;
+    assert_eq!(
+        seen,
+        [[json!(8), json!(8), json!(1), json!(0)]],
+        "11-28 to 12-07: the deleted row gone, the corrected amount read"
+    );
 }
