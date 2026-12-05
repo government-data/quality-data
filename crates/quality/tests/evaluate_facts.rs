@@ -492,7 +492,7 @@ async fn an_incremental_cut_is_read_across_its_loads() {
     for (cut, n) in [("2026-11-30", 2), ("2026-12-07", 3)] {
         let previous = loaded(&app, "tx", day(cut), 10).await.unwrap();
         let range = next_range(day(cut), &inc, &previous);
-        quality::load_window::record(&app, job(n).parse().unwrap(), "tx", day(cut), range)
+        quality::load_window::record(&app, job(n).parse().unwrap(), "tx", day(cut), &[range])
             .await
             .unwrap();
     }

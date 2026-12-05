@@ -192,6 +192,7 @@ mod tests {
             window: Some(SourceWindow {
                 column: "FechaProceso",
                 days: 365,
+                also: &[],
             }),
         };
         let job = Job {

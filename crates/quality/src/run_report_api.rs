@@ -240,6 +240,19 @@ async fn report(
     if kind == "tables" && r.state == RunState::Done {
         listed(&mut tx, &run, source.as_deref(), &r).await?;
     }
+    if let (crate::bundle::FINGERPRINT, RunState::Done, Some(dataset), Some(cut)) =
+        (kind.as_str(), r.state, dataset.as_deref(), cut)
+    {
+        let job = uuid::Uuid::parse_str(&run)
+            .map_err(|_| refused(StatusCode::BAD_REQUEST, "invalid_run"))?;
+        let rows = rows_of(&r, crate::load_window::FINGERPRINTS)
+            .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "fingerprints_missing"))?;
+        let days = crate::load_window::fingerprints_from_rows(rows)
+            .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "fingerprints_invalid"))?;
+        crate::load_window::store_fingerprints(&mut tx, job, dataset, cut, &days)
+            .await
+            .map_err(internal)?;
+    }
     let indexed = matches!(kind.as_str(), "evaluate" | "backfill") && r.state == RunState::Done;
     if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
         index(&mut tx, &run, dataset, cut, &b, &r).await?;

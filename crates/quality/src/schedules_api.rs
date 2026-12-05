@@ -237,17 +237,23 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
         parameters: of_cut.clone(),
         setup: None,
     };
-    let mut steps = vec![
-        Step {
-            kind: "prepare".into(),
-            parameters: json!({ "dataset": dataset }),
-            setup: Some(Setup {
-                key: format!("dataset:{dataset}"),
-                fingerprint: columns_fingerprint(mapping),
-            }),
-        },
-        step("extract"),
-    ];
+    let mut steps = vec![Step {
+        kind: "prepare".into(),
+        parameters: json!({ "dataset": dataset }),
+        setup: Some(Setup {
+            key: format!("dataset:{dataset}"),
+            fingerprint: columns_fingerprint(mapping),
+        }),
+    }];
+    // A source's fingerprint per day before an incremental extract that
+    // takes corrections by it (decision 0109).
+    if mapping
+        .incremental()
+        .is_some_and(|i| i.corrections == crate::mapping::Corrections::Fingerprint)
+    {
+        steps.push(step(crate::bundle::FINGERPRINT));
+    }
+    steps.push(step("extract"));
     if crate::layers::silver(mapping).is_some() {
         steps.push(step("derive"));
     }
@@ -317,6 +323,23 @@ mod tests {
         assert_eq!(
             steps[1].parameters,
             json!({"dataset": "loans", "cut": "2026-10-31"})
+        );
+        // Decision 0109: an incremental load taking corrections by
+        // fingerprint reads the source's days first.
+        let printed = Mapping::parse(
+            "dataset: tx\nsource: tx\nfrom: { source: sqlserver, table: dbo.tx, \
+             window: { field: Day, days: 30 }, \
+             load: { strategy: incremental, corrections: fingerprint } }\nfields:\n  \
+             Day: { column: fecha, type: date }\n",
+        )
+        .unwrap();
+        let kinds: Vec<String> = cut_steps("tx", "2026-12-07", &printed, false)
+            .into_iter()
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            ["prepare", "fingerprint", "extract", "derive", "evaluate"]
         );
         // Read from bronze (decision 0061, point 2): no silver to derive.
         let bronze_only = Mapping::parse(

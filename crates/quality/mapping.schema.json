@@ -59,6 +59,11 @@
           "description": "A correction is a new row with its own date: nothing to detect.",
           "type": "string",
           "const": "reversal"
+        },
+        {
+          "description": "Rows are rewritten or deleted in place: each cut compares the\nsource's rows and hash per day of the window with the last\naccepted load's and reads again the days that differ (SQL Server).",
+          "type": "string",
+          "const": "fingerprint"
         }
       ]
     },

@@ -170,6 +170,7 @@ impl JobCompiler for TrinoJobs {
             "prepare" => self.prepare(j).await,
             "maintain" => self.maintain(j).await,
             "extract" => self.extract(j).await,
+            quality::bundle::FINGERPRINT => self.fingerprint(j).await,
             "derive" => self.derive(j, job).await,
             quality::bundle::DOMAINS => self.domains(j, job).await,
             quality::bundle::DIRECTORY => self.directory(j, job).await,
@@ -385,9 +386,13 @@ impl TrinoJobs {
         };
         let split = columns::split_key(&mapping, &columns).map(|k| (k, extract_ranges()));
         let mut window = columns::window(&mapping, &columns).map_err(CompileRefused)?;
+        let mut also: Vec<(quality_rules_trino::Cut, quality_rules_trino::Cut)> = Vec::new();
         // An incremental load reads only its days (decision 0109): from the
         // last accepted load less the overlap to the cut, a window that ends
-        // where every cut's does. The days are recorded for its readers.
+        // where every cut's does, and, taking corrections by fingerprint,
+        // each earlier day of the window the source changed since its last
+        // accepted load. The days are recorded for its readers, the
+        // corrected ones for the dataset's history.
         if let (Some(inc), Some(cut), Some(w)) = (mapping.incremental(), j.cut, window.as_mut()) {
             let cut: chrono::NaiveDate =
                 cut.parse().map_err(|_| CompileRefused("job_incomplete"))?;
@@ -396,10 +401,44 @@ impl TrinoJobs {
                 .await
                 .map_err(database)?;
             let (first, until) = quality::load_window::next_range(cut, &inc, &previous);
-            quality::load_window::record(&self.pool, run, dataset, cut, (first, until))
+            let mut ranges = vec![(first, until)];
+            if inc.corrections == quality::mapping::Corrections::Fingerprint {
+                let prints = quality::load_window::fingerprints(&self.pool, dataset, cut, inc.days)
+                    .await
+                    .map_err(database)?;
+                if let Some((before, now, seen)) = prints {
+                    let window_first = cut - chrono::Days::new(inc.days.into());
+                    let changed = quality::load_window::changed_days(
+                        (&before, seen),
+                        &now,
+                        (window_first, first),
+                    );
+                    quality::load_window::record_corrections(
+                        &self.pool, run, dataset, cut, &changed,
+                    )
+                    .await
+                    .map_err(database)?;
+                    ranges.extend(
+                        changed
+                            .iter()
+                            .map(|(d, _, _)| (*d, *d + chrono::Days::new(1))),
+                    );
+                }
+            }
+            quality::load_window::record(&self.pool, run, dataset, cut, &ranges)
                 .await
                 .map_err(database)?;
+            let date = |d: chrono::NaiveDate| {
+                quality_rules_trino::Cut::parse(&d.format("%Y-%m-%d").to_string())
+                    .map_err(|_| CompileRefused("internal"))
+            };
+            for (a, b) in &ranges[1..] {
+                also.push((date(*a)?, date(*b)?));
+            }
             w.days = u32::try_from((until - first).num_days()).unwrap_or(inc.days);
+        }
+        if let Some(w) = window.as_mut() {
+            w.also = &also;
         }
         let input = ExtractInput {
             source,
@@ -409,6 +448,65 @@ impl TrinoJobs {
             window,
         };
         quality_jobs::extract(&j, &input).map_err(refused)
+    }
+
+    /// A fingerprint of the dataset's source per day of its window, before
+    /// an incremental extract taking corrections by it (decision 0109):
+    /// SQL Server only, the source's mapped columns hashed.
+    async fn fingerprint(&self, j: Job<'_>) -> Result<Bundle, CompileRefused> {
+        let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
+        let (mapping, commit) = self.mapping(dataset).await?;
+        let inc = mapping
+            .incremental()
+            .filter(|i| i.corrections == quality::mapping::Corrections::Fingerprint)
+            .ok_or(CompileRefused("no_fingerprint"))?;
+        let from = mapping
+            .from
+            .as_ref()
+            .ok_or(CompileRefused("mapping_has_no_source"))?;
+        let driver: Option<String> =
+            sqlx::query_scalar("SELECT driver FROM quality.sources WHERE name = $1")
+                .bind(&from.value.source)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(database)?;
+        if driver.as_deref() != Some("sqlserver") {
+            return Err(CompileRefused("fingerprint_not_supported"));
+        }
+        let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
+        let columns = columns::mapped(&mapping, listed);
+        let (schema, table) = from.value.schema_and_table();
+        let schema = schema.ok_or(CompileRefused("source_table_has_no_schema"))?;
+        let key = quality::source_catalog::key_of(
+            &self.pool,
+            &from.value.source,
+            from.value.database(),
+            false,
+        )
+        .await
+        .map_err(database)?
+        .ok_or(CompileRefused("source_database_not_listed"))?;
+        let column = columns
+            .iter()
+            .find(|(n, _)| quality::mapping::same_name(inc.column, n))
+            .map(|(n, _)| n.as_str())
+            .ok_or(CompileRefused("window_column_not_listed"))?;
+        let names: Vec<&str> = columns.iter().map(|(n, _)| n.as_str()).collect();
+        let j = Job {
+            catalog_commit: Some(&commit),
+            ..j
+        };
+        let input = quality_jobs::FingerprintInput {
+            source: TablePath {
+                catalog: format!("src_{key}"),
+                namespace: schema.to_owned(),
+                table: table.to_owned(),
+            },
+            column,
+            columns: &names,
+            days: inc.days,
+        };
+        quality_jobs::fingerprint(&j, &input).map_err(refused)
     }
 
     /// A prepare from the dataset's mapping at the catalog's `main` now.

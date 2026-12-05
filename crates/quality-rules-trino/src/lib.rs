@@ -13,6 +13,7 @@ mod domains;
 mod extract;
 mod field_quality;
 mod findings;
+mod fingerprint;
 mod gold;
 mod gold_advisors;
 mod gold_campaigns;
@@ -60,6 +61,7 @@ pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS
 pub use findings::{
     finding_groups, findings, findings_parts, queues, Findings, FINDINGS_TERMS_PER_STATEMENT,
 };
+pub use fingerprint::{source_fingerprints, FINGERPRINT_COLUMNS};
 pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
 pub use gold_advisors::{
     advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,

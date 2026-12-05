@@ -29,6 +29,10 @@ pub const DOMAINS: &str = "domains";
 /// evaluate, its values reads as its own user, `job_directory_<dataset>`.
 pub const DIRECTORY: &str = "directory";
 
+/// The kind that reads a source's rows and hash per day before an
+/// incremental extract taking corrections by them (decision 0109).
+pub const FINGERPRINT: &str = "fingerprint";
+
 /// The JWS `typ` of a bundle, so no other token passes for one.
 pub const BUNDLE_TYP: &str = "qd-bundle+jwt";
 

@@ -30,7 +30,10 @@ const NAMES: [&str; 2] = ["user", "password"];
 
 /// The kinds whose bundles read a source.
 fn reads_source(kind: &str) -> bool {
-    matches!(kind, "extract" | "tables" | "records" | "map")
+    matches!(
+        kind,
+        "extract" | "tables" | "records" | "map" | crate::bundle::FINGERPRINT
+    )
 }
 
 /// A source's extra credentials: kept in the job runner's memory only.

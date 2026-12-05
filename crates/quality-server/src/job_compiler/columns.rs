@@ -48,7 +48,11 @@ pub(super) fn window<'a>(
     if ty != "date" && !ty.starts_with("timestamp") {
         return Err("window_column_not_a_date");
     }
-    Ok(Some(SourceWindow { column: name, days }))
+    Ok(Some(SourceWindow {
+        column: name,
+        days,
+        also: &[],
+    }))
 }
 
 #[cfg(test)]

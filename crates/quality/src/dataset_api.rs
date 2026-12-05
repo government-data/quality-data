@@ -141,17 +141,19 @@ impl DatasetOut {
             .as_ref()
             .and_then(|f| f.value.window.as_ref())
             .map(|w| w.days);
-        let load = m.incremental().map_or_else(DatasetLoad::snapshot, |inc| DatasetLoad {
-            strategy: "incremental".into(),
-            overlap_days: Some(inc.overlap_days),
-            reload: inc.reload.map(|r| {
-                match r {
-                    crate::mapping::ReloadEvery::Weekly => "weekly",
-                    crate::mapping::ReloadEvery::Monthly => "monthly",
-                }
-                .to_string()
-            }),
-        });
+        let load = m
+            .incremental()
+            .map_or_else(DatasetLoad::snapshot, |inc| DatasetLoad {
+                strategy: "incremental".into(),
+                overlap_days: Some(inc.overlap_days),
+                reload: inc.reload.map(|r| {
+                    match r {
+                        crate::mapping::ReloadEvery::Weekly => "weekly",
+                        crate::mapping::ReloadEvery::Monthly => "monthly",
+                    }
+                    .to_string()
+                }),
+            });
         let from = m.from.map(|f| {
             let (schema, table) = f.value.schema_and_table();
             DatasetFrom {

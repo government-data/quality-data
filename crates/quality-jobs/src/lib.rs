@@ -14,6 +14,7 @@ mod evaluate_advisors;
 mod evaluate_charts;
 mod evaluate_rows;
 mod extract;
+mod fingerprint;
 mod gold;
 mod install;
 mod maintain;
@@ -35,6 +36,7 @@ pub use evaluate::{
     evaluate, AtSnapshots, EvaluateInput, ReferencePin, INDEX_RULES, INDEX_SUMMARY,
 };
 pub use extract::{extract, ExtractInput};
+pub use fingerprint::{fingerprint, FingerprintInput, FINGERPRINTS, MAX_FINGERPRINT_DAYS};
 pub use gold::{retract, slas, RetractInput, SlasInput};
 pub use install::{gold_layout, install, FINDINGS_KEY};
 pub use maintain::{maintain, maintain_gold, MaintainInput};

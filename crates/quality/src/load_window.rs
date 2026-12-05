@@ -133,27 +133,191 @@ pub async fn loaded(
         .collect())
 }
 
-/// Records what the extraction `run` of `dataset`'s `cut` reads.
+/// Records what the extraction `run` of `dataset`'s `cut` reads: its
+/// ranges, replacing any an earlier compile of the run recorded.
 pub async fn record(
     pool: &PgPool,
     run: uuid::Uuid,
     dataset: &str,
     cut: NaiveDate,
-    (first, until): (NaiveDate, NaiveDate),
+    ranges: &[(NaiveDate, NaiveDate)],
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO quality.load_ranges (run, dataset, cut, first, until) \
-         VALUES ($1, $2, $3, $4, $5) \
-         ON CONFLICT (run) DO UPDATE SET first = EXCLUDED.first, until = EXCLUDED.until",
-    )
-    .bind(run)
-    .bind(dataset)
-    .bind(cut)
-    .bind(first)
-    .bind(until)
-    .execute(pool)
-    .await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM quality.load_ranges WHERE run = $1")
+        .bind(run)
+        .execute(&mut *tx)
+        .await?;
+    for (first, until) in ranges {
+        sqlx::query(
+            "INSERT INTO quality.load_ranges (run, dataset, cut, first, until) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(run)
+        .bind(dataset)
+        .bind(cut)
+        .bind(first)
+        .bind(until)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
+}
+
+/// The days of `dataset`'s fingerprint of `cut` (its latest done
+/// `fingerprint` run) and of its last accepted cut before it with one,
+/// the window that one covered: what [`changed_days`] compares.
+pub async fn fingerprints(
+    pool: &PgPool,
+    dataset: &str,
+    cut: NaiveDate,
+    days: u32,
+) -> Result<Option<(Vec<DayPrint>, Vec<DayPrint>, (NaiveDate, NaiveDate))>, sqlx::Error> {
+    let latest = |before: bool| {
+        format!(
+            "SELECT f.run, f.cut FROM quality.load_fingerprints f \
+             JOIN quality.job_reports r ON r.run = f.run::text AND r.state = 'done' \
+             WHERE f.dataset = $1 AND f.cut {} $2 \
+             ORDER BY f.cut DESC, r.received_at DESC LIMIT 1",
+            if before { "<" } else { "=" }
+        )
+    };
+    let now: Option<(uuid::Uuid, NaiveDate)> = sqlx::query_as(&latest(false))
+        .bind(dataset)
+        .bind(cut)
+        .fetch_optional(pool)
+        .await?;
+    let before: Option<(uuid::Uuid, NaiveDate)> = sqlx::query_as(&latest(true))
+        .bind(dataset)
+        .bind(cut)
+        .fetch_optional(pool)
+        .await?;
+    let (Some((now, _)), Some((before, then))) = (now, before) else {
+        return Ok(None);
+    };
+    let read = |run: uuid::Uuid| async move {
+        let rows: Vec<(NaiveDate, i64, i64)> = sqlx::query_as(
+            "SELECT day, row_count, fingerprint FROM quality.load_fingerprints WHERE run = $1",
+        )
+        .bind(run)
+        .fetch_all(pool)
+        .await?;
+        Ok::<_, sqlx::Error>(
+            rows.into_iter()
+                .map(|(day, rows, hash)| DayPrint { day, rows, hash })
+                .collect::<Vec<_>>(),
+        )
+    };
+    Ok(Some((
+        read(before).await?,
+        read(now).await?,
+        (window_first(then, days), then),
+    )))
+}
+
+/// Keeps the days `run` reads again because the source changed them.
+pub async fn record_corrections(
+    pool: &PgPool,
+    run: uuid::Uuid,
+    dataset: &str,
+    cut: NaiveDate,
+    changed: &[(NaiveDate, i64, i64)],
+) -> Result<(), sqlx::Error> {
+    for (day, before, after) in changed {
+        sqlx::query(
+            "INSERT INTO quality.load_corrections (run, dataset, cut, day, rows_before, rows_after) \
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (run, day) DO NOTHING",
+        )
+        .bind(run)
+        .bind(dataset)
+        .bind(cut)
+        .bind(day)
+        .bind(before)
+        .bind(after)
+        .execute(pool)
+        .await?;
+    }
     Ok(())
+}
+
+/// The id of a `fingerprint` job's read (quality-jobs' `FINGERPRINTS`).
+pub const FINGERPRINTS: &str = "fingerprints";
+
+/// A source's rows and hash on one day (decision 0109, `corrections:
+/// fingerprint`), as its own engine computed them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DayPrint {
+    pub day: NaiveDate,
+    pub rows: i64,
+    pub hash: i64,
+}
+
+/// A fingerprint's rows (`day`, `row_count`, `fingerprint`); `None` when
+/// one is not that shape.
+pub fn fingerprints_from_rows(rows: &[Vec<serde_json::Value>]) -> Option<Vec<DayPrint>> {
+    let int = |v: &serde_json::Value| v.as_i64().or_else(|| v.as_str()?.parse().ok());
+    rows.iter()
+        .map(|r| match r.as_slice() {
+            [d, n, h] => Some(DayPrint {
+                day: d.as_str()?.parse().ok()?,
+                rows: int(n)?,
+                hash: int(h)?,
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Keeps a fingerprint job's days.
+pub async fn store_fingerprints(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    run: uuid::Uuid,
+    dataset: &str,
+    cut: NaiveDate,
+    days: &[DayPrint],
+) -> Result<(), sqlx::Error> {
+    for d in days {
+        sqlx::query(
+            "INSERT INTO quality.load_fingerprints (run, dataset, cut, day, row_count, fingerprint) \
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (run, day) DO NOTHING",
+        )
+        .bind(run)
+        .bind(dataset)
+        .bind(cut)
+        .bind(d.day)
+        .bind(d.rows)
+        .bind(d.hash)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// The days of `[first, until)` whose fingerprint `now` differs from
+/// `before`, which covered `seen` (its window): changed rows, rows added
+/// (to an empty day too) or the day emptied, with their rows before and
+/// after. A day `before` did not cover is not a correction: its rows were
+/// never loaded by it.
+pub fn changed_days(
+    (before, seen): (&[DayPrint], (NaiveDate, NaiveDate)),
+    now: &[DayPrint],
+    (first, until): (NaiveDate, NaiveDate),
+) -> Vec<(NaiveDate, i64, i64)> {
+    use std::collections::BTreeMap;
+    let index = |v: &[DayPrint]| -> BTreeMap<NaiveDate, (i64, i64)> {
+        v.iter().map(|d| (d.day, (d.rows, d.hash))).collect()
+    };
+    let (b, n) = (index(before), index(now));
+    let mut out = Vec::new();
+    let mut day = first.max(seen.0);
+    while day < until.min(seen.1) {
+        let old = b.get(&day).copied().unwrap_or((0, 0));
+        let new = n.get(&day).copied().unwrap_or((0, 0));
+        if old != new {
+            out.push((day, old.0, new.0));
+        }
+        day = day.succ_opt().unwrap_or(until);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -171,6 +335,7 @@ mod tests {
             days,
             overlap_days,
             reload,
+            corrections: crate::mapping::Corrections::Reversal,
         }
     }
 
@@ -269,6 +434,56 @@ mod tests {
             pieces(d("2026-11-30"), 5, &loaded),
             vec![l("2026-11-30", "a", "2026-11-25", "2026-11-30")]
         );
+    }
+
+    #[test]
+    fn a_day_whose_fingerprint_changed_is_read_again() {
+        let p = |day: &str, rows: i64, hash: i64| DayPrint {
+            day: d(day),
+            rows,
+            hash,
+        };
+        let before = [
+            p("2026-03-13", 5, 11),
+            p("2026-03-14", 3, 22),
+            p("2026-03-15", 2, 33),
+        ];
+        let now = [
+            p("2026-03-13", 5, 11), // unchanged
+            p("2026-03-14", 3, 99), // a value corrected
+            // 03-15 emptied; 03-16 was empty and got a row.
+            p("2026-03-16", 1, 44),
+            p("2026-03-20", 1, 55), // after what the earlier load saw
+        ];
+        let seen = (d("2026-03-10"), d("2026-03-17"));
+        assert_eq!(
+            changed_days((&before, seen), &now, (d("2026-03-01"), d("2026-03-30"))),
+            vec![
+                (d("2026-03-14"), 3, 3),
+                (d("2026-03-15"), 2, 0),
+                (d("2026-03-16"), 0, 1)
+            ]
+        );
+        // Only the days asked.
+        assert_eq!(
+            changed_days((&before, seen), &now, (d("2026-03-15"), d("2026-03-16"))).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn a_fingerprints_rows_are_its_days() {
+        use serde_json::json;
+        let rows = vec![vec![json!("2026-03-14"), json!(3), json!("-42")]];
+        assert_eq!(
+            fingerprints_from_rows(&rows),
+            Some(vec![DayPrint {
+                day: d("2026-03-14"),
+                rows: 3,
+                hash: -42
+            }])
+        );
+        assert_eq!(fingerprints_from_rows(&[vec![json!("x")]]), None);
     }
 
     #[test]

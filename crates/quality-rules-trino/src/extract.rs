@@ -186,6 +186,10 @@ pub struct SourceWindow<'a> {
     /// The source's column, as its listing names it.
     pub column: &'a str,
     pub days: u32,
+    /// Other days read as well, each from its first day (included) to its
+    /// end (left out): an incremental load's days whose fingerprint
+    /// changed at the source (decision 0109).
+    pub also: &'a [(Cut, Cut)],
 }
 
 /// What an extract reads: a source's table, and its window if it has one.
@@ -223,7 +227,14 @@ impl<'a> Source<'a> {
             .days_before(w.days)
             .ok_or_else(|| quality_rules_sql::Error::BadDate(cut.as_str().to_owned()))?;
         let c = quoted(w.column)?;
-        let predicate = format!("{c} >= {} AND {c} < {}", first.literal(), cut.literal());
+        let range = |a: &Cut, b: &Cut| format!("{c} >= {} AND {c} < {}", a.literal(), b.literal());
+        let predicate = if w.also.is_empty() {
+            range(&first, cut)
+        } else {
+            let mut ranges = vec![format!("({})", range(&first, cut))];
+            ranges.extend(w.also.iter().map(|(a, b)| format!("({})", range(a, b))));
+            format!("({})", ranges.join(" OR "))
+        };
         Ok((from, Some(predicate)))
     }
 }

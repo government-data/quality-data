@@ -87,6 +87,10 @@ pub enum Corrections {
     /// A correction is a new row with its own date: nothing to detect.
     #[default]
     Reversal,
+    /// Rows are rewritten or deleted in place: each cut compares the
+    /// source's rows and hash per day of the window with the last
+    /// accepted load's and reads again the days that differ (SQL Server).
+    Fingerprint,
 }
 
 /// The whole window read again on the first cut of each period.
@@ -114,6 +118,7 @@ pub struct Incremental<'a> {
     pub days: u32,
     pub overlap_days: u32,
     pub reload: Option<ReloadEvery>,
+    pub corrections: Corrections,
 }
 
 impl ReadFrom {
@@ -479,6 +484,7 @@ impl Mapping {
             days: w.days,
             overlap_days: load.overlap_days,
             reload: load.reload.as_ref().map(|r| r.every),
+            corrections: load.corrections,
         })
     }
 

@@ -115,6 +115,7 @@ async fn load(base: &str, mapping: &Mapping, run: &str, cut: &str, days: u32) {
         window: Some(SourceWindow {
             column: "fecha",
             days,
+            also: &[],
         }),
     };
     let x = extract(&job(run, "extract", Some(cut), None), &input).unwrap();
