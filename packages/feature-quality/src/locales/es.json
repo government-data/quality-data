@@ -728,7 +728,8 @@
     "more": "Más acciones",
     "noDerived": "Sin derivados.",
     "addDerived": "Agregar en las reglas globales",
-    "noSource": "Sin fuente"
+    "noSource": "Sin fuente",
+    "listAgain": "Listar de nuevo"
   },
   "split": {
     "action": "Repartir por campo",

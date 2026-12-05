@@ -728,7 +728,8 @@
     "more": "More actions",
     "noDerived": "No derived fields.",
     "addDerived": "Add one in the global rules",
-    "noSource": "No source"
+    "noSource": "No source",
+    "listAgain": "List again"
   },
   "split": {
     "action": "Split by field",
