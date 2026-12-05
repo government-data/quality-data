@@ -63,6 +63,12 @@ pub struct DatasetOut {
     pub from: Option<DatasetFrom>,
     /// Its table in the lake's `<name>_bronze` namespace.
     pub bronze: Option<String>,
+    /// Its silver table in `<name>_silver`; none when it is read from
+    /// bronze (decision 0061, point 2).
+    pub silver: Option<String>,
+    /// The days before each cut its extraction reads (decision 0100); none
+    /// when it reads the whole table.
+    pub window_days: Option<u32>,
     /// Each field of the mapping and the column it reads.
     pub fields: Vec<FieldColumn>,
     /// Its latest cut's date (`YYYY-MM-DD`); none before its first run
@@ -96,10 +102,18 @@ impl DatasetOut {
                 name,
                 from: None,
                 bronze: None,
+                silver: None,
+                window_days: None,
                 fields: Vec::new(),
                 last_cut: None,
             };
         };
+        let silver = crate::layers::silver(&m).map(|(_, table)| table);
+        let window_days = m
+            .from
+            .as_ref()
+            .and_then(|f| f.value.window.as_ref())
+            .map(|w| w.days);
         let from = m.from.map(|f| {
             let (schema, table) = f.value.schema_and_table();
             DatasetFrom {
@@ -121,6 +135,8 @@ impl DatasetOut {
             name,
             from,
             bronze: Some(m.source.value),
+            silver,
+            window_days,
             fields,
             last_cut: None,
         }

@@ -3725,6 +3725,22 @@
           },
           "name": {
             "type": "string"
+          },
+          "silver": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its silver table in `<name>_silver`; none when it is read from\nbronze (decision 0061, point 2)."
+          },
+          "window_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The days before each cut its extraction reads (decision 0100); none\nwhen it reads the whole table.",
+            "minimum": 0
           }
         }
       },

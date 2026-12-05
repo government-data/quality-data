@@ -1,10 +1,19 @@
 import "./quality.css";
-import { createResource, For, Show, type Component } from "solid-js";
+import { createResource, For, Show, type Component, type JSX } from "solid-js";
 import { A, useSearchParams } from "@solidjs/router";
-import { lakeApi, may, rulesApi, sourcesApi, type DatasetOut } from "./api";
+import { lakeApi, may, rulesApi, sourcesApi, type DatasetOut, type SourceView } from "./api";
 import { qualityDashboard } from "./biLink";
-import { columnsOf, findTable, lakeTables, sourceSchemas, type TableNode } from "./explorer";
-import { biOpens, ruled, rulesOf, who } from "./explorerCache";
+import {
+  columnsOf,
+  databaseOf,
+  findTable,
+  fullName,
+  lakeTables,
+  sourceSchemas,
+  type TableNode,
+} from "./explorer";
+import { allSchedules, biOpens, ruled, rulesOf, who } from "./explorerCache";
+import { describeCron } from "./schedules";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 
@@ -77,21 +86,115 @@ const DatasetColumnsTable: Component<{
   );
 };
 
+/** One line of a properties card: its name and value. */
+const Prop: Component<{ name: string; children: JSX.Element }> = (props) => (
+  <div class="qd-prop">
+    <dt>{props.name}</dt>
+    <dd>{props.children}</dd>
+  </div>
+);
+
+/**
+ * A dataset's properties (decision 0108): where it comes from (its source,
+ * the server its administrator wrote, the table by its full name and its
+ * columns), its ETL (when it is cut, the window it reads, its last run) and
+ * its tables in the lake.
+ */
+const DatasetProperties: Component<{
+  dataset: DatasetOut;
+  table: TableNode;
+  source?: SourceView;
+}> = (props) => {
+  const [schedules] = createResource(allSchedules);
+  const cuts = () =>
+    (schedules() ?? []).filter((s) => s.dataset === props.dataset.name && s.fires === "cut");
+  const from = () => props.dataset.from;
+  const database = () =>
+    from()?.database ?? (props.source ? databaseOf(props.source.fields) : undefined);
+  return (
+    <div class="qd-props">
+      <section>
+        <h3>{t("quality:explorer.props.origin")}</h3>
+        <dl>
+          <Prop name={t("quality:explorer.props.source")}>
+            <span class="qd-mono">{from()?.source ?? "—"}</span>
+            <Show when={props.source}>{(s) => <small class="qd-hint"> {s().driver}</small>}</Show>
+          </Prop>
+          <Prop name={t("quality:explorer.props.server")}>
+            <span class="qd-mono">{props.source?.fields.host || "—"}</span>
+          </Prop>
+          <Prop name={t("quality:explorer.props.table")}>
+            <span class="qd-mono">{fullName(props.table, database())}</span>
+          </Prop>
+          <Prop name={t("quality:explorer.props.columns")}>{props.table.columns.length}</Prop>
+        </dl>
+      </section>
+      <section>
+        <h3>{t("quality:explorer.props.etl")}</h3>
+        <dl>
+          <Prop name={t("quality:explorer.props.schedule")}>
+            <Show when={cuts().length} fallback="—">
+              <For each={cuts()}>
+                {(c, i) => (
+                  <>
+                    {i() > 0 && ", "}
+                    {describeCron(c.cron)} <small class="qd-hint">({c.timezone})</small>
+                  </>
+                )}
+              </For>
+            </Show>
+          </Prop>
+          <Prop name={t("quality:explorer.props.window")}>
+            {props.dataset.window_days
+              ? t("quality:explorer.props.days", { days: props.dataset.window_days })
+              : t("quality:explorer.props.wholeTable")}
+          </Prop>
+          <Prop name={t("quality:explorer.props.lastRun")}>
+            {props.dataset.last_cut ?? t("quality:explorer.props.noRun")}
+          </Prop>
+        </dl>
+      </section>
+      <section>
+        <h3>{t("quality:explorer.props.lake")}</h3>
+        <dl>
+          <Prop name="bronze">
+            <span class="qd-mono">
+              {props.dataset.name}_bronze.{props.dataset.bronze ?? props.dataset.name}
+            </span>
+          </Prop>
+          <Show when={props.dataset.silver}>
+            {(silver) => (
+              <Prop name="silver">
+                <span class="qd-mono">
+                  {props.dataset.name}_silver.{silver()}
+                </span>
+              </Prop>
+            )}
+          </Show>
+        </dl>
+      </section>
+    </div>
+  );
+};
+
 /** The table asked, from its source's last listing (or the lake's), and the datasets. */
 async function load(at: { source?: string; schema: string; table: string }) {
-  const [listing, datasets] = await Promise.all([
+  const [listing, datasets, sources] = await Promise.all([
     at.source ? sourcesApi.tables(at.source) : lakeApi.tables(),
     rulesApi.datasets(),
+    at.source ? sourcesApi.list().catch(() => []) : Promise.resolve([]),
   ]);
   const schemas = at.source
     ? sourceSchemas(at.source, listing, datasets)
     : lakeTables(listing, datasets);
-  return { table: findTable(schemas, at.schema, at.table), datasets };
+  const source = sources.find((s) => s.name === at.source);
+  return { table: findTable(schemas, at.schema, at.table), datasets, source };
 }
 
 /**
- * A table's properties (decision 0043), chosen in the explorer without a
- * file: where it is, the datasets that read it, and its columns with their
+ * A table's properties (decisions 0043 and 0108), chosen in the explorer
+ * without a file: where it is, the datasets that read it with where each
+ * comes from, its ETL and its lake tables, and its columns with their
  * types, fields, marks and the rules that read them; a column asked for
  * (`?column=`) marked. Each dataset links to its dashboard in BI (decision
  * 0103) for whoever may view results and open BI.
@@ -156,6 +259,7 @@ export const TablePage: Component = () => {
                         )}
                       </Show>
                     </h2>
+                    <DatasetProperties dataset={dataset} table={table()} source={found()?.source} />
                     <DatasetColumnsTable table={table()} dataset={dataset} column={search.column} />
                   </>
                 )}

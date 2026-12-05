@@ -1196,6 +1196,17 @@ export interface components {
              */
             last_cut?: string | null;
             name: string;
+            /**
+             * @description Its silver table in `<name>_silver`; none when it is read from
+             *     bronze (decision 0061, point 2).
+             */
+            silver?: string | null;
+            /**
+             * Format: int32
+             * @description The days before each cut its extraction reads (decision 0100); none
+             *     when it reads the whole table.
+             */
+            window_days?: number | null;
         };
         /**
          * @description A source a configuration release declares and no one has saved yet
