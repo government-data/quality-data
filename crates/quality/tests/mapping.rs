@@ -392,7 +392,9 @@ fn an_incremental_load_advances_by_its_windows_field() {
     let with = |rest: &str| {
         MAPPING.replace(
             "source: fuente_clientes\n",
-            &format!("source: fuente_clientes\nfrom: {{ source: core, table: dbo.clientes{rest} }}\n"),
+            &format!(
+                "source: fuente_clientes\nfrom: {{ source: core, table: dbo.clientes{rest} }}\n"
+            ),
         )
     };
     let window = ", window: { field: FechaNacimiento, days: 365 }";

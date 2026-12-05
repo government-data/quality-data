@@ -338,7 +338,23 @@ impl TrinoJobs {
             ..j
         };
         let split = columns::split_key(&mapping, &columns).map(|k| (k, extract_ranges()));
-        let window = columns::window(&mapping, &columns).map_err(CompileRefused)?;
+        let mut window = columns::window(&mapping, &columns).map_err(CompileRefused)?;
+        // An incremental load reads only its days (decision 0109): from the
+        // last accepted load less the overlap to the cut, a window that ends
+        // where every cut's does. The days are recorded for its readers.
+        if let (Some(inc), Some(cut), Some(w)) = (mapping.incremental(), j.cut, window.as_mut()) {
+            let cut: chrono::NaiveDate =
+                cut.parse().map_err(|_| CompileRefused("job_incomplete"))?;
+            let run = uuid::Uuid::parse_str(j.run).map_err(|_| CompileRefused("job_incomplete"))?;
+            let previous = quality::load_window::loaded(&self.pool, dataset, cut, inc.days)
+                .await
+                .map_err(database)?;
+            let (first, until) = quality::load_window::next_range(cut, &inc, &previous);
+            quality::load_window::record(&self.pool, run, dataset, cut, (first, until))
+                .await
+                .map_err(database)?;
+            w.days = u32::try_from((until - first).num_days()).unwrap_or(inc.days);
+        }
         let input = ExtractInput {
             source,
             bronze: lake(bronze_ns, bronze_table),

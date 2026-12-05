@@ -129,9 +129,10 @@ impl ReadFrom {
             }
             LoadStrategy::Incremental => {
                 load.overlap_days <= MAX_OVERLAP_DAYS
-                    && self.window.as_ref().is_some_and(|w| {
-                        load.field.as_ref().is_none_or(|f| *f == w.field)
-                    })
+                    && self
+                        .window
+                        .as_ref()
+                        .is_some_and(|w| load.field.as_ref().is_none_or(|f| *f == w.field))
             }
         }
     }
