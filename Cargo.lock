@@ -2647,6 +2647,7 @@ dependencies = [
 name = "quality-jobs"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "quality",
  "quality-rules",
  "quality-rules-trino",
