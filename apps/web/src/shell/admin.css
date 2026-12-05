@@ -74,6 +74,24 @@ body {
   display: block;
 }
 
+/* The module's icon (stroked in currentColor) as a white glyph on the
+   accent's tile: an <img> drew it dark on the dark side bar. */
+.sidebar__mark--tile {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--color-accent);
+}
+
+.sidebar__mark--tile::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  background: var(--color-accent-fg);
+  mask: var(--mark) center / contain no-repeat;
+}
+
 .sidebar__nav {
   display: flex;
   flex-direction: column;

@@ -159,7 +159,11 @@ export function AdminLayout(props: ParentProps) {
           </button>
         </div>
         <div class="sidebar__brand">
-          <img class="sidebar__mark" src={`${BASE}/icon.svg`} alt="" width="22" height="22" />
+          <span
+            class="sidebar__mark sidebar__mark--tile"
+            style={{ "--mark": `url("${BASE}/icon.svg")` }}
+            aria-hidden="true"
+          />
           <span class="sidebar__label">{t("web:app.name")}</span>
         </div>
         <SidebarNav items={nav} onPick={closeNav} />
