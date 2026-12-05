@@ -149,6 +149,17 @@ async fn ask(
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     }
+    // A full name's database is the one the source reads (decision 0108).
+    match source_store::database_of(&pool, &name).await {
+        Ok(db) if !from.reads_database(db.as_deref()) => {
+            return refuse(StatusCode::UNPROCESSABLE_ENTITY, "source_database_differs")
+        }
+        Ok(_) => {}
+        Err(e) => {
+            tracing::error!("map: {e}");
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
+    }
     // A map publishes on `main`: never over a dataset that is there.
     let Some(catalog) = catalog else {
         return crate::refusal::no_catalog();

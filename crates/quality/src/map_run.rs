@@ -69,13 +69,17 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<MapJob, FactsError> {
     };
     let (source, table) = (text("source")?, text("table")?);
     let listing = source_tables::view(pool, &source).await.map_err(failed)?;
+    // `schema.table` or a full name, whose database the source reads (0108).
+    let read = crate::mapping::ReadFrom {
+        source: source.clone(),
+        table: table.clone(),
+        window: None,
+    };
+    let (in_schema, name) = read.schema_and_table();
     let mut matching = listing
         .tables
         .iter()
-        .filter(|t| match table.split_once('.') {
-            Some((schema, name)) => same_name(schema, &t.schema) && same_name(name, &t.name),
-            None => same_name(&table, &t.name),
-        });
+        .filter(|t| same_name(name, &t.name) && in_schema.is_none_or(|s| same_name(s, &t.schema)));
     let (Some(t), None) = (matching.next(), matching.next()) else {
         return Err(FactsError::Refused("table_not_listed"));
     };

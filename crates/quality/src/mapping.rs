@@ -415,11 +415,29 @@ pub fn same_name(mapped: &str, listed: &str) -> bool {
 }
 
 impl ReadFrom {
-    /// The table's schema (all before its last `.`, if any) and its name.
+    /// The table's schema and its name: `schema.table` gives both,
+    /// `database.schema.table` the last two (the source reads the database).
     pub fn schema_and_table(&self) -> (Option<&str>, &str) {
-        match self.table.rsplit_once('.') {
-            Some((schema, table)) => (Some(schema), table),
-            None => (None, &self.table),
+        let parts: Vec<&str> = self.table.split('.').collect();
+        match parts.as_slice() {
+            [.., schema, table] => (Some(*schema), *table),
+            _ => (None, &self.table),
+        }
+    }
+
+    /// The database a full name `database.schema.table` gives, if any.
+    pub fn database(&self) -> Option<&str> {
+        let parts: Vec<&str> = self.table.split('.').collect();
+        (parts.len() == 3).then(|| parts[0])
+    }
+
+    /// Whether the database the full name gives is the one the source
+    /// reads (`database`, its field): a name without one, or a source
+    /// without one, says nothing against it.
+    pub fn reads_database(&self, source_database: Option<&str>) -> bool {
+        match (self.database(), source_database) {
+            (Some(named), Some(read)) => same_name(named, read),
+            _ => true,
         }
     }
 

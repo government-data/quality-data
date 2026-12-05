@@ -249,3 +249,33 @@ fn a_submission_reads_its_campaigns_and_schedules_beside_its_datasets() {
     assert_eq!(s.extras.campaigns[0].name, "c1");
     assert_eq!(s.extras.schedules[0].name, "s1");
 }
+
+/// Decision 0108: a mapping's full name names the database its source
+/// reads; the saved source's database wins over the release's declaration.
+#[test]
+fn a_full_name_names_the_database_its_source_reads() {
+    let full = PEOPLE.replace("table: dbo.people", "table: CRM.dbo.people");
+    let mut s = submission(vec![dataset("people", &full, &[])]);
+    s.sources = vec![source(
+        "crm",
+        "driver: sqlserver\nfields:\n  database: crm\n",
+    )];
+    let none = std::collections::BTreeMap::new();
+    assert!(
+        check_databases(&s, &none).is_ok(),
+        "the declared one, by case"
+    );
+    s.sources = vec![source(
+        "crm",
+        "driver: sqlserver\nfields:\n  database: other\n",
+    )];
+    let refused = check_databases(&s, &none).unwrap_err().reason;
+    assert!(
+        refused.starts_with("people/mapping: source_database_differs"),
+        "{refused}"
+    );
+    let saved = [("crm".to_string(), Some("CRM".to_string()))].into();
+    assert!(check_databases(&s, &saved).is_ok(), "the saved source's");
+    let short = submission(vec![people()]);
+    assert!(check_databases(&short, &saved).is_ok(), "no database named");
+}

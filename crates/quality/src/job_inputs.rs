@@ -335,6 +335,13 @@ pub async fn source_columns(
         .from
         .as_ref()
         .ok_or(FactsError::Refused("mapping_has_no_source"))?;
+    // A full name's database is the one the source reads (decision 0108).
+    let database = crate::source_store::database_of(pool, &from.value.source)
+        .await
+        .map_err(|e| FactsError::Failed(e.to_string()))?;
+    if !from.value.reads_database(database.as_deref()) {
+        return Err(FactsError::Refused("source_database_differs"));
+    }
     let (schema, table) = from.value.schema_and_table();
     let tables: Option<sqlx::types::Json<Vec<crate::source_tables::SourceTable>>> =
         sqlx::query_scalar("SELECT tables FROM quality.source_tables WHERE source = $1")

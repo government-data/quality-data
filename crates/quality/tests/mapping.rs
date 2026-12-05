@@ -117,6 +117,38 @@ fn names_the_source_and_table_an_extraction_reads() {
     }
 }
 
+/// Decision 0108: a full name `database.schema.table` reads its schema and
+/// table from the source's listing, and names the database the source must
+/// read; a shorter name says nothing of the database.
+#[test]
+fn a_full_name_gives_the_database_the_source_reads() {
+    let from = |table: &str| quality::mapping::ReadFrom {
+        source: "sqlserver_transaccional".into(),
+        table: table.into(),
+        window: None,
+    };
+    let full = from("DMTransaccional.dbo.DetalladoOperaciones");
+    assert_eq!(
+        full.schema_and_table(),
+        (Some("dbo"), "DetalladoOperaciones")
+    );
+    assert_eq!(full.database(), Some("DMTransaccional"));
+    assert!(
+        full.reads_database(Some("dmtransaccional")),
+        "case as Trino lists it"
+    );
+    assert!(!full.reads_database(Some("DMContable")));
+    assert!(full.reads_database(None), "a source with no database field");
+    let short = from("dbo.DetalladoOperaciones");
+    assert_eq!(
+        short.schema_and_table(),
+        (Some("dbo"), "DetalladoOperaciones")
+    );
+    assert_eq!(short.database(), None);
+    assert!(short.reads_database(Some("DMContable")));
+    assert_eq!(from("clientes").schema_and_table(), (None, "clientes"));
+}
+
 /// Decision 0100: a window names a mapped date field and 1 to 3660 days;
 /// its filter reads the field's source column.
 #[test]

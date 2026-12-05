@@ -295,6 +295,23 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         .await,
         Err(FactsError::Refused("source_table_not_listed"))
     );
+    // Decision 0108: a full name's database is the one the source reads.
+    sqlx::query(
+        "UPDATE quality.sources SET fields = '{\"database\": \"Core\"}' WHERE name = 'core'",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    let full = |db: &str| {
+        mapping(&format!(
+            "from: {{ source: core, table: {db}.public.loans }}\n"
+        ))
+    };
+    assert_eq!(source_columns(&app, &full("core")).await.unwrap().len(), 2);
+    assert_eq!(
+        source_columns(&app, &full("ledger")).await,
+        Err(FactsError::Refused("source_database_differs"))
+    );
 }
 
 /// Step 22's backfill: a retained cut's facts come from the commit its
