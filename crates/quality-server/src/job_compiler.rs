@@ -160,12 +160,10 @@ impl JobCompiler for TrinoJobs {
 }
 
 /// Whether a SQL Server source's own listing names the databases its login
-/// may read (decision 0108). Off until engine-trino's access rules let a
-/// source's user execute its catalog's `system.query` (they grant
-/// `system.builtin`'s functions only): the statement is refused, and with
-/// it the listing. The databases its datasets' mappings name are listed
-/// either way.
-const DISCOVER_DATABASES: bool = false;
+/// may read (decision 0108), through its catalog's `system.query`, which
+/// engine-trino's access rules let `job_source_<key>` run on its own
+/// catalog only (orchestrator `trino-rules`, branch `source-system-query`).
+const DISCOVER_DATABASES: bool = true;
 
 impl TrinoJobs {
     /// The dataset's mapping at the catalog's `main` now, and its commit.
