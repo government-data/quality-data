@@ -10,17 +10,29 @@
 //!   * `quality catalog import` — a dataset's mapping and rules into the
 //!     catalog (see [`quality_catalog`]).
 
+mod access;
+mod advisors;
 mod background;
 mod catalog_wiring;
 mod config;
 mod config_release_wiring;
+mod configuration_api;
+mod core;
 mod database;
+mod events_wiring;
+mod grants_wiring;
+mod job_compiler;
+mod lake_wiring;
 mod metrics_port;
 mod metrics_wiring;
 mod modules;
+mod orchestrator_wiring;
+mod people;
+mod platform_sync;
 mod quality;
 mod quality_catalog;
 mod routes;
+mod runners;
 mod serve;
 
 /// The module's version, as its package is published (`version.txt`).

@@ -6,7 +6,9 @@ use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping, RulesSource};
 use quality::draft_api::{Approval, DraftCatalog, DraftFiles, DraftInfo};
 use quality::draft_history::{DraftCommit, DraftHistory, FileChange, MainChange};
 use quality::job_map::Drafts;
+use quality::proposal::Alerts;
 use quality_store::catalog_dolt::{DatasetImport, DoltCatalog, Merged};
+use texts::{text_in, Language};
 
 /// A dataset's catalog on `main`, from the catalog's Dolt database. One
 /// for the whole API: its gate holds every module's operations while Dolt
@@ -72,6 +74,18 @@ impl Catalog for DoltSnapshots {
             .into_iter()
             .map(|(dataset, yaml)| DatasetMapping { dataset, yaml })
             .collect())
+    }
+}
+
+/// The texts of the rules a map proposes (decision 0038).
+pub(crate) fn proposal_alerts(language: Language) -> Alerts {
+    let t = |key: &str| text_in(language, &format!("quality.proposal.alerts.{key}"), &[]);
+    Alerts {
+        required: t("required"),
+        unique: t("unique"),
+        email: t("email"),
+        mobile: t("mobile"),
+        document: t("document"),
     }
 }
 

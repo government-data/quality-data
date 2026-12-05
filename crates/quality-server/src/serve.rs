@@ -1,13 +1,20 @@
-//! `quality-server serve`: the module's database migrated, its scheduler
-//! and metrics started, and its routes served behind Traefik.
+//! `quality-server serve`: the module's database migrated, the catalog,
+//! the core and the bundles' key found, its background work started, and
+//! its routes served behind Traefik.
 //!
 //! What it serves is [`crate::routes`].
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
-use quality_store::{PgConfig, SecretBox};
+use axum::Router;
+use quality_store::{PgConfig, PgPool, SecretBox};
 
+use crate::catalog_wiring::DoltSnapshots;
 use crate::config::Config;
+use crate::core::Core;
+use crate::people::People;
+use crate::runners::BundleKey;
 use crate::{database, init_tracing};
 
 type Failure = Box<dyn std::error::Error>;
@@ -29,30 +36,37 @@ pub(crate) async fn serve() -> Result<(), Failure> {
         "module migrations complete"
     );
 
-    let dolt = crate::catalog_wiring::DoltSnapshots::from_env()?;
-    if dolt.is_none() {
-        tracing::warn!(
-            cause = "catalog_not_configured",
-            "no catalog: DOLT_URL is not set, the routes that read it answer 503"
-        );
-    }
+    let dolt = catalog()?;
     if let Some(d) = &dolt {
         crate::config_release_wiring::spawn_check(d.clone(), &pool);
     }
-    let secret_box = SecretBox::from_secret(SEALING_KEY)?;
-    let modules = crate::modules::serving(&pool, secret_box, dolt)?;
+    let main = dolt
+        .clone()
+        .map(|d| d as Arc<dyn quality::catalog::Catalog>);
+    let core = core()?;
+    let people = core.clone().map(People::new);
+    let links = core.as_ref().map(|c| crate::advisors::linker(c, &pool));
+    let accounts = core.clone().zip(links.clone()).map(|(c, l)| {
+        crate::advisors::CoreAccounts::new(c, l) as Arc<dyn quality::campaigns::accounts::Accounts>
+    });
+    let people = people.map(|p| p.with_links(links.clone()));
+    let outside = crate::modules::Outside {
+        core: core.clone(),
+        bundle_key: BundleKey::from_env()?.map(Arc::new),
+        callers: quality::orchestrator_callers::Provider::default(),
+        links,
+        accounts,
+    };
+    let modules = crate::modules::serving(
+        &pool,
+        SecretBox::from_secret(SEALING_KEY)?,
+        dolt.clone(),
+        &outside,
+    )?;
     modules.init()?;
-    crate::background::spawn_scheduler(pool.clone());
+    background(&pool, &outside, people.clone(), main);
 
-    let metrics = crate::metrics_wiring::start(pool.clone());
-    let app = crate::routes::app(&modules, pool, &crate::routes::web_dir())
-        .layer(axum::middleware::from_fn_with_state(
-            metrics,
-            http_kit::metrics::track,
-        ))
-        .layer(axum::middleware::from_fn(
-            http_kit::telemetry::request_context,
-        ));
+    let app = app(&modules, pool, &outside, people, dolt);
     let listener = tokio::net::TcpListener::bind(config.socket_addr()).await?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
     axum::serve(
@@ -61,4 +75,103 @@ pub(crate) async fn serve() -> Result<(), Failure> {
     )
     .await?;
     Ok(())
+}
+
+/// The catalog on Dolt; `None` without `DOLT_URL`.
+fn catalog() -> Result<Option<Arc<DoltSnapshots>>, Failure> {
+    let dolt = DoltSnapshots::from_env()?;
+    if dolt.is_none() {
+        tracing::warn!(
+            cause = "catalog_not_configured",
+            "no catalog: DOLT_URL is not set, the routes that read it answer 503"
+        );
+    }
+    Ok(dolt)
+}
+
+/// The core, its keys read in the background; `None` without `CORE_URL`.
+fn core() -> Result<Option<Arc<Core>>, Failure> {
+    let core = Core::from_env()?;
+    match &core {
+        Some(c) => c.keys.spawn(),
+        None => tracing::warn!(
+            cause = "core_not_configured",
+            "no core: CORE_URL is not set, the people's and the runners' routes are not served"
+        ),
+    }
+    Ok(core)
+}
+
+/// The scheduler, and with the core: who may call the runners' routes, the
+/// platform's time zone and machines, and the core's events.
+fn background(
+    pool: &PgPool,
+    outside: &crate::modules::Outside,
+    people: Option<People>,
+    catalog: Option<Arc<dyn quality::catalog::Catalog>>,
+) {
+    crate::background::spawn_scheduler(pool.clone(), outside.core.is_some());
+    let Some(core) = &outside.core else {
+        return;
+    };
+    crate::runners::spawn_callers(core.clone(), outside.callers.clone());
+    crate::platform_sync::spawn(core.clone(), pool.clone());
+    crate::orchestrator_wiring::spawn(core, pool, catalog);
+    if let Some(accounts) = &outside.accounts {
+        crate::advisors::spawn_notifier(core, pool, accounts.clone());
+    }
+    crate::events_wiring::spawn(
+        core.clone(),
+        crate::events_wiring::Handlers {
+            pool: pool.clone(),
+            people,
+            deleted: outside.links.clone().map(|links| {
+                Arc::new(move |account: String| {
+                    let links = links.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = links.forget(&account, None).await {
+                            tracing::warn!("advisor link of a deleted account: {e}");
+                        }
+                    });
+                }) as Arc<dyn Fn(String) + Send + Sync>
+            }),
+        },
+    );
+}
+
+/// Every route, with the bundles' keys, the metrics and the request's
+/// context; with the core, the job grants and the update agent's
+/// configuration releases.
+fn app(
+    modules: &contracts::ModuleRegistry,
+    pool: PgPool,
+    outside: &crate::modules::Outside,
+    people: Option<People>,
+    dolt: Option<Arc<DoltSnapshots>>,
+) -> Router {
+    let metrics = crate::metrics_wiring::start(pool.clone());
+    let mut app = crate::routes::app(modules, pool.clone(), &crate::routes::web_dir(), people);
+    if let Some(key) = &outside.bundle_key {
+        app = app.merge(key.routes());
+    }
+    if let Some(core) = &outside.core {
+        let main = dolt
+            .clone()
+            .map(|d| d as Arc<dyn quality::catalog::Catalog>);
+        app = app.merge(crate::grants_wiring::routes(core, main, &pool));
+        if let Some(d) = dolt {
+            app = app.merge(crate::configuration_api::routes(
+                d,
+                quality::config_release::ReleaseStore::new(pool),
+                core.clone(),
+            ));
+        }
+    }
+    app.layer(axum::middleware::from_fn_with_state(
+        metrics,
+        http_kit::metrics::track,
+    ))
+    .layer(axum::middleware::from_fn(
+        http_kit::telemetry::request_context,
+    ))
 }

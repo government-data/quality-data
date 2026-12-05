@@ -13,15 +13,16 @@ use crate::report::{Report, RuleCounts, RulesFileRun, SnapshotRead};
 /// The manifest's format, for whoever reads it years later.
 pub const FORMAT: u32 = 1;
 
-/// `manifests/<dataset>/<cut>/evaluate/<job>.json`: one per evaluation, so a
-/// replaced cut keeps both runs.
+/// `quality/manifests/<dataset>/<cut>/evaluate/<job>.json` (under the
+/// module's name, as the core's lake routes ask, decision 0107): one per
+/// evaluation, so a replaced cut keeps both runs.
 pub fn evaluate_key(dataset: &str, cut: &str, job: Uuid) -> String {
-    format!("manifests/{dataset}/{cut}/evaluate/{job}.json")
+    format!("quality/manifests/{dataset}/{cut}/evaluate/{job}.json")
 }
 
-/// `manifests/<dataset>/<cut>/extract/<job>.json`: one per extraction.
+/// `quality/manifests/<dataset>/<cut>/extract/<job>.json`: one per extraction.
 pub fn extract_key(dataset: &str, cut: &str, job: Uuid) -> String {
-    format!("manifests/{dataset}/{cut}/extract/{job}.json")
+    format!("quality/manifests/{dataset}/{cut}/extract/{job}.json")
 }
 
 /// An extraction's manifest: what it read from the source and the bronze
@@ -167,7 +168,7 @@ mod tests {
         let job = Uuid::nil();
         assert_eq!(
             evaluate_key("loans", "2021-03-10", job),
-            "manifests/loans/2021-03-10/evaluate/00000000-0000-0000-0000-000000000000.json"
+            "quality/manifests/loans/2021-03-10/evaluate/00000000-0000-0000-0000-000000000000.json"
         );
         let report = Report {
             cut: "2021-03-10".into(),

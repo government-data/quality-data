@@ -1,0 +1,79 @@
+//! What the module keeps of the core (decision 0107), read again every
+//! minute: the platform's time zone (`/v1/platform`, into
+//! `quality.platform`, which the schedules read) and the installation's
+//! worker machines with their states (`/v1/machines`, into
+//! `quality.worker_machines`, which the queue lets work). A failed read
+//! keeps what was kept and is logged once until it works again.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use quality_store::PgPool;
+use serde_json::Value;
+
+use crate::core::Core;
+
+/// How often.
+const EVERY: Duration = Duration::from_secs(60);
+
+/// Starts the loop.
+pub(crate) fn spawn(core: Arc<Core>, pool: PgPool) {
+    tokio::spawn(async move {
+        let mut failing = false;
+        loop {
+            match round(&core, &pool).await {
+                Ok(()) => failing = false,
+                Err(e) => {
+                    if !failing {
+                        tracing::warn!("the core's platform and machines: {e}");
+                    }
+                    failing = true;
+                }
+            }
+            tokio::time::sleep(EVERY).await;
+        }
+    });
+}
+
+async fn round(core: &Core, pool: &PgPool) -> Result<(), String> {
+    let platform = core.get("/v1/platform").await.map_err(|e| e.to_string())?;
+    let timezone = platform["timezone"].as_str().map(str::to_string);
+    sqlx::query(
+        "INSERT INTO quality.platform (id, timezone, updated_at) VALUES (true, $1, now())
+         ON CONFLICT (id) DO UPDATE SET timezone = EXCLUDED.timezone, updated_at = now()",
+    )
+    .bind(timezone)
+    .execute(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+    let machines = core.get("/v1/machines").await.map_err(|e| e.to_string())?;
+    workers(pool, &machines).await.map_err(|e| e.to_string())
+}
+
+/// The worker machines as the core lists them, replacing those kept.
+async fn workers(pool: &PgPool, answer: &Value) -> Result<(), sqlx::Error> {
+    let listed: Vec<(String, String)> = answer["machines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|m| m["role"].as_str() == Some("worker"))
+        .filter_map(|m| {
+            Some((
+                m["name"].as_str()?.to_string(),
+                m["state"].as_str()?.to_string(),
+            ))
+        })
+        .collect();
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM quality.worker_machines")
+        .execute(&mut *tx)
+        .await?;
+    for (name, state) in listed {
+        sqlx::query("INSERT INTO quality.worker_machines (name, state) VALUES ($1, $2)")
+            .bind(name)
+            .bind(state)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await
+}

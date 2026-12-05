@@ -2,49 +2,149 @@
 //! own PostgreSQL database (decision 0107): the server is the module's
 //! composition root, as the core's `server` was before the split.
 //!
-//! What the module took from the core in process (the OIDC provider that
-//! signed its bundles and tokens, the lake, the audit log, the people's
-//! accounts and the mail) is not wired here: it comes back as calls to the
-//! core's API with the module's machine client (decision 0107, step 3).
-//! Until then the routes that need it are not served.
+//! What the module took from the core in process (the lake, the jobs'
+//! Trino tokens, the audit log, the people's accounts and the mail) are
+//! calls to the core's API with the module's machine client; the bundles
+//! are signed with the module's own key (decision 0107).
 
 use std::sync::Arc;
 
 use contracts::{MigrationReport, ModuleRegistry};
+use quality::advisor_links::Linker;
+use quality::bundle::BundleSigner;
+use quality::bundle_api::BundleServices;
+use quality::campaigns::accounts::Accounts;
+use quality::job_sources::IssueLog;
+use quality::lake::TableCatalog;
+use quality::machine_tokens::MachineTokens;
+use quality::manifest::ManifestStore;
 use quality::module::QualityModule;
+use quality::orchestrator_callers::{OrchestratorOnly, Provider};
 use quality::proposal::Patterns;
+use quality::run_report_api::RunReportServices;
+use quality::run_source_api::RunSourceServices;
+use quality::run_token_api::RunTokenServices;
 use quality::source_store::Sealer;
 use quality_store::module_migrations::PgModuleMigrator;
 use quality_store::{PgPool, SecretBox};
 
 use crate::catalog_wiring::DoltSnapshots;
+use crate::core::Core;
+use crate::lake_wiring::CoreLake;
+use crate::runners::{BundleKey, CoreIssues, CoreTrino, RunnerTokens};
 
 /// The module as its schema: what `migrate` and `init` need.
 pub(crate) fn registry() -> ModuleRegistry {
     ModuleRegistry::new().register(QualityModule::default())
 }
 
+/// What the module's routes reach besides its database: the core (people,
+/// lake, Trino tokens, audit) and the bundles' key. Each is optional: a
+/// route that needs one it lacks is not served.
+pub(crate) struct Outside {
+    pub(crate) core: Option<Arc<Core>>,
+    pub(crate) bundle_key: Option<Arc<BundleKey>>,
+    pub(crate) callers: Provider,
+    /// The advisor links and a campaign's accounts, over the core's.
+    pub(crate) links: Option<Arc<Linker>>,
+    pub(crate) accounts: Option<Arc<dyn Accounts>>,
+}
+
 /// The module with the services its routes use: the sources' secrets
 /// sealed with the module's key, the catalog on Dolt (`DOLT_URL`) for the
-/// drafts, the rules and the configuration releases.
+/// drafts, the rules and the configuration releases; with the core, the
+/// lake's tables and the cuts' manifests; with the core and the bundles'
+/// key, the job runners' routes.
 pub(crate) fn serving(
     pool: &PgPool,
     secret_box: SecretBox,
     dolt: Option<Arc<DoltSnapshots>>,
+    outside: &Outside,
 ) -> Result<ModuleRegistry, Box<dyn std::error::Error>> {
     let catalog = dolt
         .clone()
         .map(|d| d as Arc<dyn quality::catalog::Catalog>);
-    let quality = QualityModule::default()
-        .with_sources(pool.clone(), Arc::new(BoxSealer(secret_box)), catalog)
-        .with_patterns(semantic_patterns()?);
-    let quality = match dolt {
+    let sealer: Arc<dyn Sealer> = Arc::new(BoxSealer(secret_box));
+    let lake = outside.core.clone().map(|c| Arc::new(CoreLake(c)));
+    let manifests = lake.clone().map(|l| l as Arc<dyn ManifestStore>);
+    let quality = match &lake {
+        Some(l) => QualityModule::default().with_tables(l.clone() as Arc<dyn TableCatalog>),
+        None => QualityModule::default(),
+    }
+    .with_sources(pool.clone(), sealer.clone(), catalog.clone())
+    .with_patterns(semantic_patterns()?);
+    let quality = match &outside.links {
+        Some(links) => quality.with_links(links.clone()),
+        None => quality,
+    };
+    let quality = match &outside.accounts {
+        Some(accounts) => quality.with_campaigns(quality::campaigns_api::CampaignServices {
+            pool: pool.clone(),
+            accounts: accounts.clone(),
+            catalog: catalog.clone(),
+        }),
+        None => quality,
+    };
+    let quality = match dolt.clone() {
         Some(d) => quality
             .with_drafts(d.clone() as Arc<dyn quality::draft_api::DraftCatalog>)
             .with_releases(
                 d as Arc<dyn quality::config_release::flow::ReleaseCatalog>,
                 quality::config_release::ReleaseStore::new(pool.clone()),
             ),
+        None => quality,
+    };
+    let (Some(core), Some(key)) = (&outside.core, &outside.bundle_key) else {
+        tracing::warn!(
+            cause = "runners_not_configured",
+            "no core or no bundle key: the job runners' routes are not served"
+        );
+        return Ok(ModuleRegistry::new().register(quality));
+    };
+    let tokens: Arc<dyn MachineTokens> = Arc::new(OrchestratorOnly {
+        tokens: Arc::new(RunnerTokens(core.clone())),
+        provider: outside.callers.clone(),
+    });
+    let signer = key.clone() as Arc<dyn BundleSigner>;
+    let log: Arc<dyn IssueLog> = Arc::new(CoreIssues(core.clone()));
+    let bundles = BundleServices {
+        tokens: tokens.clone(),
+        signer: signer.clone(),
+        compiler: Arc::new(crate::job_compiler::TrinoJobs {
+            pool: pool.clone(),
+            catalog: catalog.clone(),
+            manifests,
+        }),
+    };
+    let run_tokens = RunTokenServices {
+        tokens: tokens.clone(),
+        issuer: Arc::new(CoreTrino(core.clone())),
+        log: log.clone(),
+    };
+    let reports = RunReportServices {
+        tokens: tokens.clone(),
+        signer,
+        drafts: dolt.clone().map(|d| d as Arc<dyn quality::job_map::Drafts>),
+        proposal_alerts: Some(crate::catalog_wiring::proposal_alerts(texts::Language::Es)),
+        catalog: catalog.clone(),
+        sealer: Some(sealer.clone()),
+        log: Some(log.clone()),
+        links: outside.links.clone(),
+    };
+    let quality = quality
+        .with_bundles(pool.clone(), bundles)
+        .with_run_tokens(pool.clone(), run_tokens)
+        .with_run_reports(pool.clone(), reports);
+    let quality = match catalog {
+        Some(catalog) => quality.with_run_sources(
+            pool.clone(),
+            RunSourceServices {
+                tokens,
+                sealer,
+                catalog,
+                log,
+            },
+        ),
         None => quality,
     };
     Ok(ModuleRegistry::new().register(quality))
