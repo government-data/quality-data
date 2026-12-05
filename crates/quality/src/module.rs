@@ -198,6 +198,7 @@ impl Module for QualityModule {
             migration!("0001_baseline"),
             migration!("0002_source_databases"),
             migration!("0003_cut_origins"),
+            migration!("0004_load_ranges"),
         ]
     }
 

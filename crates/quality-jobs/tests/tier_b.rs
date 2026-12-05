@@ -170,6 +170,7 @@ async fn load(base: &str, mapping: &Mapping) -> BTreeMap<String, String> {
             &Accepted {
                 cut: &cut,
                 load: Some(EXTRACT),
+                across: None,
             },
         ),
         EXTRACT,
@@ -198,6 +199,7 @@ async fn evaluate_run(
         silver: Some(lake("loans_silver")),
         bronze: lake("loans_bronze"),
         load: Some(EXTRACT),
+        across: None,
         previous: None,
         bronze_types: types,
         rules_commit: "c0ffee",
@@ -277,6 +279,7 @@ async fn a_cuts_chain_runs_its_bundles_on_trino_and_gold_holds_one_current_run()
             tables: &Tables::new(),
             silver: lake("loans_silver"),
             load: Some(EXTRACT),
+            across: None,
         },
     )
     .unwrap();

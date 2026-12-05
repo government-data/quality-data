@@ -83,6 +83,7 @@ async fn app_db() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.run_summary OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
+        "ALTER TABLE quality.load_ranges OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -155,6 +156,7 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
             namespace: "offices_silver".into(),
             table: "offices".into(),
             load: Some("0b9c6a1e-0000-4000-8000-000000000004".into()),
+            across: None,
         }]
     );
     for (catalog, dataset, class) in [
@@ -434,4 +436,99 @@ async fn a_backfill_reads_the_cuts_manifest_and_the_catalog_at_its_commit() {
             bronze: Some(55)
         }
     );
+}
+
+/// `tx` loads incrementally by `Day` over a 10-day window (decision 0109).
+struct Incremental;
+
+const TX: &str = "dataset: tx\nsource: tx\n\
+                  from: { source: sqlserver, table: dbo.tx, window: { field: Day, days: 10 }, \
+                  load: { strategy: incremental, overlap_days: 2 } }\nfields:\n  \
+                  Code: { column: code, type: text }\n  \
+                  Day: { column: fecha, type: date }\n";
+
+#[async_trait]
+impl Catalog for Incremental {
+    async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
+        Ok((dataset == "tx").then(|| CatalogSnapshot {
+            commit: "c0ffee".into(),
+            mapping: TX.into(),
+            rules: vec![RulesSource {
+                file: "r.yaml".into(),
+                yaml: RULES.replace("loans", "tx"),
+            }],
+            others: Vec::new(),
+        }))
+    }
+
+    async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// Decision 0109: an incremental cut is read across its loads, each day
+/// from the latest load that read it; a load with no range (a snapshot's)
+/// read its whole window.
+#[tokio::test]
+async fn an_incremental_cut_is_read_across_its_loads() {
+    use quality::load_window::{loaded, next_range, Loaded};
+    let (_db, app) = app_db().await;
+    let job = |n: u8| format!("0b9c6a1e-0000-4000-8000-0000000000{n:02}");
+    for (cut, n) in [("2026-11-23", 1), ("2026-11-30", 2), ("2026-12-07", 3)] {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
+             VALUES ('tx', $1::date, $2::uuid, now())",
+        )
+        .bind(cut)
+        .bind(job(n))
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    let m = quality::mapping::Mapping::parse(TX).unwrap();
+    let inc = m.incremental().unwrap();
+    // The first cut was a snapshot (no range); the next ones read from
+    // the last load less two days.
+    for (cut, n) in [("2026-11-30", 2), ("2026-12-07", 3)] {
+        let previous = loaded(&app, "tx", day(cut), 10).await.unwrap();
+        let range = next_range(day(cut), &inc, &previous);
+        quality::load_window::record(&app, job(n).parse().unwrap(), "tx", day(cut), range)
+            .await
+            .unwrap();
+    }
+    let ranges: Vec<(NaiveDate, NaiveDate)> =
+        sqlx::query_as("SELECT first, until FROM quality.load_ranges ORDER BY cut")
+            .fetch_all(&app)
+            .await
+            .unwrap();
+    assert_eq!(
+        ranges,
+        [
+            (day("2026-11-21"), day("2026-11-30")),
+            (day("2026-11-28"), day("2026-12-07"))
+        ]
+    );
+    let f = evaluate_facts(&app, &Incremental, "tx", day("2026-12-07"))
+        .await
+        .unwrap();
+    let across = f.across.unwrap();
+    assert_eq!(
+        (across.field.as_str(), across.column.as_str()),
+        ("Day", "fecha")
+    );
+    let l = |cut: &str, n: u8, first: &str, until: &str| Loaded {
+        cut: day(cut),
+        load: Some(job(n)),
+        first: day(first),
+        until: day(until),
+    };
+    assert_eq!(
+        across.pieces,
+        [
+            l("2026-11-30", 2, "2026-11-27", "2026-11-28"),
+            l("2026-12-07", 3, "2026-11-28", "2026-12-07"),
+        ]
+    );
+    let snapshot = evaluate_facts(&app, &Files(RULES), "loans", day("2026-12-07")).await;
+    assert!(snapshot.is_err() || snapshot.unwrap().across.is_none());
 }

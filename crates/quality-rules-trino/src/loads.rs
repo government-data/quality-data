@@ -20,10 +20,50 @@ pub const LOAD: &str = "_load";
 
 /// The cut's accepted load: its id, or `None` for rows written before
 /// loads existed (`_load` `NULL`, read as the cut's load until replaced).
+/// An incremental dataset's cut reads its window `across` the loads that
+/// hold it instead (decision 0109).
 #[derive(Debug, Clone, Copy)]
 pub struct Accepted<'a> {
     pub cut: &'a Cut,
     pub load: Option<&'a str>,
+    pub across: Option<Across<'a>>,
+}
+
+/// A cut's window read across loads (decision 0109): each piece's days
+/// from its load, by the table's `column` (the source's in bronze, the
+/// field in silver).
+#[derive(Debug, Clone, Copy)]
+pub struct Across<'a> {
+    pub column: &'a str,
+    pub pieces: &'a [Piece],
+}
+
+/// Days of a window, from `first` (included) to `until` (left out), read
+/// from the accepted load of `cut`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Piece {
+    pub cut: Cut,
+    pub load: Option<String>,
+    pub first: Cut,
+    pub until: Cut,
+}
+
+impl<'a> Accepted<'a> {
+    /// The cut's one accepted load.
+    pub fn load(cut: &'a Cut, load: Option<&'a str>) -> Self {
+        Self {
+            cut,
+            load,
+            across: None,
+        }
+    }
+}
+
+fn load_is(load: Option<&str>) -> Result<String, Error> {
+    Ok(match load {
+        Some(l) => format!("{LOAD} = {}", quote_text(l)?),
+        None => format!("{LOAD} IS NULL"),
+    })
 }
 
 fn plain(sql: String) -> Statement {
@@ -46,13 +86,33 @@ pub fn accepted(p: &Pinned, a: &Accepted<'_>) -> Result<String, Error> {
 
 /// The accepted load of a cut in `from`, a pinned table (`pinned_by`).
 pub fn accepted_in(from: &str, a: &Accepted<'_>) -> Result<String, Error> {
-    let load = match a.load {
-        Some(l) => format!("{LOAD} = {}", quote_text(l)?),
-        None => format!("{LOAD} IS NULL"),
+    let Some(across) = a.across else {
+        return Ok(format!(
+            "(SELECT * FROM {from} WHERE cut = {} AND {})",
+            a.cut.literal(),
+            load_is(a.load)?
+        ));
     };
+    if across.pieces.is_empty() {
+        return Ok(format!("(SELECT * FROM {from} WHERE FALSE)"));
+    }
+    let c = quoted(across.column)?;
+    let pieces = across
+        .pieces
+        .iter()
+        .map(|p| {
+            Ok(format!(
+                "(cut = {} AND {} AND {c} >= {} AND {c} < {})",
+                p.cut.literal(),
+                load_is(p.load.as_deref())?,
+                p.first.literal(),
+                p.until.literal()
+            ))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
     Ok(format!(
-        "(SELECT * FROM {from} WHERE cut = {} AND {load})",
-        a.cut.literal()
+        "(SELECT * FROM {from} WHERE {})",
+        pieces.join(" OR ")
     ))
 }
 

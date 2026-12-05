@@ -59,6 +59,8 @@ pub struct EvaluateFacts {
     pub references: Vec<ReferenceFacts>,
     /// The cut's extraction, the load its bronze and silver rows carry.
     pub load: Option<String>,
+    /// An incremental cut's window across its loads (decision 0109).
+    pub across: Option<AcrossFacts>,
     /// The dataset's latest cut before this one in the index.
     pub previous: Option<NaiveDate>,
 }
@@ -71,6 +73,56 @@ pub struct ReferenceFacts {
     pub namespace: String,
     pub table: String,
     pub load: Option<String>,
+    /// An incremental reference's window across its loads (decision 0109).
+    pub across: Option<AcrossFacts>,
+}
+
+/// An incremental dataset's cut, read across the loads that hold its
+/// window (decision 0109): the window's field, its source column and each
+/// day's load.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcrossFacts {
+    pub field: String,
+    pub column: String,
+    pub pieces: Vec<crate::load_window::Piece>,
+}
+
+/// `mapping`'s cut read across its loads, when its load is incremental.
+pub(crate) async fn across_of(
+    pool: &PgPool,
+    mapping: &Mapping,
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<Option<AcrossFacts>, FactsError> {
+    let Some(inc) = mapping.incremental() else {
+        return Ok(None);
+    };
+    let loaded = crate::load_window::loaded(pool, dataset, cut, inc.days)
+        .await
+        .map_err(|e| FactsError::Failed(e.to_string()))?;
+    Ok(Some(AcrossFacts {
+        field: inc.field.to_owned(),
+        column: inc.column.to_owned(),
+        pieces: crate::load_window::pieces(cut, inc.days, &loaded),
+    }))
+}
+
+/// A referenced dataset's cut read across its loads, when its mapping
+/// (among the catalog's others) loads incrementally.
+pub(crate) async fn reference_across(
+    pool: &PgPool,
+    others: &[crate::catalog::DatasetMapping],
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<Option<AcrossFacts>, FactsError> {
+    let Some(mapping) = others
+        .iter()
+        .find(|o| o.dataset == dataset)
+        .and_then(|o| Mapping::parse(&o.yaml).ok())
+    else {
+        return Ok(None);
+    };
+    across_of(pool, &mapping, dataset, cut).await
 }
 
 /// Why an evaluate's facts could not be gathered.
@@ -183,13 +235,16 @@ async fn facts_of(
         let load = cut_load(pool, &other, cut)
             .await?
             .ok_or(FactsError::Refused("reference_cut_missing"))?;
+        let across = reference_across(pool, &snapshot.others, &other, cut).await?;
         pins.push(ReferenceFacts {
             name,
             namespace: ns,
             table,
             load,
+            across,
         });
     }
+    let across = across_of(pool, &mapping, dataset, cut).await?;
     let previous: Option<NaiveDate> = sqlx::query_scalar(
         "SELECT max(cut) FROM quality.run_summary WHERE dataset = $1 AND cut < $2",
     )
@@ -206,6 +261,7 @@ async fn facts_of(
         tables,
         references: pins,
         load: load.flatten(),
+        across,
         previous,
     })
 }

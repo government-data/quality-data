@@ -4,7 +4,7 @@ use quality::layers::SourceClass;
 use quality::mapping::Mapping;
 use quality_rules_trino::{
     accepted, create_schema, create_silver, delete_load, derive_silver, loads_of_cut,
-    migrate_to_loads, prepare, Accepted, Cut, Pinned, TablePath,
+    migrate_to_loads, prepare, Accepted, Across, Cut, Piece, Pinned, TablePath,
 };
 
 fn cut() -> Cut {
@@ -28,30 +28,74 @@ fields:
 
 #[test]
 fn a_reader_takes_the_accepted_load_pinned() {
+    let c0 = cut();
     let p = Pinned {
         table: path("clients_bronze"),
         snapshot: 9,
     };
     let at = "\"lake\".\"clients_bronze\".\"clients_2026\" FOR VERSION AS OF 9";
-    let load = Accepted {
-        cut: &cut(),
-        load: Some("job-1"),
-    };
+    let load = Accepted::load(&c0, Some("job-1"));
     assert_eq!(
         accepted(&p, &load).unwrap(),
         format!("(SELECT * FROM {at} WHERE cut = DATE '2026-10-31' AND _load = 'job-1')")
     );
-    let legacy = Accepted {
-        cut: &cut(),
-        load: None,
-    };
+    let legacy = Accepted::load(&c0, None);
     assert!(accepted(&p, &legacy)
         .unwrap()
         .ends_with("AND _load IS NULL)"));
 }
 
+/// Decision 0109: an incremental cut reads its window across loads, each
+/// piece's days from its load by the table's column; no piece reads none.
+#[test]
+fn an_incremental_cut_reads_its_window_across_its_loads() {
+    let p = Pinned {
+        table: path("tx_silver"),
+        snapshot: 9,
+    };
+    let c = |s: &str| quality_rules_trino::Cut::parse(s).unwrap();
+    let pieces = [
+        Piece {
+            cut: c("2026-11-30"),
+            load: Some("job-a".into()),
+            first: c("2026-11-20"),
+            until: c("2026-11-27"),
+        },
+        Piece {
+            cut: c("2026-12-07"),
+            load: Some("job-b".into()),
+            first: c("2026-11-27"),
+            until: c("2026-12-07"),
+        },
+    ];
+    let cut7 = c("2026-12-07");
+    let a = Accepted {
+        cut: &cut7,
+        load: Some("job-b"),
+        across: Some(Across {
+            column: "FechaProceso",
+            pieces: &pieces,
+        }),
+    };
+    assert_eq!(
+        accepted(&p, &a).unwrap(),
+        "(SELECT * FROM \"lake\".\"tx_silver\".\"clients_2026\" FOR VERSION AS OF 9 WHERE \
+         (cut = DATE '2026-11-30' AND _load = 'job-a' AND \"FechaProceso\" >= DATE '2026-11-20' AND \"FechaProceso\" < DATE '2026-11-27') OR \
+         (cut = DATE '2026-12-07' AND _load = 'job-b' AND \"FechaProceso\" >= DATE '2026-11-27' AND \"FechaProceso\" < DATE '2026-12-07'))"
+    );
+    let none = Accepted {
+        across: Some(Across {
+            column: "FechaProceso",
+            pieces: &[],
+        }),
+        ..a
+    };
+    assert!(accepted(&p, &none).unwrap().ends_with("WHERE FALSE)"));
+}
+
 #[test]
 fn silver_is_derived_by_one_insert_with_its_digest_and_load() {
+    let c0 = cut();
     let m = Mapping::parse(MAPPING).unwrap();
     let create = create_silver(&path("clients_silver"), &m).unwrap().sql;
     assert!(create.ends_with(
@@ -61,10 +105,7 @@ fn silver_is_derived_by_one_insert_with_its_digest_and_load() {
         table: path("clients_bronze"),
         snapshot: 9,
     };
-    let a = Accepted {
-        cut: &cut(),
-        load: Some("job-1"),
-    };
+    let a = Accepted::load(&c0, Some("job-1"));
     let s = derive_silver(
         &path("clients_silver"),
         &m,

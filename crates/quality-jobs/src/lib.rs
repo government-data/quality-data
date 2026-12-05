@@ -106,3 +106,31 @@ impl Job<'_> {
         }
     }
 }
+
+/// An incremental dataset's cut read across the loads that hold its window
+/// (decision 0109): the window's field (silver's column), its source column
+/// (bronze's) and the pieces.
+#[derive(Debug, Clone, Copy)]
+pub struct Window<'a> {
+    pub field: &'a str,
+    pub column: &'a str,
+    pub pieces: &'a [quality_rules_trino::Piece],
+}
+
+impl<'a> Window<'a> {
+    /// As silver reads it.
+    pub fn silver(&self) -> quality_rules_trino::Across<'a> {
+        quality_rules_trino::Across {
+            column: self.field,
+            pieces: self.pieces,
+        }
+    }
+
+    /// As bronze reads it.
+    pub fn bronze(&self) -> quality_rules_trino::Across<'a> {
+        quality_rules_trino::Across {
+            column: self.column,
+            pieces: self.pieces,
+        }
+    }
+}

@@ -61,6 +61,43 @@ fn database(e: impl std::fmt::Display) -> CompileRefused {
     CompileRefused("internal")
 }
 
+/// An incremental cut's pieces as Trino reads them (decision 0109).
+pub(crate) fn pieces_of(
+    a: Option<&quality::job_inputs::AcrossFacts>,
+) -> Result<Option<Vec<quality_rules_trino::Piece>>, CompileRefused> {
+    let Some(a) = a else {
+        return Ok(None);
+    };
+    let date = |d: chrono::NaiveDate| {
+        quality_rules_trino::Cut::parse(&d.format("%Y-%m-%d").to_string())
+            .map_err(|_| CompileRefused("internal"))
+    };
+    a.pieces
+        .iter()
+        .map(|p| {
+            Ok(quality_rules_trino::Piece {
+                cut: date(p.cut)?,
+                load: p.load.clone(),
+                first: date(p.first)?,
+                until: date(p.until)?,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
+}
+
+/// The window an incremental cut is read across, over its `pieces`.
+pub(crate) fn window_of<'a>(
+    a: Option<&'a quality::job_inputs::AcrossFacts>,
+    pieces: Option<&'a [quality_rules_trino::Piece]>,
+) -> Option<quality_jobs::Window<'a>> {
+    Some(quality_jobs::Window {
+        field: &a?.field,
+        column: &a?.column,
+        pieces: pieces?,
+    })
+}
+
 /// How many key ranges an extract reads at once (`QD_EXTRACT_RANGES`,
 /// point 9): 1, one scan, unless set; T20 saw no speed-up on one node.
 fn extract_ranges() -> u32 {
@@ -247,21 +284,30 @@ impl TrinoJobs {
             catalog_commit: Some(&f.commit),
             ..j
         };
+        let ref_pieces = f
+            .references
+            .iter()
+            .map(|r| pieces_of(r.across.as_ref()))
+            .collect::<Result<Vec<_>, _>>()?;
         let references: Vec<ReferencePin<'_>> = f
             .references
             .iter()
-            .map(|r| ReferencePin {
+            .zip(&ref_pieces)
+            .map(|(r, p)| ReferencePin {
                 name: &r.name,
                 silver: lake(r.namespace.clone(), r.table.clone()),
                 load: r.load.as_deref(),
+                across: window_of(r.across.as_ref(), p.as_deref()),
             })
             .collect();
+        let pieces = pieces_of(f.across.as_ref())?;
         let input = TestRuleInput {
             rules: &f.rules,
             tables: &f.tables,
             references: &references,
             silver: lake(ns, table),
             load: f.load.as_deref(),
+            across: window_of(f.across.as_ref(), pieces.as_deref()),
             key: &f.mapping.key,
             columns: &f.columns,
             each: f.each,
@@ -467,15 +513,23 @@ impl TrinoJobs {
             ..j
         };
         let previous = facts.previous.map(|d| d.format("%Y-%m-%d").to_string());
+        let ref_pieces = facts
+            .references
+            .iter()
+            .map(|r| pieces_of(r.across.as_ref()))
+            .collect::<Result<Vec<_>, _>>()?;
         let references: Vec<ReferencePin<'_>> = facts
             .references
             .iter()
-            .map(|r| ReferencePin {
+            .zip(&ref_pieces)
+            .map(|(r, p)| ReferencePin {
                 name: &r.name,
                 silver: lake(r.namespace.clone(), r.table.clone()),
                 load: r.load.as_deref(),
+                across: window_of(r.across.as_ref(), p.as_deref()),
             })
             .collect();
+        let pieces = pieces_of(facts.across.as_ref())?;
         let campaigns = campaigns::scopes(
             &self.pool,
             &facts.mapping.dataset.value,
@@ -493,6 +547,7 @@ impl TrinoJobs {
             silver,
             bronze: lake(bronze_ns, bronze_table),
             load: facts.load.as_deref(),
+            across: window_of(facts.across.as_ref(), pieces.as_deref()),
             previous: previous.as_deref(),
             bronze_types: &bronze_types,
             rules_commit: &facts.commit,
