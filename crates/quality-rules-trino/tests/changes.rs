@@ -39,6 +39,7 @@ async fn snapshot(base: &str, t: &TablePath) -> i64 {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one scenario per source
 async fn on_trino_a_cdc_load_reads_the_changes_and_a_cut_each_keys_newest_row() {
     let Some(base) = trino::url() else { return };
     for engine in sources() {

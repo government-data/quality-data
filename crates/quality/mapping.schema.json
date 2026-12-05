@@ -235,6 +235,13 @@
         },
         "strategy": {
           "$ref": "#/$defs/LoadStrategy"
+        },
+        "version": {
+          "description": "An `upsert`'s source column the source moves forward on every\nchange, instead of a date `field`: SQL Server's `rowversion`, or an\nincreasing integer. It need not be mapped.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,

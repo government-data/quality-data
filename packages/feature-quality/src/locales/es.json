@@ -192,7 +192,9 @@
       "cdc_not_supported": "la carga por cambios (cdc) solo está disponible en SQL Server y PostgreSQL",
       "changes_not_tracked": "la tabla no registra sus cambios: activa Change Tracking en SQL Server, o crea el slot qd_<dataset> con test_decoding en PostgreSQL",
       "source_version_missing": "no se leyó la versión de la fuente antes de extraer; corre el corte de nuevo",
-      "mapping_has_no_source": "el mapeo no dice de qué tabla leer"
+      "mapping_has_no_source": "el mapeo no dice de qué tabla leer",
+      "version_column_not_listed": "la fuente no lista la columna de versión de la carga",
+      "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente"
     }
   },
   "schedules": {
@@ -697,7 +699,8 @@
         "replace": "Completa en cada corte, guardando solo la última",
         "incremental": "Incremental: lo nuevo desde el último corte, releyendo {{days}} días",
         "upsert": "Por clave: las filas cambiadas desde el último corte, releyendo {{days}} días",
-        "cdc": "Por clave: los cambios que registró la fuente desde el último corte, borrados incluidos"
+        "cdc": "Por clave: los cambios que registró la fuente desde el último corte, borrados incluidos",
+        "upsert_version": "Por clave: las filas cuya versión avanzó desde el último corte"
       },
       "reload": {
         "weekly": "todo de nuevo cada semana",

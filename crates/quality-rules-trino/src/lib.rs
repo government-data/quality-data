@@ -51,8 +51,8 @@ pub use advisor_directory::{
     advisor_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES,
 };
 pub use changes::{
-    advance_slot, extract_changes, pg_fingerprints, slot_name, source_version, ChangeLog, Changes,
-    SourceColumn, SOURCE_VERSION_COLUMNS,
+    advance_slot, counter_version, extract_changes, extract_counted, pg_fingerprints, slot_name,
+    source_version, ChangeLog, Changes, Counted, Counter, SourceColumn, SOURCE_VERSION_COLUMNS,
 };
 pub use distribution::{outliers, variable_percentiles, Method};
 pub use domains::{

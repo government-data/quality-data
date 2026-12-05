@@ -19,6 +19,18 @@ fn parsed(cut: &str, run: &str) -> Result<(chrono::NaiveDate, uuid::Uuid), Compi
     ))
 }
 
+/// A `cdc` source's change log by its driver.
+pub(super) fn change_log<'a>(
+    driver: Option<&str>,
+    slot: &'a str,
+) -> Result<quality_rules_trino::ChangeLog<'a>, CompileRefused> {
+    match driver {
+        Some("sqlserver") => Ok(quality_rules_trino::ChangeLog::ChangeTracking),
+        Some("postgres") => Ok(quality_rules_trino::ChangeLog::LogicalDecoding { slot }),
+        _ => Err(CompileRefused("cdc_not_supported")),
+    }
+}
+
 impl TrinoJobs {
     /// An incremental load's days: from the last accepted load less the
     /// overlap to the cut, a window that ends where every cut's does, and,

@@ -90,6 +90,8 @@ pub struct DatasetLoad {
     pub strategy: String,
     pub overlap_days: Option<u32>,
     pub reload: Option<String>,
+    /// An `upsert`'s version column (`rowversion`, an increasing integer).
+    pub version: Option<String>,
 }
 
 impl DatasetLoad {
@@ -98,6 +100,7 @@ impl DatasetLoad {
             strategy: "snapshot".into(),
             overlap_days: None,
             reload: None,
+            version: None,
         }
     }
 }
@@ -166,6 +169,7 @@ impl DatasetOut {
                     }
                     .to_string()
                 }),
+                version: l.and_then(|l| l.version.clone()),
             }
         };
         let from = m.from.map(|f| {

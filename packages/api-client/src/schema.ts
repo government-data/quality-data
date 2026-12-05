@@ -1220,6 +1220,8 @@ export interface components {
             overlap_days?: number | null;
             reload?: string | null;
             strategy: string;
+            /** @description An `upsert`'s version column (`rowversion`, an increasing integer). */
+            version?: string | null;
         };
         /**
          * @description A dataset of the catalog's `main`, and where its mapping reads it

@@ -3790,6 +3790,13 @@
           },
           "strategy": {
             "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `upsert`'s version column (`rowversion`, an increasing integer)."
           }
         }
       },

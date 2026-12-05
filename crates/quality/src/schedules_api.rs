@@ -247,11 +247,12 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
     }];
     // A source's fingerprint per day before an incremental extract that
     // takes corrections by it, or its change version before a `cdc` one
-    // (decision 0109).
+    // or an `upsert` by version (decision 0109).
     let fingerprint = mapping
         .incremental()
         .is_some_and(|i| i.corrections == crate::mapping::Corrections::Fingerprint);
-    if fingerprint || mapping.strategy() == crate::mapping::LoadStrategy::Cdc {
+    let versioned = mapping.keyed().is_some_and(|k| k.version.is_some());
+    if fingerprint || versioned || mapping.strategy() == crate::mapping::LoadStrategy::Cdc {
         steps.push(step(crate::bundle::FINGERPRINT));
     }
     steps.push(step("extract"));

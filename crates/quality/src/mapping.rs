@@ -68,6 +68,10 @@ pub struct Load {
     pub corrections: Corrections,
     /// A cut that reads the whole window again, beside the corrections.
     pub reload: Option<Reload>,
+    /// An `upsert`'s source column the source moves forward on every
+    /// change, instead of a date `field`: SQL Server's `rowversion`, or an
+    /// increasing integer. It need not be mapped.
+    pub version: Option<String>,
 }
 
 /// The load strategies (decision 0109, point 1).
@@ -129,6 +133,9 @@ pub struct Keyed<'a> {
     pub key: Vec<(&'a str, &'a str)>,
     /// An `upsert`'s changed field and its source column.
     pub changed: Option<(&'a str, &'a str)>,
+    /// An `upsert`'s version column instead (`rowversion`, an increasing
+    /// integer): read between two versions, as `cdc` is.
+    pub version: Option<&'a str>,
     pub overlap_days: u32,
     pub reload: Option<ReloadEvery>,
 }
@@ -162,16 +169,30 @@ impl ReadFrom {
         match load.strategy {
             LoadStrategy::Snapshot | LoadStrategy::Replace => {
                 load.field.is_none()
+                    && load.version.is_none()
                     && load.overlap_days == 0
                     && load.reload.is_none()
                     && no_corrections
             }
             LoadStrategy::Upsert => {
-                load.field.is_some() && load.overlap_days <= MAX_OVERLAP_DAYS && no_corrections
+                // A date field with its overlap, or a version with none.
+                let by_date = load.field.is_some()
+                    && load.version.is_none()
+                    && load.overlap_days <= MAX_OVERLAP_DAYS;
+                let by_version = load.field.is_none()
+                    && load.version.as_ref().is_some_and(|v| !v.trim().is_empty())
+                    && load.overlap_days == 0;
+                (by_date || by_version) && no_corrections
             }
-            LoadStrategy::Cdc => load.field.is_none() && load.overlap_days == 0 && no_corrections,
+            LoadStrategy::Cdc => {
+                load.field.is_none()
+                    && load.version.is_none()
+                    && load.overlap_days == 0
+                    && no_corrections
+            }
             LoadStrategy::Incremental => {
                 load.overlap_days <= MAX_OVERLAP_DAYS
+                    && load.version.is_none()
                     && self
                         .window
                         .as_ref()
@@ -543,11 +564,12 @@ impl Mapping {
         match load.strategy {
             LoadStrategy::Upsert => {
                 !self.key.is_empty()
-                    && load
-                        .field
-                        .as_ref()
-                        .and_then(|f| self.fields.get(f))
-                        .is_some_and(|f| f.value.kind == Kind::Date)
+                    && (load.version.is_some()
+                        || load
+                            .field
+                            .as_ref()
+                            .and_then(|f| self.fields.get(f))
+                            .is_some_and(|f| f.value.kind == Kind::Date))
             }
             LoadStrategy::Cdc => !self.key.is_empty(),
             _ => true,
@@ -574,6 +596,10 @@ impl Mapping {
             strategy: load.strategy,
             key,
             changed,
+            version: load
+                .version
+                .as_deref()
+                .filter(|_| load.strategy == LoadStrategy::Upsert),
             overlap_days: load.overlap_days,
             reload: load.reload.as_ref().map(|r| r.every),
         })

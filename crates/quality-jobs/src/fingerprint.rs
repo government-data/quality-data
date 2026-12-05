@@ -5,6 +5,7 @@
 //! - `corrections: fingerprint`: the source's rows and hash per day of the
 //!   window; the core compares them with the last accepted load's and the
 //!   extract reads again the days that differ.
+//! - an `upsert` by version: its counter's bound now.
 //! - `cdc`: the source's change version and the oldest it keeps changes
 //!   after; on PostgreSQL the dataset's slot is first advanced to the last
 //!   accepted load's position.
@@ -52,6 +53,8 @@ pub enum Probe<'a> {
         log: trino::ChangeLog<'a>,
         advance: Option<i64>,
     },
+    /// An `upsert`'s version counter bound now.
+    Counter { counter: trino::Counter<'a> },
 }
 
 /// What a fingerprint reads: the source's table and what of it.
@@ -112,6 +115,17 @@ pub fn fingerprint(job: &Job<'_>, input: &FingerprintInput<'_>) -> Result<Bundle
             steps.job_read(
                 SOURCE_VERSION.into(),
                 trino::source_version(&input.source, log)?,
+                Expect::Rows {
+                    columns: columns(&trino::SOURCE_VERSION_COLUMNS),
+                    max_rows: 1,
+                },
+            );
+            steps.source_reads_last();
+        }
+        Probe::Counter { counter } => {
+            steps.job_read(
+                SOURCE_VERSION.into(),
+                trino::counter_version(&input.source, counter)?,
                 Expect::Rows {
                     columns: columns(&trino::SOURCE_VERSION_COLUMNS),
                     max_rows: 1,

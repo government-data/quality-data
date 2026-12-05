@@ -349,6 +349,7 @@ impl TrinoJobs {
         let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
         let (mapping, commit) = self.mapping(dataset).await?;
         let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
+        let all_listed = listed.clone();
         let columns = columns::mapped(&mapping, listed);
         let from = mapping
             .from
@@ -359,15 +360,10 @@ impl TrinoJobs {
         let source = self.source_table(&from.value).await?;
         // Where this cut reads from, as the properties show it (point 5).
         if let Some(cut) = j.cut {
-            quality::source_catalog::record_origin(
-                &self.pool,
-                dataset,
-                cut,
-                &from.value.source,
-                &from.value.table,
-            )
-            .await
-            .map_err(database)?;
+            let (source, table) = (&from.value.source, &from.value.table);
+            quality::source_catalog::record_origin(&self.pool, dataset, cut, source, table)
+                .await
+                .map_err(database)?;
         }
         let (bronze_ns, bronze_table) = quality::layers::bronze(&mapping);
         let j = Job {
@@ -377,12 +373,7 @@ impl TrinoJobs {
         let split = columns::split_key(&mapping, &columns).map(|k| (k, extract_ranges()));
         let mut window = columns::window(&mapping, &columns).map_err(CompileRefused)?;
         let mut also: Vec<(quality_rules_trino::Cut, quality_rules_trino::Cut)> = Vec::new();
-        // An incremental load reads only its days (decision 0109): from the
-        // last accepted load less the overlap to the cut, a window that ends
-        // where every cut's does, and, taking corrections by fingerprint,
-        // each earlier day of the window the source changed since its last
-        // accepted load. The days are recorded for its readers, the
-        // corrected ones for the dataset's history.
+        // An incremental load reads only its days (decision 0109).
         if let (Some(inc), Some(cut), Some(w)) = (mapping.incremental(), j.cut, window.as_mut()) {
             let (days, extra) = self.incremental_read(dataset, (cut, j.run), &inc).await?;
             w.days = days;
@@ -419,26 +410,34 @@ impl TrinoJobs {
             .map(|k| k.key.iter().map(|(_, c)| *c).collect())
             .unwrap_or_default();
         let source_columns = columns::spelled(&mapping, &columns);
-        let changes = match changed {
-            Some(quality::load_keyed::KeyedRead::Changes { from: v0, to: v1 }) => {
-                let log = match self.driver(&from.value.source).await?.as_deref() {
-                    Some("sqlserver") => quality_rules_trino::ChangeLog::ChangeTracking,
-                    Some("postgres") => {
-                        quality_rules_trino::ChangeLog::LogicalDecoding { slot: &slot }
-                    }
-                    _ => return Err(CompileRefused("cdc_not_supported")),
-                };
-                Some(quality_rules_trino::Changes {
-                    table: &source,
-                    log,
-                    key: &key_columns,
-                    columns: &source_columns,
-                    from: v0,
-                    to: v1,
-                })
+        let driver = self.driver(&from.value.source).await?;
+        let version = mapping.keyed().and_then(|k| k.version);
+        let (mut changes, mut counted) = (None, None);
+        if let Some(quality::load_keyed::KeyedRead::Changes { from: v0, to: v1 }) = changed {
+            match version {
+                Some(v) => {
+                    let counter = columns::counter(&all_listed, v, driver.as_deref())
+                        .map_err(CompileRefused)?;
+                    counted = Some(quality_rules_trino::Counted {
+                        table: &source,
+                        counter,
+                        columns: &source_columns,
+                        from: v0,
+                        to: v1,
+                    });
+                }
+                None => {
+                    changes = Some(quality_rules_trino::Changes {
+                        table: &source,
+                        log: loads::change_log(driver.as_deref(), &slot)?,
+                        key: &key_columns,
+                        columns: &source_columns,
+                        from: v0,
+                        to: v1,
+                    });
+                }
             }
-            _ => None,
-        };
+        }
         let input = ExtractInput {
             source: source.clone(),
             bronze: lake(bronze_ns, bronze_table),
@@ -446,6 +445,7 @@ impl TrinoJobs {
             split,
             window,
             changes,
+            counted,
         };
         quality_jobs::extract(&j, &input).map_err(refused)
     }
@@ -463,13 +463,30 @@ impl TrinoJobs {
             .incremental()
             .filter(|i| i.corrections == Corrections::Fingerprint);
         let cdc = mapping.strategy() == LoadStrategy::Cdc;
-        if days.is_none() && !cdc {
+        let version = mapping.keyed().and_then(|k| k.version);
+        if days.is_none() && !cdc && version.is_none() {
             return Err(CompileRefused("no_fingerprint"));
         }
         let from = mapping
             .from
             .as_ref()
             .ok_or(CompileRefused("mapping_has_no_source"))?;
+        // An `upsert` by version reads its counter's bound, on any engine
+        // for an integer.
+        if let Some(version) = version {
+            let driver = self.driver(&from.value.source).await?;
+            let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
+            let counter =
+                columns::counter(&listed, version, driver.as_deref()).map_err(CompileRefused)?;
+            let source = self.source_table(&from.value).await?;
+            let j = Job {
+                catalog_commit: Some(&commit),
+                ..j
+            };
+            let probe = quality_jobs::Probe::Counter { counter };
+            let input = quality_jobs::FingerprintInput { source, probe };
+            return quality_jobs::fingerprint(&j, &input).map_err(refused);
+        }
         let engine = match self.driver(&from.value.source).await?.as_deref() {
             Some("sqlserver") => quality_jobs::Engine::SqlServer,
             Some("postgres") => quality_jobs::Engine::Postgres,

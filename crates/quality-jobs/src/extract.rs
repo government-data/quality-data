@@ -28,6 +28,8 @@ pub struct ExtractInput<'a> {
     pub window: Option<SourceWindow<'a>>,
     /// A `cdc` load's changes, read instead of the table (decision 0109).
     pub changes: Option<trino::Changes<'a>>,
+    /// An `upsert`'s rows between two versions, read instead of the table.
+    pub counted: Option<trino::Counted<'a>>,
 }
 
 /// The read of the split key's smallest and largest values.
@@ -61,6 +63,10 @@ pub fn extract(job: &Job<'_>, input: &ExtractInput<'_>) -> Result<Bundle, Compil
     );
     let load = match (input.changes, input.split.filter(|(_, n)| *n > 1)) {
         (Some(changes), _) => trino::extract_changes(&input.bronze, &changes, (&cut, job.run))?,
+        (None, _) if input.counted.is_some() => {
+            let counted = input.counted.ok_or(CompileError::Incomplete("counted"))?;
+            trino::extract_counted(&input.bronze, &counted, (&cut, job.run))?
+        }
         (None, Some((key, n))) => {
             let range = trino::key_range(&source, &cut, key)?;
             steps.job_read(
@@ -129,6 +135,7 @@ mod tests {
             split: None,
             window: None,
             changes: None,
+            counted: None,
         };
         let job = Job {
             run: "0b9c6a1e-0000-4000-8000-000000000005",
@@ -201,6 +208,7 @@ mod tests {
                 also: &[],
             }),
             changes: None,
+            counted: None,
         };
         let job = Job {
             run: "0b9c6a1e-0000-4000-8000-000000000006",

@@ -132,113 +132,119 @@ fn regex_literal(text: &str) -> String {
 /// The changed keys of the table and their current rows, as the source
 /// runs it.
 fn inner_changes(c: &Changes<'_>) -> Result<String, Error> {
-    let is_key = |s: &str| c.key.iter().any(|k| k.eq_ignore_ascii_case(s));
     let Some(first_key) = c.key.first() else {
         return Err(Error::UnknownField("key".into()));
     };
     match c.log {
-        ChangeLog::ChangeTracking => {
-            let table = format!(
-                "{}.{}",
-                bracket(&c.table.namespace),
-                bracket(&c.table.table)
-            );
-            let mut select = Vec::new();
-            for col in c.columns {
-                let side = if is_key(&col.source) { "ct" } else { "t" };
-                select.push(format!(
-                    "{side}.{} AS {}",
-                    bracket(&col.source),
-                    bracket(&col.listed)
-                ));
-            }
-            select.push(format!(
-                "CASE WHEN t.{} IS NULL THEN 1 ELSE 0 END AS {}",
-                bracket(first_key),
-                bracket(DELETED)
-            ));
-            let on = c
-                .key
-                .iter()
-                .map(|k| format!("t.{k} = ct.{k}", k = bracket(k)))
-                .collect::<Vec<_>>()
-                .join(" AND ");
-            Ok(format!(
-                "SELECT {} FROM CHANGETABLE(CHANGES {table}, {}) AS ct \
-                 LEFT JOIN {table} AS t ON {on} WHERE ct.SYS_CHANGE_VERSION <= {}",
-                select.join(", "),
-                c.from,
-                c.to
-            ))
-        }
-        ChangeLog::LogicalDecoding { slot } => {
-            let table = format!("{}.{}", dquote(&c.table.namespace), dquote(&c.table.table));
-            // test_decoding's table name: `table schema.table: …`.
-            let decoded_table = format!(
-                "table {}.{}: ",
-                decoded_name(&c.table.namespace),
-                decoded_name(&c.table.table)
-            );
-            let mut keys = Vec::new();
-            for (i, k) in c.key.iter().enumerate() {
-                // ` k[type]:value`, the value quoted (`'` doubled) or bare.
-                let pattern = format!(
-                    " {}\\[[^]]*\\]:('(?:[^']|'')*'|[^ ]*)",
-                    regex_literal(&decoded_name(k))
-                );
-                keys.push(format!(
-                    "(SELECT CASE WHEN v LIKE '''%' THEN replace(substr(v, 2, length(v) - 2), '''''', '''') \
-                     ELSE v END FROM (SELECT substring(p.data from '{}') AS v) x) AS k{i}",
-                    pattern.replace('\'', "''")
-                ));
-            }
-            let mut select = Vec::new();
-            for col in c.columns {
-                let at = c
-                    .key
-                    .iter()
-                    .position(|k| k.eq_ignore_ascii_case(&col.source));
-                let value = match at {
-                    Some(i) => format!("COALESCE(t.{}::text, ch.k{i})", dquote(&col.source)),
-                    None => format!("t.{}", dquote(&col.source)),
-                };
-                select.push(format!("{value} AS {}", dquote(&col.listed)));
-            }
-            select.push(format!(
-                "CASE WHEN t.{} IS NULL THEN 1 ELSE 0 END AS {}",
-                dquote(first_key),
-                dquote(DELETED)
-            ));
-            let on = c
-                .key
-                .iter()
-                .enumerate()
-                .map(|(i, k)| format!("t.{}::text = ch.k{i}", dquote(k)))
-                .collect::<Vec<_>>()
-                .join(" AND ");
-            // A change's own position may come before the one read when
-            // its transaction began: each transaction is taken by its
-            // commit's, after `from` up to `to`, so it falls in one load.
-            let like = decoded_table
-                .replace('\'', "''")
-                .replace('%', "\\%")
-                .replace('_', "\\_");
-            Ok(format!(
-                "WITH p AS MATERIALIZED (SELECT * FROM \
-                 pg_logical_slot_peek_changes('{}', '{to}'::pg_lsn, NULL)), \
-                 c AS (SELECT xid FROM p WHERE data LIKE 'COMMIT%' \
-                 AND lsn > '{}'::pg_lsn AND lsn <= '{to}'::pg_lsn) \
-                 SELECT {} FROM (SELECT DISTINCT {} FROM p \
-                 WHERE p.xid IN (SELECT xid FROM c) AND p.data LIKE '{like}%' \
-                 AND p.data NOT LIKE '{like}TRUNCATE%') ch LEFT JOIN {table} t ON {on}",
-                slot.replace('\'', "''"),
-                lsn(c.from),
-                select.join(", "),
-                keys.join(", "),
-                to = lsn(c.to),
-            ))
-        }
+        ChangeLog::ChangeTracking => change_tracking(c, first_key),
+        ChangeLog::LogicalDecoding { slot } => logical_decoding(c, first_key, slot),
     }
+}
+
+/// [`inner_changes`] through SQL Server Change Tracking.
+fn change_tracking(c: &Changes<'_>, first_key: &str) -> Result<String, Error> {
+    let is_key = |s: &str| c.key.iter().any(|k| k.eq_ignore_ascii_case(s));
+    let table = format!(
+        "{}.{}",
+        bracket(&c.table.namespace),
+        bracket(&c.table.table)
+    );
+    let mut select = Vec::new();
+    for col in c.columns {
+        let side = if is_key(&col.source) { "ct" } else { "t" };
+        select.push(format!(
+            "{side}.{} AS {}",
+            bracket(&col.source),
+            bracket(&col.listed)
+        ));
+    }
+    select.push(format!(
+        "CASE WHEN t.{} IS NULL THEN 1 ELSE 0 END AS {}",
+        bracket(first_key),
+        bracket(DELETED)
+    ));
+    let on = c
+        .key
+        .iter()
+        .map(|k| format!("t.{k} = ct.{k}", k = bracket(k)))
+        .collect::<Vec<_>>()
+        .join(" AND ");
+    Ok(format!(
+        "SELECT {} FROM CHANGETABLE(CHANGES {table}, {}) AS ct \
+         LEFT JOIN {table} AS t ON {on} WHERE ct.SYS_CHANGE_VERSION <= {}",
+        select.join(", "),
+        c.from,
+        c.to
+    ))
+}
+
+/// [`inner_changes`] through a PostgreSQL `test_decoding` slot.
+fn logical_decoding(c: &Changes<'_>, first_key: &str, slot: &str) -> Result<String, Error> {
+    let table = format!("{}.{}", dquote(&c.table.namespace), dquote(&c.table.table));
+    // test_decoding's table name: `table schema.table: …`.
+    let decoded_table = format!(
+        "table {}.{}: ",
+        decoded_name(&c.table.namespace),
+        decoded_name(&c.table.table)
+    );
+    let mut keys = Vec::new();
+    for (i, k) in c.key.iter().enumerate() {
+        // ` k[type]:value`, the value quoted (`'` doubled) or bare.
+        let pattern = format!(
+            " {}\\[[^]]*\\]:('(?:[^']|'')*'|[^ ]*)",
+            regex_literal(&decoded_name(k))
+        );
+        keys.push(format!(
+            "(SELECT CASE WHEN v LIKE '''%' THEN replace(substr(v, 2, length(v) - 2), '''''', '''') \
+             ELSE v END FROM (SELECT substring(p.data from '{}') AS v) x) AS k{i}",
+            pattern.replace('\'', "''")
+        ));
+    }
+    let mut select = Vec::new();
+    for col in c.columns {
+        let at = c
+            .key
+            .iter()
+            .position(|k| k.eq_ignore_ascii_case(&col.source));
+        let value = match at {
+            Some(i) => format!("COALESCE(t.{}::text, ch.k{i})", dquote(&col.source)),
+            None => format!("t.{}", dquote(&col.source)),
+        };
+        select.push(format!("{value} AS {}", dquote(&col.listed)));
+    }
+    select.push(format!(
+        "CASE WHEN t.{} IS NULL THEN 1 ELSE 0 END AS {}",
+        dquote(first_key),
+        dquote(DELETED)
+    ));
+    let on = c
+        .key
+        .iter()
+        .enumerate()
+        .map(|(i, k)| format!("t.{}::text = ch.k{i}", dquote(k)))
+        .collect::<Vec<_>>()
+        .join(" AND ");
+    // A change's own position may come before the one read when
+    // its transaction began: each transaction is taken by its
+    // commit's, after `from` up to `to`, so it falls in one load.
+    let like = decoded_table
+        .replace('\'', "''")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    Ok(format!(
+        "WITH p AS MATERIALIZED (SELECT * FROM \
+         pg_logical_slot_peek_changes('{}', '{to}'::pg_lsn, NULL)), \
+         c AS (SELECT xid FROM p WHERE data LIKE 'COMMIT%' \
+         AND lsn > '{}'::pg_lsn AND lsn <= '{to}'::pg_lsn) \
+         SELECT {} FROM (SELECT DISTINCT {} FROM p \
+         WHERE p.xid IN (SELECT xid FROM c) AND p.data LIKE '{like}%' \
+         AND p.data NOT LIKE '{like}TRUNCATE%') ch LEFT JOIN {table} t ON {on}",
+        slot.replace('\'', "''"),
+        lsn(c.from),
+        select.join(", "),
+        keys.join(", "),
+        to = lsn(c.to),
+    ))
 }
 
 /// One `cdc` load of the changes into bronze: each column cast by the
@@ -298,6 +304,111 @@ pub fn source_version(table: &TablePath, log: ChangeLog<'_>) -> Result<Statement
             "SELECT CAST(current_version AS bigint) AS current_version, \
              CAST(min_valid AS bigint) AS min_valid FROM {}",
             pass_through(&table.catalog, &inner)?
+        ),
+    })
+}
+
+/// An `upsert` by version (decision 0109): the source column it reads by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counter<'a> {
+    /// SQL Server's `rowversion` (`source` spelling): its bound is
+    /// `MIN_ACTIVE_ROWVERSION()`, below which every change is committed.
+    RowVersion { source: &'a str },
+    /// An increasing integer column (Trino's `listed` name): its bound is
+    /// the largest value and one.
+    Increasing { listed: &'a str },
+}
+
+/// The rows of `table` an `upsert` by version reads: its version from
+/// `from`, included, to `to`, left out.
+#[derive(Debug, Clone, Copy)]
+pub struct Counted<'a> {
+    pub table: &'a TablePath,
+    pub counter: Counter<'a>,
+    pub columns: &'a [SourceColumn],
+    pub from: i64,
+    pub to: i64,
+}
+
+/// A version counter's bound now, one row ([`SOURCE_VERSION_COLUMNS`],
+/// `min_valid` 0: every version is kept).
+pub fn counter_version(table: &TablePath, counter: Counter<'_>) -> Result<Statement, Error> {
+    let sql = match counter {
+        Counter::RowVersion { .. } => format!(
+            "SELECT CAST(current_version AS bigint) AS current_version, \
+             CAST(min_valid AS bigint) AS min_valid FROM {}",
+            pass_through(
+                &table.catalog,
+                "SELECT CAST(MIN_ACTIVE_ROWVERSION() AS bigint) AS current_version, \
+                 CAST(0 AS bigint) AS min_valid"
+            )?
+        ),
+        Counter::Increasing { listed } => format!(
+            "SELECT CAST(coalesce(max({}), 0) + 1 AS bigint) AS current_version, \
+             CAST(0 AS bigint) AS min_valid FROM {}",
+            quoted(listed)?,
+            table.sql()?
+        ),
+    };
+    Ok(Statement { sql })
+}
+
+/// One `upsert` load by version into bronze: the rows whose version is
+/// from `from` to `to` (left out), each column cast by the type table.
+/// One `INSERT`.
+pub fn extract_counted(
+    bronze: &TablePath,
+    counted: &Counted<'_>,
+    (cut, load): (&Cut, &str),
+) -> Result<Statement, Error> {
+    let mut names = Vec::new();
+    let mut casts = Vec::new();
+    for col in counted.columns {
+        let q = quoted(&col.listed)?;
+        casts.push(format!("CAST({q} AS {}) AS {q}", bronze_type(&col.ty).0));
+        names.push(q);
+    }
+    let from = match counted.counter {
+        Counter::RowVersion { source } => {
+            let select = counted
+                .columns
+                .iter()
+                .map(|c| format!("{} AS {}", bracket(&c.source), bracket(&c.listed)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let v = bracket(source);
+            pass_through(
+                &counted.table.catalog,
+                &format!(
+                    "SELECT {select} FROM {}.{} WHERE {v} >= CAST(CAST({} AS bigint) AS binary(8)) \
+                     AND {v} < CAST(CAST({} AS bigint) AS binary(8))",
+                    bracket(&counted.table.namespace),
+                    bracket(&counted.table.table),
+                    counted.from,
+                    counted.to
+                ),
+            )?
+        }
+        Counter::Increasing { listed } => {
+            let v = quoted(listed)?;
+            format!(
+                "{} WHERE {v} >= {} AND {v} < {}",
+                counted.table.sql()?,
+                counted.from,
+                counted.to
+            )
+        }
+    };
+    Ok(Statement {
+        sql: format!(
+            "INSERT INTO {}.{}.{} ({}, cut, {LOAD}) SELECT {}, {}, {} FROM {from}",
+            quoted(&bronze.catalog)?,
+            quoted(&bronze.namespace)?,
+            quoted(&bronze.table)?,
+            names.join(", "),
+            casts.join(", "),
+            cut.literal(),
+            quote_text(load)?
         ),
     })
 }
@@ -403,6 +514,54 @@ mod tests {
             .sql;
         assert!(
             v.contains("CHANGE_TRACKING_MIN_VALID_VERSION(OBJECT_ID(''[dbo].[Tx]''))"),
+            "{v}"
+        );
+    }
+
+    #[test]
+    fn an_upsert_by_version_reads_between_two_versions() {
+        let table = t("Tx");
+        let cols = cols();
+        let cut = Cut::parse("2026-12-07").unwrap();
+        let rv = Counted {
+            table: &table,
+            counter: Counter::RowVersion { source: "RV" },
+            columns: &cols,
+            from: 700,
+            to: 900,
+        };
+        let s = extract_counted(&t("tx"), &rv, (&cut, "job-1")).unwrap().sql;
+        assert!(
+            s.starts_with(
+                "INSERT INTO \"src_dev__db\".\"dbo\".\"tx\" (\"id\", \"valor\", cut, _load) \
+             SELECT CAST(\"id\" AS bigint) AS \"id\""
+            ),
+            "{s}"
+        );
+        assert!(s.ends_with(
+            "query => 'SELECT [Id] AS [id], [Valor] AS [valor] FROM [dbo].[Tx] \
+             WHERE [RV] >= CAST(CAST(700 AS bigint) AS binary(8)) AND [RV] < CAST(CAST(900 AS bigint) AS binary(8))'))"
+        ), "{s}");
+        let n = Counted {
+            counter: Counter::Increasing { listed: "seq" },
+            ..rv
+        };
+        let s = extract_counted(&t("tx"), &n, (&cut, "job-1")).unwrap().sql;
+        assert!(
+            s.ends_with(
+                "FROM \"src_dev__db\".\"dbo\".\"Tx\" WHERE \"seq\" >= 700 AND \"seq\" < 900"
+            ),
+            "{s}"
+        );
+        let v = counter_version(&table, Counter::RowVersion { source: "RV" })
+            .unwrap()
+            .sql;
+        assert!(v.contains("MIN_ACTIVE_ROWVERSION()"), "{v}");
+        let v = counter_version(&table, Counter::Increasing { listed: "seq" })
+            .unwrap()
+            .sql;
+        assert!(
+            v.starts_with("SELECT CAST(coalesce(max(\"seq\"), 0) + 1 AS bigint)"),
             "{v}"
         );
     }

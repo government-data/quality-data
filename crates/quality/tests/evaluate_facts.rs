@@ -593,7 +593,9 @@ async fn a_keyed_cut_is_read_across_the_loads_since_its_last_whole_one() {
     }
     let l = loaded(&app, "tx", day("2026-12-14")).await.unwrap();
     assert_eq!(
-        l.iter().map(|l| (l.whole, l.to_version)).collect::<Vec<_>>(),
+        l.iter()
+            .map(|l| (l.whole, l.to_version))
+            .collect::<Vec<_>>(),
         [(true, Some(5)), (false, Some(9)), (false, Some(12))]
     );
     let f = evaluate_facts(&app, &KeyedCatalog, "tx", day("2026-12-14"))
@@ -624,7 +626,9 @@ async fn a_keyed_cut_is_read_across_the_loads_since_its_last_whole_one() {
     .await
     .unwrap();
     assert_eq!(
-        quality::maintain_run::retired(&app, "tx", &m).await.unwrap(),
+        quality::maintain_run::retired(&app, "tx", &m)
+            .await
+            .unwrap(),
         [
             ("2026-11-30".to_string(), job(1)),
             ("2026-12-07".to_string(), job(2))

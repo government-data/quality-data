@@ -343,7 +343,7 @@ describe("a server's databases (decision 0108)", () => {
     bronze: name,
     silver: null,
     window_days: null,
-    load: { strategy: "snapshot", overlap_days: null, reload: null },
+    load: { strategy: "snapshot", overlap_days: null, reload: null, version: null },
     fields: [],
     last_cut: null,
   });

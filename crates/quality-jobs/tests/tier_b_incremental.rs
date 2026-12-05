@@ -131,6 +131,7 @@ async fn load_also(
             also,
         }),
         changes: None,
+        counted: None,
     };
     let x = extract(&job(run, "extract", Some(cut), None), &input).unwrap();
     run_bundle(base, &x, "job_extract_tx", "job_report_tx")

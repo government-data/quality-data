@@ -71,7 +71,9 @@ pub enum KeyedRefused {
 }
 
 /// What `cut`'s extraction reads, from the accepted loads of earlier cuts
-/// (`previous`) and, for `cdc`, the source's version read before it: the
+/// (`previous`) and, for `cdc` or an `upsert` by version, the source's
+/// version read before it (the next `Changes` read `(from, to]` for `cdc`,
+/// `[from, to)` for an `upsert`'s version): the
 /// whole table on a first load, on the first cut of a reload's period,
 /// past [`MAX_CHAIN`] loads, or when the source no longer keeps the changes
 /// after the last load's version; else only what changed.
@@ -81,8 +83,9 @@ pub fn next_read(
     previous: &[KeyedLoad],
     version: Option<SourceVersion>,
 ) -> Result<KeyedRead, KeyedRefused> {
-    let to = match keyed.strategy {
-        LoadStrategy::Cdc => {
+    let by_version = keyed.strategy == LoadStrategy::Cdc || keyed.version.is_some();
+    let to = match by_version {
+        true => {
             let v = version.ok_or(KeyedRefused::NoVersion)?;
             if v.min_valid.is_none() {
                 return Err(KeyedRefused::NotTracked);
@@ -107,8 +110,8 @@ pub fn next_read(
     if !earlier.iter().any(same_period) || chain(&earlier).len() >= MAX_CHAIN {
         return whole;
     }
-    match (keyed.strategy, to) {
-        (LoadStrategy::Cdc, Some(v)) => match last.to_version {
+    match to {
+        Some(v) => match last.to_version {
             Some(from) if v.min_valid.is_some_and(|m| m <= from) && from <= v.current => {
                 Ok(KeyedRead::Changes {
                     from,
@@ -297,6 +300,7 @@ mod tests {
             strategy,
             key: vec![("Id", "id")],
             changed: (strategy == LoadStrategy::Upsert).then_some(("Changed", "changed")),
+            version: None,
             overlap_days: 2,
             reload,
         }
@@ -372,6 +376,32 @@ mod tests {
         assert_eq!(
             next_read(d("2026-12-07"), &k, &snapshot, v(9, Some(0))),
             Ok(KeyedRead::Whole { to: Some(9) })
+        );
+    }
+
+    #[test]
+    fn an_upsert_by_version_reads_between_two_versions() {
+        let k = Keyed {
+            changed: None,
+            version: Some("rv"),
+            ..keyed(LoadStrategy::Upsert, None)
+        };
+        let v = Some(SourceVersion {
+            current: 900,
+            min_valid: Some(0),
+        });
+        assert_eq!(
+            next_read(d("2026-12-07"), &k, &[], None),
+            Err(KeyedRefused::NoVersion)
+        );
+        assert_eq!(
+            next_read(d("2026-12-07"), &k, &[], v),
+            Ok(KeyedRead::Whole { to: Some(900) })
+        );
+        let prev = [l("2026-11-30", true, Some(700))];
+        assert_eq!(
+            next_read(d("2026-12-07"), &k, &prev, v),
+            Ok(KeyedRead::Changes { from: 700, to: 900 })
         );
     }
 

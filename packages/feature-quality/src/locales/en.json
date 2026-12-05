@@ -192,7 +192,9 @@
       "cdc_not_supported": "loading by changes (cdc) is only available on SQL Server and PostgreSQL",
       "changes_not_tracked": "the table does not track its changes: enable Change Tracking on SQL Server, or create the slot qd_<dataset> with test_decoding on PostgreSQL",
       "source_version_missing": "the source's version was not read before extracting; run the cut again",
-      "mapping_has_no_source": "the mapping does not say which table to read"
+      "mapping_has_no_source": "the mapping does not say which table to read",
+      "version_column_not_listed": "the source does not list the load's version column",
+      "version_column_not_a_counter": "the version column must be a rowversion (SQL Server) or an increasing integer"
     }
   },
   "schedules": {
@@ -697,7 +699,8 @@
         "replace": "Whole on each cut, keeping only the latest",
         "incremental": "Incremental: what is new since the last cut, reading {{days}} days again",
         "upsert": "By key: the rows changed since the last cut, reading {{days}} days again",
-        "cdc": "By key: the changes the source recorded since the last cut, deletions included"
+        "cdc": "By key: the changes the source recorded since the last cut, deletions included",
+        "upsert_version": "By key: the rows whose version moved since the last cut"
       },
       "reload": {
         "weekly": "all again each week",

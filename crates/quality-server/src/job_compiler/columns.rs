@@ -42,6 +42,32 @@ pub(super) fn spelled(
         .collect()
 }
 
+/// An `upsert`'s version column as the source lists it (decision 0109):
+/// SQL Server's `rowversion` (Trino lists it as `varbinary`) by the
+/// mapping's spelling, or an integer by Trino's name; refused when it is
+/// not listed or neither.
+pub(super) fn counter<'a>(
+    listed: &'a [(String, String)],
+    version: &'a str,
+    driver: Option<&str>,
+) -> Result<quality_rules_trino::Counter<'a>, &'static str> {
+    let (name, ty) = listed
+        .iter()
+        .find(|(n, _)| same_name(version, n))
+        .ok_or("version_column_not_listed")?;
+    let ty = ty.to_ascii_lowercase();
+    if ty.starts_with("varbinary") && driver == Some("sqlserver") {
+        return Ok(quality_rules_trino::Counter::RowVersion { source: version });
+    }
+    let integer = ["tinyint", "smallint", "integer", "bigint"].contains(&ty.as_str())
+        || (ty.starts_with("decimal(") && ty.ends_with(",0)"));
+    if integer {
+        Ok(quality_rules_trino::Counter::Increasing { listed: name })
+    } else {
+        Err("version_column_not_a_counter")
+    }
+}
+
 /// The record key's first column, if the source lists it as an integer
 /// (text keys are never split, point 9).
 pub(super) fn split_key<'a>(mapping: &Mapping, columns: &'a [(String, String)]) -> Option<&'a str> {
@@ -111,6 +137,36 @@ mod tests {
             ]
         );
         assert_eq!(split_key(&m, &columns), Some("loanid"));
+    }
+
+    #[test]
+    fn a_version_column_is_a_rowversion_or_an_integer() {
+        use quality_rules_trino::Counter;
+        let listed = vec![
+            ("rv".to_string(), "varbinary".to_string()),
+            ("seq".to_string(), "bigint".to_string()),
+            ("note".to_string(), "varchar".to_string()),
+        ];
+        assert_eq!(
+            counter(&listed, "RV", Some("sqlserver")),
+            Ok(Counter::RowVersion { source: "RV" })
+        );
+        assert_eq!(
+            counter(&listed, "rv", Some("postgres")),
+            Err("version_column_not_a_counter")
+        );
+        assert_eq!(
+            counter(&listed, "Seq", Some("postgres")),
+            Ok(Counter::Increasing { listed: "seq" })
+        );
+        assert_eq!(
+            counter(&listed, "note", None),
+            Err("version_column_not_a_counter")
+        );
+        assert_eq!(
+            counter(&listed, "x", None),
+            Err("version_column_not_listed")
+        );
     }
 
     #[test]

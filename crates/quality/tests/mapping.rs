@@ -455,6 +455,9 @@ fn a_keyed_load_needs_the_key_and_upsert_a_date_field() {
         (k.overlap_days, k.reload),
         (2, Some(quality::mapping::ReloadEvery::Weekly))
     );
+    let v = Mapping::parse(&with(", load: { strategy: upsert, version: RowVer }")).unwrap();
+    let kv = v.keyed().unwrap();
+    assert_eq!((kv.changed, kv.version), (None, Some("RowVer")));
     let c = Mapping::parse(&with(", load: { strategy: cdc }")).unwrap();
     assert_eq!(
         c.keyed().map(|k| (k.strategy, k.changed)),
@@ -474,6 +477,10 @@ fn a_keyed_load_needs_the_key_and_upsert_a_date_field() {
         ", load: { strategy: cdc, field: FechaNacimiento }",
         ", load: { strategy: cdc, overlap_days: 1 }",
         ", load: { strategy: snapshot, corrections: fingerprint }",
+        ", load: { strategy: upsert, field: FechaNacimiento, version: RowVer }",
+        ", load: { strategy: upsert, version: RowVer, overlap_days: 2 }",
+        ", load: { strategy: cdc, version: RowVer }",
+        ", load: { strategy: replace, version: RowVer }",
     ] {
         assert!(
             matches!(Mapping::parse(&with(bad)), Err(MappingError::Load { .. })),
