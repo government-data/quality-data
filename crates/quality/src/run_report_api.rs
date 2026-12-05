@@ -303,10 +303,11 @@ async fn listed(
         .map_err(internal)?;
     // The databases its login may read, found with the source's own listing.
     if let Some(found) = rows_of(r, DATABASES) {
-        let names: Vec<String> = found
+        let mut names: Vec<String> = found
             .iter()
             .filter_map(|row| row.first().and_then(Value::as_str).map(str::to_string))
             .collect();
+        names.sort_by_key(|n| n.to_lowercase());
         crate::source_tables::store_databases(tx, &owner, &names)
             .await
             .map_err(internal)?;
