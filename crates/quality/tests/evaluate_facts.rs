@@ -84,6 +84,8 @@ async fn app_db() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
         "ALTER TABLE quality.load_ranges OWNER TO app",
+        "ALTER TABLE quality.load_versions OWNER TO app",
+        "ALTER TABLE quality.source_versions OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -531,4 +533,101 @@ async fn an_incremental_cut_is_read_across_its_loads() {
     );
     let snapshot = evaluate_facts(&app, &Files(RULES), "loans", day("2026-12-07")).await;
     assert!(snapshot.is_err() || snapshot.unwrap().across.is_none());
+}
+
+struct KeyedCatalog;
+
+const TX_CDC: &str = "dataset: tx\nsource: tx\nkey: [Id]\n\
+                      from: { source: sqlserver, table: dbo.tx, load: { strategy: cdc } }\n\
+                      fields:\n  Id: { column: id, type: number }\n  \
+                      Code: { column: code, type: text }\n";
+
+#[async_trait]
+impl Catalog for KeyedCatalog {
+    async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
+        Ok((dataset == "tx").then(|| CatalogSnapshot {
+            commit: "c0ffee".into(),
+            mapping: TX_CDC.into(),
+            rules: vec![RulesSource {
+                file: "r.yaml".into(),
+                yaml: RULES.replace("loans", "tx"),
+            }],
+            others: Vec::new(),
+        }))
+    }
+
+    async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// Decision 0109: a `cdc` cut is read by key across the loads from its
+/// last whole one; once a whole read is the newest, maintain retires the
+/// loads before it.
+#[tokio::test]
+async fn a_keyed_cut_is_read_across_the_loads_since_its_last_whole_one() {
+    use quality::load_keyed::{loaded, record, KeyedRead};
+    let (_db, app) = app_db().await;
+    let job = |n: u8| format!("0b9c6a1e-0000-4000-8000-0000000001{n:02}");
+    let cuts = [("2026-11-30", 1), ("2026-12-07", 2), ("2026-12-14", 3)];
+    for (cut, n) in cuts {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at, state)
+             VALUES ('tx', $1::date, $2::uuid, now(), 'done')",
+        )
+        .bind(cut)
+        .bind(job(n))
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    let reads = [
+        KeyedRead::Whole { to: Some(5) },
+        KeyedRead::Changes { from: 5, to: 9 },
+        KeyedRead::Changes { from: 9, to: 12 },
+    ];
+    for ((cut, n), read) in cuts.iter().zip(reads) {
+        record(&app, job(*n).parse().unwrap(), ("tx", day(cut)), read)
+            .await
+            .unwrap();
+    }
+    let l = loaded(&app, "tx", day("2026-12-14")).await.unwrap();
+    assert_eq!(
+        l.iter().map(|l| (l.whole, l.to_version)).collect::<Vec<_>>(),
+        [(true, Some(5)), (false, Some(9)), (false, Some(12))]
+    );
+    let f = evaluate_facts(&app, &KeyedCatalog, "tx", day("2026-12-14"))
+        .await
+        .unwrap();
+    let across = f.across.unwrap();
+    assert_eq!(
+        (across.key_fields, across.key_columns, across.deletions),
+        (vec!["Id".to_string()], vec!["id".to_string()], true)
+    );
+    assert_eq!(across.column, "");
+    assert_eq!(
+        across.pieces.iter().map(|p| p.cut).collect::<Vec<_>>(),
+        cuts.map(|(c, _)| day(c))
+    );
+    let m = quality::mapping::Mapping::parse(TX_CDC).unwrap();
+    assert!(quality::maintain_run::retired(&app, "tx", &m)
+        .await
+        .unwrap()
+        .is_empty());
+    // The newest cut read whole: the two before it are no longer read.
+    record(
+        &app,
+        job(3).parse().unwrap(),
+        ("tx", day("2026-12-14")),
+        KeyedRead::Whole { to: Some(12) },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        quality::maintain_run::retired(&app, "tx", &m).await.unwrap(),
+        [
+            ("2026-11-30".to_string(), job(1)),
+            ("2026-12-07".to_string(), job(2))
+        ]
+    );
 }
