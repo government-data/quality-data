@@ -149,17 +149,16 @@ async fn ask(
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     }
-    // A full name's database is the one the source reads (decision 0108).
-    match source_store::database_of(&pool, &name).await {
-        Ok(db) if !from.reads_database(db.as_deref()) => {
-            return refuse(StatusCode::UNPROCESSABLE_ENTITY, "source_database_differs")
-        }
-        Ok(_) => {}
+    // A full name's database is read by its own catalog (decision 0108),
+    // kept from now on; the map job reads it by its key.
+    let key = match crate::source_catalog::key_of(&pool, &name, from.database(), true).await {
+        Ok(Some(key)) => key,
+        Ok(None) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, "table"),
         Err(e) => {
             tracing::error!("map: {e}");
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
-    }
+    };
     // A map publishes on `main`: never over a dataset that is there.
     let Some(catalog) = catalog else {
         return crate::refusal::no_catalog();
@@ -173,7 +172,8 @@ async fn ask(
         }
     }
     let parameters = json!({
-        "source": name,
+        // The catalog it reads, which the job runner takes as its source.
+        "source": key,
         "table": body.table,
         "sample": sample,
         "patterns": patterns,

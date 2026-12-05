@@ -183,12 +183,20 @@ impl TrinoJobs {
             .source
             .as_deref()
             .ok_or(CompileRefused("job_incomplete"))?;
-        let driver = quality::source_store::driver_of(&self.pool, source)
+        // The job's source is a catalog's key (decision 0108): the source's
+        // own database, which also names the databases its login may read
+        // on SQL Server, or another database of its server.
+        let target = quality::source_catalog::resolve(&self.pool, source)
+            .await
+            .map_err(database)?
+            .ok_or(CompileRefused("no_source"))?;
+        let driver = quality::source_store::driver_of(&self.pool, &target.source)
             .await
             .map_err(database)?
             .ok_or(CompileRefused("no_source"))?;
         let system = quality::source_tables::system_schemas(&driver);
-        quality_jobs::tables(&j, source, system).map_err(refused)
+        let databases = driver == "sqlserver" && target.database.is_none();
+        quality_jobs::tables(&j, source, system, databases).map_err(refused)
     }
 
     /// A page of a source table's records (ruling 79), as its job asked.
@@ -290,8 +298,19 @@ impl TrinoJobs {
             .ok_or(CompileRefused("mapping_has_no_source"))?;
         let (schema, table) = from.value.schema_and_table();
         let schema = schema.ok_or(CompileRefused("source_table_has_no_schema"))?;
+        // Another database of the source's server is read by its own
+        // catalog (decision 0108), made when it was listed.
+        let key = quality::source_catalog::key_of(
+            &self.pool,
+            &from.value.source,
+            from.value.database(),
+            false,
+        )
+        .await
+        .map_err(database)?
+        .ok_or(CompileRefused("source_database_not_listed"))?;
         let source = TablePath {
-            catalog: format!("src_{}", from.value.source),
+            catalog: format!("src_{key}"),
             namespace: schema.to_owned(),
             table: table.to_owned(),
         };

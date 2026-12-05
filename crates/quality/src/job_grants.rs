@@ -69,6 +69,23 @@ pub struct DatasetJobs {
     pub directory: bool,
 }
 
+/// The users of the catalogs of databases no dataset's extraction reads
+/// yet, opened in the explorer (decision 0108): `job_source_<key>` reads
+/// `src_<key>` to list it. A key the merge would refuse gets none.
+pub fn catalog_grants(keys: &[String]) -> Vec<Grant> {
+    keys.iter()
+        .filter(|k| is_name(k))
+        .map(|k| {
+            grant(
+                &format!("job_source_{k}"),
+                &format!("src_{k}.*"),
+                &["*"],
+                &[Select],
+            )
+        })
+        .collect()
+}
+
 /// A name the rules merge takes: `[a-z0-9_]`, 1 to 63.
 pub fn is_name(s: &str) -> bool {
     !s.is_empty()

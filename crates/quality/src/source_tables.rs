@@ -139,26 +139,35 @@ pub(crate) fn listing_from_rows(source: &str, rows: &[Vec<serde_json::Value>]) -
     }
 }
 
-/// Keeps a Trino run's listing of its source: it replaces the source's
-/// listing, as the latest.
+/// Keeps a Trino run's listing of its catalog: it replaces the catalog's
+/// listing, as the latest; `own` for a source's own database (keyed by the
+/// source), else another database's (keyed by its catalog, decision 0108).
 pub(crate) async fn store_run(
     tx: &mut Transaction<'_, Postgres>,
     job: Uuid,
     listing: &TableListing,
+    own: bool,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query(
+    let sql = if own {
         "INSERT INTO quality.source_tables (source, job, asked_at, tables, truncated)
          VALUES ($1, $2, now(), $3, $4)
          ON CONFLICT (source) DO UPDATE
             SET job = EXCLUDED.job, asked_at = EXCLUDED.asked_at, listed_at = now(),
-                tables = EXCLUDED.tables, truncated = EXCLUDED.truncated",
-    )
-    .bind(&listing.source)
-    .bind(job)
-    .bind(sqlx::types::Json(&listing.tables))
-    .bind(listing.truncated)
-    .execute(&mut **tx)
-    .await?;
+                tables = EXCLUDED.tables, truncated = EXCLUDED.truncated"
+    } else {
+        "INSERT INTO quality.catalog_tables (key, job, asked_at, tables, truncated)
+         VALUES ($1, $2, now(), $3, $4)
+         ON CONFLICT (key) DO UPDATE
+            SET job = EXCLUDED.job, asked_at = EXCLUDED.asked_at, listed_at = now(),
+                tables = EXCLUDED.tables, truncated = EXCLUDED.truncated"
+    };
+    sqlx::query(sql)
+        .bind(&listing.source)
+        .bind(job)
+        .bind(sqlx::types::Json(&listing.tables))
+        .bind(listing.truncated)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
@@ -234,7 +243,36 @@ pub(crate) struct Kept {
     truncated: bool,
 }
 
-/// The source's last listing and its latest job's state.
+/// The databases a source's login may read, as its listing found them
+/// (decision 0108): names only, replacing the last ones found.
+pub(crate) async fn store_databases(
+    tx: &mut Transaction<'_, Postgres>,
+    source: &str,
+    databases: &[String],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO quality.source_databases (source, databases) VALUES ($1, $2)
+         ON CONFLICT (source) DO UPDATE SET databases = EXCLUDED.databases, listed_at = now()",
+    )
+    .bind(source)
+    .bind(sqlx::types::Json(databases))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// The databases a source's last listing found, by name; none before.
+pub async fn databases(pool: &PgPool, source: &str) -> Result<Vec<String>, sqlx::Error> {
+    let found: Option<sqlx::types::Json<Vec<String>>> =
+        sqlx::query_scalar("SELECT databases FROM quality.source_databases WHERE source = $1")
+            .bind(source)
+            .fetch_optional(pool)
+            .await?;
+    Ok(found.map(|j| j.0).unwrap_or_default())
+}
+
+/// The last listing of the catalog `key` (a source's own, or another
+/// database's, decision 0108) and its latest job's state.
 pub async fn view(pool: &PgPool, source: &str) -> Result<ListingView, sqlx::Error> {
     let latest: Option<Latest> = sqlx::query_as(
         "SELECT id, state, attempts, max_attempts, error FROM quality.jobs
@@ -246,7 +284,10 @@ pub async fn view(pool: &PgPool, source: &str) -> Result<ListingView, sqlx::Erro
     .fetch_optional(pool)
     .await?;
     let kept: Option<Kept> = sqlx::query_as(
-        "SELECT job, listed_at, tables, truncated FROM quality.source_tables WHERE source = $1",
+        "SELECT job, listed_at, tables, truncated FROM quality.source_tables WHERE source = $1
+         UNION ALL
+         SELECT job, listed_at, tables, truncated FROM quality.catalog_tables WHERE key = $1
+         LIMIT 1",
     )
     .bind(source)
     .fetch_optional(pool)

@@ -332,9 +332,4 @@ impl ReleaseStore {
     pub async fn source_exists(&self, name: &str) -> Result<bool, sqlx::Error> {
         crate::source_store::exists(&self.pool, name).await
     }
-
-    /// The database a saved source reads, if it is saved and has one.
-    pub async fn saved_database(&self, name: &str) -> Result<Option<String>, sqlx::Error> {
-        crate::source_store::database_of(&self.pool, name).await
-    }
 }

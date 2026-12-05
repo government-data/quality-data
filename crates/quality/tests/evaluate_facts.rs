@@ -209,12 +209,8 @@ async fn the_cuts_load_is_its_last_extraction_run_reported_done() {
     assert_eq!(f.load.as_deref(), Some("extract-run-1"));
 }
 
-/// Ruling 68: a prepare's or an extract's columns are those the source's
-/// latest listing gives its mapped table, with Trino's type names.
-#[tokio::test]
-async fn the_mapped_tables_columns_come_from_the_sources_listing() {
-    use quality::job_inputs::source_columns;
-    use quality::mapping::Mapping;
+/// A database as the sources' listings need it, and the app's pool on it.
+async fn listings_db() -> (testkit::TestDb, sqlx::PgPool) {
     let db = testkit::spawn_test_db().await;
     sqlx::query("CREATE ROLE qd_queue LOGIN PASSWORD 'queue'")
         .execute(&db.pool)
@@ -231,6 +227,8 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -239,12 +237,24 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         .connect_with(options)
         .await
         .unwrap();
-    let mapping = |from: &str| {
-        Mapping::parse(&format!(
-            "dataset: loans\nsource: loans\n{from}fields:\n  Id: {{ column: loan_id, type: text }}\n"
-        ))
-        .unwrap()
-    };
+    (db, app)
+}
+
+/// A mapping of `loans` reading `from` (a `from:` line, or nothing).
+fn loans_from(from: &str) -> quality::mapping::Mapping {
+    quality::mapping::Mapping::parse(&format!(
+        "dataset: loans\nsource: loans\n{from}fields:\n  Id: {{ column: loan_id, type: text }}\n"
+    ))
+    .unwrap()
+}
+
+/// Ruling 68: a prepare's or an extract's columns are those the source's
+/// latest listing gives its mapped table, with Trino's type names.
+#[tokio::test]
+async fn the_mapped_tables_columns_come_from_the_sources_listing() {
+    use quality::job_inputs::source_columns;
+    let (_db, app) = listings_db().await;
+    let mapping = loans_from;
     let mapped = mapping("from: { source: core, table: public.loans }\n");
     assert_eq!(
         source_columns(&app, &mapping("")).await,
@@ -295,22 +305,55 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         .await,
         Err(FactsError::Refused("source_table_not_listed"))
     );
-    // Decision 0108: a full name's database is the one the source reads.
-    sqlx::query(
-        "UPDATE quality.sources SET fields = '{\"database\": \"Core\"}' WHERE name = 'core'",
-    )
-    .execute(&app)
-    .await
-    .unwrap();
+}
+
+/// Decision 0108: a full name reads its database's listing: the source's
+/// own (in any case), or another database's once opened or mapped.
+#[tokio::test]
+async fn a_full_name_reads_its_databases_listing() {
+    use quality::job_inputs::source_columns;
+    let (_db, app) = listings_db().await;
+    for sql in [
+        "INSERT INTO quality.sources (name, driver, secrets, fields) \
+         VALUES ('core', 'postgres', 'x', '{\"database\": \"Core\"}')",
+        "INSERT INTO quality.source_tables (source, job, asked_at, tables) VALUES ('core', \
+         gen_random_uuid(), now(), '[{\"schema\": \"public\", \"name\": \"loans\", \"columns\": \
+         [{\"name\": \"loan_id\", \"data_type\": \"varchar(20)\"}, \
+          {\"name\": \"amount\", \"data_type\": \"decimal(12,2)\"}]}]'::jsonb)",
+    ] {
+        sqlx::query(sql).execute(&app).await.unwrap();
+    }
     let full = |db: &str| {
-        mapping(&format!(
+        loans_from(&format!(
             "from: {{ source: core, table: {db}.public.loans }}\n"
         ))
     };
     assert_eq!(source_columns(&app, &full("core")).await.unwrap().len(), 2);
     assert_eq!(
         source_columns(&app, &full("ledger")).await,
-        Err(FactsError::Refused("source_database_differs"))
+        Err(FactsError::Refused("source_database_not_listed"))
+    );
+    let key = quality::source_catalog::key_of(&app, "core", Some("Ledger"), true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(key, "core__ledger");
+    assert_eq!(
+        source_columns(&app, &full("ledger")).await,
+        Err(FactsError::Refused("source_not_listed")),
+        "opened, not listed yet"
+    );
+    sqlx::query(
+        "INSERT INTO quality.catalog_tables (key, job, asked_at, tables) VALUES ('core__ledger', \
+         gen_random_uuid(), now(), '[{\"schema\": \"public\", \"name\": \"loans\", \"columns\": \
+         [{\"name\": \"loan_id\", \"data_type\": \"varchar(20)\"}]}]'::jsonb)",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    assert_eq!(
+        source_columns(&app, &full("LEDGER")).await.unwrap().len(),
+        1
     );
 }
 

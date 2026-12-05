@@ -202,42 +202,6 @@ pub fn check_compiles(s: &Submission, on_main: &[DatasetMapping]) -> Result<(), 
     Ok(())
 }
 
-/// Each mapping's full name (`database.schema.table`) names the database
-/// its source reads (decision 0108): the saved source's, else the one the
-/// release declares. `saved` holds each saved source's database by name.
-pub fn check_databases(
-    s: &Submission,
-    saved: &std::collections::BTreeMap<String, Option<String>>,
-) -> Result<(), Refusal> {
-    let declared: std::collections::BTreeMap<String, Option<String>> = s
-        .sources
-        .iter()
-        .filter_map(|d| declared::declare(d).ok())
-        .map(|d| (d.name, d.fields.get("database").cloned()))
-        .collect();
-    for d in &s.datasets {
-        let Some(from) = Mapping::parse(&d.mapping).ok().and_then(|m| m.from) else {
-            continue;
-        };
-        let read = saved
-            .get(&from.value.source)
-            .or_else(|| declared.get(&from.value.source))
-            .cloned()
-            .flatten();
-        if !from.value.reads_database(read.as_deref()) {
-            return Err(Refusal {
-                reason: format!(
-                    "{}/mapping: source_database_differs: {} reads {}",
-                    d.dataset,
-                    from.value.source,
-                    read.unwrap_or_default()
-                ),
-            });
-        }
-    }
-    Ok(())
-}
-
 /// The sources the release's mappings read, by name, sorted, once each.
 pub fn sources(s: &Submission) -> Vec<String> {
     let mut out: Vec<String> = s

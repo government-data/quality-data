@@ -6,8 +6,8 @@ use chrono::Utc;
 use serde_json::{json, Value};
 
 use super::{
-    check_compiles, check_databases, check_shape, declare, extras, sources, Conflict, DatasetIn,
-    Declared, Extras, Record, ReleaseStore, RulesIn, Submission,
+    check_compiles, check_shape, declare, extras, sources, Conflict, DatasetIn, Declared, Extras,
+    Record, ReleaseStore, RulesIn, Submission,
 };
 use crate::catalog::DatasetMapping;
 use crate::rules_compile::compile_rules;
@@ -146,16 +146,12 @@ pub async fn receive(
     }
     let on_main = catalog.mappings().await?;
     let mut missing = Vec::new();
-    let mut saved = std::collections::BTreeMap::new();
     for source in sources(s) {
-        if store.source_exists(&source).await? {
-            saved.insert(source.clone(), store.saved_database(&source).await?);
-        } else {
+        if !store.source_exists(&source).await? {
             missing.push(source);
         }
     }
     let checked = check_compiles(s, &on_main)
-        .and_then(|()| check_databases(s, &saved))
         .map_err(|r| r.reason)
         .and_then(|()| {
             let mut datasets: Vec<&str> = s.datasets.iter().map(|d| d.dataset.as_str()).collect();

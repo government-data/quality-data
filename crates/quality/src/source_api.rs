@@ -299,7 +299,16 @@ async fn put_source(
         Err(StoreError::Db(e)) => return internal(&e.to_string()),
     };
     // Whoever saved it sees its tables a moment later (decision 0042).
-    tables_api::list_after_save(&api.pool, &name, &body.driver).await;
+    // And the other databases of its server its datasets read (0108).
+    let mapped = match &api.catalog {
+        Some(catalog) => catalog
+            .mappings()
+            .await
+            .map(|m| mapped_databases(&m, &name))
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    tables_api::list_after_save(&api.pool, &name, &body.driver, &mapped).await;
     let entry = AuditEntry {
         action: MANAGE,
         resource,
@@ -320,6 +329,26 @@ pub struct InUse {
 
 /// The datasets whose mapping reads `source` (`from.source`). A mapping
 /// that does not parse cannot say: an error, so nothing is deleted blindly.
+/// The databases of `source`'s server its datasets' mappings name by full
+/// name (decision 0108), once each.
+fn mapped_databases(mappings: &[DatasetMapping], source: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for m in mappings {
+        let Some(from) = Mapping::parse(&m.yaml).ok().and_then(|p| p.from) else {
+            continue;
+        };
+        if from.value.source != source {
+            continue;
+        }
+        if let Some(db) = from.value.database() {
+            if !out.iter().any(|d| d.eq_ignore_ascii_case(db)) {
+                out.push(db.to_string());
+            }
+        }
+    }
+    out
+}
+
 fn reading(mappings: &[DatasetMapping], source: &str) -> Result<Vec<String>, String> {
     let mut datasets = Vec::new();
     for m in mappings {
@@ -379,13 +408,18 @@ async fn delete_source(
         Ok(datasets) => return (StatusCode::CONFLICT, Json(InUse { datasets })).into_response(),
         Err(e) => return internal(&e),
     }
+    // Its databases' catalogs, taken before the deletion takes them along.
+    let keys = match crate::source_catalog::keys(&api.pool, &name).await {
+        Ok(keys) => keys,
+        Err(e) => return internal(&e.to_string()),
+    };
     match source_store::delete_held(held, &name).await {
         Ok(true) => {}
         Ok(false) => return StatusCode::NOT_FOUND.into_response(),
         Err(e) => return internal(&e.to_string()),
     }
-    // Its Trino catalog goes with it (decision 0090, point 7.5).
-    crate::source_catalog::drop_after_delete(&api.pool, &name).await;
+    // Its Trino catalogs go with it (decisions 0090, point 7.5, and 0108).
+    crate::source_catalog::drop_after_delete(&api.pool, &keys).await;
     let entry = AuditEntry {
         action: MANAGE,
         resource,

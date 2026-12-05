@@ -2704,6 +2704,50 @@
         }
       }
     },
+    "/quality/sources/{name}/databases": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "The databases of the source's server: its own, those its login may\nread as its last listing found them, and those opened or mapped.",
+        "operationId": "quality_source_databases",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The source's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its server's databases, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DatabaseView"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "May not view this source"
+          },
+          "404": {
+            "description": "No such source"
+          }
+        }
+      }
+    },
     "/quality/sources/{name}/maps": {
       "post": {
         "tags": [
@@ -2951,6 +2995,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "database",
+            "in": "path",
+            "description": "A database of the source's server other than its own.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
           }
         ],
         "responses": {
@@ -2989,6 +3045,18 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "database",
+            "in": "path",
+            "description": "A database of the source's server other than its own.",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           }
         ],
@@ -3651,6 +3719,28 @@
           "state": {
             "type": "string",
             "description": "`extracting`, `evaluating`, `done` or `failed`."
+          }
+        }
+      },
+      "DatabaseView": {
+        "type": "object",
+        "description": "A database of a source's server, as the explorer shows it.",
+        "required": [
+          "name",
+          "own",
+          "opened"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "opened": {
+            "type": "boolean",
+            "description": "Opened or mapped: it has a catalog and a listing of its own."
+          },
+          "own": {
+            "type": "boolean",
+            "description": "The source's own database (its `database` field)."
           }
         }
       },

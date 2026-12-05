@@ -140,6 +140,13 @@ async fn secrets_of(
         }
         (None, None) => return Err(refused(StatusCode::CONFLICT, "no_source")),
     };
+    // A job of another database of a source's server names its catalog's
+    // key (decision 0108): the credentials are the source's.
+    let source = match crate::source_catalog::resolve(&api.pool, &source).await {
+        Ok(Some(target)) => target.source,
+        Ok(None) => source,
+        Err(e) => return Err(internal(e.to_string())),
+    };
     let credentials = source_store::credentials(&api.pool, api.services.sealer.as_ref(), &source)
         .await
         .map_err(|e| match e {

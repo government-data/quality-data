@@ -100,16 +100,149 @@ type SourceRow = (
     DateTime<Utc>,
 );
 
-/// What `source`'s catalog is to be, as saved now; `None` when it is not
-/// saved (deleted) or Trino does not read it.
-pub async fn wanted(pool: &PgPool, source: &str) -> Result<Option<Wanted>, sqlx::Error> {
+/// The longest catalog key: a job runner takes a job's source as
+/// `^[a-z0-9_]{1,63}$`, and a catalog's key goes as its source.
+const MAX_KEY: usize = 63;
+
+/// The key of `database`'s catalog on `source` (decision 0108), other than
+/// the source's own database: `<source>__<database>` in Trino's names
+/// (lower case, `_` for the rest), cut and made unique by a digest when
+/// it would be too long.
+pub fn key_for(source: &str, database: &str) -> String {
+    let db: String = database
+        .to_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let key = format!("{source}__{db}");
+    if key.len() <= MAX_KEY {
+        return key;
+    }
+    let digest = format!(
+        "{:x}",
+        Sha256::digest(format!("{source}/{database}").as_bytes())
+    );
+    format!("{}_{}", &key[..MAX_KEY - 9], &digest[..8])
+}
+
+/// What a catalog reads: a source, and a database of its server other
+/// than its own (`None`: the source's own database, catalog `src_<source>`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub source: String,
+    pub database: Option<String>,
+}
+
+/// The catalog a key names: a saved source's own, or another database of
+/// a source as it was opened or mapped; `None` for neither (deleted).
+pub async fn resolve(pool: &PgPool, key: &str) -> Result<Option<Target>, sqlx::Error> {
+    if crate::source_store::exists(pool, key).await? {
+        return Ok(Some(Target {
+            source: key.to_string(),
+            database: None,
+        }));
+    }
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT source, database FROM quality.source_catalogs WHERE key = $1")
+            .bind(key)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(source, database)| Target {
+        source,
+        database: Some(database),
+    }))
+}
+
+/// The key of the catalog that reads `database` on `source`: the source
+/// itself for its own database (or none named), else that database's,
+/// kept from now on (`made`) or only looked up (`None` when never opened
+/// or mapped).
+pub async fn key_of(
+    pool: &PgPool,
+    source: &str,
+    database: Option<&str>,
+    made: bool,
+) -> Result<Option<String>, sqlx::Error> {
+    let Some(db) = database else {
+        return Ok(Some(source.to_string()));
+    };
+    let own = crate::source_store::database_of(pool, source).await?;
+    if own
+        .as_deref()
+        .is_some_and(|o| crate::mapping::same_name(db, o))
+    {
+        return Ok(Some(source.to_string()));
+    }
+    let kept: Option<String> = sqlx::query_scalar(
+        "SELECT key FROM quality.source_catalogs WHERE source = $1 AND lower(database) = lower($2)",
+    )
+    .bind(source)
+    .bind(db)
+    .fetch_optional(pool)
+    .await?;
+    if kept.is_some() || !made {
+        return Ok(kept);
+    }
+    sqlx::query_scalar(
+        "INSERT INTO quality.source_catalogs (key, source, database) VALUES ($1, $2, $3)
+         ON CONFLICT (source, database) DO UPDATE SET source = EXCLUDED.source
+         RETURNING key",
+    )
+    .bind(key_for(source, db))
+    .bind(source)
+    .bind(db)
+    .fetch_one(pool)
+    .await
+    .map(Some)
+}
+
+/// The catalogs of `source`: its own and every other database's, by key.
+pub async fn keys(pool: &PgPool, source: &str) -> Result<Vec<String>, sqlx::Error> {
+    let mut out = vec![source.to_string()];
+    out.extend(
+        sqlx::query_scalar::<_, String>(
+            "SELECT key FROM quality.source_catalogs WHERE source = $1 ORDER BY key",
+        )
+        .bind(source)
+        .fetch_all(pool)
+        .await?,
+    );
+    Ok(out)
+}
+
+/// A source's fields with another database of its server in place of its
+/// own (Oracle's service, PostgreSQL's and SQL Server's database).
+pub fn in_database(
+    driver: &str,
+    fields: &BTreeMap<String, String>,
+    database: Option<&str>,
+) -> BTreeMap<String, String> {
+    let mut out = fields.clone();
+    if let Some(db) = database {
+        let field = if driver == "oracle" {
+            "service"
+        } else {
+            "database"
+        };
+        out.insert(field.into(), db.into());
+    }
+    out
+}
+
+/// What the catalog `key` is to be, as its source is saved now; `None`
+/// when it is not saved (deleted) or Trino does not read it.
+pub async fn wanted(pool: &PgPool, key: &str) -> Result<Option<Wanted>, sqlx::Error> {
+    let Some(target) = resolve(pool, key).await? else {
+        return Ok(None);
+    };
     let row: Option<SourceRow> =
         sqlx::query_as("SELECT driver, fields, created_at FROM quality.sources WHERE name = $1")
-            .bind(source)
+            .bind(&target.source)
             .fetch_optional(pool)
             .await?;
     Ok(row.and_then(|(driver, fields, created_at)| {
-        let connection_url = connection_url(&driver, &fields.0)?;
+        let fields = in_database(&driver, &fields.0, target.database.as_deref());
+        let connection_url = connection_url(&driver, &fields)?;
         Some(Wanted {
             fingerprint: fingerprint(&driver, &connection_url, created_at),
             driver,
@@ -118,8 +251,9 @@ pub async fn wanted(pool: &PgPool, source: &str) -> Result<Option<Wanted>, sqlx:
     }))
 }
 
-/// The `catalog` step that comes first in a chain reading `source`: a
-/// setup, run only when `fingerprint` is not the one last made.
+/// The `catalog` step that comes first in a chain reading the catalog
+/// `source` (a source's, or a key of another database's): a setup, run
+/// only when `fingerprint` is not the one last made.
 pub fn setup_step(source: &str, fingerprint: &str) -> Step {
     Step {
         kind: KIND.into(),
@@ -137,16 +271,19 @@ pub async fn queue(tx: &mut Transaction<'_, Postgres>, source: &str) -> Result<U
     queue_job(tx, KIND, None, &json!({ "source": source })).await
 }
 
-/// Queues the drop of a deleted source's catalog. The source is deleted
-/// either way: a drop that could not be queued is logged.
-pub async fn drop_after_delete(pool: &PgPool, source: &str) {
+/// Queues the drop of a deleted source's catalogs, by the keys it had
+/// (taken before it was deleted, which takes its databases' with it). The
+/// source is deleted either way: a drop that could not be queued is logged.
+pub async fn drop_after_delete(pool: &PgPool, keys: &[String]) {
     let queued = async {
         let mut tx = pool.begin().await?;
-        queue(&mut tx, source).await?;
+        for key in keys {
+            queue(&mut tx, key).await?;
+        }
         tx.commit().await
     };
     if let Err(e) = queued.await {
-        tracing::warn!(source, "dropping the catalog after deleting: {e}");
+        tracing::warn!(?keys, "dropping the catalogs after deleting: {e}");
     }
 }
 
@@ -198,6 +335,31 @@ mod tests {
         );
         assert_eq!(connection_url("openedge", &pg), None);
         assert_eq!(connection_url("postgres", &fields(&[("host", "db")])), None);
+    }
+
+    #[test]
+    fn another_database_s_key_is_in_trinos_names_and_never_too_long() {
+        assert_eq!(
+            key_for("sqlserver_transaccional", "DMBdAgencias"),
+            "sqlserver_transaccional__dmbdagencias"
+        );
+        assert_eq!(key_for("s", "Ventas 2024-Q1"), "s__ventas_2024_q1");
+        let long = key_for(&"s".repeat(40), &"Base".repeat(10));
+        assert_eq!(long.len(), 63);
+        assert_ne!(long, key_for(&"s".repeat(40), &"Base".repeat(11)));
+        assert!(long
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'));
+        let ms = fields(&[("host", "h"), ("database", "DMTransaccional")]);
+        assert_eq!(
+            connection_url(
+                "sqlserver",
+                &in_database("sqlserver", &ms, Some("DMBdAgencias"))
+            )
+            .as_deref(),
+            Some("jdbc:sqlserver://h:1433;databaseName=DMBdAgencias")
+        );
+        assert_eq!(in_database("sqlserver", &ms, None), ms);
     }
 
     #[test]

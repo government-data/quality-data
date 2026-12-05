@@ -825,6 +825,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{name}/databases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The databases of the source's server: its own, those its login may
+         *     read as its last listing found them, and those opened or mapped.
+         */
+        get: operations["quality_source_databases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{name}/maps": {
         parameters: {
             query?: never;
@@ -1168,6 +1188,14 @@ export interface components {
             scheduled: boolean;
             /** @description `extracting`, `evaluating`, `done` or `failed`. */
             state: string;
+        };
+        /** @description A database of a source's server, as the explorer shows it. */
+        DatabaseView: {
+            name: string;
+            /** @description Opened or mapped: it has a catalog and a listing of its own. */
+            opened: boolean;
+            /** @description The source's own database (its `database` field). */
+            own: boolean;
         };
         /**
          * @description A source's table: the source by name, its schema if the mapping names
@@ -4700,6 +4728,50 @@ export interface operations {
             };
         };
     };
+    quality_source_databases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its server's databases, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatabaseView"][];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not view this source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_map_table: {
         parameters: {
             query?: never;
@@ -4941,6 +5013,8 @@ export interface operations {
             path: {
                 /** @description The source's name */
                 name: string;
+                /** @description A database of the source's server other than its own. */
+                database: string | null;
             };
             cookie?: never;
         };
@@ -4985,6 +5059,8 @@ export interface operations {
             path: {
                 /** @description The source's name */
                 name: string;
+                /** @description A database of the source's server other than its own. */
+                database: string | null;
             };
             cookie?: never;
         };
