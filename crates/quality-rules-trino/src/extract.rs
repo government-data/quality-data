@@ -117,10 +117,12 @@ pub fn source_listing(source: &str, exclude: &[&str]) -> Result<Statement, Error
 /// through its catalog's `system.query` (the connector's pass-through, read
 /// as T18 verified for `sys.columns`): names only, the server's own system
 /// databases left out. No `ORDER BY`: Trino runs the query as a derived
-/// table, where SQL Server refuses one; the core sorts the names.
+/// table, where SQL Server refuses one; the core sorts the names. `name` is
+/// a `sysname`, `varchar(128)` to Trino: cast to the `varchar` the runner
+/// expects.
 pub fn source_databases(source: &str) -> Result<Statement, Error> {
     Ok(plain(format!(
-        "SELECT name FROM TABLE({}.\"system\".\"query\"(query => \
+        "SELECT CAST(name AS varchar) AS name FROM TABLE({}.\"system\".\"query\"(query => \
          'SELECT name FROM sys.databases WHERE database_id > 4 AND HAS_DBACCESS(name) = 1'))",
         quoted(&format!("src_{source}"))?
     )))
