@@ -233,7 +233,9 @@
       "dataset": "Dataset",
       "rerun": "Si el corte ya existe",
       "kind": "Trabajo",
-      "enabled": "Habilitada"
+      "enabled": "Habilitada",
+      "load": "Carga",
+      "changeLoad": "Cambiar en la ficha de la tabla"
     },
     "saved": "Programación guardada.",
     "deleted": "Programación eliminada.",

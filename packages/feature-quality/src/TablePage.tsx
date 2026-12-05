@@ -1,6 +1,7 @@
 import "./quality.css";
 import { createResource, createSignal, For, Show, type Component, type JSX } from "solid-js";
 import { LoadDialog } from "./LoadDialog";
+import { loadText } from "./loadText";
 import { A, useSearchParams } from "@solidjs/router";
 import {
   lakeApi,
@@ -173,12 +174,7 @@ const DatasetProperties: Component<{
               : t("quality:explorer.props.wholeTable")}
           </Prop>
           <Prop name={t("quality:explorer.props.load")}>
-            {t(
-              `quality:explorer.props.strategy.${
-                props.dataset.load.version ? "upsert_version" : props.dataset.load.strategy
-              }`,
-              { days: props.dataset.load.overlap_days ?? 0 },
-            )}
+            {loadText(props.dataset.load)}
             <Show when={props.dataset.load.version}>
               {(column) => <small class="qd-hint"> · {column()}</small>}
             </Show>

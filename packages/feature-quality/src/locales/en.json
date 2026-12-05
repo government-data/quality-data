@@ -233,7 +233,9 @@
       "dataset": "Dataset",
       "rerun": "If the cut is there",
       "kind": "Job",
-      "enabled": "Enabled"
+      "enabled": "Enabled",
+      "load": "Load",
+      "changeLoad": "Change in the table's properties"
     },
     "saved": "Schedule saved.",
     "deleted": "Schedule deleted.",
