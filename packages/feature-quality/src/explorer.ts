@@ -122,18 +122,43 @@ export interface NewDataset {
 }
 
 /**
+ * A table's name as a dataset's (decision 0108): its words apart by `_`,
+ * in lower case (`DetalladoOperaciones`, `detallado_operaciones`).
+ */
+export function datasetName(table: string): string {
+  return table
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/**
+ * A source table's full name (decision 0108): `database.schema.table` when
+ * the source reads a database, else `schema.table`.
+ */
+export function fullName(table: { schema: string; name: string }, database?: string): string {
+  return [database, table.schema, table.name].filter(Boolean).join(".");
+}
+
+/**
  * The dataset a table no dataset reads would start (decision 0043, _Add to
  * the mapping_): in the lake, the one its `<dataset>_bronze` namespace
- * names; in a source, one named as its table, in lower case.
+ * names; in a source, one named as its table (0108), read by its full name.
  */
-export function newDataset(source: string | undefined, table: TableNode): NewDataset | undefined {
+export function newDataset(
+  source: string | undefined,
+  table: TableNode,
+  database?: string,
+): NewDataset | undefined {
   if (!source) {
     const dataset = table.schema.endsWith("_bronze") ? table.schema.slice(0, -7) : "";
     return validName(dataset) ? { dataset, table: { table: table.name } } : undefined;
   }
-  const dataset = table.name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const dataset = datasetName(table.name);
   return validName(dataset)
-    ? { dataset, table: { source, table: `${table.schema}.${table.name}` } }
+    ? { dataset, table: { source, table: fullName(table, database) } }
     : undefined;
 }
 
@@ -187,11 +212,14 @@ export function datasetTable(dataset: DatasetOut, listing?: ListingView): TableN
   };
 }
 
-/** What a dataset reads, said in a line: `source · schema.table`, or its bronze table. */
+/**
+ * What a dataset reads, said in a line: `source · database.schema.table`
+ * (as much of the name as its mapping gives), or its bronze table.
+ */
 export function readsWhat(dataset: DatasetOut): string {
   const from = dataset.from;
   if (!from) return `${bronzeOf(dataset.name)}.${dataset.bronze ?? dataset.name}`;
-  return `${from.source} · ${from.schema ? `${from.schema}.` : ""}${from.table}`;
+  return `${from.source} · ${[from.database, from.schema, from.table].filter(Boolean).join(".")}`;
 }
 
 /** The columns of a source's table some dataset's field reads, in lower case. */

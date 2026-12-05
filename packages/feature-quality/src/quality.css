@@ -164,6 +164,12 @@
   font-size: 0.75rem;
 }
 
+/* A server's source name beside its host (decision 0108). */
+.qd-tree-aside {
+  margin-left: var(--space-2);
+  font-size: 0.75rem;
+}
+
 .qd-cut-manifest {
   max-width: 14rem;
   overflow: hidden;

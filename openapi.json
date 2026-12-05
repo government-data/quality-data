@@ -3662,6 +3662,13 @@
           "table"
         ],
         "properties": {
+          "database": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The database a full name gives (`database.schema.table`, 0108)."
+          },
           "schema": {
             "type": [
               "string",

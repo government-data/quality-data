@@ -10,6 +10,8 @@ import {
   lakeTables,
   readsWhat,
   newDataset,
+  datasetName,
+  fullName,
   propertiesPath,
   sourceSchemas,
   withDatasets,
@@ -238,6 +240,33 @@ describe("newDataset", () => {
   it("is none when no name would do", () => {
     expect(newDataset(undefined, table("raw", "advisors"))).toBeUndefined();
     expect(newDataset("core", table("dbo", "2024"))).toBeUndefined();
+  });
+});
+
+describe("full names (decision 0108)", () => {
+  it("name a dataset as its table, words apart by _", () => {
+    expect(datasetName("DetalladoOperaciones")).toBe("detallado_operaciones");
+    expect(datasetName("ClientesNaturales")).toBe("clientes_naturales");
+    expect(datasetName("clientes_juridicas")).toBe("clientes_juridicas");
+    expect(datasetName("SFCReport2024")).toBe("sfc_report2024");
+  });
+  it("read a table by database, schema and name when the source has a database", () => {
+    const t = { schema: "dbo", name: "DetalladoOperaciones" };
+    expect(fullName(t, "DMTransaccional")).toBe("DMTransaccional.dbo.DetalladoOperaciones");
+    expect(fullName(t)).toBe("dbo.DetalladoOperaciones");
+    expect(
+      newDataset(
+        "sqlserver_transaccional",
+        { ...t, columns: [], datasets: [], mark: "unread" },
+        "DMTransaccional",
+      ),
+    ).toEqual({
+      dataset: "detallado_operaciones",
+      table: {
+        source: "sqlserver_transaccional",
+        table: "DMTransaccional.dbo.DetalladoOperaciones",
+      },
+    });
   });
 });
 

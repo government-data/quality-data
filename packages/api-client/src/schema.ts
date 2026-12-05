@@ -1174,6 +1174,8 @@ export interface components {
          *     one, and the table.
          */
         DatasetFrom: {
+            /** @description The database a full name gives (`database.schema.table`, 0108). */
+            database?: string | null;
             schema?: string | null;
             source: string;
             table: string;

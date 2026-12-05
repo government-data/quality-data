@@ -122,7 +122,8 @@
       "refresh": "Actualizar",
       "refused": "No se pudieron pedir de nuevo las tablas."
     },
-    "link": "Vincular una base de datos"
+    "link": "Vincular una base de datos",
+    "unverified": "Tablas que leen sus datasets, sin verificar hasta que se escriban sus credenciales."
   },
   "cron": {
     "daily": "Todos los días a las {{time}}",
@@ -629,7 +630,6 @@
     "title": "Explorador",
     "filter": "Filtrar por esquema, tabla o columna",
     "lake": "Lago",
-    "listAgain": "Volver a listar",
     "map": "Mapear esta tabla",
     "mark": {
       "unread": "sin leer",
@@ -679,13 +679,13 @@
       "evaluating": "{{dataset}}: evaluando las reglas sobre los datos (desde las {{since}})."
     },
     "add": "Agregar",
-    "lakeOwn": "Tablas propias del lago",
     "cutsMenu": "Cortes…",
     "schedulesMenu": "Programaciones…",
     "runsOf": "Ejecución de {{dataset}}",
     "more": "Más acciones",
     "noDerived": "Sin derivados.",
-    "addDerived": "Agregar en las reglas globales"
+    "addDerived": "Agregar en las reglas globales",
+    "noSource": "Sin fuente"
   },
   "split": {
     "action": "Repartir por campo",

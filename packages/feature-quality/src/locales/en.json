@@ -122,7 +122,8 @@
       "refresh": "Refresh",
       "refused": "The tables could not be asked for again."
     },
-    "link": "Link a database"
+    "link": "Link a database",
+    "unverified": "Tables its datasets read, not checked until its credentials are written."
   },
   "cron": {
     "daily": "Every day at {{time}}",
@@ -629,7 +630,6 @@
     "title": "Explorer",
     "filter": "Filter by schema, table or column",
     "lake": "Lake",
-    "listAgain": "List again",
     "map": "Map this table",
     "mark": {
       "unread": "not read",
@@ -679,13 +679,13 @@
       "evaluating": "{{dataset}}: evaluating the rules on the data (since {{since}})."
     },
     "add": "Add",
-    "lakeOwn": "The lake's own tables",
     "cutsMenu": "Cuts…",
     "schedulesMenu": "Schedules…",
     "runsOf": "Runs of {{dataset}}",
     "more": "More actions",
     "noDerived": "No derived fields.",
-    "addDerived": "Add one in the global rules"
+    "addDerived": "Add one in the global rules",
+    "noSource": "No source"
   },
   "split": {
     "action": "Split by field",

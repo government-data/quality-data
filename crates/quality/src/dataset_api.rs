@@ -75,6 +75,8 @@ pub struct DatasetOut {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DatasetFrom {
     pub source: String,
+    /// The database a full name gives (`database.schema.table`, 0108).
+    pub database: Option<String>,
     pub schema: Option<String>,
     pub table: String,
 }
@@ -102,6 +104,7 @@ impl DatasetOut {
             let (schema, table) = f.value.schema_and_table();
             DatasetFrom {
                 source: f.value.source.clone(),
+                database: f.value.database().map(str::to_string),
                 schema: schema.map(str::to_string),
                 table: table.to_string(),
             }

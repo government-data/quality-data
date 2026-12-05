@@ -1,20 +1,18 @@
 import "./quality.css";
-import { createResource, createSignal, For, onCleanup, Show, type Component } from "solid-js";
 import {
-  lakeApi,
-  may,
-  me,
-  sourcesApi,
-  type DatasetOut,
-  type DeclaredSource,
-  type ListingView,
-  type SourceView,
-} from "./api";
+  createResource,
+  createSignal,
+  For,
+  onCleanup,
+  Show,
+  type Component,
+  type JSX,
+} from "solid-js";
+import { may, me, sourcesApi, type DatasetOut, type DeclaredSource, type SourceView } from "./api";
 import {
   databaseOf,
   filterSchemas,
   lakeOnly,
-  lakeSchemas,
   matches,
   readsWhat,
   sourceSchemas,
@@ -163,6 +161,7 @@ const ServerBranch: Component<{
     }
   };
   const mine = () => props.datasets.filter((d) => d.from?.source === props.source.name);
+  const database = databaseOf(props.source.fields);
   return (
     <Branch
       id={props.source.name}
@@ -180,7 +179,7 @@ const ServerBranch: Component<{
           <span class="qd-tree-icon">
             <ServerIcon size={14} />
           </span>
-          {props.source.name}
+          <ServerName host={props.source.fields.host} source={props.source.name} />
         </span>
       }
     >
@@ -204,10 +203,9 @@ const ServerBranch: Component<{
             datasets={props.datasets}
             query={props.query}
             pipelines={props.pipelines}
-            onMap={props.onMap}
+            onMap={(table) => props.onMap(database ? `${database}.${table}` : table)}
           />
         );
-        const database = databaseOf(props.source.fields);
         return (
           <>
             <li class="qd-tree-note">
@@ -217,25 +215,9 @@ const ServerBranch: Component<{
                 <p class="qd-error">{t("quality:sources.tables.refused")}</p>
               </Show>
             </li>
-            <Show when={database} fallback={tree()}>
-              {(db) => (
-                <Branch
-                  id={`${props.source.name}/+database`}
-                  class="qd-tree-schema"
-                  open
-                  label={
-                    <span>
-                      <span class="qd-tree-icon">
-                        <SourcesNavIcon size={14} />
-                      </span>
-                      <span class="qd-mono">{db()}</span>
-                    </span>
-                  }
-                >
-                  {tree}
-                </Branch>
-              )}
-            </Show>
+            <InDatabase id={props.source.name} database={database}>
+              {tree}
+            </InDatabase>
           </>
         );
       }}
@@ -244,92 +226,133 @@ const ServerBranch: Component<{
 };
 
 /**
- * A source the configuration declares and no one has saved (sdk decision
- * 0025): marked without credentials; its menu writes them.
+ * A server's name in the tree (decision 0108): its host once an
+ * administrator wrote it, the source's name beside it; the source's name
+ * alone before.
  */
-const DeclaredBranch: Component<{ source: DeclaredSource; onChanged: () => void }> = (props) => (
-  <Branch
-    id={`declared/${props.source.name}`}
-    class="qd-tree-source qd-tree-declared"
-    onMenu={(e) => openMenu(e, declaredMenu(props.source, props.onChanged))}
-    menuButton
-    label={
-      <span>
-        <span class="qd-tree-icon">
-          <ServerIcon size={14} />
-        </span>
-        {props.source.name}
-        <span class="qd-pill">{t("quality:sources.declared")}</span>
-      </span>
-    }
-  >
-    {() => (
-      <li class="qd-tree-note">
-        <p class="qd-muted">
-          {t("quality:sources.declaredNote", { version: props.source.version })}
-        </p>
-      </li>
+const ServerName: Component<{ host?: string; source: string }> = (props) => (
+  <Show when={props.host} fallback={props.source}>
+    {(host) => (
+      <>
+        {host()}
+        <span class="qd-muted qd-tree-aside">{props.source}</span>
+      </>
     )}
-  </Branch>
+  </Show>
+);
+
+/** The level of a source's database, between its server and its schemas, when it reads one. */
+const InDatabase: Component<{ id: string; database?: string; children: () => JSX.Element }> = (
+  props,
+) => (
+  <Show when={props.database} fallback={props.children()}>
+    {(db) => (
+      <Branch
+        id={`${props.id}/+database`}
+        class="qd-tree-schema"
+        open
+        label={
+          <span>
+            <span class="qd-tree-icon">
+              <SourcesNavIcon size={14} />
+            </span>
+            <span class="qd-mono">{db()}</span>
+          </span>
+        }
+      >
+        {props.children}
+      </Branch>
+    )}
+  </Show>
 );
 
 /**
- * The lake's own (decision 0049): the tables of the lake no dataset reads,
- * to map, and the datasets read from no source; shown only when there is
- * one of either.
+ * A source the configuration declares and no one has saved (sdk decision
+ * 0025): marked without credentials, its menu writes them; under it, the
+ * tables its datasets read (0108), not checked until it is listed.
  */
-const LakeOwn: Component<{
-  listing?: ListingView;
+const DeclaredBranch: Component<{
+  source: DeclaredSource;
   datasets: DatasetOut[];
   query: string;
-  manages: boolean;
   pipelines: boolean;
+  onChanged: () => void;
 }> = (props) => {
-  const schemas = () => (props.listing ? lakeSchemas(props.listing, props.datasets) : []);
+  const schemas = () => withDatasets([], props.source.name, props.datasets);
+  const database = () =>
+    databaseOf(props.source.fields) ??
+    props.datasets.find((d) => d.from?.source === props.source.name && d.from.database)?.from
+      ?.database ??
+    undefined;
+  return (
+    <Branch
+      id={`declared/${props.source.name}`}
+      class="qd-tree-source qd-tree-declared"
+      onMenu={(e) => openMenu(e, declaredMenu(props.source, props.onChanged))}
+      menuButton
+      label={
+        <span>
+          <span class="qd-tree-icon">
+            <ServerIcon size={14} />
+          </span>
+          {props.source.name}
+          <span class="qd-pill">{t("quality:sources.declared")}</span>
+        </span>
+      }
+    >
+      {() => (
+        <>
+          <li class="qd-tree-note">
+            <p class="qd-muted">
+              {t("quality:sources.declaredNote", { version: props.source.version })}
+            </p>
+            <Show when={schemas().length}>
+              <p class="qd-muted">{t("quality:sources.unverified")}</p>
+            </Show>
+          </li>
+          <InDatabase id={`declared/${props.source.name}`} database={database()}>
+            {() => (
+              <Schemas
+                schemas={schemas()}
+                shown={keptBy(schemas(), props.query)}
+                source={props.source.name}
+                datasets={props.datasets}
+                query={props.query}
+                pipelines={props.pipelines}
+              />
+            )}
+          </InDatabase>
+        </>
+      )}
+    </Branch>
+  );
+};
+
+/**
+ * The datasets read from no source yet (decision 0108: the tree holds the
+ * inputs, not the lake's layers): a dataset whose table is still to be
+ * mapped, with its rules; shown only when there is one.
+ */
+const NoSource: Component<{ datasets: DatasetOut[]; query: string; pipelines: boolean }> = (
+  props,
+) => {
   const own = () => lakeOnly(props.datasets);
   return (
-    <Show when={schemas().length || own().length}>
+    <Show when={own().length}>
       <Branch
         id="lake/+own"
         class="qd-tree-source"
         open={!!props.query.trim()}
-        onMenu={(e) =>
-          props.manages &&
-          openMenu(e, [
-            {
-              label: t("quality:explorer.listAgain"),
-              run: () => void lakeApi.listTables().then(listingsChanged, () => undefined),
-            },
-          ])
-        }
         label={
           <span>
             <span class="qd-tree-icon">
               <LakeIcon size={14} />
             </span>
-            {t("quality:explorer.lakeOwn")}
+            {t("quality:explorer.noSource")}
           </span>
         }
       >
-        {() => (
-          <>
-            <Show when={props.listing}>
-              {(l) => (
-                <li class="qd-tree-note">
-                  <ListingStatus listing={l()} />
-                </li>
-              )}
-            </Show>
-            <Schemas
-              schemas={schemas()}
-              shown={keptBy(schemas(), props.query)}
-              datasets={props.datasets}
-              query={props.query}
-              pipelines={props.pipelines}
-            />
-            <LakeDatasets datasets={own()} query={props.query} pipelines={props.pipelines} />
-          </>
-        )}
+        {() => <LakeDatasets datasets={own()} query={props.query} pipelines={props.pipelines} />}
       </Branch>
     </Show>
   );
@@ -363,7 +386,6 @@ export const Explorer: Component = () => {
     void refetchSources();
     void refetchDeclared();
   };
-  const [lake] = createResource(listings, () => lakeApi.tables().catch(() => undefined));
 
   return (
     <div class="qd-explorer">
@@ -423,15 +445,17 @@ export const Explorer: Component = () => {
                   )}
                 </For>
                 <For each={declared() ?? []}>
-                  {(source) => <DeclaredBranch source={source} onChanged={changed} />}
+                  {(source) => (
+                    <DeclaredBranch
+                      source={source}
+                      datasets={datasets()!}
+                      query={query()}
+                      pipelines={pipelines()}
+                      onChanged={changed}
+                    />
+                  )}
                 </For>
-                <LakeOwn
-                  listing={lake()}
-                  datasets={datasets()!}
-                  query={query()}
-                  manages={manages()}
-                  pipelines={pipelines()}
-                />
+                <NoSource datasets={datasets()!} query={query()} pipelines={pipelines()} />
               </>
             )}
           </Branch>
