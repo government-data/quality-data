@@ -4727,6 +4727,13 @@
           "table"
         ],
         "properties": {
+          "database": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Another database of the source's server, whose listing names the\ntable (decision 0108); none: the source's own."
+          },
           "descending": {
             "type": "boolean"
           },

@@ -1541,6 +1541,11 @@ export interface components {
          *     first), else as the engine gives them.
          */
         RecordsAsk: {
+            /**
+             * @description Another database of the source's server, whose listing names the
+             *     table (decision 0108); none: the source's own.
+             */
+            database?: string | null;
             descending?: boolean;
             order?: string | null;
             /** Format: int32 */

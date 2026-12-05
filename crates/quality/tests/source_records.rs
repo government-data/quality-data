@@ -7,6 +7,7 @@ use quality::source_records::{AskError, RecordsAsk, RecordsPage, PAGE};
 fn ask(table: &str, order: Option<&str>, descending: bool, page: u32) -> RecordsAsk {
     RecordsAsk {
         table: table.into(),
+        database: None,
         order: order.map(str::to_string),
         descending,
         page,

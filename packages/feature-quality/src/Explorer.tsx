@@ -58,6 +58,8 @@ const Schemas: Component<{
   /** The schemas and `schema.table`s the filter keeps by their names. */
   shown: Set<string>;
   source?: string;
+  /** Another database of the source's server (decision 0108); none: its own. */
+  database?: string;
   datasets: DatasetOut[];
   query: string;
   pipelines: boolean;
@@ -99,6 +101,7 @@ const Schemas: Component<{
                     <ExplorerTable
                       table={table}
                       source={props.source}
+                      database={props.database}
                       hidden={!tableShown(schema.name, table)}
                       datasets={props.datasets}
                       onMap={props.onMap}
@@ -316,6 +319,7 @@ const DatabaseBranch: Component<{
             schemas={schemas()}
             shown={keptBy(schemas(), props.query)}
             source={props.source}
+            database={props.database}
             datasets={props.datasets}
             query={props.query}
             pipelines={props.pipelines}
