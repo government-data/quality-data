@@ -74,6 +74,8 @@ pub struct DatasetOut {
     /// Its latest cut's date (`YYYY-MM-DD`); none before its first run
     /// (decision 0049: _no cuts yet_).
     pub last_cut: Option<String>,
+    /// The server its latest cut was read from (decision 0108, point 5).
+    pub last_server: Option<String>,
 }
 
 /// A source's table: the source by name, its schema if the mapping names
@@ -106,6 +108,7 @@ impl DatasetOut {
                 window_days: None,
                 fields: Vec::new(),
                 last_cut: None,
+                last_server: None,
             };
         };
         let silver = crate::layers::silver(&m).map(|(_, table)| table);
@@ -139,6 +142,7 @@ impl DatasetOut {
             window_days,
             fields,
             last_cut: None,
+            last_server: None,
         }
     }
 }
@@ -210,6 +214,15 @@ async fn datasets(
     let Ok(last) = last.map(|rows| rows.into_iter().collect::<HashMap<_, _>>()) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
+    let servers: Result<Vec<(String, Option<String>)>, sqlx::Error> = sqlx::query_as(
+        "SELECT DISTINCT ON (dataset) dataset, server FROM quality.cut_origins
+          ORDER BY dataset, cut DESC, read_at DESC",
+    )
+    .fetch_all(&api.pool)
+    .await;
+    let Ok(servers) = servers.map(|rows| rows.into_iter().collect::<HashMap<_, _>>()) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
     match catalog.mappings().await {
         Ok(mappings) => {
             let seen: Vec<DatasetOut> = mappings
@@ -217,6 +230,7 @@ async fn datasets(
                 .filter(|m| caller.can(action, &format!("{kind}/{}", m.dataset)))
                 .map(|m| DatasetOut {
                     last_cut: last.get(&m.dataset).cloned(),
+                    last_server: servers.get(&m.dataset).cloned().flatten(),
                     ..DatasetOut::read(m.dataset, &m.yaml)
                 })
                 .collect();

@@ -132,6 +132,7 @@ async fn fixture_with(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.cut_origins OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
     ] {
@@ -358,9 +359,12 @@ async fn a_datasets_cuts_are_listed_newest_first_with_where_they_came_from() {
         datasets,
         serde_json::json!([{
             "name": "loans",
-            "from": { "source": "core", "schema": "public", "table": "loans" },
+            "from": { "source": "core", "database": null, "schema": "public", "table": "loans" },
             "bronze": "loans",
-            "fields": [{ "field": "Id", "column": "loan_id" }]
+            "silver": "loans",
+            "window_days": null,
+            "fields": [{ "field": "Id", "column": "loan_id" }],
+            "last_server": null
         }]),
         "not cards': not this analyst's; where loans is read from"
     );

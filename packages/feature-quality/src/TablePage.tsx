@@ -169,6 +169,9 @@ const DatasetProperties: Component<{
           </Prop>
           <Prop name={t("quality:explorer.props.lastRun")}>
             {props.dataset.last_cut ?? t("quality:explorer.props.noRun")}
+            <Show when={props.dataset.last_cut && props.dataset.last_server}>
+              {(server) => <small class="qd-hint"> · {server()}</small>}
+            </Show>
           </Prop>
         </dl>
       </section>

@@ -315,6 +315,18 @@ impl TrinoJobs {
         .await
         .map_err(database)?
         .ok_or(CompileRefused("source_database_not_listed"))?;
+        // Where this cut reads from, as the properties show it (point 5).
+        if let Some(cut) = j.cut {
+            quality::source_catalog::record_origin(
+                &self.pool,
+                dataset,
+                cut,
+                &from.value.source,
+                &from.value.table,
+            )
+            .await
+            .map_err(database)?;
+        }
         let source = TablePath {
             catalog: format!("src_{key}"),
             namespace: schema.to_owned(),

@@ -3807,6 +3807,13 @@
             ],
             "description": "Its latest cut's date (`YYYY-MM-DD`); none before its first run\n(decision 0049: _no cuts yet_)."
           },
+          "last_server": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server its latest cut was read from (decision 0108, point 5)."
+          },
           "name": {
             "type": "string"
           },

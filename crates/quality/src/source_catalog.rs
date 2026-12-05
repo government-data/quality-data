@@ -196,6 +196,32 @@ pub async fn key_of(
     .map(Some)
 }
 
+/// Where a cut of `dataset` reads (decision 0108, point 5): the source, the
+/// server it points at now and the table by its full name, kept by the cut
+/// it is for, replacing a retry's.
+pub async fn record_origin(
+    pool: &PgPool,
+    dataset: &str,
+    cut: &str,
+    source: &str,
+    table: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO quality.cut_origins (dataset, cut, source, server, table_name)
+         SELECT $1, $2::date, $3, (SELECT fields->>'host' FROM quality.sources WHERE name = $3), $4
+         ON CONFLICT (dataset, cut) DO UPDATE
+            SET source = EXCLUDED.source, server = EXCLUDED.server,
+                table_name = EXCLUDED.table_name, read_at = now()",
+    )
+    .bind(dataset)
+    .bind(cut)
+    .bind(source)
+    .bind(table)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// The catalogs of `source`: its own and every other database's, by key.
 pub async fn keys(pool: &PgPool, source: &str) -> Result<Vec<String>, sqlx::Error> {
     let mut out = vec![source.to_string()];

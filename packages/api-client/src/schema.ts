@@ -1223,6 +1223,8 @@ export interface components {
              *     (decision 0049: _no cuts yet_).
              */
             last_cut?: string | null;
+            /** @description The server its latest cut was read from (decision 0108, point 5). */
+            last_server?: string | null;
             name: string;
             /**
              * @description Its silver table in `<name>_silver`; none when it is read from
