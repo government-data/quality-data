@@ -1,7 +1,15 @@
 import "./quality.css";
 import { createResource, For, Show, type Component, type JSX } from "solid-js";
 import { A, useSearchParams } from "@solidjs/router";
-import { lakeApi, may, rulesApi, sourcesApi, type DatasetOut, type SourceView } from "./api";
+import {
+  lakeApi,
+  may,
+  rulesApi,
+  sourcesApi,
+  type DatasetOut,
+  type ListingView,
+  type SourceView,
+} from "./api";
 import { qualityDashboard } from "./biLink";
 import {
   columnsOf,
@@ -10,6 +18,7 @@ import {
   fullName,
   lakeTables,
   sourceSchemas,
+  withDatasets,
   type TableNode,
 } from "./explorer";
 import { allSchedules, biOpens, ruled, rulesOf, who } from "./explorerCache";
@@ -179,13 +188,16 @@ const DatasetProperties: Component<{
 
 /** The table asked, from its source's last listing (or the lake's), and the datasets. */
 async function load(at: { source?: string; schema: string; table: string }) {
+  // A source a release declares has no listing until its credentials are
+  // written (decision 0108): its datasets' tables still have properties.
+  const unlisted = { state: "none", tables: [], truncated: false } as unknown as ListingView;
   const [listing, datasets, sources] = await Promise.all([
-    at.source ? sourcesApi.tables(at.source) : lakeApi.tables(),
+    at.source ? sourcesApi.tables(at.source).catch(() => unlisted) : lakeApi.tables(),
     rulesApi.datasets(),
     at.source ? sourcesApi.list().catch(() => []) : Promise.resolve([]),
   ]);
   const schemas = at.source
-    ? sourceSchemas(at.source, listing, datasets)
+    ? withDatasets(sourceSchemas(at.source, listing, datasets), at.source, datasets)
     : lakeTables(listing, datasets);
   const source = sources.find((s) => s.name === at.source);
   return { table: findTable(schemas, at.schema, at.table), datasets, source };
