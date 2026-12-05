@@ -28,6 +28,7 @@ use crate::entity_lookup_api;
 use crate::field_api;
 use crate::lake::TableCatalog;
 use crate::lake_tables;
+use crate::load_api;
 use crate::map_api;
 use crate::proposal::Patterns;
 use crate::records_api;
@@ -250,6 +251,7 @@ impl Module for QualityModule {
         doc.merge(<deploy_api::DeployDoc as utoipa::OpenApi>::openapi());
         doc.merge(<split_api::SplitDoc as utoipa::OpenApi>::openapi());
         doc.merge(<field_api::FieldDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<load_api::LoadDoc as utoipa::OpenApi>::openapi());
         doc.merge(<draft_history::HistoryDoc as utoipa::OpenApi>::openapi());
         doc.merge(<rule_test::TestDoc as utoipa::OpenApi>::openapi());
         doc.merge(<records_api::RecordsDoc as utoipa::OpenApi>::openapi());
@@ -274,6 +276,7 @@ impl Module for QualityModule {
             .merge(deploy_api::routes(d.clone()))
             .merge(split_api::routes(d.clone()))
             .merge(field_api::routes(d.clone()))
+            .merge(load_api::routes(d.clone()))
             .merge(draft_history::routes(d.clone()));
         // A rule's test reads the catalog (to lint) and queues a job;
         // deleting reaches the catalog, PostgreSQL and the lake (0055).

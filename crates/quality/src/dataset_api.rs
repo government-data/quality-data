@@ -92,6 +92,10 @@ pub struct DatasetLoad {
     pub reload: Option<String>,
     /// An `upsert`'s version column (`rowversion`, an increasing integer).
     pub version: Option<String>,
+    /// The field it advances by, as the mapping names it.
+    pub field: Option<String>,
+    /// An `incremental`'s corrections: `reversal` or `fingerprint`.
+    pub corrections: Option<String>,
 }
 
 impl DatasetLoad {
@@ -101,6 +105,8 @@ impl DatasetLoad {
             overlap_days: None,
             reload: None,
             version: None,
+            field: None,
+            corrections: None,
         }
     }
 }
@@ -121,6 +127,8 @@ pub struct DatasetFrom {
 pub struct FieldColumn {
     pub field: String,
     pub column: String,
+    /// It is a date: an `upsert` may advance by it (decision 0109).
+    pub date: bool,
 }
 
 impl DatasetOut {
@@ -170,6 +178,13 @@ impl DatasetOut {
                     .to_string()
                 }),
                 version: l.and_then(|l| l.version.clone()),
+                field: l.and_then(|l| l.field.clone()),
+                corrections: l
+                    .filter(|l| l.strategy == LoadStrategy::Incremental)
+                    .map(|l| match l.corrections {
+                        crate::mapping::Corrections::Reversal => "reversal".to_string(),
+                        crate::mapping::Corrections::Fingerprint => "fingerprint".to_string(),
+                    }),
             }
         };
         let from = m.from.map(|f| {
@@ -186,6 +201,7 @@ impl DatasetOut {
             .into_iter()
             .map(|(field, f)| FieldColumn {
                 field,
+                date: f.value.kind == crate::mapping::Kind::Date,
                 column: f.value.column,
             })
             .collect();

@@ -32,9 +32,9 @@ const loans: DatasetOut = {
   bronze: "loans",
   load: { strategy: "snapshot" },
   fields: [
-    { field: "id", column: "ID" },
-    { field: "amount", column: "amount" },
-    { field: "branch", column: "branch_code" },
+    { field: "id", column: "ID", date: false },
+    { field: "amount", column: "amount", date: false },
+    { field: "branch", column: "branch_code", date: false },
   ],
 };
 

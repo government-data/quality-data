@@ -1109,5 +1109,57 @@
     "officeOption_other": "{{office}} ({{count}} active advisors)",
     "nameEn": "Name in English",
     "nameEnHint": "Optional: without it, the name shows"
+  },
+  "loadDialog": {
+    "change": "Change",
+    "title": "Load of {{dataset}}",
+    "strategy": "Strategy",
+    "submit": "Save",
+    "saved": "The load of {{dataset}} changed; it applies from the next cut.",
+    "names": {
+      "snapshot": "Whole (snapshot)",
+      "replace": "Whole, latest only (replace)",
+      "incremental": "Incremental by date",
+      "upsert": "By key, what changed (upsert)",
+      "cdc": "By key, the source's change log (cdc)"
+    },
+    "help": {
+      "snapshot": "Each cut reads the whole table (or its window) and keeps its own copy. For small masters whose cuts are compared.",
+      "replace": "Each cut reads the whole table and the lake keeps the latest copy only; earlier cuts are read at their snapshot.",
+      "incremental": "Each cut reads only the new days since the last one, reading the overlap again. For events that do not change (transactions, movements).",
+      "upsert": "Each cut reads the rows changed since the last one and keeps each key's newest. Needs the dataset's key and a date or version the source moves on each change. It does not see deletions.",
+      "cdc": "Each cut reads the changes the source itself recorded (inserts, corrections and deletions) and applies them by key."
+    },
+    "needsWindow": "An incremental load needs a date window in the mapping.",
+    "by": "Advances by",
+    "byDate": "a date field",
+    "byVersion": "a version column",
+    "field": "Date field",
+    "noDates": "The mapping has no date fields.",
+    "version": "Version column",
+    "versionHint": "As the source names it: a SQL Server rowversion or an integer that grows on each change.",
+    "overlap": "Days read again",
+    "overlapHint": "0 to 31, for rows that come late.",
+    "corrections": "Corrections at the source",
+    "reversal": "By reversal (new rows)",
+    "fingerprint": "By fingerprint per day",
+    "correctionsHelp": {
+      "reversal": "A correction is a new row with its own date: nothing to detect.",
+      "fingerprint": "If the source rewrites or deletes rows of past days, each cut compares a fingerprint per day and reads the changed days again."
+    },
+    "reload": "Whole read again",
+    "reloadNever": "Never",
+    "reloadWeekly": "Each week",
+    "reloadMonthly": "Each month",
+    "reloadHint": "The first cut of each period reads everything again: a safety net, deletions included.",
+    "cdcNeeds": "Needs at the source: SQL Server with Change Tracking on the database and the table, a primary key equal to the dataset's key and VIEW CHANGE TRACKING; or PostgreSQL with wal_level = logical and the slot qd_<dataset> with test_decoding.",
+    "notLogged": "The source is {{driver}}: the fingerprint and cdc are only available on SQL Server and PostgreSQL.",
+    "onMain": "It is saved in the dataset's mapping on main, as you, and audited. A later configuration release may replace it: take the change to the repository too.",
+    "refused": {
+      "strategy": "There is no such strategy.",
+      "load": "The mapping does not take that load: check the key, the date field or the window.",
+      "no_source": "The dataset does not read a source table.",
+      "mapping": "The dataset's mapping cannot be read."
+    }
   }
 }

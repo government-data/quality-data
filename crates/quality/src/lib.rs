@@ -45,6 +45,7 @@ pub mod job_sources;
 pub mod lake;
 pub mod lake_tables;
 pub mod layers;
+pub mod load_api;
 pub mod load_keyed;
 pub mod load_window;
 pub mod machine_tokens;

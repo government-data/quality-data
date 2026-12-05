@@ -1109,5 +1109,57 @@
     "officeOption_other": "{{office}} ({{count}} asesores activos)",
     "nameEn": "Nombre en inglés",
     "nameEnHint": "Opcional: sin él, se muestra el nombre"
+  },
+  "loadDialog": {
+    "change": "Cambiar",
+    "title": "Carga de {{dataset}}",
+    "strategy": "Estrategia",
+    "submit": "Guardar",
+    "saved": "La carga de {{dataset}} quedó cambiada; rige desde el próximo corte.",
+    "names": {
+      "snapshot": "Completa (snapshot)",
+      "replace": "Completa, solo la última (replace)",
+      "incremental": "Incremental por fecha",
+      "upsert": "Por clave, lo que cambió (upsert)",
+      "cdc": "Por clave, el registro de cambios de la fuente (cdc)"
+    },
+    "help": {
+      "snapshot": "Cada corte lee toda la tabla (o su ventana) y guarda su propia copia. Para maestros pequeños cuyos cortes se comparan.",
+      "replace": "Cada corte lee toda la tabla y el lago guarda solo la última copia; los cortes anteriores se leen en su snapshot.",
+      "incremental": "Cada corte lee solo los días nuevos desde el último, releyendo el solape. Para eventos que no cambian (transacciones, movimientos).",
+      "upsert": "Cada corte lee las filas que cambiaron desde el último y guarda la más nueva de cada clave. Necesita la clave del dataset y una fecha o versión que la fuente mueva en cada cambio. No ve los borrados.",
+      "cdc": "Cada corte lee los cambios que registró la propia fuente (inserciones, correcciones y borrados) y los aplica por clave."
+    },
+    "needsWindow": "La carga incremental necesita una ventana de fechas en el mapping.",
+    "by": "Avanza por",
+    "byDate": "un campo fecha",
+    "byVersion": "una columna de versión",
+    "field": "Campo fecha",
+    "noDates": "El mapping no tiene campos de tipo fecha.",
+    "version": "Columna de versión",
+    "versionHint": "Tal como la nombra la fuente: un rowversion de SQL Server o un entero que crece en cada cambio.",
+    "overlap": "Días que se releen",
+    "overlapHint": "De 0 a 31, para filas que llegan tarde.",
+    "corrections": "Correcciones en la fuente",
+    "reversal": "Por reverso (filas nuevas)",
+    "fingerprint": "Por huella por día",
+    "correctionsHelp": {
+      "reversal": "Una corrección es una fila nueva con su propia fecha: no hay nada que detectar.",
+      "fingerprint": "Si la fuente reescribe o borra filas de días pasados, cada corte compara una huella por día y relee los días que cambiaron."
+    },
+    "reload": "Relectura completa",
+    "reloadNever": "Nunca",
+    "reloadWeekly": "Cada semana",
+    "reloadMonthly": "Cada mes",
+    "reloadHint": "El primer corte de cada periodo lee todo de nuevo: red de seguridad, también para los borrados.",
+    "cdcNeeds": "Requiere en la fuente: SQL Server con Change Tracking activo en la base y la tabla, clave primaria igual a la clave del dataset y permiso VIEW CHANGE TRACKING; o PostgreSQL con wal_level = logical y el slot qd_<dataset> con test_decoding.",
+    "notLogged": "La fuente es {{driver}}: la huella y el cdc solo están disponibles en SQL Server y PostgreSQL.",
+    "onMain": "Se guarda en el mapping del dataset en main, como tú, y queda auditado. Una release de configuración posterior puede reemplazarlo: lleva el cambio también al repositorio.",
+    "refused": {
+      "strategy": "Esa estrategia no existe.",
+      "load": "El mapping no admite esa carga: revisa la clave, el campo fecha o la ventana.",
+      "no_source": "El dataset no lee de una tabla de fuente.",
+      "mapping": "El mapping del dataset no se puede leer."
+    }
   }
 }

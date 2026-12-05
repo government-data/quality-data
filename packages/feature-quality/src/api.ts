@@ -281,6 +281,18 @@ export const editsApi = {
       }),
     ),
   /**
+   * Changes how each cut loads the dataset (decision 0109): its mapping's
+   * `from.load`, on `main`.
+   */
+  changeLoad: (dataset: string, body: components["schemas"]["LoadBody"]) =>
+    done(
+      api.PUT("/quality/datasets/{dataset}/load", {
+        params: { path: { dataset } },
+        body,
+        headers: csrf(),
+      }),
+    ),
+  /**
    * Deploys a column's file to `main` (decision 0051), over `expected`, the
    * file as it was opened (`null` if `main` had none).
    */

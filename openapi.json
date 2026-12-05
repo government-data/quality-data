@@ -1077,6 +1077,62 @@
         }
       }
     },
+    "/quality/datasets/{dataset}/load": {
+      "put": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "Changes how each cut loads the dataset, on `main`.",
+        "operationId": "quality_change_load",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoadBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoadOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "No such dataset"
+          },
+          "422": {
+            "description": "`strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field, a window); `no_source`: the mapping reads no table; `mapping`: it does not read"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/datasets/{dataset}/queues/slas": {
       "get": {
         "tags": [
@@ -3774,6 +3830,20 @@
           "strategy"
         ],
         "properties": {
+          "corrections": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An `incremental`'s corrections: `reversal` or `fingerprint`."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The field it advances by, as the mapping names it."
+          },
           "overlap_days": {
             "type": [
               "integer",
@@ -4262,11 +4332,16 @@
         "description": "A field of a mapping and the column it reads.",
         "required": [
           "field",
-          "column"
+          "column",
+          "date"
         ],
         "properties": {
           "column": {
             "type": "string"
+          },
+          "date": {
+            "type": "boolean",
+            "description": "It is a date: an `upsert` may advance by it (decision 0109)."
           },
           "field": {
             "type": "string"
@@ -4581,6 +4656,67 @@
           },
           "truncated": {
             "type": "boolean"
+          }
+        }
+      },
+      "LoadBody": {
+        "type": "object",
+        "description": "How each cut loads the dataset: `snapshot`, `replace`, `incremental`,\n`upsert` or `cdc`, with the options each takes (decision 0109).",
+        "required": [
+          "strategy"
+        ],
+        "properties": {
+          "corrections": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`incremental`: `reversal` or `fingerprint`."
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`incremental`: the window's field (its own by default); `upsert`:\nthe mapped date field the source moves on each change."
+          },
+          "overlap_days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`incremental`, `upsert` by date: the days read again, 0 to 31.",
+            "minimum": 0
+          },
+          "reload": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "All read again each `weekly` or `monthly` period."
+          },
+          "strategy": {
+            "type": "string"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`upsert`: the source column the source moves forward on each change\n(`rowversion`, an increasing integer), instead of `field`."
+          }
+        }
+      },
+      "LoadOut": {
+        "type": "object",
+        "description": "`main`'s commit with the new load.",
+        "required": [
+          "commit"
+        ],
+        "properties": {
+          "commit": {
+            "type": "string"
           }
         }
       },
