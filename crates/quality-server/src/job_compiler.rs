@@ -159,6 +159,14 @@ impl JobCompiler for TrinoJobs {
     }
 }
 
+/// Whether a SQL Server source's own listing names the databases its login
+/// may read (decision 0108). Off until engine-trino's access rules let a
+/// source's user execute its catalog's `system.query` (they grant
+/// `system.builtin`'s functions only): the statement is refused, and with
+/// it the listing. The databases its datasets' mappings name are listed
+/// either way.
+const DISCOVER_DATABASES: bool = false;
+
 impl TrinoJobs {
     /// The dataset's mapping at the catalog's `main` now, and its commit.
     async fn mapping(&self, dataset: &str) -> Result<(Mapping, String), CompileRefused> {
@@ -195,7 +203,7 @@ impl TrinoJobs {
             .map_err(database)?
             .ok_or(CompileRefused("no_source"))?;
         let system = quality::source_tables::system_schemas(&driver);
-        let databases = driver == "sqlserver" && target.database.is_none();
+        let databases = DISCOVER_DATABASES && driver == "sqlserver" && target.database.is_none();
         quality_jobs::tables(&j, source, system, databases).map_err(refused)
     }
 
