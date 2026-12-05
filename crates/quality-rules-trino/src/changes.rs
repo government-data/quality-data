@@ -9,8 +9,8 @@
 //!   tracked). The key must be the table's primary key.
 //! - PostgreSQL **logical decoding**: the dataset's slot
 //!   (`qd_<dataset>`, plugin `test_decoding`, made by the source's
-//!   administrator) is peeked, never consumed, between two WAL positions
-//!   (bytes since `0/0`); the next cut's `fingerprint` job advances it to
+//!   administrator) is peeked, never consumed, for the transactions that
+//!   committed between two WAL positions (bytes since `0/0`); the next cut's `fingerprint` job advances it to
 //!   the last accepted load's position, freeing the WAL before it. The
 //!   key is read from each change's text; an update of the key itself is
 //!   read under its old key until a whole read.
@@ -216,24 +216,26 @@ fn inner_changes(c: &Changes<'_>) -> Result<String, Error> {
                 .map(|(i, k)| format!("t.{}::text = ch.k{i}", dquote(k)))
                 .collect::<Vec<_>>()
                 .join(" AND ");
+            // A change's own position may come before the one read when
+            // its transaction began: each transaction is taken by its
+            // commit's, after `from` up to `to`, so it falls in one load.
+            let like = decoded_table
+                .replace('\'', "''")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
             Ok(format!(
-                "SELECT {} FROM (SELECT DISTINCT {} \
-                 FROM pg_logical_slot_peek_changes('{}', '{}'::pg_lsn, NULL) p \
-                 WHERE p.lsn > '{}'::pg_lsn AND p.data LIKE '{}%' \
-                 AND p.data NOT LIKE '{}TRUNCATE%') ch LEFT JOIN {table} t ON {on}",
+                "WITH p AS MATERIALIZED (SELECT * FROM \
+                 pg_logical_slot_peek_changes('{}', '{to}'::pg_lsn, NULL)), \
+                 c AS (SELECT xid FROM p WHERE data LIKE 'COMMIT%' \
+                 AND lsn > '{}'::pg_lsn AND lsn <= '{to}'::pg_lsn) \
+                 SELECT {} FROM (SELECT DISTINCT {} FROM p \
+                 WHERE p.xid IN (SELECT xid FROM c) AND p.data LIKE '{like}%' \
+                 AND p.data NOT LIKE '{like}TRUNCATE%') ch LEFT JOIN {table} t ON {on}",
+                slot.replace('\'', "''"),
+                lsn(c.from),
                 select.join(", "),
                 keys.join(", "),
-                slot.replace('\'', "''"),
-                lsn(c.to),
-                lsn(c.from),
-                decoded_table
-                    .replace('\'', "''")
-                    .replace('%', "\\%")
-                    .replace('_', "\\_"),
-                decoded_table
-                    .replace('\'', "''")
-                    .replace('%', "\\%")
-                    .replace('_', "\\_"),
+                to = lsn(c.to),
             ))
         }
     }
@@ -422,14 +424,13 @@ mod tests {
         };
         let cut = Cut::parse("2026-12-07").unwrap();
         let s = extract_changes(&t("tx"), &c, (&cut, "job-1")).unwrap().sql;
-        assert!(
-            s.contains("pg_logical_slot_peek_changes(''qd_tx'', ''1/FF0''::pg_lsn, NULL) p"),
-            "{s}"
-        );
-        assert!(
-            s.contains("WHERE p.lsn > ''1/10''::pg_lsn AND p.data LIKE ''table public.tx: %''"),
-            "{s}"
-        );
+        for part in [
+            "pg_logical_slot_peek_changes(''qd_tx'', ''1/FF0''::pg_lsn, NULL))",
+            "AND lsn > ''1/10''::pg_lsn AND lsn <= ''1/FF0''::pg_lsn",
+            "p.data LIKE ''table public.tx: %''",
+        ] {
+            assert!(s.contains(part), "{part}: {s}");
+        }
         assert!(
             s.contains("COALESCE(t.\"Id\"::text, ch.k0) AS \"id\", t.\"Valor\" AS \"valor\""),
             "{s}"
