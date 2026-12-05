@@ -314,15 +314,20 @@ export function filterSchemas(schemas: SchemaNode[], query: string): SchemaNode[
     .filter((s) => s.tables.length > 0);
 }
 
-/** Where a table's properties open, and a column's among them; a table of the lake has no source. */
+/**
+ * Where a table's properties open, and a column's among them; a table of
+ * the lake has no source, one of another database of its server says it.
+ */
 export function propertiesPath(at: {
   source?: string;
+  database?: string;
   schema: string;
   table: string;
   column?: string;
 }): string {
   const q = new URLSearchParams();
   if (at.source) q.set("source", at.source);
+  if (at.database) q.set("database", at.database);
   q.set("schema", at.schema);
   q.set("table", at.table);
   if (at.column) q.set("column", at.column);

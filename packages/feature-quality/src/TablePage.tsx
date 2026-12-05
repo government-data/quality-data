@@ -133,7 +133,16 @@ const DatasetProperties: Component<{
             <span class="qd-mono">{props.source?.fields.host || "—"}</span>
           </Prop>
           <Prop name={t("quality:explorer.props.table")}>
-            <span class="qd-mono">{fullName(props.table, database())}</span>
+            <span class="qd-mono">
+              {fullName(
+                // As the mapping names it (the listing has Trino's lower case).
+                {
+                  schema: from()?.schema ?? props.table.schema,
+                  name: from()?.table ?? props.table.name,
+                },
+                database(),
+              )}
+            </span>
           </Prop>
           <Prop name={t("quality:explorer.props.columns")}>{props.table.columns.length}</Prop>
         </dl>
@@ -187,12 +196,12 @@ const DatasetProperties: Component<{
 };
 
 /** The table asked, from its source's last listing (or the lake's), and the datasets. */
-async function load(at: { source?: string; schema: string; table: string }) {
+async function load(at: { source?: string; database?: string; schema: string; table: string }) {
   // A source a release declares has no listing until its credentials are
   // written (decision 0108): its datasets' tables still have properties.
   const unlisted = { state: "none", tables: [], truncated: false } as unknown as ListingView;
   const [listing, datasets, sources] = await Promise.all([
-    at.source ? sourcesApi.tables(at.source).catch(() => unlisted) : lakeApi.tables(),
+    at.source ? sourcesApi.tables(at.source, at.database).catch(() => unlisted) : lakeApi.tables(),
     rulesApi.datasets(),
     at.source ? sourcesApi.list().catch(() => []) : Promise.resolve([]),
   ]);
@@ -214,12 +223,18 @@ async function load(at: { source?: string; schema: string; table: string }) {
 export const TablePage: Component = () => {
   const [search] = useSearchParams<{
     source?: string;
+    database?: string;
     schema?: string;
     table?: string;
     column?: string;
   }>();
   const [found] = createResource(
-    () => ({ source: search.source, schema: search.schema ?? "", table: search.table ?? "" }),
+    () => ({
+      source: search.source,
+      database: search.database,
+      schema: search.schema ?? "",
+      table: search.table ?? "",
+    }),
     load,
   );
   const [me] = createResource(who);
