@@ -23,6 +23,8 @@ pub struct RuleTestInput<'a> {
     pub silver: TablePath,
     /// The chosen cut's accepted load (`None`: rows from before loads).
     pub load: Option<&'a str>,
+    /// An incremental cut's window across its loads (decision 0109).
+    pub across: Option<crate::Window<'a>>,
 }
 
 /// The id of the statement whose rows are the test's counts.
@@ -46,6 +48,7 @@ pub fn rule_test(job: &Job<'_>, input: &RuleTestInput<'_>) -> Result<Bundle, Com
         "silver_snapshot",
         &cut,
         input.load,
+        input.across.map(|w| w.silver()),
     )?;
     steps.insert(
         "rule_counts".into(),
@@ -100,6 +103,7 @@ mod tests {
                 table: "loans".into(),
             },
             load: None,
+            across: None,
         };
         let b = rule_test(&job(Some("2026-10-31")), &input).unwrap();
         assert!(b.well_formed());

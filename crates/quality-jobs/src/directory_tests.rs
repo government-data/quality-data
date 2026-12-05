@@ -40,6 +40,7 @@ fn the_directory_step_pins_the_cut_then_reads_its_pages_as_its_own_user() {
         silver: Some(path("advisors_silver")),
         bronze: path("advisors_bronze"),
         load: Some("load-3"),
+        across: None,
         bronze_types: &types,
     };
     let b = directory(&job(), &input).unwrap();
@@ -80,6 +81,7 @@ fn a_mapping_that_is_not_the_directory_gets_the_pin_alone() {
         silver: None,
         bronze: path("advisors_bronze"),
         load: None,
+        across: None,
         bronze_types: &types,
     };
     let b = directory(&job(), &input).unwrap();

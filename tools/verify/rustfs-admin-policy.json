@@ -1,0 +1,24 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "s3:*"
+      ],
+      "Resource": [
+        "arn:aws:s3:::qd-tenant-*",
+        "arn:aws:s3:::qd-tenant-*/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "admin:*"
+      ],
+      "Resource": [
+        "arn:aws:s3:::*"
+      ]
+    }
+  ]
+}

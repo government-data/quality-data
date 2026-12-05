@@ -28,6 +28,8 @@ pub struct DirectoryInput<'a> {
     pub silver: Option<TablePath>,
     pub bronze: TablePath,
     pub load: Option<&'a str>,
+    /// An incremental cut's window across its loads (decision 0109).
+    pub across: Option<crate::Window<'a>>,
     /// Bronze's column types, for a dataset read from bronze.
     pub bronze_types: &'a BTreeMap<String, String>,
 }
@@ -44,9 +46,23 @@ pub fn directory(job: &Job<'_>, input: &DirectoryInput<'_>) -> Result<Bundle, Co
         Cut::parse(job.cut.ok_or(CompileError::Incomplete("cut"))?).map_err(trino::Error::from)?;
     let mut steps = Steps::default();
     let relation = match &input.silver {
-        Some(silver) => pin(&mut steps, silver, SILVER_PIN, &cut, input.load)?,
+        Some(silver) => pin(
+            &mut steps,
+            silver,
+            SILVER_PIN,
+            &cut,
+            input.load,
+            input.across.map(|w| w.silver()),
+        )?,
         None => {
-            let bronze = pin(&mut steps, &input.bronze, BRONZE_PIN, &cut, input.load)?;
+            let bronze = pin(
+                &mut steps,
+                &input.bronze,
+                BRONZE_PIN,
+                &cut,
+                input.load,
+                input.across.map(|w| w.bronze()),
+            )?;
             let class = |column: &str| {
                 let listed = input
                     .bronze_types

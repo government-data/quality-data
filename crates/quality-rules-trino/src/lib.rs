@@ -8,11 +8,13 @@
 
 mod active;
 mod advisor_directory;
+mod changes;
 mod distribution;
 mod domains;
 mod extract;
 mod field_quality;
 mod findings;
+mod fingerprint;
 mod gold;
 mod gold_advisors;
 mod gold_campaigns;
@@ -48,6 +50,10 @@ pub use active::active_records;
 pub use advisor_directory::{
     advisor_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES,
 };
+pub use changes::{
+    advance_slot, counter_version, extract_changes, extract_counted, pg_fingerprints, slot_name,
+    source_version, ChangeLog, Changes, Counted, Counter, SourceColumn, SOURCE_VERSION_COLUMNS,
+};
 pub use distribution::{outliers, variable_percentiles, Method};
 pub use domains::{
     checked_value, delete_checked, distinct_domains, domains_install, insert_checked, DOMAIN_COLUMN,
@@ -55,11 +61,13 @@ pub use domains::{
 pub use extract::{
     bronze_type, create_bronze, create_catalog, drop_catalog, extract, extract_split, key_range,
     source_databases, source_listing, split, Connector, Conversion, Range, Source, SourceWindow,
+    SYSTEM_TABLES,
 };
 pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS_PER_STATEMENT};
 pub use findings::{
     finding_groups, findings, findings_parts, queues, Findings, FINDINGS_TERMS_PER_STATEMENT,
 };
+pub use fingerprint::{source_fingerprints, FINGERPRINT_COLUMNS};
 pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
 pub use gold_advisors::{
     advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,
@@ -96,7 +104,7 @@ pub use job_counts::{
 pub use loads::{
     accepted, accepted_in, create_schema, create_silver, delete_load, derive_silver,
     derive_silver_from, load_rows, loads_of_cut, migrate_to_loads, prepare, table_columns,
-    Accepted, LOAD,
+    Accepted, Across, Piece, DELETED, LOAD,
 };
 pub use maintain::{
     count_load, count_scratch, delete_scratch, optimize_cut, optimize_gold, FILE_SIZE_THRESHOLD,

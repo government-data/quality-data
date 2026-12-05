@@ -82,6 +82,7 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<MapJob, FactsError> {
         source: source.clone(),
         table: table.clone(),
         window: None,
+        load: None,
     };
     let (in_schema, name) = read.schema_and_table();
     let mut matching = listing

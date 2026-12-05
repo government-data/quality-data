@@ -94,6 +94,9 @@ mod tests {
         assert!(s
             .sql
             .contains("NOT IN ('information_schema', 'pg_catalog')"));
+        assert!(s.sql.contains(
+            "AND lower(table_name) NOT IN ('mschange_tracking_history', 'systranschemas')"
+        ));
         assert!(
             tables(&job, "x\"y", &[], false).is_err()
                 || tables(&job, "x\u{0}", &[], false).is_err()

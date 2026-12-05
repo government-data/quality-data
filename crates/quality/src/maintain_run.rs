@@ -11,6 +11,12 @@
 //! - For a dataset, the runs that may have left scratch rows (evaluations
 //!   and rule tests) more than a day old, since a day before the last one.
 //!
+//! - For a dataset, the accepted loads its newest done cut no longer reads,
+//!   by its load strategy (decision 0109): `replace`, every earlier cut's;
+//!   `incremental`, those no day of its window is read from; `upsert` and
+//!   `cdc`, those before its last whole read. Earlier cuts stay readable
+//!   at the snapshots their manifests recorded. `snapshot` keeps them all.
+//!
 //! A finished run is in `quality.job_reports`, its kind and scope in
 //! `quality.job_bundles`: a run the orchestrator fires has no
 //! `quality.jobs` row of its own.
@@ -118,4 +124,76 @@ pub async fn facts(pool: &PgPool, dataset: Option<&str>) -> Result<MaintainFacts
             .collect(),
         scratch_runs,
     })
+}
+
+/// The accepted loads of `dataset`'s cuts its newest done cut no longer
+/// reads, `(cut, load)` oldest first, among its newest [`MAX_CUTS`] cuts.
+pub async fn retired(
+    pool: &PgPool,
+    dataset: &str,
+    mapping: &crate::mapping::Mapping,
+) -> Result<Vec<(String, String)>, FactsError> {
+    use crate::mapping::LoadStrategy;
+    let strategy = mapping.strategy();
+    if strategy == LoadStrategy::Snapshot {
+        return Ok(Vec::new());
+    }
+    let newest: Option<NaiveDate> = sqlx::query_scalar(
+        "SELECT max(cut) FROM quality.cuts WHERE dataset = $1 AND state = 'done'",
+    )
+    .bind(dataset)
+    .fetch_one(pool)
+    .await
+    .map_err(failed)?;
+    let Some(newest) = newest else {
+        return Ok(Vec::new());
+    };
+    let sql = format!(
+        "SELECT c.cut, a.load FROM quality.cuts c \
+          CROSS JOIN LATERAL (SELECT {} AS load) a \
+          WHERE c.dataset = $1 AND c.cut < $2 AND a.load IS NOT NULL \
+          ORDER BY c.cut DESC LIMIT $3",
+        crate::job_inputs::ACCEPTED_LOAD
+    );
+    let mut earlier: Vec<(NaiveDate, String)> = sqlx::query_as(&sql)
+        .bind(dataset)
+        .bind(newest)
+        .bind(MAX_CUTS)
+        .fetch_all(pool)
+        .await
+        .map_err(failed)?;
+    earlier.reverse();
+    let kept: Vec<(NaiveDate, Option<String>)> = match strategy {
+        LoadStrategy::Snapshot | LoadStrategy::Replace => Vec::new(),
+        LoadStrategy::Incremental => {
+            let Some(inc) = mapping.incremental() else {
+                return Ok(Vec::new());
+            };
+            let loaded = crate::load_window::loaded(pool, dataset, newest, inc.days)
+                .await
+                .map_err(failed)?;
+            crate::load_window::pieces(newest, inc.days, &loaded)
+                .into_iter()
+                .map(|p| (p.cut, p.load))
+                .collect()
+        }
+        LoadStrategy::Upsert | LoadStrategy::Cdc => {
+            let loaded = crate::load_keyed::loaded(pool, dataset, newest)
+                .await
+                .map_err(failed)?;
+            crate::load_keyed::chain(&loaded)
+                .iter()
+                .map(|l| (l.cut, l.load.clone()))
+                .collect()
+        }
+    };
+    Ok(earlier
+        .into_iter()
+        .filter(|(c, l)| {
+            !kept
+                .iter()
+                .any(|(kc, kl)| kc == c && kl.as_deref() == Some(l))
+        })
+        .map(|(c, l)| (c.to_string(), l))
+        .collect())
 }

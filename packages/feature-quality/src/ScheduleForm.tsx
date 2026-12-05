@@ -1,6 +1,9 @@
-import { createMemo, createSignal, Show, type Component } from "solid-js";
+import { createMemo, createResource, createSignal, Show, type Component } from "solid-js";
+import { A } from "@solidjs/router";
 import { Modal } from "@knime-orchestador/feature-kit/ui";
-import { QualityError, schedulesApi, type ScheduleOut } from "./api";
+import { QualityError, rulesApi, schedulesApi, type ScheduleOut } from "./api";
+import { propertiesPath } from "./explorer";
+import { loadText } from "./loadText";
 import { t } from "./i18n";
 import { scheduleBody, type ScheduleForm as Form } from "./schedules";
 import { describeWhen } from "./trigger";
@@ -131,6 +134,12 @@ export const ScheduleForm: Component<{
     }
   };
 
+  // How its cuts load (decision 0109): changed in the table's properties,
+  // not per schedule; every schedule of the dataset loads the same way.
+  const [loaded] = createResource(
+    () => props.dataset,
+    async (name) => (await rulesApi.datasets()).find((d) => d.name === name),
+  );
   return (
     <Modal open title={e ? describeWhen(e) : t("quality:schedules.new")} onClose={props.onClose}>
       <form class="qd-form qd-sched" onSubmit={(ev) => void save(ev)}>
@@ -139,6 +148,35 @@ export const ScheduleForm: Component<{
           {t("quality:schedules.form.dataset")}: <span class="qd-mono">{props.dataset}</span>
         </p>
         <FiresFields form={form()} set={set} />
+        <Show when={form().fires === "cut" && loaded()}>
+          {(d) => (
+            <p class="qd-hint">
+              {t("quality:schedules.form.load")}: {loadText(d().load)}
+              <Show when={d().load.reload}>
+                {(every) => <> · {t(`quality:explorer.props.reload.${every()}`)}</>}
+              </Show>
+              <Show when={d().from}>
+                {(from) => (
+                  <>
+                    {" "}
+                    <A
+                      class="qd-link"
+                      href={propertiesPath({
+                        source: from().source,
+                        database: from().database ?? undefined,
+                        schema: from().schema ?? "",
+                        table: from().table,
+                      })}
+                      onClick={props.onClose}
+                    >
+                      {t("quality:schedules.form.changeLoad")}
+                    </A>
+                  </>
+                )}
+              </Show>
+            </p>
+          )}
+        </Show>
         <label class="qd-check">
           <input
             type="checkbox"

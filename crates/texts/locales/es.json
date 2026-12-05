@@ -444,6 +444,7 @@
         "sameColumn": "Dos campos leen la columna {{column}}",
         "readFrom": "from necesita el nombre de una fuente (a-z, 0-9, _) y una tabla de una a tres partes",
         "window": "from.window necesita un campo mapeado de tipo fecha y de 1 a 3660 días",
+        "load": "from.load: incremental necesita from.window, su mismo campo y un solape de 0 a 31 días; upsert necesita la clave (key) y, o un campo fecha con un solape de 0 a 31 días, o una columna version (rowversion o entero creciente) sin solape; cdc necesita la clave y no lleva campo, version ni solape; solo incremental lleva corrections; snapshot y replace no llevan más opciones",
         "oneField": "El rol {{role}} lo tiene un solo campo; {{field}} es un segundo",
         "roleType": "El campo {{field}} no puede tener el rol {{role}}: la fecha de actualización es una fecha, el monto de atípicos y las variables de deriva son números, el campo de activos y el código, la oficina o el correo del asesor son texto",
         "activeValues": "El campo {{field}} lista active_values solo si tiene el rol active, y el rol active los necesita, ninguno en blanco",

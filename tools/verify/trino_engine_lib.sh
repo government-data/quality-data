@@ -55,8 +55,10 @@ te_rustfs() {
     docker exec "$P-lake" curl -s -o /dev/null http://127.0.0.1:9000/health 2>/dev/null && break
     sleep 1
   done
-  policy=$(sed -n "s/^ADMIN_POLICY='\(.*\)'$/\1/p" infra/rustfs/admin-user.sh)
-  [ -n "$policy" ] || { echo "no ADMIN_POLICY in infra/rustfs/admin-user.sh"; return 1; }
+  # The lake's admin policy, copied from the core's RustFS set-up (gone
+  # with the split, core 0107): one line, as the admin API takes it.
+  policy=$(tr -d '\n ' <tools/verify/rustfs-admin-policy.json)
+  [ -n "$policy" ] || { echo "no policy in tools/verify/rustfs-admin-policy.json"; return 1; }
   secret=$(openssl rand -hex 24)
   printf 'LAKE_ACCESS_KEY=qd-platform-admin\nLAKE_SECRET_KEY=%s\n' "$secret" >"$D/admin.env"
   for call in "PUT /rustfs/admin/v3/add-canned-policy?name=qd-platform-admin $policy" \
@@ -111,6 +113,10 @@ te_trino() {
   if [ -f "$D/root.env" ]; then
     te_lake_catalog lake
     te_lake_catalog gold "iceberg.security=read_only"
+    # The maintenance catalog the prepare and maintain jobs write through
+    # (engine-trino's lake_maint): the same lake, every procedure allowed.
+    te_lake_catalog lake_maint "iceberg.security=ALLOW_ALL
+iceberg.remove-orphan-files.min-retention=36500d"
   fi
   printf 'connector.name=memory\nmemory.max-data-per-node=256MB\n' >"$D/catalog/memory.properties"
   printf 'connector.name=tpch\n' >"$D/catalog/tpch.properties"

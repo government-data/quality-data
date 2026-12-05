@@ -55,6 +55,7 @@ impl TrinoJobs {
             catalog_commit: Some(&f.commit),
             ..j
         };
+        let pieces = super::pieces_of(f.across.as_ref())?;
         let input = DomainsInput {
             mapping: &f.mapping,
             rules: &f.rules,
@@ -62,6 +63,7 @@ impl TrinoJobs {
             silver,
             bronze: lake(bronze_ns, bronze_table),
             load: f.load.as_deref(),
+            across: super::window_of(f.across.as_ref(), pieces.as_deref()),
             bronze_types: &bronze_types,
             fresh_days: fresh_days(),
         };

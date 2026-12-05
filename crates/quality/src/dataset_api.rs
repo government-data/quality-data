@@ -69,6 +69,8 @@ pub struct DatasetOut {
     /// The days before each cut its extraction reads (decision 0100); none
     /// when it reads the whole table.
     pub window_days: Option<u32>,
+    /// How each cut loads it (decision 0109).
+    pub load: DatasetLoad,
     /// Each field of the mapping and the column it reads.
     pub fields: Vec<FieldColumn>,
     /// Its latest cut's date (`YYYY-MM-DD`); none before its first run
@@ -76,6 +78,37 @@ pub struct DatasetOut {
     pub last_cut: Option<String>,
     /// The server its latest cut was read from (decision 0108, point 5).
     pub last_server: Option<String>,
+}
+
+/// How each cut loads a dataset (decision 0109): `snapshot` or `replace`,
+/// the whole table or window; `incremental`, the days since the last load
+/// less `overlap_days`; `upsert`, the rows changed since then less
+/// `overlap_days`; `cdc`, the source's changes since then; the whole read
+/// again on the first cut of each `reload` period (`weekly`, `monthly`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DatasetLoad {
+    pub strategy: String,
+    pub overlap_days: Option<u32>,
+    pub reload: Option<String>,
+    /// An `upsert`'s version column (`rowversion`, an increasing integer).
+    pub version: Option<String>,
+    /// The field it advances by, as the mapping names it.
+    pub field: Option<String>,
+    /// An `incremental`'s corrections: `reversal` or `fingerprint`.
+    pub corrections: Option<String>,
+}
+
+impl DatasetLoad {
+    fn snapshot() -> Self {
+        Self {
+            strategy: "snapshot".into(),
+            overlap_days: None,
+            reload: None,
+            version: None,
+            field: None,
+            corrections: None,
+        }
+    }
 }
 
 /// A source's table: the source by name, its schema if the mapping names
@@ -94,6 +127,8 @@ pub struct DatasetFrom {
 pub struct FieldColumn {
     pub field: String,
     pub column: String,
+    /// It is a date: an `upsert` may advance by it (decision 0109).
+    pub date: bool,
 }
 
 impl DatasetOut {
@@ -106,6 +141,7 @@ impl DatasetOut {
                 bronze: None,
                 silver: None,
                 window_days: None,
+                load: DatasetLoad::snapshot(),
                 fields: Vec::new(),
                 last_cut: None,
                 last_server: None,
@@ -117,6 +153,40 @@ impl DatasetOut {
             .as_ref()
             .and_then(|f| f.value.window.as_ref())
             .map(|w| w.days);
+        let load = {
+            use crate::mapping::LoadStrategy;
+            let l = m.from.as_ref().and_then(|f| f.value.load.as_ref());
+            let strategy = match m.strategy() {
+                LoadStrategy::Snapshot => "snapshot",
+                LoadStrategy::Replace => "replace",
+                LoadStrategy::Incremental => "incremental",
+                LoadStrategy::Upsert => "upsert",
+                LoadStrategy::Cdc => "cdc",
+            };
+            DatasetLoad {
+                strategy: strategy.into(),
+                overlap_days: l
+                    .filter(|l| {
+                        matches!(l.strategy, LoadStrategy::Incremental | LoadStrategy::Upsert)
+                    })
+                    .map(|l| l.overlap_days),
+                reload: l.and_then(|l| l.reload.as_ref()).map(|r| {
+                    match r.every {
+                        crate::mapping::ReloadEvery::Weekly => "weekly",
+                        crate::mapping::ReloadEvery::Monthly => "monthly",
+                    }
+                    .to_string()
+                }),
+                version: l.and_then(|l| l.version.clone()),
+                field: l.and_then(|l| l.field.clone()),
+                corrections: l
+                    .filter(|l| l.strategy == LoadStrategy::Incremental)
+                    .map(|l| match l.corrections {
+                        crate::mapping::Corrections::Reversal => "reversal".to_string(),
+                        crate::mapping::Corrections::Fingerprint => "fingerprint".to_string(),
+                    }),
+            }
+        };
         let from = m.from.map(|f| {
             let (schema, table) = f.value.schema_and_table();
             DatasetFrom {
@@ -131,6 +201,7 @@ impl DatasetOut {
             .into_iter()
             .map(|(field, f)| FieldColumn {
                 field,
+                date: f.value.kind == crate::mapping::Kind::Date,
                 column: f.value.column,
             })
             .collect();
@@ -140,6 +211,7 @@ impl DatasetOut {
             bronze: Some(m.source.value),
             silver,
             window_days,
+            load,
             fields,
             last_cut: None,
             last_server: None,

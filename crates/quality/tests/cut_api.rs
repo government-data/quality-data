@@ -363,7 +363,11 @@ async fn a_datasets_cuts_are_listed_newest_first_with_where_they_came_from() {
             "bronze": "loans",
             "silver": "loans",
             "window_days": null,
-            "fields": [{ "field": "Id", "column": "loan_id" }],
+            "load": {
+                "strategy": "snapshot", "overlap_days": null, "reload": null, "version": null,
+                "field": null, "corrections": null
+            },
+            "fields": [{ "field": "Id", "column": "loan_id", "date": false }],
             "last_server": null
         }]),
         "not cards': not this analyst's; where loans is read from"

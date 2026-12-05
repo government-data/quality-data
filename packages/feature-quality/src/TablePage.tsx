@@ -1,5 +1,7 @@
 import "./quality.css";
-import { createResource, For, Show, type Component, type JSX } from "solid-js";
+import { createResource, createSignal, For, Show, type Component, type JSX } from "solid-js";
+import { LoadDialog } from "./LoadDialog";
+import { loadText } from "./loadText";
 import { A, useSearchParams } from "@solidjs/router";
 import {
   lakeApi,
@@ -113,7 +115,11 @@ const DatasetProperties: Component<{
   dataset: DatasetOut;
   table: TableNode;
   source?: SourceView;
+  /** Whoever may manage the dataset changes its load here. */
+  manages?: boolean;
+  onChanged?: () => void;
 }> = (props) => {
+  const [editing, setEditing] = createSignal(false);
   const [schedules] = createResource(allSchedules);
   const cuts = () =>
     (schedules() ?? []).filter((s) => s.dataset === props.dataset.name && s.fires === "cut");
@@ -166,6 +172,34 @@ const DatasetProperties: Component<{
             {props.dataset.window_days
               ? t("quality:explorer.props.days", { days: props.dataset.window_days })
               : t("quality:explorer.props.wholeTable")}
+          </Prop>
+          <Prop name={t("quality:explorer.props.load")}>
+            {loadText(props.dataset.load)}
+            <Show when={props.dataset.load.version}>
+              {(column) => <small class="qd-hint"> · {column()}</small>}
+            </Show>
+            <Show when={props.dataset.load.reload}>
+              {(every) => (
+                <small class="qd-hint">
+                  {" · "}
+                  {t(`quality:explorer.props.reload.${every()}`)}
+                </small>
+              )}
+            </Show>
+            <Show when={props.manages}>
+              {" "}
+              <button type="button" class="fk-btn fk-btn--sm" onClick={() => setEditing(true)}>
+                {t("quality:loadDialog.change")}
+              </button>
+            </Show>
+            <Show when={editing()}>
+              <LoadDialog
+                dataset={props.dataset}
+                driver={props.source?.driver}
+                onClose={() => setEditing(false)}
+                onSaved={() => props.onChanged?.()}
+              />
+            </Show>
           </Prop>
           <Prop name={t("quality:explorer.props.lastRun")}>
             {props.dataset.last_cut ?? t("quality:explorer.props.noRun")}
@@ -231,7 +265,7 @@ export const TablePage: Component = () => {
     table?: string;
     column?: string;
   }>();
-  const [found] = createResource(
+  const [found, { refetch }] = createResource(
     () => ({
       source: search.source,
       database: search.database,
@@ -289,7 +323,13 @@ export const TablePage: Component = () => {
                         )}
                       </Show>
                     </h2>
-                    <DatasetProperties dataset={dataset} table={table()} source={found()?.source} />
+                    <DatasetProperties
+                      dataset={dataset}
+                      table={table()}
+                      source={found()?.source}
+                      manages={may(me(), "quality:ManageDatasets")}
+                      onChanged={() => void refetch()}
+                    />
                     <DatasetColumnsTable table={table()} dataset={dataset} column={search.column} />
                   </>
                 )}

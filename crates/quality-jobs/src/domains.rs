@@ -32,6 +32,8 @@ pub struct DomainsInput<'a> {
     pub silver: Option<TablePath>,
     pub bronze: TablePath,
     pub load: Option<&'a str>,
+    /// An incremental cut's window across its loads (decision 0109).
+    pub across: Option<crate::Window<'a>>,
     /// Bronze's column types, for a dataset read from bronze.
     pub bronze_types: &'a BTreeMap<String, String>,
     /// How long a domain checked with an answer is not checked again.
@@ -59,9 +61,23 @@ pub fn domains(job: &Job<'_>, input: &DomainsInput<'_>) -> Result<Bundle, Compil
         Cut::parse(job.cut.ok_or(CompileError::Incomplete("cut"))?).map_err(trino::Error::from)?;
     let mut steps = Steps::default();
     let relation = match &input.silver {
-        Some(silver) => pin(&mut steps, silver, SILVER_PIN, &cut, input.load)?,
+        Some(silver) => pin(
+            &mut steps,
+            silver,
+            SILVER_PIN,
+            &cut,
+            input.load,
+            input.across.map(|w| w.silver()),
+        )?,
         None => {
-            let bronze = pin(&mut steps, &input.bronze, BRONZE_PIN, &cut, input.load)?;
+            let bronze = pin(
+                &mut steps,
+                &input.bronze,
+                BRONZE_PIN,
+                &cut,
+                input.load,
+                input.across.map(|w| w.bronze()),
+            )?;
             let class = |column: &str| {
                 let listed = input
                     .bronze_types
@@ -155,6 +171,7 @@ mod tests {
             silver: Some(path("clients_silver")),
             bronze: path("clients_bronze"),
             load: Some("0b9c6a1e-0000-4000-8000-000000000005"),
+            across: None,
             bronze_types: &types,
             fresh_days: 7,
         };
@@ -209,6 +226,7 @@ mod tests {
             silver: Some(path("clients_silver")),
             bronze: path("clients_bronze"),
             load: None,
+            across: None,
             bronze_types: &types,
             fresh_days: 7,
         };

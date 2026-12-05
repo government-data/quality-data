@@ -180,7 +180,21 @@
       "prepare": "Falló al preparar",
       "extract": "Falló al extraer",
       "evaluate": "Falló al evaluar",
-      "derive": "Falló al derivar"
+      "derive": "Falló al derivar",
+      "fingerprint": "Falló al leer la fuente antes de extraer"
+    },
+    "why": {
+      "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
+      "source_database_not_listed": "la base de datos de la tabla no está listada; ábrela en el explorador de la fuente",
+      "window_column_not_listed": "la fuente no lista la columna de la ventana",
+      "load_field_not_listed": "la fuente no lista el campo por el que avanza la carga",
+      "fingerprint_not_supported": "la huella por día solo está disponible en SQL Server y PostgreSQL",
+      "cdc_not_supported": "la carga por cambios (cdc) solo está disponible en SQL Server y PostgreSQL",
+      "changes_not_tracked": "la tabla no registra sus cambios: activa Change Tracking en SQL Server, o crea el slot qd_<dataset> con test_decoding en PostgreSQL",
+      "source_version_missing": "no se leyó la versión de la fuente antes de extraer; corre el corte de nuevo",
+      "mapping_has_no_source": "el mapeo no dice de qué tabla leer",
+      "version_column_not_listed": "la fuente no lista la columna de versión de la carga",
+      "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente"
     }
   },
   "schedules": {
@@ -219,7 +233,9 @@
       "dataset": "Dataset",
       "rerun": "Si el corte ya existe",
       "kind": "Trabajo",
-      "enabled": "Habilitada"
+      "enabled": "Habilitada",
+      "load": "Carga",
+      "changeLoad": "Cambiar en la ficha de la tabla"
     },
     "saved": "Programación guardada.",
     "deleted": "Programación eliminada.",
@@ -679,6 +695,19 @@
       "window": "Ventana",
       "days": "{{days}} días antes de cada corte",
       "wholeTable": "La tabla completa",
+      "load": "Carga",
+      "strategy": {
+        "snapshot": "Completa en cada corte",
+        "replace": "Completa en cada corte, guardando solo la última",
+        "incremental": "Incremental: lo nuevo desde el último corte, releyendo {{days}} días",
+        "upsert": "Por clave: las filas cambiadas desde el último corte, releyendo {{days}} días",
+        "cdc": "Por clave: los cambios que registró la fuente desde el último corte, borrados incluidos",
+        "upsert_version": "Por clave: las filas cuya versión avanzó desde el último corte"
+      },
+      "reload": {
+        "weekly": "todo de nuevo cada semana",
+        "monthly": "todo de nuevo cada mes"
+      },
       "lastRun": "Última corrida",
       "noRun": "Sin cortes aún",
       "lake": "Lago"
@@ -699,7 +728,8 @@
     "more": "Más acciones",
     "noDerived": "Sin derivados.",
     "addDerived": "Agregar en las reglas globales",
-    "noSource": "Sin fuente"
+    "noSource": "Sin fuente",
+    "listAgain": "Listar de nuevo"
   },
   "split": {
     "action": "Repartir por campo",
@@ -1082,5 +1112,57 @@
     "officeOption_other": "{{office}} ({{count}} asesores activos)",
     "nameEn": "Nombre en inglés",
     "nameEnHint": "Opcional: sin él, se muestra el nombre"
+  },
+  "loadDialog": {
+    "change": "Cambiar",
+    "title": "Carga de {{dataset}}",
+    "strategy": "Estrategia",
+    "submit": "Guardar",
+    "saved": "La carga de {{dataset}} quedó cambiada; rige desde el próximo corte.",
+    "names": {
+      "snapshot": "Completa (snapshot)",
+      "replace": "Completa, solo la última (replace)",
+      "incremental": "Incremental por fecha",
+      "upsert": "Por clave, lo que cambió (upsert)",
+      "cdc": "Por clave, el registro de cambios de la fuente (cdc)"
+    },
+    "help": {
+      "snapshot": "Cada corte lee toda la tabla (o su ventana) y guarda su propia copia. Para maestros pequeños cuyos cortes se comparan.",
+      "replace": "Cada corte lee toda la tabla y el lago guarda solo la última copia; los cortes anteriores se leen en su snapshot.",
+      "incremental": "Cada corte lee solo los días nuevos desde el último, releyendo el solape. Para eventos que no cambian (transacciones, movimientos).",
+      "upsert": "Cada corte lee las filas que cambiaron desde el último y guarda la más nueva de cada clave. Necesita la clave del dataset y una fecha o versión que la fuente mueva en cada cambio. No ve los borrados.",
+      "cdc": "Cada corte lee los cambios que registró la propia fuente (inserciones, correcciones y borrados) y los aplica por clave."
+    },
+    "needsWindow": "La carga incremental necesita una ventana de fechas en el mapping.",
+    "by": "Avanza por",
+    "byDate": "un campo fecha",
+    "byVersion": "una columna de versión",
+    "field": "Campo fecha",
+    "noDates": "El mapping no tiene campos de tipo fecha.",
+    "version": "Columna de versión",
+    "versionHint": "Tal como la nombra la fuente: un rowversion de SQL Server o un entero que crece en cada cambio.",
+    "overlap": "Días que se releen",
+    "overlapHint": "De 0 a 31, para filas que llegan tarde.",
+    "corrections": "Correcciones en la fuente",
+    "reversal": "Por reverso (filas nuevas)",
+    "fingerprint": "Por huella por día",
+    "correctionsHelp": {
+      "reversal": "Una corrección es una fila nueva con su propia fecha: no hay nada que detectar.",
+      "fingerprint": "Si la fuente reescribe o borra filas de días pasados, cada corte compara una huella por día y relee los días que cambiaron."
+    },
+    "reload": "Relectura completa",
+    "reloadNever": "Nunca",
+    "reloadWeekly": "Cada semana",
+    "reloadMonthly": "Cada mes",
+    "reloadHint": "El primer corte de cada periodo lee todo de nuevo: red de seguridad, también para los borrados.",
+    "cdcNeeds": "Requiere en la fuente: SQL Server con Change Tracking activo en la base y la tabla, clave primaria igual a la clave del dataset y permiso VIEW CHANGE TRACKING; o PostgreSQL con wal_level = logical y el slot qd_<dataset> con test_decoding.",
+    "notLogged": "La fuente es {{driver}}: la huella y el cdc solo están disponibles en SQL Server y PostgreSQL.",
+    "onMain": "Se guarda en el mapping del dataset en main, como tú, y queda auditado. Una release de configuración posterior puede reemplazarlo: lleva el cambio también al repositorio.",
+    "refused": {
+      "strategy": "Esa estrategia no existe.",
+      "load": "El mapping no admite esa carga: revisa la clave, el campo fecha o la ventana.",
+      "no_source": "El dataset no lee de una tabla de fuente.",
+      "mapping": "El mapping del dataset no se puede leer."
+    }
   }
 }

@@ -331,6 +331,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/datasets/{dataset}/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes how each cut loads the dataset, on `main`. */
+        put: operations["quality_change_load"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/datasets/{dataset}/queues/slas": {
         parameters: {
             query?: never;
@@ -1209,6 +1226,25 @@ export interface components {
             table: string;
         };
         /**
+         * @description How each cut loads a dataset (decision 0109): `snapshot` or `replace`,
+         *     the whole table or window; `incremental`, the days since the last load
+         *     less `overlap_days`; `upsert`, the rows changed since then less
+         *     `overlap_days`; `cdc`, the source's changes since then; the whole read
+         *     again on the first cut of each `reload` period (`weekly`, `monthly`).
+         */
+        DatasetLoad: {
+            /** @description An `incremental`'s corrections: `reversal` or `fingerprint`. */
+            corrections?: string | null;
+            /** @description The field it advances by, as the mapping names it. */
+            field?: string | null;
+            /** Format: int32 */
+            overlap_days?: number | null;
+            reload?: string | null;
+            strategy: string;
+            /** @description An `upsert`'s version column (`rowversion`, an increasing integer). */
+            version?: string | null;
+        };
+        /**
          * @description A dataset of the catalog's `main`, and where its mapping reads it
          *     (decision 0043, point 1): nothing of it if the mapping does not read.
          */
@@ -1225,6 +1261,8 @@ export interface components {
             last_cut?: string | null;
             /** @description The server its latest cut was read from (decision 0108, point 5). */
             last_server?: string | null;
+            /** @description How each cut loads it (decision 0109). */
+            load: components["schemas"]["DatasetLoad"];
             name: string;
             /**
              * @description Its silver table in `<name>_silver`; none when it is read from
@@ -1375,6 +1413,8 @@ export interface components {
         /** @description A field of a mapping and the column it reads. */
         FieldColumn: {
             column: string;
+            /** @description It is a date: an `upsert` may advance by it (decision 0109). */
+            date: boolean;
             field: string;
         };
         /** @enum {string} */
@@ -1474,6 +1514,36 @@ export interface components {
             state: components["schemas"]["ListingState"];
             tables: components["schemas"]["SourceTable"][];
             truncated: boolean;
+        };
+        /**
+         * @description How each cut loads the dataset: `snapshot`, `replace`, `incremental`,
+         *     `upsert` or `cdc`, with the options each takes (decision 0109).
+         */
+        LoadBody: {
+            /** @description `incremental`: `reversal` or `fingerprint`. */
+            corrections?: string | null;
+            /**
+             * @description `incremental`: the window's field (its own by default); `upsert`:
+             *     the mapped date field the source moves on each change.
+             */
+            field?: string | null;
+            /**
+             * Format: int32
+             * @description `incremental`, `upsert` by date: the days read again, 0 to 31.
+             */
+            overlap_days?: number | null;
+            /** @description All read again each `weekly` or `monthly` period. */
+            reload?: string | null;
+            strategy: string;
+            /**
+             * @description `upsert`: the source column the source moves forward on each change
+             *     (`rowversion`, an increasing integer), instead of `field`.
+             */
+            version?: string | null;
+        };
+        /** @description `main`'s commit with the new load. */
+        LoadOut: {
+            commit: string;
         };
         /**
          * @description A change on `main` to one file: the commit that made it, and the file
@@ -3042,6 +3112,63 @@ export interface operations {
                 content?: never;
             };
             /** @description `file`: not a rules file's name */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_change_load: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoadBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoadOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such dataset */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field, a window); `no_source`: the mapping reads no table; `mapping`: it does not read */
             422: {
                 headers: {
                     [name: string]: unknown;

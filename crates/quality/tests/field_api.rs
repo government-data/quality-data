@@ -249,3 +249,87 @@ async fn what_cannot_be_added_says_why() {
     assert!(memory.drafts.lock().unwrap().is_empty());
     assert!(log.0.lock().unwrap().is_empty());
 }
+
+async fn put_load(
+    log: &Arc<Log>,
+    memory: &Arc<Memory>,
+    dataset: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let caller = Caller::new(
+        "00000000-0000-0000-0000-0000000000a1".into(),
+        None,
+        "192.0.2.1".into(),
+        None,
+        Arc::new(Editor),
+        log.clone(),
+    );
+    let req = Request::builder()
+        .method("PUT")
+        .uri(format!("/quality/datasets/{dataset}/load"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let res = QualityModule::default()
+        .with_drafts(memory.clone())
+        .user_router()
+        .layer(Extension(caller))
+        .oneshot(req)
+        .await
+        .unwrap();
+    let status = res.status();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+/// Decision 0109: a dataset's load strategy changed from the explorer is
+/// its mapping's `from.load` on `main`, audited; what the mapping refuses
+/// is not saved.
+#[tokio::test]
+async fn a_load_strategy_changes_on_main_and_a_refused_one_is_not_saved() {
+    let (memory, log) = (Arc::<Memory>::default(), Arc::<Log>::default());
+    let (status, out) = put_load(&log, &memory, "loans", json!({ "strategy": "replace" })).await;
+    assert_eq!(
+        (status, &out["error"]),
+        (StatusCode::UNPROCESSABLE_ENTITY, &json!("no_source"))
+    );
+    memory.drafts.lock().unwrap().push((
+        "main".into(),
+        MAPPING.replace(
+            "key: [Id]\n",
+            "key: [Id]\nfrom: { source: core, table: dbo.loans }\n",
+        ),
+    ));
+    let (status, out) = put_load(
+        &log,
+        &memory,
+        "loans",
+        json!({ "strategy": "cdc", "reload": "monthly" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    {
+        let drafts = memory.drafts.lock().unwrap();
+        assert!(drafts.last().unwrap().1.contains(
+            "from:\n  source: core\n  table: dbo.loans\n  load: { strategy: cdc, reload: { every: monthly } }\n"
+        ), "{}", drafts.last().unwrap().1);
+    }
+    let (status, out) = put_load(&log, &memory, "loans", json!({ "strategy": "upsert" })).await;
+    assert_eq!(
+        (status, &out["error"]),
+        (StatusCode::UNPROCESSABLE_ENTITY, &json!("load"))
+    );
+    let (status, _) = put_load(&log, &memory, "cards", json!({ "strategy": "replace" })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        memory.drafts.lock().unwrap().len(),
+        2,
+        "only the cdc was saved"
+    );
+    assert_eq!(log.0.lock().unwrap().len(), 1);
+}

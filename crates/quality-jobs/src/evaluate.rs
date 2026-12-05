@@ -43,6 +43,8 @@ pub struct EvaluateInput<'a> {
     pub bronze: TablePath,
     /// The cut's accepted load (`None`: rows from before loads).
     pub load: Option<&'a str>,
+    /// An incremental cut's window across its loads (decision 0109).
+    pub across: Option<crate::Window<'a>>,
     /// The dataset's latest cut before this one in the index, if any.
     pub previous: Option<&'a str>,
     /// Bronze's column types, as Trino names them, for the profile's shape;
@@ -77,6 +79,8 @@ pub struct ReferencePin<'a> {
     pub silver: TablePath,
     /// The referenced cut's accepted load.
     pub load: Option<&'a str>,
+    /// An incremental reference's window across its loads (decision 0109).
+    pub across: Option<crate::Window<'a>>,
 }
 
 const SILVER_PIN: &str = "silver_snapshot";
@@ -266,28 +270,44 @@ fn pins(
     input: &EvaluateInput<'_>,
     cut: &Cut,
 ) -> Result<(String, String, Tables), CompileError> {
-    let at =
-        |table: &TablePath, snapshot: Option<i64>, name: &str, steps: &mut Steps| match snapshot {
-            Some(snapshot) => {
-                let p = Pinned {
-                    table: table.clone(),
-                    snapshot,
-                };
-                Ok(trino::accepted(
-                    &p,
-                    &Accepted {
-                        cut,
-                        load: input.load,
-                    },
-                )?)
-            }
-            None => pin(steps, table, name, cut, input.load),
-        };
+    let at = |table: &TablePath,
+              snapshot: Option<i64>,
+              name: &str,
+              across: Option<trino::Across<'_>>,
+              steps: &mut Steps| match snapshot {
+        Some(snapshot) => {
+            let p = Pinned {
+                table: table.clone(),
+                snapshot,
+            };
+            Ok(trino::accepted(
+                &p,
+                &Accepted {
+                    cut,
+                    load: input.load,
+                    across,
+                },
+            )?)
+        }
+        None => pin(steps, table, name, cut, input.load, across),
+    };
     let silver = match &input.silver {
-        Some(silver) => Some(at(silver, input.at.silver, SILVER_PIN, steps)?),
+        Some(silver) => Some(at(
+            silver,
+            input.at.silver,
+            SILVER_PIN,
+            input.across.map(|w| w.silver()),
+            steps,
+        )?),
         None => None,
     };
-    let bronze = at(&input.bronze, input.at.bronze, BRONZE_PIN, steps)?;
+    let bronze = at(
+        &input.bronze,
+        input.at.bronze,
+        BRONZE_PIN,
+        input.across.map(|w| w.bronze()),
+        steps,
+    )?;
     let silver = match silver {
         Some(silver) => silver,
         None => format!(
@@ -299,7 +319,14 @@ fn pins(
     };
     let mut tables = input.tables.clone();
     for (i, r) in input.references.iter().enumerate() {
-        let read = pin(steps, &r.silver, &format!("ref_{i}_snapshot"), cut, r.load)?;
+        let read = pin(
+            steps,
+            &r.silver,
+            &format!("ref_{i}_snapshot"),
+            cut,
+            r.load,
+            r.across.map(|w| w.silver()),
+        )?;
         let table = tables
             .get_mut(r.name)
             .ok_or(CompileError::Incomplete("reference"))?;
@@ -341,6 +368,7 @@ pub(crate) fn pin(
     name: &str,
     cut: &Cut,
     load: Option<&str>,
+    across: Option<trino::Across<'_>>,
 ) -> Result<String, CompileError> {
     let read = trino::Statement {
         sql: trino::current_snapshot(table)?,
@@ -348,5 +376,5 @@ pub(crate) fn pin(
     steps.read_one(name.into(), read, SNAPSHOT_COLUMN);
     steps.placeholder(name, PlaceholderType::SnapshotId, name, SNAPSHOT_COLUMN);
     let at = trino::pinned_by(table, name)?;
-    Ok(trino::accepted_in(&at, &Accepted { cut, load })?)
+    Ok(trino::accepted_in(&at, &Accepted { cut, load, across })?)
 }
