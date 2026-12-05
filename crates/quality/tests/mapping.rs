@@ -126,6 +126,7 @@ fn a_full_name_gives_the_database_it_reads() {
         source: "sqlserver_transaccional".into(),
         table: table.into(),
         window: None,
+        load: None,
     };
     let full = from("DMTransaccional.dbo.DetalladoOperaciones");
     assert_eq!(
@@ -381,4 +382,48 @@ fn the_advisor_is_one_text_dimension_and_its_office_sits_on_the_advisors_key() {
     assert!(
         matches!(Mapping::parse(&two_keys), Err(MappingError::AdvisorKey { field, .. }) if field == "ActividadLaboral")
     );
+}
+
+/// Decision 0109: an `incremental` load advances by its window's field,
+/// re-reading 0 to 31 days; `snapshot` takes no other option; no load is
+/// a snapshot.
+#[test]
+fn an_incremental_load_advances_by_its_windows_field() {
+    let with = |rest: &str| {
+        MAPPING.replace(
+            "source: fuente_clientes\n",
+            &format!("source: fuente_clientes\nfrom: {{ source: core, table: dbo.clientes{rest} }}\n"),
+        )
+    };
+    let window = ", window: { field: FechaNacimiento, days: 365 }";
+    let m = Mapping::parse(&with(&format!(
+        "{window}, load: {{ strategy: incremental, overlap_days: 3, reload: {{ every: monthly }} }}"
+    )))
+    .unwrap();
+    let inc = m.incremental().unwrap();
+    assert_eq!(
+        (inc.field, inc.column, inc.days, inc.overlap_days),
+        ("FechaNacimiento", "FecNacimiento", 365, 3)
+    );
+    assert_eq!(inc.reload, Some(quality::mapping::ReloadEvery::Monthly));
+    for ok in [
+        format!("{window}, load: {{ strategy: incremental, field: FechaNacimiento, corrections: reversal }}"),
+        format!("{window}, load: {{ strategy: snapshot }}"),
+        window.to_string(),
+    ] {
+        let m = Mapping::parse(&with(&ok)).unwrap_or_else(|e| panic!("{ok}: {e:?}"));
+        assert_eq!(m.incremental().is_some(), ok.contains("incremental"), "{ok}");
+    }
+    for bad in [
+        ", load: { strategy: incremental }".to_string(),
+        format!("{window}, load: {{ strategy: incremental, field: Ingresos }}"),
+        format!("{window}, load: {{ strategy: incremental, overlap_days: 32 }}"),
+        format!("{window}, load: {{ strategy: snapshot, overlap_days: 3 }}"),
+    ] {
+        assert!(
+            matches!(Mapping::parse(&with(&bad)), Err(MappingError::Load { at }) if at.line == 3),
+            "{bad}"
+        );
+    }
+    assert!(Mapping::parse(&with(&format!("{window}, load: {{ strategy: cdc }}"))).is_err());
 }

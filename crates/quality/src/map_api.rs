@@ -133,6 +133,7 @@ async fn ask(
         source: name.clone(),
         table: body.table.clone(),
         window: None,
+        load: None,
     };
     if !from.is_valid() {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "table");

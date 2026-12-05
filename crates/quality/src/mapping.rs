@@ -41,6 +41,100 @@ pub struct ReadFrom {
     pub table: String,
     /// Only the rows of a date window before the cut (decision 0100).
     pub window: Option<Window>,
+    /// How each cut loads the table (decision 0109): the whole table or
+    /// window (the default), or only what came since the last load.
+    pub load: Option<Load>,
+}
+
+/// The longest overlap an incremental load re-reads, in days.
+pub const MAX_OVERLAP_DAYS: u32 = 31;
+
+/// How a cut loads its table (decision 0109).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Load {
+    pub strategy: LoadStrategy,
+    /// The mapped date field an `incremental` load advances by: the
+    /// window's own.
+    pub field: Option<String>,
+    /// The days before the last load an `incremental` load reads again,
+    /// for rows that came late: 0 to 31.
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 31))]
+    pub overlap_days: u32,
+    /// How an `incremental` load takes corrections at the source.
+    #[serde(default)]
+    pub corrections: Corrections,
+    /// A cut that reads the whole window again, beside the corrections.
+    pub reload: Option<Reload>,
+}
+
+/// The load strategies (decision 0109, point 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LoadStrategy {
+    /// Each cut reads the whole table, or its window: its own copy.
+    Snapshot,
+    /// Each cut reads the days since the last accepted load, less the
+    /// overlap; the window is read across the loads, one copy per row.
+    Incremental,
+}
+
+/// How an `incremental` load takes corrections (decision 0109, point 1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Corrections {
+    /// A correction is a new row with its own date: nothing to detect.
+    #[default]
+    Reversal,
+}
+
+/// The whole window read again on the first cut of each period.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Reload {
+    pub every: ReloadEvery,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReloadEvery {
+    Weekly,
+    Monthly,
+}
+
+/// An `incremental` load as a cut compiles it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Incremental<'a> {
+    /// The mapped field (silver's column).
+    pub field: &'a str,
+    /// Its source column (bronze's).
+    pub column: &'a str,
+    /// The window's days.
+    pub days: u32,
+    pub overlap_days: u32,
+    pub reload: Option<ReloadEvery>,
+}
+
+impl ReadFrom {
+    /// No load, a `snapshot` one with nothing else, or an `incremental`
+    /// one on the window's field with an overlap of 0 to 31 days.
+    fn load_is_valid(&self) -> bool {
+        let Some(load) = &self.load else {
+            return true;
+        };
+        match load.strategy {
+            LoadStrategy::Snapshot => {
+                load.field.is_none() && load.overlap_days == 0 && load.reload.is_none()
+            }
+            LoadStrategy::Incremental => {
+                load.overlap_days <= MAX_OVERLAP_DAYS
+                    && self.window.as_ref().is_some_and(|w| {
+                        load.field.as_ref().is_none_or(|f| *f == w.field)
+                    })
+            }
+        }
+    }
 }
 
 /// The longest window, in days: ten years.
@@ -231,6 +325,11 @@ pub enum MappingError {
     Window {
         at: Position,
     },
+    /// `from.load` is `incremental` without a window, or on another field
+    /// than the window's, or its overlap is over 31 days (decision 0109).
+    Load {
+        at: Position,
+    },
     /// A role one field at most may hold, held by a second.
     OneField {
         role: FieldRole,
@@ -289,6 +388,9 @@ impl Mapping {
         if let Some(from) = &self.from {
             if !self.window_is_valid(&from.value) {
                 return Err(MappingError::Window { at: from.at });
+            }
+            if !from.value.load_is_valid() {
+                return Err(MappingError::Load { at: from.at });
             }
         }
         let mut seen = BTreeMap::new();
@@ -357,6 +459,25 @@ impl Mapping {
                     .fields
                     .get(&w.field)
                     .is_some_and(|f| f.value.kind == Kind::Date)
+        })
+    }
+
+    /// An `incremental` load's field (the window's, a mapped date) and
+    /// source column, with its window's days and overlap (decision 0109).
+    pub fn incremental(&self) -> Option<Incremental<'_>> {
+        let from = &self.from.as_ref()?.value;
+        let load = from.load.as_ref()?;
+        if load.strategy != LoadStrategy::Incremental {
+            return None;
+        }
+        let w = from.window.as_ref()?;
+        let f = self.fields.get(&w.field)?;
+        Some(Incremental {
+            field: w.field.as_str(),
+            column: f.value.column.as_str(),
+            days: w.days,
+            overlap_days: load.overlap_days,
+            reload: load.reload.as_ref().map(|r| r.every),
         })
     }
 

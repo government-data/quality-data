@@ -444,6 +444,7 @@
         "sameColumn": "Two fields read the column {{column}}",
         "readFrom": "from needs a source name (a-z, 0-9, _) and a table of one to three parts",
         "window": "from.window needs a mapped field of type date and from 1 to 3660 days",
+        "load": "from.load incremental needs from.window, its same field and an overlap of 0 to 31 days; snapshot takes no other option",
         "oneField": "The role {{role}} is held by one field only; {{field}} is a second",
         "roleType": "The field {{field}} cannot hold the role {{role}}: an updated date is a date, an outlier amount or a drift variable a number, an active field and an advisor's code, office or e-mail text",
         "activeValues": "The field {{field}} lists active_values only if it holds the role active, and the role active needs them, none blank",

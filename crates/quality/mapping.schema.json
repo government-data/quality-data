@@ -52,6 +52,16 @@
     "fields"
   ],
   "$defs": {
+    "Corrections": {
+      "description": "How an `incremental` load takes corrections (decision 0109, point 1).",
+      "oneOf": [
+        {
+          "description": "A correction is a new row with its own date: nothing to detect.",
+          "type": "string",
+          "const": "reversal"
+        }
+      ]
+    },
     "FieldMapping": {
       "type": "object",
       "properties": {
@@ -183,6 +193,65 @@
         }
       ]
     },
+    "Load": {
+      "description": "How a cut loads its table (decision 0109).",
+      "type": "object",
+      "properties": {
+        "corrections": {
+          "description": "How an `incremental` load takes corrections at the source.",
+          "$ref": "#/$defs/Corrections",
+          "default": "reversal"
+        },
+        "field": {
+          "description": "The mapped date field an `incremental` load advances by: the\nwindow's own.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "overlap_days": {
+          "description": "The days before the last load an `incremental` load reads again,\nfor rows that came late: 0 to 31.",
+          "type": "integer",
+          "format": "uint32",
+          "default": 0,
+          "maximum": 31,
+          "minimum": 0
+        },
+        "reload": {
+          "description": "A cut that reads the whole window again, beside the corrections.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Reload"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "strategy": {
+          "$ref": "#/$defs/LoadStrategy"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "strategy"
+      ]
+    },
+    "LoadStrategy": {
+      "description": "The load strategies (decision 0109, point 1).",
+      "oneOf": [
+        {
+          "description": "Each cut reads the whole table, or its window: its own copy.",
+          "type": "string",
+          "const": "snapshot"
+        },
+        {
+          "description": "Each cut reads the days since the last accepted load, less the\noverlap; the window is read across the loads, one copy per row.",
+          "type": "string",
+          "const": "incremental"
+        }
+      ]
+    },
     "Priority": {
       "description": "A field's priority: its weight in a record's ICD (decision 0057).",
       "oneOf": [
@@ -205,6 +274,17 @@
       "description": "A source's table, as an extraction reads it.",
       "type": "object",
       "properties": {
+        "load": {
+          "description": "How each cut loads the table (decision 0109): the whole table or\nwindow (the default), or only what came since the last load.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Load"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "source": {
           "description": "The source's name (Settings → Sources).",
           "type": "string"
@@ -229,6 +309,26 @@
       "required": [
         "source",
         "table"
+      ]
+    },
+    "Reload": {
+      "description": "The whole window read again on the first cut of each period.",
+      "type": "object",
+      "properties": {
+        "every": {
+          "$ref": "#/$defs/ReloadEvery"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "every"
+      ]
+    },
+    "ReloadEvery": {
+      "type": "string",
+      "enum": [
+        "weekly",
+        "monthly"
       ]
     },
     "Semantic": {
