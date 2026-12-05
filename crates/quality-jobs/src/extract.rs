@@ -26,6 +26,8 @@ pub struct ExtractInput<'a> {
     pub split: Option<(&'a str, u32)>,
     /// Only the rows of a date window before the cut (decision 0100).
     pub window: Option<SourceWindow<'a>>,
+    /// A `cdc` load's changes, read instead of the table (decision 0109).
+    pub changes: Option<trino::Changes<'a>>,
 }
 
 /// The read of the split key's smallest and largest values.
@@ -57,8 +59,9 @@ pub fn extract(job: &Job<'_>, input: &ExtractInput<'_>) -> Result<Bundle, Compil
         trino::delete_load(&input.bronze, &cut, job.run)?,
         after,
     );
-    let load = match input.split.filter(|(_, n)| *n > 1) {
-        Some((key, n)) => {
+    let load = match (input.changes, input.split.filter(|(_, n)| *n > 1)) {
+        (Some(changes), _) => trino::extract_changes(&input.bronze, &changes, (&cut, job.run))?,
+        (None, Some((key, n))) => {
             let range = trino::key_range(&source, &cut, key)?;
             steps.job_read(
                 KEY_RANGE.into(),
@@ -84,7 +87,9 @@ pub fn extract(job: &Job<'_>, input: &ExtractInput<'_>) -> Result<Bundle, Compil
                 n,
             )?
         }
-        None => trino::extract(&input.bronze, &source, input.columns, (&cut, job.run), None)?,
+        (None, None) => {
+            trino::extract(&input.bronze, &source, input.columns, (&cut, job.run), None)?
+        }
     };
     steps.source_insert("load".into(), load);
     steps.job_read(
@@ -123,6 +128,7 @@ mod tests {
             columns: &columns,
             split: None,
             window: None,
+            changes: None,
         };
         let job = Job {
             run: "0b9c6a1e-0000-4000-8000-000000000005",
@@ -194,6 +200,7 @@ mod tests {
                 days: 365,
                 also: &[],
             }),
+            changes: None,
         };
         let job = Job {
             run: "0b9c6a1e-0000-4000-8000-000000000006",

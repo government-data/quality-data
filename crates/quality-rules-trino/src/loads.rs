@@ -7,12 +7,12 @@
 //! superseded load's delete drops whole files (T3).
 
 use quality::layers::{SourceClass, DERIVED_BY, ENTITY_KEY, KEY_NORMALIZED};
-use quality::mapping::{same_name, FieldRole, Kind, Mapping};
+use quality::mapping::{same_name, FieldRole, Kind, LoadStrategy, Mapping};
 use quality_rules_sql::{quote_text, Cut};
 
 use crate::extract::bronze_type;
 use crate::icd::{key, with_role};
-use crate::read::{pinned, typed_select, Pinned, TablePath};
+use crate::read::{pinned, typed_select_with, Pinned, TablePath};
 use crate::{quoted, Error, Statement};
 
 /// The load column every bronze and silver row carries.
@@ -32,11 +32,22 @@ pub struct Accepted<'a> {
 /// A cut's window read across loads (decision 0109): each piece's days
 /// from its load, by the table's `column` (the source's in bronze, the
 /// field in silver).
+///
+/// A keyed load (`upsert`, `cdc`) names its `key`'s columns: each key's
+/// row is read from the newest of the pieces' loads that holds it, none
+/// when that row is a deletion (`deletions`, [`DELETED`]); the result is
+/// then kept to the pieces' days by `column`, unless it is empty (no
+/// window).
 #[derive(Debug, Clone, Copy)]
 pub struct Across<'a> {
     pub column: &'a str,
     pub pieces: &'a [Piece],
+    pub key: &'a [String],
+    pub deletions: bool,
 }
+
+/// The column a `cdc` load marks a key the source deleted with.
+pub const DELETED: &str = "_deleted";
 
 /// Days of a window, from `first` (included) to `until` (left out), read
 /// from the accepted load of `cut`.
@@ -96,6 +107,9 @@ pub fn accepted_in(from: &str, a: &Accepted<'_>) -> Result<String, Error> {
     if across.pieces.is_empty() {
         return Ok(format!("(SELECT * FROM {from} WHERE FALSE)"));
     }
+    if !across.key.is_empty() {
+        return keyed_in(from, &across);
+    }
     let c = quoted(across.column)?;
     let pieces = across
         .pieces
@@ -113,6 +127,68 @@ pub fn accepted_in(from: &str, a: &Accepted<'_>) -> Result<String, Error> {
     Ok(format!(
         "(SELECT * FROM {from} WHERE {})",
         pieces.join(" OR ")
+    ))
+}
+
+/// [`accepted_in`] of a keyed load: the rows of the pieces' loads no newer
+/// load holds the key of, its deletions left out, then the window's days.
+fn keyed_in(from: &str, across: &Across<'_>) -> Result<String, Error> {
+    let loads = |alias: &str| -> Result<String, Error> {
+        let each = across
+            .pieces
+            .iter()
+            .map(|p| {
+                Ok(format!(
+                    "({alias}.cut = {} AND {alias}.{})",
+                    p.cut.literal(),
+                    load_is(p.load.as_deref())?
+                ))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        Ok(format!("({})", each.join(" OR ")))
+    };
+    let same_key = across
+        .key
+        .iter()
+        .map(|k| {
+            let k = quoted(k)?;
+            Ok(format!("n.{k} = o.{k}"))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let mut keep = vec![
+        loads("o")?,
+        format!(
+            "NOT EXISTS (SELECT 1 FROM {from} n WHERE {} AND n.cut > o.cut AND {})",
+            loads("n")?,
+            same_key.join(" AND ")
+        ),
+    ];
+    if across.deletions {
+        keep.push(format!("o.{DELETED} IS NOT TRUE"));
+    }
+    if !across.column.is_empty() {
+        let c = quoted(across.column)?;
+        let first = across
+            .pieces
+            .iter()
+            .map(|p| &p.first)
+            .min_by_key(|c| c.literal());
+        let until = across
+            .pieces
+            .iter()
+            .map(|p| &p.until)
+            .max_by_key(|c| c.literal());
+        if let (Some(first), Some(until)) = (first, until) {
+            keep.push(format!(
+                "o.{c} >= {} AND o.{c} < {}",
+                first.literal(),
+                until.literal()
+            ));
+        }
+    }
+    Ok(format!(
+        "(SELECT o.* FROM {from} o WHERE {})",
+        keep.join(" AND ")
     ))
 }
 
@@ -138,6 +214,9 @@ fn silver_columns(mapping: &Mapping) -> Vec<(String, &'static str)> {
         cols.push((KEY_NORMALIZED.into(), "BOOLEAN"));
     }
     cols.push((DERIVED_BY.into(), "VARCHAR"));
+    if mapping.strategy() == LoadStrategy::Cdc {
+        cols.push((DELETED.into(), "BOOLEAN"));
+    }
     cols
 }
 
@@ -191,6 +270,10 @@ pub fn prepare(
             .ok_or_else(|| Error::UnknownField(c.clone()))?;
         bronze_cols.push((listed.clone(), bronze_type(ty).0));
     }
+    // A `cdc` load marks the keys the source deleted (decision 0109).
+    if mapping.strategy() == LoadStrategy::Cdc {
+        bronze_cols.push((DELETED.into(), "BOOLEAN".into()));
+    }
     let silver_cols: Vec<(String, String)> = silver_columns(mapping)
         .into_iter()
         .map(|(n, t)| (n, t.to_string()))
@@ -243,7 +326,18 @@ pub fn derive_silver_from(
     digest: &str,
     source: impl Fn(&str) -> SourceClass,
 ) -> Result<Statement, Error> {
-    let typed = typed_select(mapping, &format!("{from} b"), source)?;
+    let cdc = mapping.strategy() == LoadStrategy::Cdc;
+    let deleted = format!("{} AS {}", quoted(DELETED)?, quoted(DELETED)?);
+    let typed = typed_select_with(
+        mapping,
+        &format!("{from} b"),
+        source,
+        if cdc {
+            std::slice::from_ref(&deleted)
+        } else {
+            &[]
+        },
+    )?;
     let entity = with_role(mapping, FieldRole::Entity);
     let mut extra = Vec::new();
     if !entity.is_empty() {
@@ -264,6 +358,9 @@ pub fn derive_silver_from(
         ));
     }
     extra.push(quote_text(digest)?);
+    if cdc {
+        extra.push(quoted(DELETED)?);
+    }
     extra.push(cut.literal());
     extra.push(quote_text(load)?);
     let mut names = Vec::new();

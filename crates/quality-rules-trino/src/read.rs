@@ -75,6 +75,16 @@ pub fn typed_select(
     from: &str,
     source: impl Fn(&str) -> SourceClass,
 ) -> Result<String, Error> {
+    typed_select_with(mapping, from, source, &[])
+}
+
+/// [`typed_select`] with `extra` select items after the fields.
+pub(crate) fn typed_select_with(
+    mapping: &Mapping,
+    from: &str,
+    source: impl Fn(&str) -> SourceClass,
+    extra: &[String],
+) -> Result<String, Error> {
     let mut select = Vec::new();
     for (field, f) in &mapping.fields {
         let column = &f.value.column;
@@ -90,6 +100,7 @@ pub fn typed_select(
         };
         select.push(format!("{value} AS {}", quoted(field)?));
     }
+    select.extend(extra.iter().cloned());
     Ok(format!("SELECT {} FROM {from}", select.join(", ")))
 }
 

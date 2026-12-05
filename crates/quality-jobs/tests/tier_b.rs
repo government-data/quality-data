@@ -134,6 +134,7 @@ async fn load(base: &str, mapping: &Mapping) -> BTreeMap<String, String> {
         columns: &listed,
         split: Some(("loan_id", 2)),
         window: None,
+        changes: None,
     };
     let x = extract(&job(EXTRACT, "extract", Some(CUT), None), &input).unwrap();
     run_bundle(base, &x, "job_extract_loans", "job_report_loans")

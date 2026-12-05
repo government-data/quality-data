@@ -246,11 +246,12 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
         }),
     }];
     // A source's fingerprint per day before an incremental extract that
-    // takes corrections by it (decision 0109).
-    if mapping
+    // takes corrections by it, or its change version before a `cdc` one
+    // (decision 0109).
+    let fingerprint = mapping
         .incremental()
-        .is_some_and(|i| i.corrections == crate::mapping::Corrections::Fingerprint)
-    {
+        .is_some_and(|i| i.corrections == crate::mapping::Corrections::Fingerprint);
+    if fingerprint || mapping.strategy() == crate::mapping::LoadStrategy::Cdc {
         steps.push(step(crate::bundle::FINGERPRINT));
     }
     steps.push(step("extract"));
@@ -341,6 +342,17 @@ mod tests {
             kinds,
             ["prepare", "fingerprint", "extract", "derive", "evaluate"]
         );
+        // A `cdc` load reads the source's change version first.
+        let cdc = Mapping::parse(
+            "dataset: tx\nsource: tx\nkey: [Id]\nfrom: { source: sqlserver, table: dbo.tx, \
+             load: { strategy: cdc } }\nfields:\n  Id: { column: id, type: number }\n",
+        )
+        .unwrap();
+        let kinds: Vec<String> = cut_steps("tx", "2026-12-07", &cdc, false)
+            .into_iter()
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(kinds[1], "fingerprint");
         // Read from bronze (decision 0061, point 2): no silver to derive.
         let bronze_only = Mapping::parse(
             "dataset: loans\nsource: loans\nfields:\n  cut: { column: code, type: text }\n",

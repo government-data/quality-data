@@ -8,6 +8,7 @@
 
 mod active;
 mod advisor_directory;
+mod changes;
 mod distribution;
 mod domains;
 mod extract;
@@ -49,6 +50,10 @@ pub use active::active_records;
 pub use advisor_directory::{
     advisor_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES,
 };
+pub use changes::{
+    advance_slot, extract_changes, pg_fingerprints, slot_name, source_version, ChangeLog, Changes,
+    SourceColumn, SOURCE_VERSION_COLUMNS,
+};
 pub use distribution::{outliers, variable_percentiles, Method};
 pub use domains::{
     checked_value, delete_checked, distinct_domains, domains_install, insert_checked, DOMAIN_COLUMN,
@@ -56,6 +61,7 @@ pub use domains::{
 pub use extract::{
     bronze_type, create_bronze, create_catalog, drop_catalog, extract, extract_split, key_range,
     source_databases, source_listing, split, Connector, Conversion, Range, Source, SourceWindow,
+    SYSTEM_TABLES,
 };
 pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS_PER_STATEMENT};
 pub use findings::{
@@ -98,7 +104,7 @@ pub use job_counts::{
 pub use loads::{
     accepted, accepted_in, create_schema, create_silver, delete_load, derive_silver,
     derive_silver_from, load_rows, loads_of_cut, migrate_to_loads, prepare, table_columns,
-    Accepted, Across, Piece, LOAD,
+    Accepted, Across, Piece, DELETED, LOAD,
 };
 pub use maintain::{
     count_load, count_scratch, delete_scratch, optimize_cut, optimize_gold, FILE_SIZE_THRESHOLD,

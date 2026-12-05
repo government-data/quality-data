@@ -36,7 +36,10 @@ pub use evaluate::{
     evaluate, AtSnapshots, EvaluateInput, ReferencePin, INDEX_RULES, INDEX_SUMMARY,
 };
 pub use extract::{extract, ExtractInput};
-pub use fingerprint::{fingerprint, FingerprintInput, FINGERPRINTS, MAX_FINGERPRINT_DAYS};
+pub use fingerprint::{
+    fingerprint, Engine, FingerprintInput, Probe, ADVANCE_SLOT, FINGERPRINTS, MAX_FINGERPRINT_DAYS,
+    SOURCE_VERSION,
+};
 pub use gold::{retract, slas, RetractInput, SlasInput};
 pub use install::{gold_layout, install, FINDINGS_KEY};
 pub use maintain::{maintain, maintain_gold, MaintainInput};
@@ -117,6 +120,12 @@ pub struct Window<'a> {
     pub field: &'a str,
     pub column: &'a str,
     pub pieces: &'a [quality_rules_trino::Piece],
+    /// A keyed load's key (decision 0109): its fields, silver's columns.
+    pub key_fields: &'a [String],
+    /// Its source columns, bronze's.
+    pub key_columns: &'a [String],
+    /// A `cdc` load: rows mark deletions.
+    pub deletions: bool,
 }
 
 impl<'a> Window<'a> {
@@ -125,6 +134,8 @@ impl<'a> Window<'a> {
         quality_rules_trino::Across {
             column: self.field,
             pieces: self.pieces,
+            key: self.key_fields,
+            deletions: self.deletions,
         }
     }
 
@@ -133,6 +144,8 @@ impl<'a> Window<'a> {
         quality_rules_trino::Across {
             column: self.column,
             pieces: self.pieces,
+            key: self.key_columns,
+            deletions: self.deletions,
         }
     }
 }

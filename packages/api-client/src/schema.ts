@@ -1209,10 +1209,11 @@ export interface components {
             table: string;
         };
         /**
-         * @description How each cut loads a dataset (decision 0109): `snapshot`, the whole
-         *     table or window, or `incremental`, the days since the last load less
-         *     `overlap_days`, the window read again on the first cut of each
-         *     `reload` period (`weekly`, `monthly`).
+         * @description How each cut loads a dataset (decision 0109): `snapshot` or `replace`,
+         *     the whole table or window; `incremental`, the days since the last load
+         *     less `overlap_days`; `upsert`, the rows changed since then less
+         *     `overlap_days`; `cdc`, the source's changes since then; the whole read
+         *     again on the first cut of each `reload` period (`weekly`, `monthly`).
          */
         DatasetLoad: {
             /** Format: int32 */

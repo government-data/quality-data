@@ -18,6 +18,30 @@ pub(super) fn mapped(mapping: &Mapping, listed: Vec<(String, String)>) -> Vec<(S
         .collect()
 }
 
+/// The source's own spelling of a listed column: the mapping's.
+pub(super) fn source_name<'a>(mapping: &'a Mapping, listed: &str) -> Option<&'a str> {
+    mapping
+        .fields
+        .values()
+        .map(|f| f.value.column.as_str())
+        .find(|c| same_name(c, listed))
+}
+
+/// The listed columns with the source's own spelling and their types.
+pub(super) fn spelled(
+    mapping: &Mapping,
+    columns: &[(String, String)],
+) -> Vec<quality_rules_trino::SourceColumn> {
+    columns
+        .iter()
+        .map(|(listed, ty)| quality_rules_trino::SourceColumn {
+            source: source_name(mapping, listed).unwrap_or(listed).to_owned(),
+            listed: listed.clone(),
+            ty: ty.clone(),
+        })
+        .collect()
+}
+
 /// The record key's first column, if the source lists it as an integer
 /// (text keys are never split, point 9).
 pub(super) fn split_key<'a>(mapping: &Mapping, columns: &'a [(String, String)]) -> Option<&'a str> {

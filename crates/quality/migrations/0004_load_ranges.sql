@@ -44,3 +44,31 @@ CREATE TABLE quality.load_corrections (
     found_at timestamp with time zone DEFAULT now() NOT NULL,
     PRIMARY KEY (run, day)
 );
+
+-- A `cdc` load's change versions (decision 0109): SQL Server Change
+-- Tracking's version, or PostgreSQL's WAL position in bytes. Each
+-- extraction reads the changes after `from_version` to `to_version`
+-- (included); a whole read (`from_version` NULL) starts the chain again.
+CREATE TABLE quality.load_versions (
+    run uuid PRIMARY KEY,
+    dataset text NOT NULL,
+    cut date NOT NULL,
+    from_version bigint,
+    to_version bigint NOT NULL,
+    recorded_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX load_versions_dataset_cut ON quality.load_versions (dataset, cut);
+
+-- What a cut's `fingerprint` job read of a `cdc` source before its
+-- extraction: the current version, and the oldest the source still has
+-- changes after (NULL: change tracking is off for the table).
+CREATE TABLE quality.source_versions (
+    run uuid PRIMARY KEY,
+    dataset text NOT NULL,
+    cut date NOT NULL,
+    current_version bigint NOT NULL,
+    min_valid bigint
+);
+
+CREATE INDEX source_versions_dataset_cut ON quality.source_versions (dataset, cut);

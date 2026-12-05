@@ -75,6 +75,8 @@ fn an_incremental_cut_reads_its_window_across_its_loads() {
         across: Some(Across {
             column: "FechaProceso",
             pieces: &pieces,
+            key: &[],
+            deletions: false,
         }),
     };
     assert_eq!(
@@ -87,10 +89,70 @@ fn an_incremental_cut_reads_its_window_across_its_loads() {
         across: Some(Across {
             column: "FechaProceso",
             pieces: &[],
+            key: &[],
+            deletions: false,
         }),
         ..a
     };
     assert!(accepted(&p, &none).unwrap().ends_with("WHERE FALSE)"));
+}
+
+/// Decision 0109: a keyed cut reads each key's row from the newest of its
+/// loads, a deletion none, then its window's days.
+#[test]
+fn a_keyed_cut_reads_each_keys_newest_row_across_its_loads() {
+    let p = Pinned {
+        table: path("tx_silver"),
+        snapshot: 9,
+    };
+    let c = |s: &str| quality_rules_trino::Cut::parse(s).unwrap();
+    let piece = |cut: &str, load: &str| Piece {
+        cut: c(cut),
+        load: Some(load.into()),
+        first: c("2025-12-07"),
+        until: c("2026-12-07"),
+    };
+    let pieces = [piece("2026-11-30", "job-a"), piece("2026-12-07", "job-b")];
+    let cut7 = c("2026-12-07");
+    let key = ["Id".to_string()];
+    let a = Accepted {
+        cut: &cut7,
+        load: Some("job-b"),
+        across: Some(Across {
+            column: "Fecha",
+            pieces: &pieces,
+            key: &key,
+            deletions: true,
+        }),
+    };
+    let at = "\"lake\".\"tx_silver\".\"clients_2026\" FOR VERSION AS OF 9";
+    let loads = |x: &str| {
+        format!(
+            "(({x}.cut = DATE '2026-11-30' AND {x}._load = 'job-a') OR \
+             ({x}.cut = DATE '2026-12-07' AND {x}._load = 'job-b'))"
+        )
+    };
+    assert_eq!(
+        accepted(&p, &a).unwrap(),
+        format!(
+            "(SELECT o.* FROM {at} o WHERE {} AND NOT EXISTS (SELECT 1 FROM {at} n WHERE {} \
+             AND n.cut > o.cut AND n.\"Id\" = o.\"Id\") AND o._deleted IS NOT TRUE AND \
+             o.\"Fecha\" >= DATE '2025-12-07' AND o.\"Fecha\" < DATE '2026-12-07')",
+            loads("o"),
+            loads("n")
+        )
+    );
+    let no_window = Accepted {
+        across: Some(Across {
+            column: "",
+            pieces: &pieces,
+            key: &key,
+            deletions: false,
+        }),
+        ..a
+    };
+    let s = accepted(&p, &no_window).unwrap();
+    assert!(s.ends_with("n.\"Id\" = o.\"Id\"))"), "{s}");
 }
 
 #[test]

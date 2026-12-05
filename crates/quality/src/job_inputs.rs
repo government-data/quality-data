@@ -82,28 +82,79 @@ pub struct ReferenceFacts {
 /// day's load.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AcrossFacts {
+    /// The window's field and source column; empty for a keyed load
+    /// with no window.
     pub field: String,
     pub column: String,
     pub pieces: Vec<crate::load_window::Piece>,
+    /// A keyed load's key (`upsert`, `cdc`): its fields and source
+    /// columns; each piece then holds a load, read whole by key, and the
+    /// window's days.
+    pub key_fields: Vec<String>,
+    pub key_columns: Vec<String>,
+    /// A `cdc` load: rows mark deletions.
+    pub deletions: bool,
 }
 
-/// `mapping`'s cut read across its loads, when its load is incremental.
+/// `mapping`'s cut read across its loads, when its load is incremental
+/// or keyed (decision 0109).
 pub(crate) async fn across_of(
     pool: &PgPool,
     mapping: &Mapping,
     dataset: &str,
     cut: NaiveDate,
 ) -> Result<Option<AcrossFacts>, FactsError> {
+    let failed = |e: sqlx::Error| FactsError::Failed(e.to_string());
+    if let Some(keyed) = mapping.keyed() {
+        let loaded = crate::load_keyed::loaded(pool, dataset, cut)
+            .await
+            .map_err(failed)?;
+        // The window's days, the same for every load; all days without.
+        let window = mapping
+            .from
+            .as_ref()
+            .and_then(|f| f.value.window.as_ref())
+            .and_then(|w| Some((w, mapping.fields.get(&w.field)?)));
+        let (field, column, first) = match window {
+            Some((w, f)) => (
+                w.field.clone(),
+                f.value.column.clone(),
+                cut.checked_sub_days(chrono::Days::new(w.days.into()))
+                    .unwrap_or(NaiveDate::MIN),
+            ),
+            None => (String::new(), String::new(), NaiveDate::MIN),
+        };
+        let pieces = crate::load_keyed::chain(&loaded)
+            .iter()
+            .map(|l| crate::load_window::Piece {
+                cut: l.cut,
+                load: l.load.clone(),
+                first,
+                until: cut,
+            })
+            .collect();
+        return Ok(Some(AcrossFacts {
+            field,
+            column,
+            pieces,
+            key_fields: keyed.key.iter().map(|(f, _)| (*f).to_owned()).collect(),
+            key_columns: keyed.key.iter().map(|(_, c)| (*c).to_owned()).collect(),
+            deletions: keyed.strategy == crate::mapping::LoadStrategy::Cdc,
+        }));
+    }
     let Some(inc) = mapping.incremental() else {
         return Ok(None);
     };
     let loaded = crate::load_window::loaded(pool, dataset, cut, inc.days)
         .await
-        .map_err(|e| FactsError::Failed(e.to_string()))?;
+        .map_err(failed)?;
     Ok(Some(AcrossFacts {
         field: inc.field.to_owned(),
         column: inc.column.to_owned(),
         pieces: crate::load_window::pieces(cut, inc.days, &loaded),
+        key_fields: Vec::new(),
+        key_columns: Vec::new(),
+        deletions: false,
     }))
 }
 

@@ -3769,7 +3769,7 @@
       },
       "DatasetLoad": {
         "type": "object",
-        "description": "How each cut loads a dataset (decision 0109): `snapshot`, the whole\ntable or window, or `incremental`, the days since the last load less\n`overlap_days`, the window read again on the first cut of each\n`reload` period (`weekly`, `monthly`).",
+        "description": "How each cut loads a dataset (decision 0109): `snapshot` or `replace`,\nthe whole table or window; `incremental`, the days since the last load\nless `overlap_days`; `upsert`, the rows changed since then less\n`overlap_days`; `cdc`, the source's changes since then; the whole read\nagain on the first cut of each `reload` period (`weekly`, `monthly`).",
         "required": [
           "strategy"
         ],

@@ -168,11 +168,9 @@ const DatasetProperties: Component<{
               : t("quality:explorer.props.wholeTable")}
           </Prop>
           <Prop name={t("quality:explorer.props.load")}>
-            {props.dataset.load.strategy === "incremental"
-              ? t("quality:explorer.props.incremental", {
-                  days: props.dataset.load.overlap_days ?? 0,
-                })
-              : t("quality:explorer.props.snapshot")}
+            {t(`quality:explorer.props.strategy.${props.dataset.load.strategy}`, {
+              days: props.dataset.load.overlap_days ?? 0,
+            })}
             <Show when={props.dataset.load.reload}>
               {(every) => (
                 <small class="qd-hint">

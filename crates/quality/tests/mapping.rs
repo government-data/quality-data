@@ -427,5 +427,62 @@ fn an_incremental_load_advances_by_its_windows_field() {
             "{bad}"
         );
     }
-    assert!(Mapping::parse(&with(&format!("{window}, load: {{ strategy: cdc }}"))).is_err());
+}
+
+/// Decision 0109: `replace` takes no option; `upsert` reads by the key
+/// after a mapped date field; `cdc` by the key, with no field; only
+/// `incremental` takes corrections.
+#[test]
+fn a_keyed_load_needs_the_key_and_upsert_a_date_field() {
+    use quality::mapping::LoadStrategy;
+    let with = |rest: &str| {
+        MAPPING.replace(
+            "source: fuente_clientes\n",
+            &format!(
+                "source: fuente_clientes\nfrom: {{ source: core, table: dbo.clientes{rest} }}\n"
+            ),
+        )
+    };
+    let m = Mapping::parse(&with(
+        ", load: { strategy: upsert, field: FechaNacimiento, overlap_days: 2, reload: { every: weekly } }",
+    ))
+    .unwrap();
+    let k = m.keyed().unwrap();
+    assert_eq!(k.strategy, LoadStrategy::Upsert);
+    assert_eq!(k.key, [("Documento", "Nit")]);
+    assert_eq!(k.changed, Some(("FechaNacimiento", "FecNacimiento")));
+    assert_eq!(
+        (k.overlap_days, k.reload),
+        (2, Some(quality::mapping::ReloadEvery::Weekly))
+    );
+    let c = Mapping::parse(&with(", load: { strategy: cdc }")).unwrap();
+    assert_eq!(
+        c.keyed().map(|k| (k.strategy, k.changed)),
+        Some((LoadStrategy::Cdc, None))
+    );
+    let r = Mapping::parse(&with(", load: { strategy: replace }")).unwrap();
+    assert_eq!((r.strategy(), r.keyed()), (LoadStrategy::Replace, None));
+    assert_eq!(
+        Mapping::parse(MAPPING).unwrap().strategy(),
+        LoadStrategy::Snapshot
+    );
+    for bad in [
+        ", load: { strategy: replace, reload: { every: monthly } }",
+        ", load: { strategy: upsert }",
+        ", load: { strategy: upsert, field: Ingresos }",
+        ", load: { strategy: upsert, field: FechaNacimiento, corrections: fingerprint }",
+        ", load: { strategy: cdc, field: FechaNacimiento }",
+        ", load: { strategy: cdc, overlap_days: 1 }",
+        ", load: { strategy: snapshot, corrections: fingerprint }",
+    ] {
+        assert!(
+            matches!(Mapping::parse(&with(bad)), Err(MappingError::Load { .. })),
+            "{bad}"
+        );
+    }
+    let keyless = with(", load: { strategy: cdc }").replace("key: [Documento]\n", "");
+    assert!(matches!(
+        Mapping::parse(&keyless),
+        Err(MappingError::Load { .. })
+    ));
 }

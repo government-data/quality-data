@@ -95,6 +95,14 @@ pub fn pieces(cut: NaiveDate, days: u32, loaded: &[Loaded]) -> Vec<Piece> {
     out
 }
 
+/// A cut, its accepted load and the range it recorded.
+type LoadedRow = (
+    NaiveDate,
+    Option<String>,
+    Option<NaiveDate>,
+    Option<NaiveDate>,
+);
+
 /// The accepted load of each of `dataset`'s cuts up to `cut` (included),
 /// with the days it read: its recorded range, or its whole window of
 /// `days` (a snapshot's).
@@ -111,12 +119,7 @@ pub async fn loaded(
          WHERE c.dataset = $1 AND c.cut <= $2 AND c.cut > $2 - $3::int \
          ORDER BY c.cut"
     );
-    let rows: Vec<(
-        NaiveDate,
-        Option<String>,
-        Option<NaiveDate>,
-        Option<NaiveDate>,
-    )> = sqlx::query_as(&sql)
+    let rows: Vec<LoadedRow> = sqlx::query_as(&sql)
         .bind(dataset)
         .bind(cut)
         .bind(i32::try_from(days).unwrap_or(i32::MAX))

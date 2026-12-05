@@ -80,10 +80,11 @@ pub struct DatasetOut {
     pub last_server: Option<String>,
 }
 
-/// How each cut loads a dataset (decision 0109): `snapshot`, the whole
-/// table or window, or `incremental`, the days since the last load less
-/// `overlap_days`, the window read again on the first cut of each
-/// `reload` period (`weekly`, `monthly`).
+/// How each cut loads a dataset (decision 0109): `snapshot` or `replace`,
+/// the whole table or window; `incremental`, the days since the last load
+/// less `overlap_days`; `upsert`, the rows changed since then less
+/// `overlap_days`; `cdc`, the source's changes since then; the whole read
+/// again on the first cut of each `reload` period (`weekly`, `monthly`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DatasetLoad {
     pub strategy: String,
@@ -141,19 +142,32 @@ impl DatasetOut {
             .as_ref()
             .and_then(|f| f.value.window.as_ref())
             .map(|w| w.days);
-        let load = m
-            .incremental()
-            .map_or_else(DatasetLoad::snapshot, |inc| DatasetLoad {
-                strategy: "incremental".into(),
-                overlap_days: Some(inc.overlap_days),
-                reload: inc.reload.map(|r| {
-                    match r {
+        let load = {
+            use crate::mapping::LoadStrategy;
+            let l = m.from.as_ref().and_then(|f| f.value.load.as_ref());
+            let strategy = match m.strategy() {
+                LoadStrategy::Snapshot => "snapshot",
+                LoadStrategy::Replace => "replace",
+                LoadStrategy::Incremental => "incremental",
+                LoadStrategy::Upsert => "upsert",
+                LoadStrategy::Cdc => "cdc",
+            };
+            DatasetLoad {
+                strategy: strategy.into(),
+                overlap_days: l
+                    .filter(|l| {
+                        matches!(l.strategy, LoadStrategy::Incremental | LoadStrategy::Upsert)
+                    })
+                    .map(|l| l.overlap_days),
+                reload: l.and_then(|l| l.reload.as_ref()).map(|r| {
+                    match r.every {
                         crate::mapping::ReloadEvery::Weekly => "weekly",
                         crate::mapping::ReloadEvery::Monthly => "monthly",
                     }
                     .to_string()
                 }),
-            });
+            }
+        };
         let from = m.from.map(|f| {
             let (schema, table) = f.value.schema_and_table();
             DatasetFrom {

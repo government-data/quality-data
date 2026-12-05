@@ -54,8 +54,9 @@ pub const MAX_OVERLAP_DAYS: u32 = 31;
 #[serde(deny_unknown_fields)]
 pub struct Load {
     pub strategy: LoadStrategy,
-    /// The mapped date field an `incremental` load advances by: the
-    /// window's own.
+    /// The mapped date field the load advances by: an `incremental`
+    /// one's window field (its own by default), an `upsert` one's field
+    /// the source moves when it changes a row (required).
     pub field: Option<String>,
     /// The days before the last load an `incremental` load reads again,
     /// for rows that came late: 0 to 31.
@@ -75,9 +76,20 @@ pub struct Load {
 pub enum LoadStrategy {
     /// Each cut reads the whole table, or its window: its own copy.
     Snapshot,
+    /// Each cut reads the whole table, or its window, and the lake keeps
+    /// the newest cut only: earlier cuts are read at their snapshots.
+    Replace,
     /// Each cut reads the days since the last accepted load, less the
     /// overlap; the window is read across the loads, one copy per row.
     Incremental,
+    /// Each cut reads the rows whose `field` moved since the last accepted
+    /// load, less the overlap; a cut reads each `key`'s newest row.
+    Upsert,
+    /// Each cut reads the changes the source's change log recorded since
+    /// the last accepted load (SQL Server Change Tracking, PostgreSQL
+    /// logical decoding), deletions too; a cut reads each `key`'s newest
+    /// row, a deleted key none.
+    Cdc,
 }
 
 /// How an `incremental` load takes corrections (decision 0109, point 1).
@@ -107,6 +119,20 @@ pub enum ReloadEvery {
     Monthly,
 }
 
+/// An `upsert` or `cdc` load as a cut compiles it: read by key across
+/// the loads since the last whole one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keyed<'a> {
+    /// `Upsert` or `Cdc`.
+    pub strategy: LoadStrategy,
+    /// The key's fields (silver's columns) and source columns (bronze's).
+    pub key: Vec<(&'a str, &'a str)>,
+    /// An `upsert`'s changed field and its source column.
+    pub changed: Option<(&'a str, &'a str)>,
+    pub overlap_days: u32,
+    pub reload: Option<ReloadEvery>,
+}
+
 /// An `incremental` load as a cut compiles it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Incremental<'a> {
@@ -122,16 +148,28 @@ pub struct Incremental<'a> {
 }
 
 impl ReadFrom {
-    /// No load, a `snapshot` one with nothing else, or an `incremental`
-    /// one on the window's field with an overlap of 0 to 31 days.
+    /// No load; a `snapshot` or `replace` one with nothing else; an
+    /// `incremental` one on the window's field with an overlap of 0 to 31
+    /// days; an `upsert` one on a field with an overlap of 0 to 31 days;
+    /// a `cdc` one with no field nor overlap. Only `incremental` takes
+    /// corrections, `snapshot` and `replace` no reload. The key and the
+    /// field's type are the mapping's checks ([`Mapping::check`]).
     fn load_is_valid(&self) -> bool {
         let Some(load) = &self.load else {
             return true;
         };
+        let no_corrections = load.corrections == Corrections::Reversal;
         match load.strategy {
-            LoadStrategy::Snapshot => {
-                load.field.is_none() && load.overlap_days == 0 && load.reload.is_none()
+            LoadStrategy::Snapshot | LoadStrategy::Replace => {
+                load.field.is_none()
+                    && load.overlap_days == 0
+                    && load.reload.is_none()
+                    && no_corrections
             }
+            LoadStrategy::Upsert => {
+                load.field.is_some() && load.overlap_days <= MAX_OVERLAP_DAYS && no_corrections
+            }
+            LoadStrategy::Cdc => load.field.is_none() && load.overlap_days == 0 && no_corrections,
             LoadStrategy::Incremental => {
                 load.overlap_days <= MAX_OVERLAP_DAYS
                     && self
@@ -395,7 +433,7 @@ impl Mapping {
             if !self.window_is_valid(&from.value) {
                 return Err(MappingError::Window { at: from.at });
             }
-            if !from.value.load_is_valid() {
+            if !from.value.load_is_valid() || !self.keyed_is_valid(&from.value) {
                 return Err(MappingError::Load { at: from.at });
             }
         }
@@ -485,6 +523,59 @@ impl Mapping {
             overlap_days: load.overlap_days,
             reload: load.reload.as_ref().map(|r| r.every),
             corrections: load.corrections,
+        })
+    }
+
+    /// How each cut loads the table: `snapshot` unless the mapping says.
+    pub fn strategy(&self) -> LoadStrategy {
+        self.from
+            .as_ref()
+            .and_then(|f| f.value.load.as_ref())
+            .map_or(LoadStrategy::Snapshot, |l| l.strategy)
+    }
+
+    /// An `upsert` or `cdc` load's key needs the mapping's `key`, and an
+    /// `upsert`'s field a mapped date.
+    fn keyed_is_valid(&self, from: &ReadFrom) -> bool {
+        let Some(load) = &from.load else {
+            return true;
+        };
+        match load.strategy {
+            LoadStrategy::Upsert => {
+                !self.key.is_empty()
+                    && load
+                        .field
+                        .as_ref()
+                        .and_then(|f| self.fields.get(f))
+                        .is_some_and(|f| f.value.kind == Kind::Date)
+            }
+            LoadStrategy::Cdc => !self.key.is_empty(),
+            _ => true,
+        }
+    }
+
+    /// An `upsert` or `cdc` load's key and changed field (decision 0109).
+    pub fn keyed(&self) -> Option<Keyed<'_>> {
+        let load = self.from.as_ref()?.value.load.as_ref()?;
+        if !matches!(load.strategy, LoadStrategy::Upsert | LoadStrategy::Cdc) {
+            return None;
+        }
+        let column = |f: &'_ str| self.fields.get(f).map(|m| m.value.column.as_str());
+        let key = self
+            .key
+            .iter()
+            .map(|k| Some((k.as_str(), column(k)?)))
+            .collect::<Option<Vec<_>>>()?;
+        let changed = match &load.field {
+            Some(f) if load.strategy == LoadStrategy::Upsert => Some((f.as_str(), column(f)?)),
+            _ => None,
+        };
+        Some(Keyed {
+            strategy: load.strategy,
+            key,
+            changed,
+            overlap_days: load.overlap_days,
+            reload: load.reload.as_ref().map(|r| r.every),
         })
     }
 

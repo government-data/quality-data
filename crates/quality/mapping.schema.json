@@ -208,7 +208,7 @@
           "default": "reversal"
         },
         "field": {
-          "description": "The mapped date field an `incremental` load advances by: the\nwindow's own.",
+          "description": "The mapped date field the load advances by: an `incremental`\none's window field (its own by default), an `upsert` one's field\nthe source moves when it changes a row (required).",
           "type": [
             "string",
             "null"
@@ -251,9 +251,24 @@
           "const": "snapshot"
         },
         {
+          "description": "Each cut reads the whole table, or its window, and the lake keeps\nthe newest cut only: earlier cuts are read at their snapshots.",
+          "type": "string",
+          "const": "replace"
+        },
+        {
           "description": "Each cut reads the days since the last accepted load, less the\noverlap; the window is read across the loads, one copy per row.",
           "type": "string",
           "const": "incremental"
+        },
+        {
+          "description": "Each cut reads the rows whose `field` moved since the last accepted\nload, less the overlap; a cut reads each `key`'s newest row.",
+          "type": "string",
+          "const": "upsert"
+        },
+        {
+          "description": "Each cut reads the changes the source's change log recorded since\nthe last accepted load (SQL Server Change Tracking, PostgreSQL\nlogical decoding), deletions too; a cut reads each `key`'s newest\nrow, a deleted key none.",
+          "type": "string",
+          "const": "cdc"
         }
       ]
     },

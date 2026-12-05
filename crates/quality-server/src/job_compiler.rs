@@ -9,6 +9,7 @@ mod columns;
 mod derive;
 mod directory;
 mod domains;
+mod loads;
 mod maintain;
 
 use std::collections::BTreeMap;
@@ -91,10 +92,14 @@ pub(crate) fn window_of<'a>(
     a: Option<&'a quality::job_inputs::AcrossFacts>,
     pieces: Option<&'a [quality_rules_trino::Piece]>,
 ) -> Option<quality_jobs::Window<'a>> {
+    let a = a?;
     Some(quality_jobs::Window {
-        field: &a?.field,
-        column: &a?.column,
+        field: &a.field,
+        column: &a.column,
         pieces: pieces?,
+        key_fields: &a.key_fields,
+        key_columns: &a.key_columns,
+        deletions: a.deletions,
     })
 }
 
@@ -349,19 +354,9 @@ impl TrinoJobs {
             .from
             .as_ref()
             .ok_or(CompileRefused("mapping_has_no_source"))?;
-        let (schema, table) = from.value.schema_and_table();
-        let schema = schema.ok_or(CompileRefused("source_table_has_no_schema"))?;
         // Another database of the source's server is read by its own
         // catalog (decision 0108), made when it was listed.
-        let key = quality::source_catalog::key_of(
-            &self.pool,
-            &from.value.source,
-            from.value.database(),
-            false,
-        )
-        .await
-        .map_err(database)?
-        .ok_or(CompileRefused("source_database_not_listed"))?;
+        let source = self.source_table(&from.value).await?;
         // Where this cut reads from, as the properties show it (point 5).
         if let Some(cut) = j.cut {
             quality::source_catalog::record_origin(
@@ -374,11 +369,6 @@ impl TrinoJobs {
             .await
             .map_err(database)?;
         }
-        let source = TablePath {
-            catalog: format!("src_{key}"),
-            namespace: schema.to_owned(),
-            table: table.to_owned(),
-        };
         let (bronze_ns, bronze_table) = quality::layers::bronze(&mapping);
         let j = Job {
             catalog_commit: Some(&commit),
@@ -394,119 +384,188 @@ impl TrinoJobs {
         // accepted load. The days are recorded for its readers, the
         // corrected ones for the dataset's history.
         if let (Some(inc), Some(cut), Some(w)) = (mapping.incremental(), j.cut, window.as_mut()) {
-            let cut: chrono::NaiveDate =
-                cut.parse().map_err(|_| CompileRefused("job_incomplete"))?;
-            let run = uuid::Uuid::parse_str(j.run).map_err(|_| CompileRefused("job_incomplete"))?;
-            let previous = quality::load_window::loaded(&self.pool, dataset, cut, inc.days)
-                .await
-                .map_err(database)?;
-            let (first, until) = quality::load_window::next_range(cut, &inc, &previous);
-            let mut ranges = vec![(first, until)];
-            if inc.corrections == quality::mapping::Corrections::Fingerprint {
-                let prints = quality::load_window::fingerprints(&self.pool, dataset, cut, inc.days)
-                    .await
-                    .map_err(database)?;
-                if let Some((before, now, seen)) = prints {
-                    let window_first = cut - chrono::Days::new(inc.days.into());
-                    let changed = quality::load_window::changed_days(
-                        (&before, seen),
-                        &now,
-                        (window_first, first),
-                    );
-                    quality::load_window::record_corrections(
-                        &self.pool, run, dataset, cut, &changed,
-                    )
-                    .await
-                    .map_err(database)?;
-                    ranges.extend(
-                        changed
-                            .iter()
-                            .map(|(d, _, _)| (*d, *d + chrono::Days::new(1))),
-                    );
-                }
-            }
-            quality::load_window::record(&self.pool, run, dataset, cut, &ranges)
-                .await
-                .map_err(database)?;
-            let date = |d: chrono::NaiveDate| {
-                quality_rules_trino::Cut::parse(&d.format("%Y-%m-%d").to_string())
-                    .map_err(|_| CompileRefused("internal"))
-            };
-            for (a, b) in &ranges[1..] {
-                also.push((date(*a)?, date(*b)?));
-            }
-            w.days = u32::try_from((until - first).num_days()).unwrap_or(inc.days);
+            let (days, extra) = self.incremental_read(dataset, (cut, j.run), &inc).await?;
+            w.days = days;
+            also = extra;
         }
         if let Some(w) = window.as_mut() {
             w.also = &also;
         }
+        // A keyed load (decision 0109) reads the whole table, or what
+        // changed since its last accepted load: the rows its field moved
+        // (`upsert`), or the changes its source's log kept (`cdc`).
+        let slot =
+            quality_rules_trino::slot_name(dataset).map_err(|_| CompileRefused("internal"))?;
+        let mut changed: Option<quality::load_keyed::KeyedRead> = None;
+        if let (Some(keyed), Some(cut)) = (mapping.keyed(), j.cut) {
+            let (read, since) = self.keyed_read(dataset, (cut, j.run), &keyed).await?;
+            if let Some(days) = since {
+                let (_, column) = keyed.changed.ok_or(CompileRefused("internal"))?;
+                let listed = columns
+                    .iter()
+                    .find(|(n, _)| quality::mapping::same_name(column, n))
+                    .map(|(n, _)| n.as_str())
+                    .ok_or(CompileRefused("load_field_not_listed"))?;
+                window = Some(quality_rules_trino::SourceWindow {
+                    column: listed,
+                    days,
+                    also: &[],
+                });
+            }
+            changed = Some(read);
+        }
+        let key_columns: Vec<&str> = mapping
+            .keyed()
+            .map(|k| k.key.iter().map(|(_, c)| *c).collect())
+            .unwrap_or_default();
+        let source_columns = columns::spelled(&mapping, &columns);
+        let changes = match changed {
+            Some(quality::load_keyed::KeyedRead::Changes { from: v0, to: v1 }) => {
+                let log = match self.driver(&from.value.source).await?.as_deref() {
+                    Some("sqlserver") => quality_rules_trino::ChangeLog::ChangeTracking,
+                    Some("postgres") => {
+                        quality_rules_trino::ChangeLog::LogicalDecoding { slot: &slot }
+                    }
+                    _ => return Err(CompileRefused("cdc_not_supported")),
+                };
+                Some(quality_rules_trino::Changes {
+                    table: &source,
+                    log,
+                    key: &key_columns,
+                    columns: &source_columns,
+                    from: v0,
+                    to: v1,
+                })
+            }
+            _ => None,
+        };
         let input = ExtractInput {
-            source,
+            source: source.clone(),
             bronze: lake(bronze_ns, bronze_table),
             columns: &columns,
             split,
             window,
+            changes,
         };
         quality_jobs::extract(&j, &input).map_err(refused)
     }
 
-    /// A fingerprint of the dataset's source per day of its window, before
-    /// an incremental extract taking corrections by it (decision 0109):
-    /// SQL Server only, the source's mapped columns hashed.
+    /// What an extract needs of the dataset's source before it reads
+    /// (decision 0109): its fingerprint per day of the window, for an
+    /// incremental load taking corrections by it, or its change version,
+    /// for a `cdc` one (a PostgreSQL slot advanced first to the last
+    /// accepted load's position). SQL Server and PostgreSQL only.
     async fn fingerprint(&self, j: Job<'_>) -> Result<Bundle, CompileRefused> {
+        use quality::mapping::{Corrections, LoadStrategy};
         let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
         let (mapping, commit) = self.mapping(dataset).await?;
-        let inc = mapping
+        let days = mapping
             .incremental()
-            .filter(|i| i.corrections == quality::mapping::Corrections::Fingerprint)
-            .ok_or(CompileRefused("no_fingerprint"))?;
+            .filter(|i| i.corrections == Corrections::Fingerprint);
+        let cdc = mapping.strategy() == LoadStrategy::Cdc;
+        if days.is_none() && !cdc {
+            return Err(CompileRefused("no_fingerprint"));
+        }
         let from = mapping
             .from
             .as_ref()
             .ok_or(CompileRefused("mapping_has_no_source"))?;
-        let driver: Option<String> =
-            sqlx::query_scalar("SELECT driver FROM quality.sources WHERE name = $1")
-                .bind(&from.value.source)
-                .fetch_optional(&self.pool)
-                .await
-                .map_err(database)?;
-        if driver.as_deref() != Some("sqlserver") {
-            return Err(CompileRefused("fingerprint_not_supported"));
-        }
+        let engine = match self.driver(&from.value.source).await?.as_deref() {
+            Some("sqlserver") => quality_jobs::Engine::SqlServer,
+            Some("postgres") => quality_jobs::Engine::Postgres,
+            _ => return Err(CompileRefused("fingerprint_not_supported")),
+        };
         let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
         let columns = columns::mapped(&mapping, listed);
-        let (schema, table) = from.value.schema_and_table();
-        let schema = schema.ok_or(CompileRefused("source_table_has_no_schema"))?;
-        let key = quality::source_catalog::key_of(
-            &self.pool,
-            &from.value.source,
-            from.value.database(),
-            false,
-        )
-        .await
-        .map_err(database)?
-        .ok_or(CompileRefused("source_database_not_listed"))?;
-        let column = columns
-            .iter()
-            .find(|(n, _)| quality::mapping::same_name(inc.column, n))
-            .map(|(n, _)| n.as_str())
-            .ok_or(CompileRefused("window_column_not_listed"))?;
-        let names: Vec<&str> = columns.iter().map(|(n, _)| n.as_str()).collect();
+        let source = self.source_table(&from.value).await?;
+        let names: Vec<&str> = match engine {
+            quality_jobs::Engine::SqlServer => columns.iter().map(|(n, _)| n.as_str()).collect(),
+            quality_jobs::Engine::Postgres => columns
+                .iter()
+                .filter_map(|(n, _)| columns::source_name(&mapping, n))
+                .collect(),
+        };
+        let slot =
+            quality_rules_trino::slot_name(dataset).map_err(|_| CompileRefused("internal"))?;
+        let probe = match days {
+            Some(inc) => {
+                let column = match engine {
+                    quality_jobs::Engine::SqlServer => columns
+                        .iter()
+                        .find(|(n, _)| quality::mapping::same_name(inc.column, n))
+                        .map(|(n, _)| n.as_str())
+                        .ok_or(CompileRefused("window_column_not_listed"))?,
+                    quality_jobs::Engine::Postgres => inc.column,
+                };
+                quality_jobs::Probe::Days {
+                    engine,
+                    column,
+                    columns: &names,
+                    days: inc.days,
+                }
+            }
+            None => {
+                let cut: chrono::NaiveDate = j
+                    .cut
+                    .ok_or(CompileRefused("job_incomplete"))?
+                    .parse()
+                    .map_err(|_| CompileRefused("job_incomplete"))?;
+                let (log, advance) = match engine {
+                    quality_jobs::Engine::SqlServer => {
+                        (quality_rules_trino::ChangeLog::ChangeTracking, None)
+                    }
+                    quality_jobs::Engine::Postgres => {
+                        let loaded = quality::load_keyed::loaded(&self.pool, dataset, cut)
+                            .await
+                            .map_err(database)?;
+                        let last = loaded
+                            .iter()
+                            .filter(|l| l.cut < cut)
+                            .filter_map(|l| l.to_version)
+                            .next_back();
+                        (
+                            quality_rules_trino::ChangeLog::LogicalDecoding { slot: &slot },
+                            last,
+                        )
+                    }
+                };
+                quality_jobs::Probe::Version { log, advance }
+            }
+        };
         let j = Job {
             catalog_commit: Some(&commit),
             ..j
         };
-        let input = quality_jobs::FingerprintInput {
-            source: TablePath {
-                catalog: format!("src_{key}"),
-                namespace: schema.to_owned(),
-                table: table.to_owned(),
-            },
-            column,
-            columns: &names,
-            days: inc.days,
-        };
+        let input = quality_jobs::FingerprintInput { source, probe };
         quality_jobs::fingerprint(&j, &input).map_err(refused)
+    }
+
+    /// A source's driver (`sqlserver`, `postgres`, …).
+    async fn driver(&self, source: &str) -> Result<Option<String>, CompileRefused> {
+        sqlx::query_scalar("SELECT driver FROM quality.sources WHERE name = $1")
+            .bind(source)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(database)
+    }
+
+    /// The source's table through its database's catalog (decision 0108),
+    /// made when it was listed.
+    async fn source_table(
+        &self,
+        from: &quality::mapping::ReadFrom,
+    ) -> Result<TablePath, CompileRefused> {
+        let (schema, table) = from.schema_and_table();
+        let schema = schema.ok_or(CompileRefused("source_table_has_no_schema"))?;
+        let key = quality::source_catalog::key_of(&self.pool, &from.source, from.database(), false)
+            .await
+            .map_err(database)?
+            .ok_or(CompileRefused("source_database_not_listed"))?;
+        Ok(TablePath {
+            catalog: format!("src_{key}"),
+            namespace: schema.to_owned(),
+            table: table.to_owned(),
+        })
     }
 
     /// A prepare from the dataset's mapping at the catalog's `main` now.

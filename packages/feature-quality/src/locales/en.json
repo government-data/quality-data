@@ -680,11 +680,16 @@
       "days": "{{days}} days before each cut",
       "wholeTable": "The whole table",
       "load": "Load",
-      "snapshot": "Whole on each cut",
-      "incremental": "Incremental: what is new since the last cut, reading {{days}} days again",
+      "strategy": {
+        "snapshot": "Whole on each cut",
+        "replace": "Whole on each cut, keeping only the latest",
+        "incremental": "Incremental: what is new since the last cut, reading {{days}} days again",
+        "upsert": "By key: the rows changed since the last cut, reading {{days}} days again",
+        "cdc": "By key: the changes the source recorded since the last cut, deletions included"
+      },
       "reload": {
-        "weekly": "the whole window each week",
-        "monthly": "the whole window each month"
+        "weekly": "all again each week",
+        "monthly": "all again each month"
       },
       "lastRun": "Last run",
       "noRun": "No cuts yet",

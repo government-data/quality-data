@@ -130,6 +130,7 @@ async fn load_also(
             days,
             also,
         }),
+        changes: None,
     };
     let x = extract(&job(run, "extract", Some(cut), None), &input).unwrap();
     run_bundle(base, &x, "job_extract_tx", "job_report_tx")
@@ -176,6 +177,7 @@ fn trino_pieces(p: &[Loaded]) -> Vec<Piece> {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one scenario, three cuts
 async fn an_incremental_cut_reads_its_days_and_its_window_holds_each_row_once() {
     let Some(base) = url() else { return };
     setup(&base).await;
@@ -265,6 +267,9 @@ async fn an_incremental_cut_reads_its_days_and_its_window_holds_each_row_once() 
         field: "Day",
         column: "fecha",
         pieces: &tp,
+        key_fields: &[],
+        key_columns: &[],
+        deletions: false,
     };
     let relation = trino::accepted(
         &Pinned {
@@ -389,6 +394,9 @@ async fn an_incremental_cut_reads_its_days_and_its_window_holds_each_row_once() 
                     field: "Day",
                     column: "fecha",
                     pieces: &tp,
+                    key_fields: &[],
+                    key_columns: &[],
+                    deletions: false,
                 }
                 .silver(),
             ),

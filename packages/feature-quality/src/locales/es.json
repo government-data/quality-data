@@ -680,11 +680,16 @@
       "days": "{{days}} días antes de cada corte",
       "wholeTable": "La tabla completa",
       "load": "Carga",
-      "snapshot": "Completa en cada corte",
-      "incremental": "Incremental: lo nuevo desde el último corte, releyendo {{days}} días",
+      "strategy": {
+        "snapshot": "Completa en cada corte",
+        "replace": "Completa en cada corte, guardando solo la última",
+        "incremental": "Incremental: lo nuevo desde el último corte, releyendo {{days}} días",
+        "upsert": "Por clave: las filas cambiadas desde el último corte, releyendo {{days}} días",
+        "cdc": "Por clave: los cambios que registró la fuente desde el último corte, borrados incluidos"
+      },
       "reload": {
-        "weekly": "la ventana completa cada semana",
-        "monthly": "la ventana completa cada mes"
+        "weekly": "todo de nuevo cada semana",
+        "monthly": "todo de nuevo cada mes"
       },
       "lastRun": "Última corrida",
       "noRun": "Sin cortes aún",

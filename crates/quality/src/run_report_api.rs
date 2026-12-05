@@ -245,13 +245,24 @@ async fn report(
     {
         let job = uuid::Uuid::parse_str(&run)
             .map_err(|_| refused(StatusCode::BAD_REQUEST, "invalid_run"))?;
-        let rows = rows_of(&r, crate::load_window::FINGERPRINTS)
-            .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "fingerprints_missing"))?;
-        let days = crate::load_window::fingerprints_from_rows(rows)
-            .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "fingerprints_invalid"))?;
-        crate::load_window::store_fingerprints(&mut tx, job, dataset, cut, &days)
-            .await
-            .map_err(internal)?;
+        // Its days (`corrections: fingerprint`) or a `cdc` source's
+        // version (decision 0109).
+        if let Some(rows) = rows_of(&r, crate::load_keyed::SOURCE_VERSION) {
+            let v = crate::load_keyed::source_version_from_rows(rows).ok_or_else(|| {
+                refused(StatusCode::UNPROCESSABLE_ENTITY, "source_version_invalid")
+            })?;
+            crate::load_keyed::store_source_version(&mut tx, job, (dataset, cut), v)
+                .await
+                .map_err(internal)?;
+        } else {
+            let rows = rows_of(&r, crate::load_window::FINGERPRINTS)
+                .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "fingerprints_missing"))?;
+            let days = crate::load_window::fingerprints_from_rows(rows)
+                .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "fingerprints_invalid"))?;
+            crate::load_window::store_fingerprints(&mut tx, job, dataset, cut, &days)
+                .await
+                .map_err(internal)?;
+        }
     }
     let indexed = matches!(kind.as_str(), "evaluate" | "backfill") && r.state == RunState::Done;
     if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
