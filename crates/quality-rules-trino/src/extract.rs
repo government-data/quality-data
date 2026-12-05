@@ -95,10 +95,16 @@ fn plain(sql: String) -> Statement {
     Statement { sql }
 }
 
+/// Tables an engine keeps in a user's schema for itself, left out of every
+/// listing: SQL Server's Change Tracking history (`dbo`, made when it is
+/// enabled, decision 0109) and replication's schema changes.
+pub const SYSTEM_TABLES: [&str; 2] = ["mschange_tracking_history", "systranschemas"];
+
 /// A source's listing (decision 0090, rulings 68 and point 9): every
 /// column of every table its catalog `src_<source>` shows, with the type
 /// name Trino gives it, the system schemas left out (`exclude`, lower
-/// case), in order. Names and types only, never a value.
+/// case) and the [`SYSTEM_TABLES`], in order. Names and types only, never
+/// a value.
 pub fn source_listing(source: &str, exclude: &[&str]) -> Result<Statement, Error> {
     let mut system: Vec<String> = vec!["'information_schema'".into()];
     for s in exclude {
@@ -106,10 +112,11 @@ pub fn source_listing(source: &str, exclude: &[&str]) -> Result<Statement, Error
     }
     Ok(plain(format!(
         "SELECT table_schema, table_name, column_name, data_type, is_nullable FROM {}.\"information_schema\".\"columns\" \
-         WHERE lower(table_schema) NOT IN ({}) \
+         WHERE lower(table_schema) NOT IN ({}) AND lower(table_name) NOT IN ({}) \
          ORDER BY table_schema, table_name, ordinal_position",
         quoted(&format!("src_{source}"))?,
-        system.join(", ")
+        system.join(", "),
+        SYSTEM_TABLES.map(|t| format!("'{t}'")).join(", ")
     )))
 }
 
