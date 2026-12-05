@@ -607,6 +607,8 @@ async fn a_keyed_cut_is_read_across_the_loads_since_its_last_whole_one() {
         (vec!["Id".to_string()], vec!["id".to_string()], true)
     );
     assert_eq!(across.column, "");
+    // A date Trino writes, though no window reads it.
+    assert!(across.pieces.iter().all(|p| p.first == day("2026-12-14")));
     assert_eq!(
         across.pieces.iter().map(|p| p.cut).collect::<Vec<_>>(),
         cuts.map(|(c, _)| day(c))

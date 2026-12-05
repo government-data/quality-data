@@ -122,7 +122,9 @@ pub(crate) async fn across_of(
                 cut.checked_sub_days(chrono::Days::new(w.days.into()))
                     .unwrap_or(NaiveDate::MIN),
             ),
-            None => (String::new(), String::new(), NaiveDate::MIN),
+            // No window: the days are not read (no column); the cut keeps
+            // them a date Trino can write.
+            None => (String::new(), String::new(), cut),
         };
         let pieces = crate::load_keyed::chain(&loaded)
             .iter()
