@@ -30,7 +30,11 @@ const PER_COLUMN: usize = 4 + 6;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapJob {
     pub dataset: String,
+    /// The catalog the job reads: the source's, or another database's key
+    /// (decision 0108), as the job runner names its source.
     pub source: String,
+    /// The source the mapping reads from (`from.source`).
+    pub owner: String,
     /// The table as the job asked it.
     pub table: String,
     /// Its schema and name in the source's last listing.
@@ -69,19 +73,28 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<MapJob, FactsError> {
     };
     let (source, table) = (text("source")?, text("table")?);
     let listing = source_tables::view(pool, &source).await.map_err(failed)?;
+    let owner = crate::source_catalog::resolve(pool, &source)
+        .await
+        .map_err(failed)?
+        .map_or_else(|| source.clone(), |t| t.source);
+    // `schema.table` or a full name, whose database the source reads (0108).
+    let read = crate::mapping::ReadFrom {
+        source: source.clone(),
+        table: table.clone(),
+        window: None,
+    };
+    let (in_schema, name) = read.schema_and_table();
     let mut matching = listing
         .tables
         .iter()
-        .filter(|t| match table.split_once('.') {
-            Some((schema, name)) => same_name(schema, &t.schema) && same_name(name, &t.name),
-            None => same_name(&table, &t.name),
-        });
+        .filter(|t| same_name(name, &t.name) && in_schema.is_none_or(|s| same_name(s, &t.schema)));
     let (Some(t), None) = (matching.next(), matching.next()) else {
         return Err(FactsError::Refused("table_not_listed"));
     };
     Ok(MapJob {
         dataset,
         source,
+        owner,
         schema: t.schema.clone(),
         name: t.name.clone(),
         columns: t.columns.clone(),
@@ -131,7 +144,7 @@ fn profile(job: &MapJob, row: &[Value]) -> Option<TableProfile> {
         })
         .collect();
     Some(TableProfile {
-        source: job.source.clone(),
+        source: job.owner.clone(),
         table: job.table.clone(),
         row_estimate: None,
         sampled: n(0),
@@ -180,6 +193,7 @@ mod tests {
         let job = MapJob {
             dataset: "clients".into(),
             source: "core".into(),
+            owner: "core".into(),
             table: "public.clients".into(),
             schema: "public".into(),
             name: "clients".into(),

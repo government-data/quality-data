@@ -145,6 +145,9 @@ async fn fixture() -> (testkit::TestDb, sqlx::PgPool, Router, Bundle) {
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
+        "ALTER TABLE quality.source_databases OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -330,6 +333,97 @@ async fn a_tables_runs_listing_is_kept_as_its_sources() {
                 {"name": "code", "data_type": "varchar"}]}
         ])
     );
+}
+
+/// Decision 0108: a SQL Server source's own listing names the databases
+/// its login may read; another database's listing is kept by its catalog.
+#[tokio::test]
+async fn a_servers_databases_and_another_databases_listing_are_kept() {
+    let (_db, app, router, _) = fixture().await;
+    for sql in [
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('ms', 'sqlserver', 'x')",
+        "INSERT INTO quality.source_catalogs (key, source, database) \
+         VALUES ('ms__dmbdagencias', 'ms', 'DMBdAgencias')",
+    ] {
+        sqlx::query(sql).execute(&app).await.unwrap();
+    }
+    let columns = [
+        ("table_schema", "varchar"),
+        ("table_name", "varchar"),
+        ("column_name", "varchar"),
+        ("data_type", "varchar"),
+        ("is_nullable", "varchar"),
+    ];
+    for (run, key, with_databases) in [
+        ("0b9c6a1e-0000-4000-8000-000000000033", "ms", true),
+        (
+            "0b9c6a1e-0000-4000-8000-000000000034",
+            "ms__dmbdagencias",
+            false,
+        ),
+    ] {
+        let mut statements = vec![read("listing", &columns, 100)];
+        if with_databases {
+            statements.push(read("databases", &[("name", "varchar")], 100));
+        }
+        let b = Bundle {
+            job_id: run.into(),
+            kind: "tables".into(),
+            dataset: None,
+            cut: None,
+            run_id: None,
+            run_seq: None,
+            catalog_commit: None,
+            statements,
+            ..bundle()
+        };
+        sqlx::query(
+            "INSERT INTO quality.job_bundles (run, kind, digest, bundle, asked_by, source)
+             VALUES ($1, 'tables', $2, $3, 'runner', $4)",
+        )
+        .bind(run)
+        .bind(b.digest())
+        .bind(bundle::sign(&Plain, &b))
+        .bind(key)
+        .execute(&app)
+        .await
+        .unwrap();
+        let mut done = vec![json!({ "id": "listing", "state": "done", "rows": [
+            ["dbo", "Asesores", "codigo", "varchar", "NO"]
+        ]})];
+        if with_databases {
+            done.push(json!({ "id": "databases", "state": "done", "rows": [
+                ["DMBdAgencias"], ["DMTransaccional"]
+            ]}));
+        }
+        let report = json!({ "digest": b.digest(), "state": "done", "statements": done });
+        let req = Request::post(format!("/internal/quality/v1/runs/{run}/report"))
+            .header("content-type", "application/json")
+            .header("authorization", "Bearer token-runner")
+            .body(Body::from(report.to_string()))
+            .unwrap();
+        let res = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NO_CONTENT, "{key}");
+    }
+    let databases: Value =
+        sqlx::query_scalar("SELECT databases FROM quality.source_databases WHERE source = 'ms'")
+            .fetch_one(&app)
+            .await
+            .unwrap();
+    assert_eq!(databases, json!(["DMBdAgencias", "DMTransaccional"]));
+    let other: Value = sqlx::query_scalar(
+        "SELECT tables FROM quality.catalog_tables WHERE key = 'ms__dmbdagencias'",
+    )
+    .fetch_one(&app)
+    .await
+    .unwrap();
+    assert_eq!(other[0]["name"], "Asesores");
+    let own: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM quality.source_tables WHERE source = 'ms'")
+            .fetch_one(&app)
+            .await
+            .unwrap();
+    assert_eq!(own, 1, "its own database's listing, apart");
 }
 
 /// Ruling 76: every index table the report reads back is written, each

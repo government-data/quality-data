@@ -164,6 +164,47 @@
   font-size: 0.75rem;
 }
 
+/* A dataset's properties: origin, ETL and lake side by side (decision 0108). */
+.qd-props {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.qd-props h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.85rem;
+  color: var(--color-muted);
+  text-transform: uppercase;
+}
+
+.qd-props dl {
+  margin: 0;
+}
+
+.qd-prop {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+
+.qd-prop dt {
+  color: var(--color-muted);
+}
+
+.qd-prop dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A server's source name beside its host (decision 0108). */
+.qd-tree-aside {
+  margin-left: var(--space-2);
+  font-size: 0.75rem;
+}
+
 .qd-cut-manifest {
   max-width: 14rem;
   overflow: hidden;

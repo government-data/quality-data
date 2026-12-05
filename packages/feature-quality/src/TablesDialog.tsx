@@ -23,7 +23,10 @@ export const TablesDialog: Component<{
   onPick: (table: string) => void;
   onClose: () => void;
 }> = (props) => {
-  const [listing, { refetch }] = createResource(() => props.source, sourcesApi.tables);
+  const [listing, { refetch }] = createResource(
+    () => props.source,
+    (name) => sourcesApi.tables(name),
+  );
   const [query, setQuery] = createSignal("");
   const [refused, setRefused] = createSignal(false);
   let since = Date.now();

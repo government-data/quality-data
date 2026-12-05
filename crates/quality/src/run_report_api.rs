@@ -24,6 +24,9 @@ use crate::machine_tokens::MachineTokens;
 const INDEX_SUMMARY: &str = "index_run_summary";
 /// The statement whose rows are a `tables` run's listing.
 const LISTING: &str = "listing";
+/// The statement of a source's own listing that names the databases its
+/// login may read (`quality-jobs`' `tables::DATABASES`, decision 0108).
+const DATABASES: &str = "databases";
 
 /// What a job runner reports of a run.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -276,21 +279,40 @@ async fn listed(
     let rows = rows_of(r, LISTING)
         .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "listing_missing"))?;
     let listing = crate::source_tables::listing_from_rows(source, rows);
-    let driver: Option<String> =
-        sqlx::query_scalar("SELECT driver FROM quality.sources WHERE name = $1")
-            .bind(source)
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(internal)?;
-    let Some(driver) = driver else {
+    // The job's source is a catalog's key (decision 0108): the source's own
+    // database, or another database of its server.
+    let target: Option<(String, String, bool)> = sqlx::query_as(
+        "SELECT s.name, s.driver, true FROM quality.sources s WHERE s.name = $1
+         UNION ALL
+         SELECT s.name, s.driver, false FROM quality.source_catalogs c
+           JOIN quality.sources s ON s.name = c.source WHERE c.key = $1
+         LIMIT 1",
+    )
+    .bind(source)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(internal)?;
+    let Some((owner, driver, own)) = target else {
         return Ok(());
     };
     if !listing.is_valid(&driver) {
         return Err(refused(StatusCode::UNPROCESSABLE_ENTITY, "listing_invalid"));
     }
-    crate::source_tables::store_run(tx, job, &listing)
+    crate::source_tables::store_run(tx, job, &listing, own)
         .await
-        .map_err(internal)
+        .map_err(internal)?;
+    // The databases its login may read, found with the source's own listing.
+    if let Some(found) = rows_of(r, DATABASES) {
+        let mut names: Vec<String> = found
+            .iter()
+            .filter_map(|row| row.first().and_then(Value::as_str).map(str::to_string))
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        crate::source_tables::store_databases(tx, &owner, &names)
+            .await
+            .map_err(internal)?;
+    }
+    Ok(())
 }
 
 /// The index from the run's read-back rows (ruling 76): its summary and

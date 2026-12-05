@@ -10,15 +10,23 @@ import { QualityError, type RecordsAsk } from "./api";
 export type Mode = "first" | "last" | "all";
 
 /** What `mode` asks of `table`: page `page` (from 0); the last ones need `order`. */
-export function askFor(table: string, mode: Mode, order: string, page: number): RecordsAsk {
+export function askFor(
+  table: string,
+  mode: Mode,
+  order: string,
+  page: number,
+  database?: string,
+): RecordsAsk {
   const by = order || null;
+  // Another database of the source's server (decision 0108); none: its own.
+  const db = database ? { database } : {};
   switch (mode) {
     case "first":
-      return { table, order: by, descending: false, page: 0 };
+      return { table, order: by, descending: false, page: 0, ...db };
     case "last":
-      return { table, order: by, descending: true, page: 0 };
+      return { table, order: by, descending: true, page: 0, ...db };
     case "all":
-      return { table, order: by, descending: false, page };
+      return { table, order: by, descending: false, page, ...db };
   }
 }
 

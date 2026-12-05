@@ -335,13 +335,24 @@ pub async fn source_columns(
         .from
         .as_ref()
         .ok_or(FactsError::Refused("mapping_has_no_source"))?;
+    // A full name's database is read by its own catalog (decision 0108):
+    // the source's, or another database's once opened or mapped.
+    let key = crate::source_catalog::key_of(pool, &from.value.source, from.value.database(), false)
+        .await
+        .map_err(|e| FactsError::Failed(e.to_string()))?
+        .ok_or(FactsError::Refused("source_database_not_listed"))?;
     let (schema, table) = from.value.schema_and_table();
     let tables: Option<sqlx::types::Json<Vec<crate::source_tables::SourceTable>>> =
-        sqlx::query_scalar("SELECT tables FROM quality.source_tables WHERE source = $1")
-            .bind(&from.value.source)
-            .fetch_optional(pool)
-            .await
-            .map_err(|e| FactsError::Failed(e.to_string()))?;
+        sqlx::query_scalar(
+            "SELECT tables FROM quality.source_tables WHERE source = $1
+         UNION ALL
+         SELECT tables FROM quality.catalog_tables WHERE key = $1
+         LIMIT 1",
+        )
+        .bind(&key)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| FactsError::Failed(e.to_string()))?;
     let tables = tables.ok_or(FactsError::Refused("source_not_listed"))?.0;
     let found = tables
         .into_iter()

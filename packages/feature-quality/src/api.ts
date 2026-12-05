@@ -20,6 +20,7 @@ export type DeclaredSource = components["schemas"]["DeclaredView"];
 export type Refusal = components["schemas"]["Refusal"];
 export type MapOut = components["schemas"]["MapOut"];
 export type ListingView = components["schemas"]["ListingView"];
+export type DatabaseView = components["schemas"]["DatabaseView"];
 export type SourceTable = components["schemas"]["SourceTable"];
 export type SourceColumn = components["schemas"]["SourceColumn"];
 
@@ -27,15 +28,27 @@ export const sourcesApi = {
   drivers: () => done(api.GET("/quality/drivers")),
   list: () => done(api.GET("/quality/sources")),
   declared: () => done(api.GET("/quality/declared-sources")),
+  /** Its server's databases: its own, those its login may read, those opened (0108). */
+  databases: (name: string) =>
+    done(api.GET("/quality/sources/{name}/databases", { params: { path: { name } } })),
   put: (name: string, body: SourceBody) =>
     done(api.PUT("/quality/sources/{name}", { params: { path: { name } }, body, headers: csrf() })),
   remove: (name: string) =>
     done(api.DELETE("/quality/sources/{name}", { params: { path: { name } }, headers: csrf() })),
-  tables: (name: string) =>
-    done(api.GET("/quality/sources/{name}/tables", { params: { path: { name } } })),
-  listTables: (name: string) =>
+  /** The listing of `database` of its server (decision 0108); none: its own. */
+  tables: (name: string, database?: string) =>
     done(
-      api.POST("/quality/sources/{name}/tables", { params: { path: { name } }, headers: csrf() }),
+      api.GET("/quality/sources/{name}/tables", {
+        params: { path: { name }, query: database ? { database } : {} },
+      }),
+    ),
+  /** Lists it again; another database of its server is opened (its catalog made). */
+  listTables: (name: string, database?: string) =>
+    done(
+      api.POST("/quality/sources/{name}/tables", {
+        params: { path: { name }, query: database ? { database } : {} },
+        headers: csrf(),
+      }),
     ),
   map: (name: string, table: string, dataset: string) =>
     done(

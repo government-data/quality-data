@@ -18,6 +18,14 @@ describe("askFor", () => {
     expect(askFor("dbo.t", "all", "id", 3)).toMatchObject({ descending: false, page: 3 });
   });
 
+  it("names another database of the source's server (decision 0108)", () => {
+    expect(askFor("dbo.Asesores", "first", "", 0, "DMBdAgencias")).toMatchObject({
+      table: "dbo.Asesores",
+      database: "DMBdAgencias",
+    });
+    expect(askFor("dbo.t", "first", "", 0)).not.toHaveProperty("database");
+  });
+
   it("needs a column for the last ones, and names a refusal", () => {
     expect(ready("last", "")).toBe(false);
     expect(ready("all", "")).toBe(true);

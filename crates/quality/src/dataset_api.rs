@@ -63,11 +63,19 @@ pub struct DatasetOut {
     pub from: Option<DatasetFrom>,
     /// Its table in the lake's `<name>_bronze` namespace.
     pub bronze: Option<String>,
+    /// Its silver table in `<name>_silver`; none when it is read from
+    /// bronze (decision 0061, point 2).
+    pub silver: Option<String>,
+    /// The days before each cut its extraction reads (decision 0100); none
+    /// when it reads the whole table.
+    pub window_days: Option<u32>,
     /// Each field of the mapping and the column it reads.
     pub fields: Vec<FieldColumn>,
     /// Its latest cut's date (`YYYY-MM-DD`); none before its first run
     /// (decision 0049: _no cuts yet_).
     pub last_cut: Option<String>,
+    /// The server its latest cut was read from (decision 0108, point 5).
+    pub last_server: Option<String>,
 }
 
 /// A source's table: the source by name, its schema if the mapping names
@@ -75,6 +83,8 @@ pub struct DatasetOut {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DatasetFrom {
     pub source: String,
+    /// The database a full name gives (`database.schema.table`, 0108).
+    pub database: Option<String>,
     pub schema: Option<String>,
     pub table: String,
 }
@@ -94,14 +104,24 @@ impl DatasetOut {
                 name,
                 from: None,
                 bronze: None,
+                silver: None,
+                window_days: None,
                 fields: Vec::new(),
                 last_cut: None,
+                last_server: None,
             };
         };
+        let silver = crate::layers::silver(&m).map(|(_, table)| table);
+        let window_days = m
+            .from
+            .as_ref()
+            .and_then(|f| f.value.window.as_ref())
+            .map(|w| w.days);
         let from = m.from.map(|f| {
             let (schema, table) = f.value.schema_and_table();
             DatasetFrom {
                 source: f.value.source.clone(),
+                database: f.value.database().map(str::to_string),
                 schema: schema.map(str::to_string),
                 table: table.to_string(),
             }
@@ -118,8 +138,11 @@ impl DatasetOut {
             name,
             from,
             bronze: Some(m.source.value),
+            silver,
+            window_days,
             fields,
             last_cut: None,
+            last_server: None,
         }
     }
 }
@@ -191,6 +214,15 @@ async fn datasets(
     let Ok(last) = last.map(|rows| rows.into_iter().collect::<HashMap<_, _>>()) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
+    let servers: Result<Vec<(String, Option<String>)>, sqlx::Error> = sqlx::query_as(
+        "SELECT DISTINCT ON (dataset) dataset, server FROM quality.cut_origins
+          ORDER BY dataset, cut DESC, read_at DESC",
+    )
+    .fetch_all(&api.pool)
+    .await;
+    let Ok(servers) = servers.map(|rows| rows.into_iter().collect::<HashMap<_, _>>()) else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
     match catalog.mappings().await {
         Ok(mappings) => {
             let seen: Vec<DatasetOut> = mappings
@@ -198,6 +230,7 @@ async fn datasets(
                 .filter(|m| caller.can(action, &format!("{kind}/{}", m.dataset)))
                 .map(|m| DatasetOut {
                     last_cut: last.get(&m.dataset).cloned(),
+                    last_server: servers.get(&m.dataset).cloned().flatten(),
                     ..DatasetOut::read(m.dataset, &m.yaml)
                 })
                 .collect();

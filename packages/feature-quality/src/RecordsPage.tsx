@@ -225,10 +225,19 @@ const Result: Component<{
  * personal data, every read with values audited by the API.
  */
 export const RecordsPage: Component = () => {
-  const [search] = useSearchParams<{ source?: string; schema?: string; table?: string }>();
+  const [search] = useSearchParams<{
+    source?: string;
+    database?: string;
+    schema?: string;
+    table?: string;
+  }>();
   const source = () => search.source ?? "";
   const table = () => `${search.schema ?? ""}.${search.table ?? ""}`;
-  const [listing] = createResource(source, (s) => sourcesApi.tables(s));
+  // A table of another database of the source's server (decision 0108).
+  const [listing] = createResource(
+    () => ({ source: source(), database: search.database }),
+    (at) => sourcesApi.tables(at.source, at.database),
+  );
   const columns = () =>
     listing()
       ?.tables.find((x) => x.schema === search.schema && x.name === search.table)
@@ -239,7 +248,7 @@ export const RecordsPage: Component = () => {
   const { shown, read, showWhole, mask } = createRead(source);
   const readAt = (at: number) => {
     setPage(at);
-    void read(askFor(table(), mode(), order(), at));
+    void read(askFor(table(), mode(), order(), at, search.database));
   };
   const done = () => {
     const s = shown();

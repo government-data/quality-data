@@ -3,6 +3,7 @@ import { Modal, toast } from "@knime-orchestador/feature-kit/ui";
 import { QualityError, sourcesApi } from "./api";
 import { t } from "./i18n";
 import { watchMap } from "./mapWatch";
+import { datasetName } from "./explorer";
 import { validName } from "./sources";
 
 /** One to three parts, as a mapping's `from.table` takes them. */
@@ -17,7 +18,10 @@ export const MapDialog: Component<{ source: string; table?: string; onClose: () 
   props,
 ) => {
   const [table, setTable] = createSignal(props.table ?? "");
-  const [dataset, setDataset] = createSignal("");
+  // Named as its table, words apart by `_` (decision 0108); the person may change it.
+  const [dataset, setDataset] = createSignal(
+    props.table ? datasetName(props.table.split(".").pop() ?? "") : "",
+  );
   const [refused, setRefused] = createSignal<string>();
   const ready = () => TABLE.test(table()) && validName(dataset());
 

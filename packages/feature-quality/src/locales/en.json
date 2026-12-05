@@ -122,7 +122,9 @@
       "refresh": "Refresh",
       "refused": "The tables could not be asked for again."
     },
-    "link": "Link a database"
+    "link": "Link a database",
+    "unverified": "Tables its datasets read, not checked until its credentials are written.",
+    "notListed": "not listed"
   },
   "cron": {
     "daily": "Every day at {{time}}",
@@ -629,7 +631,6 @@
     "title": "Explorer",
     "filter": "Filter by schema, table or column",
     "lake": "Lake",
-    "listAgain": "List again",
     "map": "Map this table",
     "mark": {
       "unread": "not read",
@@ -667,7 +668,20 @@
       "inSource": "In the source {{source}}",
       "inLake": "In the lake",
       "notListed": "The last listing does not have this table.",
-      "noDataset": "No dataset reads this table. Its columns, as the catalog gives them:"
+      "noDataset": "No dataset reads this table. Its columns, as the catalog gives them:",
+      "origin": "Origin",
+      "source": "Source",
+      "server": "Server",
+      "table": "Table",
+      "columns": "Columns",
+      "etl": "ETL",
+      "schedule": "Schedule",
+      "window": "Window",
+      "days": "{{days}} days before each cut",
+      "wholeTable": "The whole table",
+      "lastRun": "Last run",
+      "noRun": "No cuts yet",
+      "lake": "Lake"
     },
     "review": "Review in Drafts",
     "removeSchedule": "Remove the schedule {{what}}",
@@ -679,13 +693,13 @@
       "evaluating": "{{dataset}}: evaluating the rules on the data (since {{since}})."
     },
     "add": "Add",
-    "lakeOwn": "The lake's own tables",
     "cutsMenu": "Cuts…",
     "schedulesMenu": "Schedules…",
     "runsOf": "Runs of {{dataset}}",
     "more": "More actions",
     "noDerived": "No derived fields.",
-    "addDerived": "Add one in the global rules"
+    "addDerived": "Add one in the global rules",
+    "noSource": "No source"
   },
   "split": {
     "action": "Split by field",

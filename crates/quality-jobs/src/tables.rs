@@ -17,8 +17,22 @@ pub const MAX_LISTING_ROWS: u64 = 1_000_000;
 /// The id of the statement whose rows are the listing.
 pub const LISTING: &str = "listing";
 
-/// The listing's bundle for `source`, its system schemas left out.
-pub fn tables(job: &Job<'_>, source: &str, system: &[&str]) -> Result<Bundle, CompileError> {
+/// The id of the statement whose rows are the databases the source's login
+/// may read (decision 0108), with a SQL Server source's own listing.
+pub(crate) const DATABASES: &str = "databases";
+
+/// The most databases a listing names.
+pub(crate) const MAX_DATABASES: u64 = 10_000;
+
+/// The listing's bundle for the catalog `source` (a source's, or a key of
+/// another database's), its system schemas left out; with `databases`, the
+/// databases its login may read too.
+pub fn tables(
+    job: &Job<'_>,
+    source: &str,
+    system: &[&str],
+    databases: bool,
+) -> Result<Bundle, CompileError> {
     let mut steps = Steps::default();
     let text = |n: &str| (n.to_string(), "varchar".to_string());
     steps.job_read(
@@ -36,6 +50,17 @@ pub fn tables(job: &Job<'_>, source: &str, system: &[&str]) -> Result<Bundle, Co
         },
     );
     steps.source_reads_last();
+    if databases {
+        steps.job_read(
+            DATABASES.into(),
+            trino::source_databases(source)?,
+            Expect::Rows {
+                columns: vec![text("name")],
+                max_rows: MAX_DATABASES,
+            },
+        );
+        steps.source_reads_last();
+    }
     Ok(job.bundle(steps))
 }
 
@@ -55,7 +80,8 @@ mod tests {
             run_seq: None,
             catalog_commit: None,
         };
-        let b = tables(&job, "core", &["pg_catalog"]).unwrap();
+        let b = tables(&job, "core", &["pg_catalog"], false).unwrap();
+        assert_eq!(b.statements.len(), 1);
         assert!(b.well_formed());
         let s = &b.statements[0];
         assert_eq!(
@@ -68,6 +94,21 @@ mod tests {
         assert!(s
             .sql
             .contains("NOT IN ('information_schema', 'pg_catalog')"));
-        assert!(tables(&job, "x\"y", &[]).is_err() || tables(&job, "x\u{0}", &[]).is_err());
+        assert!(
+            tables(&job, "x\"y", &[], false).is_err()
+                || tables(&job, "x\u{0}", &[], false).is_err()
+        );
+        // Decision 0108: a SQL Server source's own listing names its login's databases.
+        let ms = tables(&job, "sqlserver_transaccional", &["sys"], true).unwrap();
+        assert!(ms.well_formed());
+        let d = &ms.statements[1];
+        assert_eq!(
+            (d.id.as_str(), d.run_as, d.reads_source),
+            (DATABASES, RunAs::Job, true)
+        );
+        assert!(d
+            .sql
+            .contains("\"src_sqlserver_transaccional\".\"system\".\"query\""));
+        assert!(d.sql.contains("HAS_DBACCESS(name) = 1"));
     }
 }

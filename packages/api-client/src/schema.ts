@@ -825,6 +825,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{name}/databases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The databases of the source's server: its own, those its login may
+         *     read as its last listing found them, and those opened or mapped.
+         */
+        get: operations["quality_source_databases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{name}/maps": {
         parameters: {
             query?: never;
@@ -1169,11 +1189,21 @@ export interface components {
             /** @description `extracting`, `evaluating`, `done` or `failed`. */
             state: string;
         };
+        /** @description A database of a source's server, as the explorer shows it. */
+        DatabaseView: {
+            name: string;
+            /** @description Opened or mapped: it has a catalog and a listing of its own. */
+            opened: boolean;
+            /** @description The source's own database (its `database` field). */
+            own: boolean;
+        };
         /**
          * @description A source's table: the source by name, its schema if the mapping names
          *     one, and the table.
          */
         DatasetFrom: {
+            /** @description The database a full name gives (`database.schema.table`, 0108). */
+            database?: string | null;
             schema?: string | null;
             source: string;
             table: string;
@@ -1193,7 +1223,20 @@ export interface components {
              *     (decision 0049: _no cuts yet_).
              */
             last_cut?: string | null;
+            /** @description The server its latest cut was read from (decision 0108, point 5). */
+            last_server?: string | null;
             name: string;
+            /**
+             * @description Its silver table in `<name>_silver`; none when it is read from
+             *     bronze (decision 0061, point 2).
+             */
+            silver?: string | null;
+            /**
+             * Format: int32
+             * @description The days before each cut its extraction reads (decision 0100); none
+             *     when it reads the whole table.
+             */
+            window_days?: number | null;
         };
         /**
          * @description A source a configuration release declares and no one has saved yet
@@ -1500,6 +1543,11 @@ export interface components {
          *     first), else as the engine gives them.
          */
         RecordsAsk: {
+            /**
+             * @description Another database of the source's server, whose listing names the
+             *     table (decision 0108); none: the source's own.
+             */
+            database?: string | null;
             descending?: boolean;
             order?: string | null;
             /** Format: int32 */
@@ -4687,6 +4735,50 @@ export interface operations {
             };
         };
     };
+    quality_source_databases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its server's databases, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatabaseView"][];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not view this source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_map_table: {
         parameters: {
             query?: never;
@@ -4923,7 +5015,10 @@ export interface operations {
     };
     quality_source_tables: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A database of the source's server other than its own. */
+                database?: string;
+            };
             header?: never;
             path: {
                 /** @description The source's name */
@@ -4967,7 +5062,10 @@ export interface operations {
     };
     quality_list_source_tables: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description A database of the source's server other than its own. */
+                database?: string;
+            };
             header?: never;
             path: {
                 /** @description The source's name */

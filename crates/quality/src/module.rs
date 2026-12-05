@@ -194,7 +194,11 @@ impl Module for QualityModule {
     fn migrations(&self) -> Vec<Migration> {
         // One baseline when the module left the core (decision 0107); each
         // migration after it only adds (`cargo xtask migrations`).
-        vec![migration!("0001_baseline")]
+        vec![
+            migration!("0001_baseline"),
+            migration!("0002_source_databases"),
+            migration!("0003_cut_origins"),
+        ]
     }
 
     /// Its jobs and schedules, counted on the pool its routes use.

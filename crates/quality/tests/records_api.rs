@@ -155,6 +155,8 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
         "ALTER TABLE quality.source_records OWNER TO app",
         "INSERT INTO quality.sources (name, driver, fields, secrets)
          VALUES ('core', 'sqlserver', '{}', '{}')",

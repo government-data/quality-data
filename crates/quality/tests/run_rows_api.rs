@@ -306,6 +306,8 @@ async fn a_records_runs_page_is_kept_for_its_job() {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
         "ALTER TABLE quality.source_records OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
@@ -427,6 +429,8 @@ async fn a_map_runs_profile_becomes_its_datasets_proposal() {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();

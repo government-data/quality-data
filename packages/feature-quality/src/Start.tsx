@@ -11,9 +11,7 @@ export const Start: Component = () => {
   const [who] = createResource(() => me().catch(() => undefined));
   return (
     <Show when={!who.loading}>
-      <Navigate
-        href={may(who(), "quality:ViewRules") ? "/quality/rules" : "/quality/sources"}
-      />
+      <Navigate href={may(who(), "quality:ViewRules") ? "/quality/rules" : "/quality/sources"} />
     </Show>
   );
 };

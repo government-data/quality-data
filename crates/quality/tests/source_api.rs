@@ -118,8 +118,12 @@ async fn fixture(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
+        "ALTER TABLE quality.source_databases OWNER TO app",
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.cut_origins OWNER TO app",
         "GRANT SELECT ON quality.run_summary TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
@@ -406,6 +410,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/schedules/{id}",
             "/quality/sources",
             "/quality/sources/{name}",
+            "/quality/sources/{name}/databases",
             "/quality/sources/{name}/maps",
             "/quality/sources/{name}/records",
             "/quality/sources/{name}/records/{job}",

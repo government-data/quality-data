@@ -235,6 +235,7 @@ async fn an_open_console_run_gets_its_askers_datasets() {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.jobs OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }

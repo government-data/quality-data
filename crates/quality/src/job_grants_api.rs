@@ -23,7 +23,8 @@ use sqlx::PgPool;
 
 use crate::advisor_grants::{AdvisorDataset, Advisors};
 use crate::job_grants::{
-    console_grants, is_name, job_grants, lookup_grants, ConsoleRun, DatasetJobs, Grant,
+    catalog_grants, console_grants, is_name, job_grants, lookup_grants, ConsoleRun, DatasetJobs,
+    Grant,
 };
 use crate::layers;
 use crate::machine_tokens::MachineTokens;
@@ -46,6 +47,31 @@ struct GrantsApi {
     people: Option<Arc<dyn Grantees>>,
     /// Where the open console runs are read (ruling 84).
     consoles: Option<PgPool>,
+}
+
+/// The grants of the catalogs of databases opened and read by no dataset
+/// yet (decision 0108), so their listing's user reads them.
+async fn opened_catalogs(
+    pool: &PgPool,
+    datasets: &[DatasetJobs],
+) -> Result<Vec<Grant>, (StatusCode, Json<serde_json::Value>)> {
+    let read: BTreeSet<&str> = datasets
+        .iter()
+        .flat_map(|d| d.sources.iter().map(String::as_str))
+        .collect();
+    let opened: Vec<String> =
+        sqlx::query_scalar("SELECT key FROM quality.source_catalogs ORDER BY key")
+            .fetch_all(pool)
+            .await
+            .map_err(|e| {
+                tracing::error!("job grants: the source's catalogs: {e}");
+                refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+            })?;
+    let opened: Vec<String> = opened
+        .into_iter()
+        .filter(|k| !read.contains(k.as_str()))
+        .collect();
+    Ok(catalog_grants(&opened))
 }
 
 /// `GET /internal/quality/v1/job-grants`, the job users' grants only.
@@ -164,20 +190,36 @@ async fn grants_of(
         if let Some(d) = advisor_dataset(&m.dataset, &mapping) {
             advisors.datasets.push(d);
         }
+        // A dataset reading another database of its source's server reads
+        // that database's catalog, by its key (decision 0108).
+        let mut sources = Vec::new();
+        if let Some(f) = mapping.from.as_ref() {
+            let key = match &api.consoles {
+                Some(pool) => {
+                    crate::source_catalog::key_of(pool, &f.value.source, f.value.database(), false)
+                        .await
+                        .map_err(|e| {
+                            tracing::error!("job grants: the source's catalogs: {e}");
+                            refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+                        })?
+                }
+                None => Some(f.value.source.clone()),
+            };
+            sources.extend(key);
+        }
         datasets.push(DatasetJobs {
             dataset: m.dataset,
-            sources: mapping
-                .from
-                .as_ref()
-                .map(|f| f.value.source.clone())
-                .into_iter()
-                .collect(),
+            sources,
             references: references.into_iter().collect(),
             directory: crate::advisor_links::is_directory(&mapping),
             table: Some(mapping.source.value),
         });
     }
     let mut grants = job_grants(&datasets);
+    // The databases opened and not read by any dataset yet, to list them.
+    if let Some(pool) = &api.consoles {
+        grants.extend(opened_catalogs(pool, &datasets).await?);
+    }
     if let Some(people) = &api.people {
         let names: Vec<String> = datasets.iter().map(|d| d.dataset.clone()).collect();
         if let Some(pool) = &api.consoles {

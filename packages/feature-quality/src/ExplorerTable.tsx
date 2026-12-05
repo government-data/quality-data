@@ -62,6 +62,8 @@ const LoadingMark: Component<{ source?: string; table: TableNode }> = (props) =>
 export const ExplorerTable: Component<{
   /** None for the lake. */
   source?: string;
+  /** Another database of the source's server (decision 0108); none: its own. */
+  database?: string;
   table: TableNode;
   datasets: DatasetOut[];
   hidden?: boolean;
@@ -106,6 +108,7 @@ export const ExplorerTable: Component<{
               class="qd-link qd-tree-goto"
               href={`/quality/records?${new URLSearchParams({
                 source: props.source ?? "",
+                ...(props.database ? { database: props.database } : {}),
                 schema: props.table.schema,
                 table: props.table.name,
               }).toString()}`}

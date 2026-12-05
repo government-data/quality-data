@@ -7,7 +7,14 @@ import { bronzeOf, queryMenu } from "./Console";
 import { deleteMenu } from "./DeleteDialog";
 import { Branch } from "./Branch";
 import { qualityDashboard } from "./biLink";
-import { columnsOf, datasetTable, matches, readsWhat, type TableNode } from "./explorer";
+import {
+  columnsOf,
+  datasetTable,
+  matches,
+  propertiesPath,
+  readsWhat,
+  type TableNode,
+} from "./explorer";
 import {
   biOpens,
   datasetPlace,
@@ -144,6 +151,23 @@ export function datasetMenu(
           },
         ]
       : []),
+    // Its table's properties: origin, ETL and lake (decision 0108).
+    ...(dataset.from
+      ? [
+          {
+            label: t("quality:explorer.props.open"),
+            run: () =>
+              go(
+                propertiesPath({
+                  source: dataset.from!.source,
+                  database: dataset.from!.database ?? undefined,
+                  schema: dataset.from!.schema ?? "",
+                  table: dataset.from!.table,
+                }),
+              ),
+          },
+        ]
+      : []),
     {
       label: t("quality:explorer.datasetRules", { dataset: name }),
       run: () => go(`/quality/rules?${new URLSearchParams({ dataset: name }).toString()}`),
@@ -174,11 +198,9 @@ export const DatasetBranch: Component<{
     run: may(me(), RUN_PIPELINE),
     dashboard: may(me(), "quality:ViewResults") ? bi() : undefined,
   });
-  // The source's table, said when its name is not the dataset's.
-  const tableName = () => {
-    const table = props.dataset.from?.table;
-    return table && table.toLowerCase() !== props.dataset.name.toLowerCase() ? table : undefined;
-  };
+  // In its source's tree the node is the source's table, by its own name
+  // (decision 0108); the dataset's name is in its properties.
+  const shown = () => (props.inPlace && props.dataset.from?.table) || props.dataset.name;
   const asked = () => revealed()?.name === props.dataset.name;
   createEffect(() => {
     if (!asked()) return;
@@ -208,16 +230,11 @@ export const DatasetBranch: Component<{
           >
             ▤
           </A>{" "}
-          <span class="qd-mono">◆ {props.dataset.name}</span>{" "}
-          <Show
-            when={props.inPlace}
-            fallback={
-              <small class="qd-hint">
-                {t("quality:explorer.reads", { what: readsWhat(props.dataset) })}
-              </small>
-            }
-          >
-            <Show when={tableName()}>{(table) => <small class="qd-hint">({table()})</small>}</Show>
+          <span class="qd-mono">◆ {shown()}</span>{" "}
+          <Show when={!props.inPlace}>
+            <small class="qd-hint">
+              {t("quality:explorer.reads", { what: readsWhat(props.dataset) })}
+            </small>
           </Show>{" "}
           <Show when={!props.dataset.last_cut}>
             <small class="qd-mark qd-mark--unread">{t("quality:explorer.noCuts")}</small>
