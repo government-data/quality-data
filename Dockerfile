@@ -11,6 +11,9 @@ ARG APP_VERSION=""
 ARG APP_COMMIT=""
 ENV APP_VERSION=$APP_VERSION APP_COMMIT=$APP_COMMIT
 RUN pnpm run build
+# Readable by the runtime's non-root user, whatever the checkout's modes
+# (a 0640 icon.svg was served as index.html).
+RUN chmod -R a+rX /app/apps/web/dist
 
 FROM rust:1.90-bookworm AS builder
 WORKDIR /app
