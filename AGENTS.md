@@ -1,7 +1,7 @@
 # AGENTS.md
 
 Instructions for coding agents working in this repository
-(`government-data/quality`). It started on 2026-12-04 as a copy of the
+(`government-data/quality-data`). It started on 2026-12-04 as a copy of the
 core's, with what was not data quality removed (core decision 0107).
 
 ## What this is

@@ -13,7 +13,7 @@ edition = "2021"
 rust-version = "1.90"
 license = "MIT"
 authors = ["quality-data"]
-repository = "https://github.com/government-data/quality"
+repository = "https://github.com/government-data/quality-data"
 
 # Centralized dependency versions. Members reference these with
 # `some-dep.workspace = true` so the whole monorepo stays on one version.
