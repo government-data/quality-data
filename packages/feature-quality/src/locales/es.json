@@ -194,7 +194,8 @@
       "source_version_missing": "no se leyó la versión de la fuente antes de extraer; corre el corte de nuevo",
       "mapping_has_no_source": "el mapeo no dice de qué tabla leer",
       "version_column_not_listed": "la fuente no lista la columna de versión de la carga",
-      "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente"
+      "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente",
+      "type_mismatch": "el tipo de una columna de la fuente no es con el que se hizo su bronze (la fuente lo cambió); el log de la ejecución en el orquestador nombra la columna"
     }
   },
   "schedules": {
