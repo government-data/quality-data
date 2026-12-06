@@ -684,6 +684,8 @@
       "inSource": "In the source {{source}}",
       "inLake": "In the lake",
       "notListed": "The last listing does not have this table.",
+      "noAccess": "You have no access to this table nor to a dataset that reads it.",
+      "sourceHidden": "You may not read the source {{source}}: these are the columns its datasets read, without types.",
       "noDataset": "No dataset reads this table. Its columns, as the catalog gives them:",
       "origin": "Origin",
       "source": "Source",

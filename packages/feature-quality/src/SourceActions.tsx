@@ -35,7 +35,8 @@ export const NewSource: Component<{
   onSaved: (name: string) => void;
 }> = (props) => {
   const [open, setOpen] = createSignal(false);
-  const [drivers] = createResource(loadDrivers);
+  // Asked only of whoever may link a source.
+  const [drivers] = createResource(() => props.manages || undefined, loadDrivers);
   const [campaigns, setCampaigns] = createSignal(false);
   const items = (): MenuItem[] => [
     ...(props.manages && drivers()
@@ -119,7 +120,11 @@ export function declaredMenu(source: DeclaredSource, onChanged: () => void): Men
 
 /** The source's form and its deletion, opened from its menu; once in the explorer. */
 export const SourceActionsHost: Component = () => {
-  const [drivers] = createResource(loadDrivers);
+  // Asked when a source's form opens (whoever may change sources).
+  const [drivers] = createResource(
+    () => (editing() || completing() ? true : undefined),
+    loadDrivers,
+  );
   const remove = async () => {
     const d = deleting();
     setDeleting(undefined);

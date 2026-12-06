@@ -28,6 +28,11 @@ export interface TableNode {
   /** The datasets that read it. */
   datasets: string[];
   mark: Mark;
+  /**
+   * Its columns are not known (its source not listed, or not to be read by
+   * this person): those its datasets' fields read, with no type.
+   */
+  unknown?: boolean;
 }
 
 export interface SchemaNode {
@@ -359,9 +364,10 @@ export function withDatasets(
     .map((d) => ({
       schema: d.from!.schema ?? "",
       name: d.from!.table,
-      columns: [],
+      columns: d.fields.map((f) => ({ name: f.column, data_type: "" })),
       datasets: [d.name],
       mark: "read",
+      unknown: true,
     }));
   if (!missing.length) return schemas;
   const tables = schemas.flatMap((s) => s.tables.map((t) => ({ ...t })));
@@ -369,8 +375,15 @@ export function withDatasets(
     const twin = tables.find(
       (t) => same(t.schema, m.schema) && same(t.name, m.name) && t.mark !== "gone",
     );
-    if (twin) twin.datasets = [...twin.datasets, ...m.datasets];
-    else tables.push(m);
+    if (!twin) {
+      tables.push(m);
+      continue;
+    }
+    twin.datasets = [...twin.datasets, ...m.datasets];
+    if (twin.unknown) {
+      const more = m.columns.filter((c) => !twin.columns.some((k) => same(k.name, c.name)));
+      twin.columns = [...twin.columns, ...more];
+    }
   }
   return bySchema(tables);
 }
