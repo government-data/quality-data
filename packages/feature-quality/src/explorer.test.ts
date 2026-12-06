@@ -287,9 +287,29 @@ describe("withDatasets", () => {
       {
         name: "public",
         tables: [
-          { schema: "public", name: "loans", columns: [], datasets: ["loans"], mark: "read" },
+          {
+            schema: "public",
+            name: "loans",
+            columns: [
+              { name: "ID", data_type: "" },
+              { name: "amount", data_type: "" },
+              { name: "branch_code", data_type: "" },
+            ],
+            datasets: ["loans"],
+            mark: "read",
+            unknown: true,
+          },
         ],
       },
+    ]);
+  });
+  it("marks no column of a table it cannot see gone: its fields' columns, untyped", () => {
+    const [schema] = withDatasets(sourceSchemas("core", unlisted, [loans]), "core", [loans]);
+    const { columns } = columnsOf(schema!.tables[0]!, loans, undefined);
+    expect(columns.map((c) => [c.name, c.mark, c.dataType])).toEqual([
+      ["ID", "read", ""],
+      ["amount", "read", ""],
+      ["branch_code", "read", ""],
     ]);
   });
   it("leaves a listed dataset where the listing has it, and others' datasets out", () => {

@@ -6,6 +6,7 @@ import { A, useSearchParams } from "@solidjs/router";
 import {
   lakeApi,
   may,
+  QualityError,
   rulesApi,
   sourcesApi,
   type DatasetOut,
@@ -71,7 +72,7 @@ const DatasetColumnsTable: Component<{
                     </small>
                   </Show>
                 </td>
-                <td class="qd-mono qd-hint">{c.dataType ?? "—"}</td>
+                <td class="qd-mono qd-hint">{c.dataType || "—"}</td>
                 <td class="qd-mono">{c.fields.join(", ") || "—"}</td>
                 <td>
                   <Show when={c.gap}>
@@ -150,7 +151,7 @@ const DatasetProperties: Component<{
               )}
             </span>
           </Prop>
-          <Prop name={t("quality:explorer.props.columns")}>{props.table.columns.length}</Prop>
+          <Prop name={t("quality:explorer.props.columns")}>{columnCount(props.table)}</Prop>
         </dl>
       </section>
       <section>
@@ -232,13 +233,39 @@ const DatasetProperties: Component<{
   );
 };
 
+/** How many columns the table has; unknown when its source was not read. */
+const columnCount = (table: TableNode) => (table.unknown ? "—" : table.columns.length);
+
+/** Why the table, or its columns' types, are not shown: not listed, or the source not to be read. */
+const Unread: Component<{ found: boolean; hidden: boolean; source?: string }> = (props) => (
+  <>
+    <Show when={!props.found}>
+      <p class="qd-hint">
+        {t(props.hidden ? "quality:explorer.props.noAccess" : "quality:explorer.props.notListed")}
+      </p>
+    </Show>
+    <Show when={props.found && props.hidden}>
+      <p class="qd-hint">
+        {t("quality:explorer.props.sourceHidden", { source: props.source ?? "" })}
+      </p>
+    </Show>
+  </>
+);
+
 /** The table asked, from its source's last listing (or the lake's), and the datasets. */
 async function load(at: { source?: string; database?: string; schema: string; table: string }) {
   // A source a release declares has no listing until its credentials are
   // written (decision 0108): its datasets' tables still have properties.
   const unlisted = { state: "none", tables: [], truncated: false } as unknown as ListingView;
+  // A person who may not read the source sees what its datasets read of it.
+  let hidden = false;
   const [listing, datasets, sources] = await Promise.all([
-    at.source ? sourcesApi.tables(at.source, at.database).catch(() => unlisted) : lakeApi.tables(),
+    at.source
+      ? sourcesApi.tables(at.source, at.database).catch((e: unknown) => {
+          hidden = e instanceof QualityError && e.status === 403;
+          return unlisted;
+        })
+      : lakeApi.tables(),
     rulesApi.datasets(),
     at.source ? sourcesApi.list().catch(() => []) : Promise.resolve([]),
   ]);
@@ -246,7 +273,7 @@ async function load(at: { source?: string; database?: string; schema: string; ta
     ? withDatasets(sourceSchemas(at.source, listing, datasets), at.source, datasets)
     : lakeTables(listing, datasets);
   const source = sources.find((s) => s.name === at.source);
-  return { table: findTable(schemas, at.schema, at.table), datasets, source };
+  return { table: findTable(schemas, at.schema, at.table), datasets, source, hidden };
 }
 
 /**
@@ -297,8 +324,8 @@ export const TablePage: Component = () => {
         </div>
       </header>
       <LoadFailed when={found.error} />
-      <Show when={found() && !found()!.table}>
-        <p class="qd-hint">{t("quality:explorer.props.notListed")}</p>
+      <Show when={found()}>
+        {(f) => <Unread found={!!f().table} hidden={f().hidden} source={search.source} />}
       </Show>
       <Show when={found()?.table}>
         {(table) => (
