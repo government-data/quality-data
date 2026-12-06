@@ -26,6 +26,8 @@ pub struct TestRuleInput<'a> {
     pub silver: TablePath,
     /// The cut's accepted load (`None`: rows from before loads).
     pub load: Option<&'a str>,
+    /// An incremental cut's window across its loads (decision 0109).
+    pub across: Option<crate::Window<'a>>,
     /// The mapping's key fields, which order the records.
     pub key: &'a [String],
     /// Fields shown besides the key and those a rule reads.
@@ -50,6 +52,7 @@ pub fn test_rule(job: &Job<'_>, input: &TestRuleInput<'_>) -> Result<Bundle, Com
         "silver_snapshot",
         &cut,
         input.load,
+        input.across.map(|w| w.silver()),
     )?;
     let mut tables = input.tables.clone();
     for (i, r) in input.references.iter().enumerate() {
@@ -59,6 +62,7 @@ pub fn test_rule(job: &Job<'_>, input: &TestRuleInput<'_>) -> Result<Bundle, Com
             &format!("ref_{i}_snapshot"),
             &cut,
             r.load,
+            r.across.map(|w| w.silver()),
         )?;
         tables
             .get_mut(r.name)
@@ -118,6 +122,7 @@ mod tests {
                 table: "loans".into(),
             },
             load: None,
+            across: None,
             key: &key,
             columns: &[],
             each: 10,
@@ -178,6 +183,7 @@ mod tests {
             name: "advisors",
             silver: silver("advisors_silver", "advisors"),
             load: Some("l-1"),
+            across: None,
         }];
         let input = TestRuleInput {
             rules: &rules,
@@ -185,6 +191,7 @@ mod tests {
             references: &refs,
             silver: silver("loans_silver", "loans"),
             load: None,
+            across: None,
             key: &[],
             columns: &[],
             each: 10,

@@ -237,17 +237,25 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
         parameters: of_cut.clone(),
         setup: None,
     };
-    let mut steps = vec![
-        Step {
-            kind: "prepare".into(),
-            parameters: json!({ "dataset": dataset }),
-            setup: Some(Setup {
-                key: format!("dataset:{dataset}"),
-                fingerprint: columns_fingerprint(mapping),
-            }),
-        },
-        step("extract"),
-    ];
+    let mut steps = vec![Step {
+        kind: "prepare".into(),
+        parameters: json!({ "dataset": dataset }),
+        setup: Some(Setup {
+            key: format!("dataset:{dataset}"),
+            fingerprint: columns_fingerprint(mapping),
+        }),
+    }];
+    // A source's fingerprint per day before an incremental extract that
+    // takes corrections by it, or its change version before a `cdc` one
+    // or an `upsert` by version (decision 0109).
+    let fingerprint = mapping
+        .incremental()
+        .is_some_and(|i| i.corrections == crate::mapping::Corrections::Fingerprint);
+    let versioned = mapping.keyed().is_some_and(|k| k.version.is_some());
+    if fingerprint || versioned || mapping.strategy() == crate::mapping::LoadStrategy::Cdc {
+        steps.push(step(crate::bundle::FINGERPRINT));
+    }
+    steps.push(step("extract"));
     if crate::layers::silver(mapping).is_some() {
         steps.push(step("derive"));
     }
@@ -318,6 +326,34 @@ mod tests {
             steps[1].parameters,
             json!({"dataset": "loans", "cut": "2026-10-31"})
         );
+        // Decision 0109: an incremental load taking corrections by
+        // fingerprint reads the source's days first.
+        let printed = Mapping::parse(
+            "dataset: tx\nsource: tx\nfrom: { source: sqlserver, table: dbo.tx, \
+             window: { field: Day, days: 30 }, \
+             load: { strategy: incremental, corrections: fingerprint } }\nfields:\n  \
+             Day: { column: fecha, type: date }\n",
+        )
+        .unwrap();
+        let kinds: Vec<String> = cut_steps("tx", "2026-12-07", &printed, false)
+            .into_iter()
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(
+            kinds,
+            ["prepare", "fingerprint", "extract", "derive", "evaluate"]
+        );
+        // A `cdc` load reads the source's change version first.
+        let cdc = Mapping::parse(
+            "dataset: tx\nsource: tx\nkey: [Id]\nfrom: { source: sqlserver, table: dbo.tx, \
+             load: { strategy: cdc } }\nfields:\n  Id: { column: id, type: number }\n",
+        )
+        .unwrap();
+        let kinds: Vec<String> = cut_steps("tx", "2026-12-07", &cdc, false)
+            .into_iter()
+            .map(|s| s.kind)
+            .collect();
+        assert_eq!(kinds[1], "fingerprint");
         // Read from bronze (decision 0061, point 2): no silver to derive.
         let bronze_only = Mapping::parse(
             "dataset: loans\nsource: loans\nfields:\n  cut: { column: code, type: text }\n",

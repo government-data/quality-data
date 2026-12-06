@@ -54,6 +54,7 @@ pub fn derive(job: &Job<'_>, input: &DeriveInput<'_>) -> Result<Bundle, CompileE
         BRONZE_PIN,
         &cut,
         Some(input.load),
+        None,
     )?;
     let earlier = trino::load_rows(&input.silver, &cut, input.load)?;
     let after = steps.bare_count(dataset, job.run, "earlier_silver", &earlier)?;

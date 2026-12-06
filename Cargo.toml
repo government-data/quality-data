@@ -13,42 +13,26 @@ edition = "2021"
 rust-version = "1.90"
 license = "MIT"
 authors = ["quality-data"]
-repository = "https://github.com/government-data/core"
+repository = "https://github.com/government-data/quality-data"
 
 # Centralized dependency versions. Members reference these with
 # `some-dep.workspace = true` so the whole monorepo stays on one version.
 [workspace.dependencies]
-# Reading the AWS APIs' XML answers (licensing).
-roxmltree = "0.21"
-# Internal crates, wired as path dependencies. The dependency direction is
-# enforced by which of these each member opts into:
-#   api → application → auth-gateway → domain     (api, auth-gateway → http-kit)
-#   application → contracts                        (its pure types: a lake's grant)
-#   infrastructure → auth-gateway, domain; application (the lake's ports, 0078)
-#   server (composition root) → api, application, infrastructure, contracts, modules
-#   lake-rustfs-admin → contracts                 (a binary of its own, never a
-#                                                   dependency of server: 0078)
-# `auth-gateway` is identity (signing in, sessions, OAuth, the directory); it
-# builds on `domain`'s shared kernel (ids, email, role, repository error, clock).
-# `contracts` is the shared plugin contract; feature modules implement it and are mounted by the server, never depending on one another.
-domain = { path = "crates/domain" }
+# Internal crates, wired as path dependencies. This repository is the
+# quality module alone (core decision 0107): it shares no code with the core
+# and depends on none of its crates; the two meet at run time only (the
+# module's manifest, OIDC, the core's `/v1` API).
+#   quality-server (composition root) → quality, quality-store, contracts, …
+#   quality → contracts, schedule-core, quality-rules, texts, logging
+#   quality-store → contracts                      (PostgreSQL, Dolt, sealing)
+# `contracts` is the module's contract with its composition root.
+contracts = { path = "crates/contracts" }
 schedule-core = { path = "crates/schedule-core" }
-# Identity: signing in and sessions (see the crate docs).
-auth-gateway = { path = "crates/auth-gateway" }
 # The error envelope and request id every HTTP service shares.
 http-kit = { path = "crates/http-kit" }
 # Technical logs (decision 0026): the same flat JSON fields and the
 # redaction layer in every service. A leaf, depending on no crate here.
 logging = { path = "crates/logging" }
-sigv4 = { path = "crates/sigv4" }
-application = { path = "crates/application" }
-infrastructure = { path = "crates/infrastructure" }
-api = { path = "crates/api" }
-contracts = { path = "crates/contracts" }
-# Global secrets and connections, global roles, license usage.
-platform = { path = "crates/platform" }
-# Who can do what: actions, policies and the Actor (ADR 0016).
-iam = { path = "crates/iam" }
 texts = { path = "crates/texts" }
 # The rule language (decisions 0019, 0033), one stage per crate, each pure
 # and depending only on the stages before it:
@@ -62,9 +46,10 @@ quality-rules-compile = { path = "crates/quality-rules-compile" }
 quality-rules-sql = { path = "crates/quality-rules-sql" }
 quality-rules-lint = { path = "crates/quality-rules-lint" }
 quality-rules-explain = { path = "crates/quality-rules-explain" }
-# The quality core: datasets and their mapping (decision 0020); its
-# migrations, router and use cases come with M2.
+# Datasets, rules, cuts, campaigns (decision 0020 and on).
 quality = { path = "crates/quality" }
+# The module's own storage: its PostgreSQL, the catalog on Dolt, sealing.
+quality-store = { path = "crates/quality-store" }
 # The statements for Trino (decision 0090): SQL text only, pure; the job
 # runners submit them.
 quality-rules-trino = { path = "crates/quality-rules-trino" }
@@ -72,28 +57,13 @@ quality-jobs = { path = "crates/quality-jobs" }
 # Test-only harness (ephemeral Postgres via testcontainers); consumed only
 # from other crates' `[dev-dependencies]`, never a runtime dependency.
 testkit = { path = "crates/testkit" }
-# The node agent (`qd-node`, 0066): on every machine, depending on no other
-# crate of the workspace but the `logging` leaf (0026; the user's ruling of
-# 2026-11-13); the API's tests drive its library on the real routes.
-node-agent = { path = "crates/node-agent" }
 
 # External dependencies. The domain crate references no framework or driver;
 # `async-trait` is its one exception — an ergonomics macro (not a runtime) that
 # lets a port be `async` while staying object-safe behind `dyn`.
 axum = "0.8"
-# Typed cookie extraction/building (HttpOnly/Secure/SameSite/Max-Age) for the
-# session and CSRF cookies — the vetted axum-ecosystem crate for this rather
-# than hand-rolling `Cookie` header parsing.
-axum-extra = { version = "0.10", default-features = false, features = [
-    "cookie",
-] }
-# `Cookie::max_age`/`expires` types, pulled in transitively by `cookie` anyway —
-# named explicitly so the api crate can compute a cookie's expiry.
-time = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time"] }
 async-trait = "0.1"
-# `Stream` combinators for the live events stream (SSE) in `api`.
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # Structured, leveled application logging (spans + events). The library crates
 # emit through `tracing`; the server binary installs the subscriber that renders
 # it (JSON) — so a request-scoped span carries a trace id through every log line.
@@ -101,10 +71,6 @@ tracing = "0.1"
 # The subscriber `logging` builds on: its formatter, registry and the
 # env-driven level filter (`RUST_LOG`). The binaries reach it through `logging`.
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "ansi"] }
-# Password hashing. Argon2id is the OWASP-recommended algorithm for password
-# storage; the `argon2` crate pulls in the RustCrypto `password-hash` (PHC
-# string) machinery so parameters and salt travel embedded in the encoded hash.
-argon2 = "0.5"
 # JSON (de)serialization for the HTTP request/response bodies at the API boundary.
 serde = { version = "1", features = ["derive"] }
 # OpenAPI: derive the spec from the API's own request/response types and handler
@@ -118,9 +84,6 @@ prometheus-client = "0.24"
 # JSON parsing for OAuth provider token/userinfo responses (infrastructure) and
 # building request bodies in the api crate's own end-to-end tests.
 serde_json = "1"
-# Module event schemas (quality-sdk decision 0017): Draft 2020-12; default
-# features off, so no HTTP or file resolver (tools/verify/jsonschema-draft).
-jsonschema = { version = "=0.61.1", default-features = false }
 # RE2-style syntax of the semantic patterns, checked in pure Rust (decision 0090, ruling 41).
 regex-syntax = "0.8"
 # The rules' YAML (decision 0033, verified in tools/verify/rules-yaml): line
@@ -140,7 +103,8 @@ duckdb = { version = "=1.20000.1", features = ["bundled", "parquet"] }
 # URL-safe base64 for PKCE and for decoding the id_token JWT payload.
 sha2 = "0.10"
 base64 = "0.22"
-# Verifying (and, for the issuer, signing) the license entitlements: ed25519.
+# Verifying the core's machine tokens (EdDSA) and signing the bundles
+# (ES256) with the module's own key (decision 0107).
 ring = "0.17"
 # The installation's CA (decision 0066): certificates built and signed over
 # `ring`, without OpenSSL or aws-lc-rs (the defaults dropped for that);
@@ -153,14 +117,6 @@ rcgen = { version = "0.14", default-features = false, features = [
 # Reading certificates and signing requests, and verifying a request's own
 # signature (`verify`: with ring). The version ldap3 already brings.
 x509-parser = { version = "0.18", features = ["verify"] }
-# Test-only, the CA's tests: a real verifier of the certificates it signs
-# (the one rustls uses, over ring), and an RSA request to refuse (the `rsa`
-# and `rand` that sqlx's MySQL driver already brings).
-rustls-webpki = { version = "0.103", default-features = false, features = [
-    "ring",
-    "std",
-] }
-rustls-pki-types = "1"
 # Test-only, the worker's (0066 step 7): an HTTPS server that asks for a
 # client certificate of a test CA, over ring (the versions reqwest brings).
 rustls = { version = "0.23", default-features = false, features = [
@@ -172,10 +128,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = [
     "ring",
     "tls12",
 ] }
-rsa = "0.9"
 rand = "0.8"
-# HMAC-SHA256 (SigV4 signing, keyed hashes).
-hmac = "0.12"
 # HTTP client for the OAuth token/userinfo calls. rustls (no OpenSSL), JSON
 # helpers on; the default reqwest features we do not need are dropped.
 reqwest = { version = "0.12", default-features = false, features = [
@@ -207,31 +160,16 @@ testcontainers-modules = { version = "0.15", features = ["postgres"] }
 # CORS as an explicit-allowlist tower layer (never a wildcard), and `util` for
 # `ServiceExt::oneshot` in the api crate's own HTTP-level tests.
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["cors"] }
+# quality-server serves the module's web (its built files) under /quality/.
+tower-http = { version = "0.6", features = ["fs"] }
 # Orchestration: dates with a time zone for the schedules, and the cron
 # expression in the standard 5-field syntax (crontab's) that `croner` takes
 # as is.
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 chrono-tz = "0.10"
 croner = "3"
-# A pure-Rust LDAP client, with rustls (no OpenSSL), for signing in against
-# the corporate directory.
-ldap3 = { version = "0.12", default-features = false, features = ["tls-rustls-ring"] }
-# Outgoing mail over SMTP (rustls, no OpenSSL) for the system settings;
-# Office 365 goes through Microsoft Graph with reqwest.
-lettre = { version = "0.11", default-features = false, features = [
-    "smtp-transport",
-    "builder",
-    "hostname",
-    "tokio1-rustls-tls",
-] }
 # Encrypting the system settings' secrets stored in Postgres.
 aes-gcm = "0.11"
-# Killing a run's process group on Unix (killpg) without `unsafe`: the Python
-# launcher, outside Windows only.
-nix = { version = "0.29", default-features = false, features = ["signal"] }
-# The worker's free disk (statvfs) without `unsafe` (decision 0072, point 14).
-rustix = { version = "1", features = ["fs"] }
 # Random ids in the tests.
 uuid = { version = "1", features = ["v4"] }
 

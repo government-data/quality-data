@@ -7,7 +7,14 @@
  * fold them differently.
  */
 
-import type { DatasetOut, ListingView, RulesOut, SourceColumn, SourceTable } from "./api";
+import type {
+  DatabaseView,
+  DatasetOut,
+  ListingView,
+  RulesOut,
+  SourceColumn,
+  SourceTable,
+} from "./api";
 import { validName } from "./sources";
 
 /** What a table or column is: read by a mapping, read by none, or read and no longer listed. */
@@ -122,18 +129,43 @@ export interface NewDataset {
 }
 
 /**
+ * A table's name as a dataset's (decision 0108): its words apart by `_`,
+ * in lower case (`DetalladoOperaciones`, `detallado_operaciones`).
+ */
+export function datasetName(table: string): string {
+  return table
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/**
+ * A source table's full name (decision 0108): `database.schema.table` when
+ * the source reads a database, else `schema.table`.
+ */
+export function fullName(table: { schema: string; name: string }, database?: string): string {
+  return [database, table.schema, table.name].filter(Boolean).join(".");
+}
+
+/**
  * The dataset a table no dataset reads would start (decision 0043, _Add to
  * the mapping_): in the lake, the one its `<dataset>_bronze` namespace
- * names; in a source, one named as its table, in lower case.
+ * names; in a source, one named as its table (0108), read by its full name.
  */
-export function newDataset(source: string | undefined, table: TableNode): NewDataset | undefined {
+export function newDataset(
+  source: string | undefined,
+  table: TableNode,
+  database?: string,
+): NewDataset | undefined {
   if (!source) {
     const dataset = table.schema.endsWith("_bronze") ? table.schema.slice(0, -7) : "";
     return validName(dataset) ? { dataset, table: { table: table.name } } : undefined;
   }
-  const dataset = table.name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  const dataset = datasetName(table.name);
   return validName(dataset)
-    ? { dataset, table: { source, table: `${table.schema}.${table.name}` } }
+    ? { dataset, table: { source, table: fullName(table, database) } }
     : undefined;
 }
 
@@ -187,11 +219,14 @@ export function datasetTable(dataset: DatasetOut, listing?: ListingView): TableN
   };
 }
 
-/** What a dataset reads, said in a line: `source · schema.table`, or its bronze table. */
+/**
+ * What a dataset reads, said in a line: `source · database.schema.table`
+ * (as much of the name as its mapping gives), or its bronze table.
+ */
 export function readsWhat(dataset: DatasetOut): string {
   const from = dataset.from;
   if (!from) return `${bronzeOf(dataset.name)}.${dataset.bronze ?? dataset.name}`;
-  return `${from.source} · ${from.schema ? `${from.schema}.` : ""}${from.table}`;
+  return `${from.source} · ${[from.database, from.schema, from.table].filter(Boolean).join(".")}`;
 }
 
 /** The columns of a source's table some dataset's field reads, in lower case. */
@@ -279,15 +314,20 @@ export function filterSchemas(schemas: SchemaNode[], query: string): SchemaNode[
     .filter((s) => s.tables.length > 0);
 }
 
-/** Where a table's properties open, and a column's among them; a table of the lake has no source. */
+/**
+ * Where a table's properties open, and a column's among them; a table of
+ * the lake has no source, one of another database of its server says it.
+ */
 export function propertiesPath(at: {
   source?: string;
+  database?: string;
   schema: string;
   table: string;
   column?: string;
 }): string {
   const q = new URLSearchParams();
   if (at.source) q.set("source", at.source);
+  if (at.database) q.set("database", at.database);
   q.set("schema", at.schema);
   q.set("table", at.table);
   if (at.column) q.set("column", at.column);
@@ -337,3 +377,56 @@ export function withDatasets(
 
 /** The datasets read from no source: their bronze tables are the lake's own. */
 export const lakeOnly = (datasets: DatasetOut[]) => datasets.filter((d) => !d.from);
+
+/**
+ * The datasets that read a database of `source`'s server (decision 0108):
+ * `database` (none: the source's own, `own`), as each mapping's full name
+ * says; a name without a database reads the source's own.
+ */
+export function inDatabase(
+  datasets: DatasetOut[],
+  source: string,
+  own: string | undefined,
+  database?: string,
+): DatasetOut[] {
+  return datasets.filter((d) => {
+    const from = d.from;
+    if (!from || from.source !== source) return false;
+    const reads = from.database ?? undefined;
+    if (database === undefined) return !reads || (!!own && same(reads, own));
+    return !!reads && same(reads, database) && !(own && same(reads, own));
+  });
+}
+
+/** A database of a server other than its source's own, as the tree shows it. */
+export interface OtherDatabase {
+  name: string;
+  /** It has a catalog and a listing of its own (opened or mapped). */
+  opened: boolean;
+}
+
+/**
+ * The databases of `source`'s server other than its own (decision 0108):
+ * those its listing found and those opened, and any its datasets name not
+ * listed yet (opened when its source was saved), once each, by name.
+ */
+export function otherDatabases(
+  source: string,
+  own: string | undefined,
+  listed: DatabaseView[],
+  datasets: DatasetOut[],
+): OtherDatabase[] {
+  const out: OtherDatabase[] = [];
+  const add = (name: string, opened: boolean) => {
+    if (own && same(name, own)) return;
+    const there = out.find((d) => same(d.name, name));
+    if (there) there.opened = there.opened || opened;
+    else out.push({ name, opened });
+  };
+  for (const d of listed) if (!d.own) add(d.name, d.opened);
+  for (const d of datasets) {
+    const db = d.from?.source === source ? d.from.database : undefined;
+    if (db) add(db, true);
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}

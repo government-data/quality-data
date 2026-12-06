@@ -41,6 +41,165 @@ pub struct ReadFrom {
     pub table: String,
     /// Only the rows of a date window before the cut (decision 0100).
     pub window: Option<Window>,
+    /// How each cut loads the table (decision 0109): the whole table or
+    /// window (the default), or only what came since the last load.
+    pub load: Option<Load>,
+}
+
+/// The longest overlap an incremental load re-reads, in days.
+pub const MAX_OVERLAP_DAYS: u32 = 31;
+
+/// How a cut loads its table (decision 0109).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Load {
+    pub strategy: LoadStrategy,
+    /// The mapped date field the load advances by: an `incremental`
+    /// one's window field (its own by default), an `upsert` one's field
+    /// the source moves when it changes a row (required).
+    pub field: Option<String>,
+    /// The days before the last load an `incremental` load reads again,
+    /// for rows that came late: 0 to 31.
+    #[serde(default)]
+    #[schemars(range(min = 0, max = 31))]
+    pub overlap_days: u32,
+    /// How an `incremental` load takes corrections at the source.
+    #[serde(default)]
+    pub corrections: Corrections,
+    /// A cut that reads the whole window again, beside the corrections.
+    pub reload: Option<Reload>,
+    /// An `upsert`'s source column the source moves forward on every
+    /// change, instead of a date `field`: SQL Server's `rowversion`, or an
+    /// increasing integer. It need not be mapped.
+    pub version: Option<String>,
+}
+
+/// The load strategies (decision 0109, point 1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LoadStrategy {
+    /// Each cut reads the whole table, or its window: its own copy.
+    Snapshot,
+    /// Each cut reads the whole table, or its window, and the lake keeps
+    /// the newest cut only: earlier cuts are read at their snapshots.
+    Replace,
+    /// Each cut reads the days since the last accepted load, less the
+    /// overlap; the window is read across the loads, one copy per row.
+    Incremental,
+    /// Each cut reads the rows whose `field` moved since the last accepted
+    /// load, less the overlap; a cut reads each `key`'s newest row.
+    Upsert,
+    /// Each cut reads the changes the source's change log recorded since
+    /// the last accepted load (SQL Server Change Tracking, PostgreSQL
+    /// logical decoding), deletions too; a cut reads each `key`'s newest
+    /// row, a deleted key none.
+    Cdc,
+}
+
+/// How an `incremental` load takes corrections (decision 0109, point 1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Corrections {
+    /// A correction is a new row with its own date: nothing to detect.
+    #[default]
+    Reversal,
+    /// Rows are rewritten or deleted in place: each cut compares the
+    /// source's rows and hash per day of the window with the last
+    /// accepted load's and reads again the days that differ (SQL Server).
+    Fingerprint,
+}
+
+/// The whole window read again on the first cut of each period.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Reload {
+    pub every: ReloadEvery,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReloadEvery {
+    Weekly,
+    Monthly,
+}
+
+/// An `upsert` or `cdc` load as a cut compiles it: read by key across
+/// the loads since the last whole one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keyed<'a> {
+    /// `Upsert` or `Cdc`.
+    pub strategy: LoadStrategy,
+    /// The key's fields (silver's columns) and source columns (bronze's).
+    pub key: Vec<(&'a str, &'a str)>,
+    /// An `upsert`'s changed field and its source column.
+    pub changed: Option<(&'a str, &'a str)>,
+    /// An `upsert`'s version column instead (`rowversion`, an increasing
+    /// integer): read between two versions, as `cdc` is.
+    pub version: Option<&'a str>,
+    pub overlap_days: u32,
+    pub reload: Option<ReloadEvery>,
+}
+
+/// An `incremental` load as a cut compiles it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Incremental<'a> {
+    /// The mapped field (silver's column).
+    pub field: &'a str,
+    /// Its source column (bronze's).
+    pub column: &'a str,
+    /// The window's days.
+    pub days: u32,
+    pub overlap_days: u32,
+    pub reload: Option<ReloadEvery>,
+    pub corrections: Corrections,
+}
+
+impl ReadFrom {
+    /// No load; a `snapshot` or `replace` one with nothing else; an
+    /// `incremental` one on the window's field with an overlap of 0 to 31
+    /// days; an `upsert` one on a field with an overlap of 0 to 31 days;
+    /// a `cdc` one with no field nor overlap. Only `incremental` takes
+    /// corrections, `snapshot` and `replace` no reload. The key and the
+    /// field's type are the mapping's checks ([`Mapping::check`]).
+    fn load_is_valid(&self) -> bool {
+        let Some(load) = &self.load else {
+            return true;
+        };
+        let no_corrections = load.corrections == Corrections::Reversal;
+        match load.strategy {
+            LoadStrategy::Snapshot | LoadStrategy::Replace => {
+                load.field.is_none()
+                    && load.version.is_none()
+                    && load.overlap_days == 0
+                    && load.reload.is_none()
+                    && no_corrections
+            }
+            LoadStrategy::Upsert => {
+                // A date field with its overlap, or a version with none.
+                let by_date = load.field.is_some()
+                    && load.version.is_none()
+                    && load.overlap_days <= MAX_OVERLAP_DAYS;
+                let by_version = load.field.is_none()
+                    && load.version.as_ref().is_some_and(|v| !v.trim().is_empty())
+                    && load.overlap_days == 0;
+                (by_date || by_version) && no_corrections
+            }
+            LoadStrategy::Cdc => {
+                load.field.is_none()
+                    && load.version.is_none()
+                    && load.overlap_days == 0
+                    && no_corrections
+            }
+            LoadStrategy::Incremental => {
+                load.overlap_days <= MAX_OVERLAP_DAYS
+                    && load.version.is_none()
+                    && self
+                        .window
+                        .as_ref()
+                        .is_some_and(|w| load.field.as_ref().is_none_or(|f| *f == w.field))
+            }
+        }
+    }
 }
 
 /// The longest window, in days: ten years.
@@ -231,6 +390,11 @@ pub enum MappingError {
     Window {
         at: Position,
     },
+    /// `from.load` is `incremental` without a window, or on another field
+    /// than the window's, or its overlap is over 31 days (decision 0109).
+    Load {
+        at: Position,
+    },
     /// A role one field at most may hold, held by a second.
     OneField {
         role: FieldRole,
@@ -289,6 +453,9 @@ impl Mapping {
         if let Some(from) = &self.from {
             if !self.window_is_valid(&from.value) {
                 return Err(MappingError::Window { at: from.at });
+            }
+            if !from.value.load_is_valid() || !self.keyed_is_valid(&from.value) {
+                return Err(MappingError::Load { at: from.at });
             }
         }
         let mut seen = BTreeMap::new();
@@ -360,6 +527,84 @@ impl Mapping {
         })
     }
 
+    /// An `incremental` load's field (the window's, a mapped date) and
+    /// source column, with its window's days and overlap (decision 0109).
+    pub fn incremental(&self) -> Option<Incremental<'_>> {
+        let from = &self.from.as_ref()?.value;
+        let load = from.load.as_ref()?;
+        if load.strategy != LoadStrategy::Incremental {
+            return None;
+        }
+        let w = from.window.as_ref()?;
+        let f = self.fields.get(&w.field)?;
+        Some(Incremental {
+            field: w.field.as_str(),
+            column: f.value.column.as_str(),
+            days: w.days,
+            overlap_days: load.overlap_days,
+            reload: load.reload.as_ref().map(|r| r.every),
+            corrections: load.corrections,
+        })
+    }
+
+    /// How each cut loads the table: `snapshot` unless the mapping says.
+    pub fn strategy(&self) -> LoadStrategy {
+        self.from
+            .as_ref()
+            .and_then(|f| f.value.load.as_ref())
+            .map_or(LoadStrategy::Snapshot, |l| l.strategy)
+    }
+
+    /// An `upsert` or `cdc` load's key needs the mapping's `key`, and an
+    /// `upsert`'s field a mapped date.
+    fn keyed_is_valid(&self, from: &ReadFrom) -> bool {
+        let Some(load) = &from.load else {
+            return true;
+        };
+        match load.strategy {
+            LoadStrategy::Upsert => {
+                !self.key.is_empty()
+                    && (load.version.is_some()
+                        || load
+                            .field
+                            .as_ref()
+                            .and_then(|f| self.fields.get(f))
+                            .is_some_and(|f| f.value.kind == Kind::Date))
+            }
+            LoadStrategy::Cdc => !self.key.is_empty(),
+            _ => true,
+        }
+    }
+
+    /// An `upsert` or `cdc` load's key and changed field (decision 0109).
+    pub fn keyed(&self) -> Option<Keyed<'_>> {
+        let load = self.from.as_ref()?.value.load.as_ref()?;
+        if !matches!(load.strategy, LoadStrategy::Upsert | LoadStrategy::Cdc) {
+            return None;
+        }
+        let column = |f: &'_ str| self.fields.get(f).map(|m| m.value.column.as_str());
+        let key = self
+            .key
+            .iter()
+            .map(|k| Some((k.as_str(), column(k)?)))
+            .collect::<Option<Vec<_>>>()?;
+        let changed = match &load.field {
+            Some(f) if load.strategy == LoadStrategy::Upsert => Some((f.as_str(), column(f)?)),
+            _ => None,
+        };
+        Some(Keyed {
+            strategy: load.strategy,
+            key,
+            changed,
+            version: load
+                .version
+                .as_deref()
+                .filter(|_| load.strategy == LoadStrategy::Upsert),
+            overlap_days: load.overlap_days,
+            reload: load.reload.as_ref().map(|r| r.every),
+        })
+    }
+
     /// The source column a window filters on, if the mapping has one.
     pub fn window_column(&self) -> Option<(&str, u32)> {
         let w = self.from.as_ref()?.value.window.as_ref()?;
@@ -415,12 +660,21 @@ pub fn same_name(mapped: &str, listed: &str) -> bool {
 }
 
 impl ReadFrom {
-    /// The table's schema (all before its last `.`, if any) and its name.
+    /// The table's schema and its name: `schema.table` gives both,
+    /// `database.schema.table` the last two (that database is read by its
+    /// own catalog, decision 0108).
     pub fn schema_and_table(&self) -> (Option<&str>, &str) {
-        match self.table.rsplit_once('.') {
-            Some((schema, table)) => (Some(schema), table),
-            None => (None, &self.table),
+        let parts: Vec<&str> = self.table.split('.').collect();
+        match parts.as_slice() {
+            [.., schema, table] => (Some(*schema), *table),
+            _ => (None, &self.table),
         }
+    }
+
+    /// The database a full name `database.schema.table` gives, if any.
+    pub fn database(&self) -> Option<&str> {
+        let parts: Vec<&str> = self.table.split('.').collect();
+        (parts.len() == 3).then(|| parts[0])
     }
 
     /// A source's name, and one to three parts of a table's name.

@@ -4,9 +4,9 @@
 //! Synthetic names only.
 
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::health_metrics::{maintenance, queue, QueueRow};
 use quality::module::QualityModule;
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
 use uuid::Uuid;

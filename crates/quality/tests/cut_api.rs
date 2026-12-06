@@ -10,10 +10,10 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::{Extension, Router};
 use contracts::{Access, AuditEntry, AuditTrail, Caller, Change, Module, ModuleRegistry};
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping};
 use quality::module::QualityModule;
 use quality::source_store::Sealer;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -132,8 +132,11 @@ async fn fixture_with(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.cut_origins OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        // Run now dates the cut in the platform's time zone.
+        "GRANT SELECT ON quality.platform TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -358,9 +361,16 @@ async fn a_datasets_cuts_are_listed_newest_first_with_where_they_came_from() {
         datasets,
         serde_json::json!([{
             "name": "loans",
-            "from": { "source": "core", "schema": "public", "table": "loans" },
+            "from": { "source": "core", "database": null, "schema": "public", "table": "loans" },
             "bronze": "loans",
-            "fields": [{ "field": "Id", "column": "loan_id" }]
+            "silver": "loans",
+            "window_days": null,
+            "load": {
+                "strategy": "snapshot", "overlap_days": null, "reload": null, "version": null,
+                "field": null, "corrections": null
+            },
+            "fields": [{ "field": "Id", "column": "loan_id", "date": false }],
+            "last_server": null
         }]),
         "not cards': not this analyst's; where loans is read from"
     );

@@ -117,6 +117,32 @@ fn names_the_source_and_table_an_extraction_reads() {
     }
 }
 
+/// Decision 0108: a full name `database.schema.table` names the database of
+/// the source's server whose listing has its schema and table; a shorter
+/// name reads the source's own database.
+#[test]
+fn a_full_name_gives_the_database_it_reads() {
+    let from = |table: &str| quality::mapping::ReadFrom {
+        source: "sqlserver_transaccional".into(),
+        table: table.into(),
+        window: None,
+        load: None,
+    };
+    let full = from("DMTransaccional.dbo.DetalladoOperaciones");
+    assert_eq!(
+        full.schema_and_table(),
+        (Some("dbo"), "DetalladoOperaciones")
+    );
+    assert_eq!(full.database(), Some("DMTransaccional"));
+    let short = from("dbo.DetalladoOperaciones");
+    assert_eq!(
+        short.schema_and_table(),
+        (Some("dbo"), "DetalladoOperaciones")
+    );
+    assert_eq!(short.database(), None);
+    assert_eq!(from("clientes").schema_and_table(), (None, "clientes"));
+}
+
 /// Decision 0100: a window names a mapped date field and 1 to 3660 days;
 /// its filter reads the field's source column.
 #[test]
@@ -356,4 +382,114 @@ fn the_advisor_is_one_text_dimension_and_its_office_sits_on_the_advisors_key() {
     assert!(
         matches!(Mapping::parse(&two_keys), Err(MappingError::AdvisorKey { field, .. }) if field == "ActividadLaboral")
     );
+}
+
+/// Decision 0109: an `incremental` load advances by its window's field,
+/// re-reading 0 to 31 days; `snapshot` takes no other option; no load is
+/// a snapshot.
+#[test]
+fn an_incremental_load_advances_by_its_windows_field() {
+    let with = |rest: &str| {
+        MAPPING.replace(
+            "source: fuente_clientes\n",
+            &format!(
+                "source: fuente_clientes\nfrom: {{ source: core, table: dbo.clientes{rest} }}\n"
+            ),
+        )
+    };
+    let window = ", window: { field: FechaNacimiento, days: 365 }";
+    let m = Mapping::parse(&with(&format!(
+        "{window}, load: {{ strategy: incremental, overlap_days: 3, reload: {{ every: monthly }} }}"
+    )))
+    .unwrap();
+    let inc = m.incremental().unwrap();
+    assert_eq!(
+        (inc.field, inc.column, inc.days, inc.overlap_days),
+        ("FechaNacimiento", "FecNacimiento", 365, 3)
+    );
+    assert_eq!(inc.reload, Some(quality::mapping::ReloadEvery::Monthly));
+    for ok in [
+        format!("{window}, load: {{ strategy: incremental, field: FechaNacimiento, corrections: reversal }}"),
+        format!("{window}, load: {{ strategy: snapshot }}"),
+        window.to_string(),
+    ] {
+        let m = Mapping::parse(&with(&ok)).unwrap_or_else(|e| panic!("{ok}: {e:?}"));
+        assert_eq!(m.incremental().is_some(), ok.contains("incremental"), "{ok}");
+    }
+    for bad in [
+        ", load: { strategy: incremental }".to_string(),
+        format!("{window}, load: {{ strategy: incremental, field: Ingresos }}"),
+        format!("{window}, load: {{ strategy: incremental, overlap_days: 32 }}"),
+        format!("{window}, load: {{ strategy: snapshot, overlap_days: 3 }}"),
+    ] {
+        assert!(
+            matches!(Mapping::parse(&with(&bad)), Err(MappingError::Load { at }) if at.line == 3),
+            "{bad}"
+        );
+    }
+}
+
+/// Decision 0109: `replace` takes no option; `upsert` reads by the key
+/// after a mapped date field; `cdc` by the key, with no field; only
+/// `incremental` takes corrections.
+#[test]
+fn a_keyed_load_needs_the_key_and_upsert_a_date_field() {
+    use quality::mapping::LoadStrategy;
+    let with = |rest: &str| {
+        MAPPING.replace(
+            "source: fuente_clientes\n",
+            &format!(
+                "source: fuente_clientes\nfrom: {{ source: core, table: dbo.clientes{rest} }}\n"
+            ),
+        )
+    };
+    let m = Mapping::parse(&with(
+        ", load: { strategy: upsert, field: FechaNacimiento, overlap_days: 2, reload: { every: weekly } }",
+    ))
+    .unwrap();
+    let k = m.keyed().unwrap();
+    assert_eq!(k.strategy, LoadStrategy::Upsert);
+    assert_eq!(k.key, [("Documento", "Nit")]);
+    assert_eq!(k.changed, Some(("FechaNacimiento", "FecNacimiento")));
+    assert_eq!(
+        (k.overlap_days, k.reload),
+        (2, Some(quality::mapping::ReloadEvery::Weekly))
+    );
+    let v = Mapping::parse(&with(", load: { strategy: upsert, version: RowVer }")).unwrap();
+    let kv = v.keyed().unwrap();
+    assert_eq!((kv.changed, kv.version), (None, Some("RowVer")));
+    let c = Mapping::parse(&with(", load: { strategy: cdc }")).unwrap();
+    assert_eq!(
+        c.keyed().map(|k| (k.strategy, k.changed)),
+        Some((LoadStrategy::Cdc, None))
+    );
+    let r = Mapping::parse(&with(", load: { strategy: replace }")).unwrap();
+    assert_eq!((r.strategy(), r.keyed()), (LoadStrategy::Replace, None));
+    assert_eq!(
+        Mapping::parse(MAPPING).unwrap().strategy(),
+        LoadStrategy::Snapshot
+    );
+    for bad in [
+        ", load: { strategy: replace, reload: { every: monthly } }",
+        ", load: { strategy: upsert }",
+        ", load: { strategy: upsert, field: Ingresos }",
+        ", load: { strategy: upsert, field: FechaNacimiento, corrections: fingerprint }",
+        ", load: { strategy: cdc, field: FechaNacimiento }",
+        ", load: { strategy: cdc, overlap_days: 1 }",
+        ", load: { strategy: snapshot, corrections: fingerprint }",
+        ", load: { strategy: upsert, field: FechaNacimiento, version: RowVer }",
+        ", load: { strategy: upsert, version: RowVer, overlap_days: 2 }",
+        ", load: { strategy: cdc, version: RowVer }",
+        ", load: { strategy: replace, version: RowVer }",
+    ] {
+        assert!(
+            matches!(Mapping::parse(&with(bad)), Err(MappingError::Load { .. })),
+            "{bad}"
+        );
+    }
+    let keyless = with(", load: { strategy: cdc }").replace("key: [Documento]\n", "");
+    assert!(matches!(
+        Mapping::parse(&keyless),
+        Err(MappingError::Load { .. })
+    ));
 }

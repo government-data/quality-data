@@ -59,6 +59,8 @@ pub struct EvaluateFacts {
     pub references: Vec<ReferenceFacts>,
     /// The cut's extraction, the load its bronze and silver rows carry.
     pub load: Option<String>,
+    /// An incremental cut's window across its loads (decision 0109).
+    pub across: Option<AcrossFacts>,
     /// The dataset's latest cut before this one in the index.
     pub previous: Option<NaiveDate>,
 }
@@ -71,6 +73,109 @@ pub struct ReferenceFacts {
     pub namespace: String,
     pub table: String,
     pub load: Option<String>,
+    /// An incremental reference's window across its loads (decision 0109).
+    pub across: Option<AcrossFacts>,
+}
+
+/// An incremental dataset's cut, read across the loads that hold its
+/// window (decision 0109): the window's field, its source column and each
+/// day's load.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcrossFacts {
+    /// The window's field and source column; empty for a keyed load
+    /// with no window.
+    pub field: String,
+    pub column: String,
+    pub pieces: Vec<crate::load_window::Piece>,
+    /// A keyed load's key (`upsert`, `cdc`): its fields and source
+    /// columns; each piece then holds a load, read whole by key, and the
+    /// window's days.
+    pub key_fields: Vec<String>,
+    pub key_columns: Vec<String>,
+    /// A `cdc` load: rows mark deletions.
+    pub deletions: bool,
+}
+
+/// `mapping`'s cut read across its loads, when its load is incremental
+/// or keyed (decision 0109).
+pub(crate) async fn across_of(
+    pool: &PgPool,
+    mapping: &Mapping,
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<Option<AcrossFacts>, FactsError> {
+    let failed = |e: sqlx::Error| FactsError::Failed(e.to_string());
+    if let Some(keyed) = mapping.keyed() {
+        let loaded = crate::load_keyed::loaded(pool, dataset, cut)
+            .await
+            .map_err(failed)?;
+        // The window's days, the same for every load; all days without.
+        let window = mapping
+            .from
+            .as_ref()
+            .and_then(|f| f.value.window.as_ref())
+            .and_then(|w| Some((w, mapping.fields.get(&w.field)?)));
+        let (field, column, first) = match window {
+            Some((w, f)) => (
+                w.field.clone(),
+                f.value.column.clone(),
+                cut.checked_sub_days(chrono::Days::new(w.days.into()))
+                    .unwrap_or(NaiveDate::MIN),
+            ),
+            // No window: the days are not read (no column); the cut keeps
+            // them a date Trino can write.
+            None => (String::new(), String::new(), cut),
+        };
+        let pieces = crate::load_keyed::chain(&loaded)
+            .iter()
+            .map(|l| crate::load_window::Piece {
+                cut: l.cut,
+                load: l.load.clone(),
+                first,
+                until: cut,
+            })
+            .collect();
+        return Ok(Some(AcrossFacts {
+            field,
+            column,
+            pieces,
+            key_fields: keyed.key.iter().map(|(f, _)| (*f).to_owned()).collect(),
+            key_columns: keyed.key.iter().map(|(_, c)| (*c).to_owned()).collect(),
+            deletions: keyed.strategy == crate::mapping::LoadStrategy::Cdc,
+        }));
+    }
+    let Some(inc) = mapping.incremental() else {
+        return Ok(None);
+    };
+    let loaded = crate::load_window::loaded(pool, dataset, cut, inc.days)
+        .await
+        .map_err(failed)?;
+    Ok(Some(AcrossFacts {
+        field: inc.field.to_owned(),
+        column: inc.column.to_owned(),
+        pieces: crate::load_window::pieces(cut, inc.days, &loaded),
+        key_fields: Vec::new(),
+        key_columns: Vec::new(),
+        deletions: false,
+    }))
+}
+
+/// A referenced dataset's cut read across its loads, when its mapping
+/// (among the catalog's others) loads incrementally.
+pub(crate) async fn reference_across(
+    pool: &PgPool,
+    others: &[crate::catalog::DatasetMapping],
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<Option<AcrossFacts>, FactsError> {
+    let Some(mapping) = others
+        .iter()
+        .find(|o| o.dataset == dataset)
+        .and_then(|o| Mapping::parse(&o.yaml).ok())
+    else {
+        return Ok(None);
+    };
+    across_of(pool, &mapping, dataset, cut).await
 }
 
 /// Why an evaluate's facts could not be gathered.
@@ -183,13 +288,16 @@ async fn facts_of(
         let load = cut_load(pool, &other, cut)
             .await?
             .ok_or(FactsError::Refused("reference_cut_missing"))?;
+        let across = reference_across(pool, &snapshot.others, &other, cut).await?;
         pins.push(ReferenceFacts {
             name,
             namespace: ns,
             table,
             load,
+            across,
         });
     }
+    let across = across_of(pool, &mapping, dataset, cut).await?;
     let previous: Option<NaiveDate> = sqlx::query_scalar(
         "SELECT max(cut) FROM quality.run_summary WHERE dataset = $1 AND cut < $2",
     )
@@ -206,6 +314,7 @@ async fn facts_of(
         tables,
         references: pins,
         load: load.flatten(),
+        across,
         previous,
     })
 }
@@ -335,13 +444,24 @@ pub async fn source_columns(
         .from
         .as_ref()
         .ok_or(FactsError::Refused("mapping_has_no_source"))?;
+    // A full name's database is read by its own catalog (decision 0108):
+    // the source's, or another database's once opened or mapped.
+    let key = crate::source_catalog::key_of(pool, &from.value.source, from.value.database(), false)
+        .await
+        .map_err(|e| FactsError::Failed(e.to_string()))?
+        .ok_or(FactsError::Refused("source_database_not_listed"))?;
     let (schema, table) = from.value.schema_and_table();
     let tables: Option<sqlx::types::Json<Vec<crate::source_tables::SourceTable>>> =
-        sqlx::query_scalar("SELECT tables FROM quality.source_tables WHERE source = $1")
-            .bind(&from.value.source)
-            .fetch_optional(pool)
-            .await
-            .map_err(|e| FactsError::Failed(e.to_string()))?;
+        sqlx::query_scalar(
+            "SELECT tables FROM quality.source_tables WHERE source = $1
+         UNION ALL
+         SELECT tables FROM quality.catalog_tables WHERE key = $1
+         LIMIT 1",
+        )
+        .bind(&key)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| FactsError::Failed(e.to_string()))?;
     let tables = tables.ok_or(FactsError::Refused("source_not_listed"))?.0;
     let found = tables
         .into_iter()

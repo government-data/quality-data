@@ -1,19 +1,27 @@
 # AGENTS.md
 
-Instructions for coding agents working in this repository (`government-data/core`,
-public). Brought from the `calidad` repository on 2026-11-20.
+Instructions for coding agents working in this repository
+(`government-data/quality-data`). It started on 2026-12-04 as a copy of the
+core's, with what was not data quality removed (core decision 0107).
 
 ## What this is
 
-Quality Data core: the platform (identity and OIDC, IAM, audit, settings,
-machines) and the data quality module (rules by pattern, indicators,
-remediation queues), on Rust (API, node agent) and SolidJS (web). It is the first
-application installed and updated through `quality-sdk`.
+The quality module: datasets, rules by pattern, cuts, indicators, campaigns
+and the catalog on Dolt, on Rust (`quality-server`) and SolidJS (the web
+under `/quality`). It is a module like any other, installed and updated by
+`quality-sdk`'s agent beside the core, which every module requires.
 
-The design lives in the **decisions** under `docs/decisions/`; the code map
-and milestones in `docs/development/implementation.md`; what is done in
-`docs/development/roadmap.md`. **`docs/` is internal: ignored by git, never
-committed, pushed or published.** Ask for it if your checkout lacks it.
+**It shares no code with the core and depends on none of its crates.** The
+two meet at run time only: the manifest (`module.yaml`), the core's OIDC and
+its `/v1` API, Traefik's forward authentication for the people's routes,
+and the core's events. A change in the core must never break this
+repository's build.
+
+The design lives in the **decisions**: those written before the split
+(0001–0107) under the core's `docs/decisions/`, the module's own from here
+on under this repository's `docs/decisions/`. **`docs/` is internal:
+ignored by git, never committed, pushed or published.** Ask for it if your
+checkout lacks it.
 
 ## Before you change anything
 
@@ -31,19 +39,20 @@ committed, pushed or published.** Ask for it if your checkout lacks it.
 ## Architecture patterns
 
 - **Layering** (enforced by the dependencies each crate opts into, see the
-  root `Cargo.toml`): `api → application → domain`; `infrastructure`
-  implements the ports; `server` is the composition root.
-- **Ports and adapters.** Domain and use cases declare traits; SQL, HTTP,
-  Dolt, Iceberg and RustFS live in adapters in `infrastructure` (or
-  inside a module). No SQL or HTTP in a domain crate.
-- **Feature modules through `contracts`.** The quality core is a module
-  (`crates/quality`): its own migrations, its own router, registered by
-  `server`. Modules never depend on one another. Its routes for people
-  (`user_router`) get a `contracts::Caller` from `server`: they ask it what
-  the caller may do and audit through it, and never see a session. They are
-  described by the module's own `utoipa` annotations, returned from
-  `Module::openapi`; `server openapi` merges them into `openapi.json`, so a
-  module never depends on `api`.
+  root `Cargo.toml`): `quality-server` is the composition root; `quality`
+  holds the use cases and routes; `quality-store` its storage (PostgreSQL,
+  Dolt, sealing).
+- **Ports and adapters.** The module declares traits for what it needs of
+  the outside (the catalog, the lake, the core's accounts and mail); the
+  adapters live in `quality-store` or `quality-server`. What the core
+  provides is reached over HTTP with the module's machine client, never
+  linked.
+- **The module through `contracts`.** `crates/quality` implements
+  `contracts::Module`: its own migrations, its own router, registered by
+  `quality-server`. Its routes for people (`user_router`) get a
+  `contracts::Caller`: they ask it what the caller may do and audit through
+  it, and never see a session. They are described by `utoipa` annotations;
+  `quality-server openapi` writes `openapi.json`.
 - **Pure crates stay pure.** The rule language does no I/O: it takes YAML
   and returns lint findings, a tree, SQL and text. It is one crate per stage
   (`quality-rules-model` → `-tree` → `-compile`, then SQL, lint, explain),
@@ -61,18 +70,17 @@ committed, pushed or published.** Ask for it if your checkout lacks it.
 - **Jobs are idempotent.** Every job can run twice: commits carry the job id
   and watermark, reports can be repeated.
 - **Job runners pull.** Nothing pushes to a job runner: the orchestrator's
-  engine runners claim runs and ask the core for each run's signed bundle
+  engine runners claim runs and ask the module for each run's signed bundle
   over mTLS, holding no long-lived secret.
 
 ## Data rules
 
-- **Tenants are being removed**: one installation is one organisation. Until
-  the decision that removes them lands, every PostgreSQL table still has
-  `tenant_id` with forced row-level security, Dolt one database per tenant
-  and the lake one warehouse per tenant (`qd-tenant-<tenant>`). Add no new
-  tenant logic beyond what a new table needs to work today.
-- **Licenses are being removed**: add nothing that depends on a plan, a
-  permit or the licensing cloud.
+- **One installation is one organisation**: no tenant anywhere.
+- **The module's own database.** Its schema is `quality`, from one baseline
+  (`crates/quality/migrations/0001_baseline.sql`); nothing reads or writes
+  the core's schema. What the module keeps of the core (the time zone, its
+  events, the worker machines) is in its own tables, filled from the core's
+  API.
 - **Migrations only add.** `cargo xtask migrations` rejects drops, renames,
   type changes and new required columns; those go later, marked
   `-- contract: vX.Y.Z no longer uses it`.
@@ -82,7 +90,7 @@ committed, pushed or published.** Ask for it if your checkout lacks it.
 - **Secrets** never go in the repository, a log or a commit. Configuration
   reads `*_FILE` for secrets; credentials are dynamic (decision 0030).
 - **Never real cloud accounts** in development or tests: AWS is emulated by
-  Floci (`task floci`).
+  Floci (quality-sdk's `tools/dev/platform.sh`).
 - **RustFS is never used as root** after installation; use the platform's
   admin user and STS.
 
@@ -198,10 +206,6 @@ Every agent follows these rules, with no exception for "a quick check":
   not change features, profiles or `RUSTFLAGS`, and do not create a new
   `target` directory (a new worktree or `CARGO_TARGET_DIR`) unless the
   user asked for it.
-- **Do not edit Rust in the main checkout while the watch mode runs**
-  (`task dev:watch`): every saved `.rs` restarts the API's build. Work in
-  the worktree the user names, with its own `CARGO_TARGET_DIR`, and bring
-  the commits over when they are done.
 - **Verification scripts (`tools/verify/`) run alone**: never while a
   build runs, and one script at a time. Those that start several
   containers (a lake pool, replication) are the heaviest.

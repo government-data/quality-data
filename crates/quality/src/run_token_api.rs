@@ -98,6 +98,9 @@ fn users_of(kind: &str) -> &'static [TrinoUser] {
         // A derive writes silver as the extract user (point 7.2) and pins
         // bronze as the report user.
         "extract" | "derive" => &[TrinoUser::Extract, TrinoUser::Report],
+        // A source's fingerprint per day, read by the extract user
+        // (decision 0109).
+        crate::bundle::FINGERPRINT => &[TrinoUser::Extract],
         "tables" | "records" | "map" => &[TrinoUser::Source],
         "catalog" => &[TrinoUser::Catalog],
         crate::bundle::INSTALL => &[TrinoUser::Admin],

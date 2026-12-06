@@ -1,85 +1,41 @@
 import { Route, Router } from "@solidjs/router";
 import { For, type Component, type ParentProps } from "solid-js";
 import { lang } from "@knime-orchestador/i18n";
-import { createApiClient } from "@knime-orchestador/api-client";
-import { PUBLIC_PATHS, signedOut } from "@knime-orchestador/feature-kit";
-import { AppQueryProvider, redirectToLoginOnUnauthorized } from "@knime-orchestador/query/provider";
+import { sessionExpired } from "@knime-orchestador/feature-kit";
+import { AppQueryProvider } from "@knime-orchestador/query/provider";
 import { AdminLayout } from "./shell/AdminLayout";
 import { FeatureRoutes } from "./shell/routes";
-import { ForgotPassword } from "./auth/ForgotPassword";
-import { Login } from "./auth/Login";
-import { ACCOUNT_HOME, isAccount } from "./auth/account";
-import { ActivateAccount, ResetPassword } from "./auth/ResetPassword";
 import { RequireSession } from "./auth/session";
 
 /**
- * The admin route group: a valid session is required before any of it renders,
- * and the admin chrome wraps whatever feature route matched.
+ * Every page needs the core's session; the module's chrome wraps whatever
+ * feature route matched.
  */
-const AdminShell: Component<ParentProps> = (props) => (
+const Shell: Component<ParentProps> = (props) => (
   <RequireSession>
     <AdminLayout>{props.children}</AdminLayout>
   </RequireSession>
 );
 
-/** In the common account, whatever is not an access screen belongs to the chooser. */
-const ToAccountHome: Component = () => {
-  window.location.replace(ACCOUNT_HOME);
-  return null;
-};
-
 /**
- * The single api-client instance every feature's queries fetch through. It is
- * also handed to the 401 interceptor below so an unauthorized response logs the
- * session out server-side before redirecting.
- */
-const api = createApiClient();
-
-/**
- * The application shell. It provides the shared TanStack Query client (with the
- * global 401 → logout+redirect interceptor) and defines the two route groups:
- * the chrome-less `/login`, `/forgot-password` and `/reset-password` screens,
- * and everything else nested under the admin layout. Feature routes are discovered through the shell registry — the shell
- * has no knowledge of any specific feature.
+ * The quality module's web (core decision 0107), opened in the core's
+ * frame. It provides the shared TanStack Query client: an answer of 401
+ * forgets what the features kept and goes to sign in at the core, coming
+ * back here afterwards.
  */
 export const App: Component = () => {
   return (
-    <AppQueryProvider
-      onUnauthorized={redirectToLoginOnUnauthorized({
-        logout: () => {
-          signedOut();
-          return api.POST("/auth/logout");
-        },
-        publicPaths: PUBLIC_PATHS,
-      })}
-    >
+    <AppQueryProvider onUnauthorized={sessionExpired}>
       {/* In another language the app is built again (no page reload): what
           a screen worked out once from the texts follows too. The cached
           data stays. */}
       <For each={[lang()]}>
         {() => (
-          <>
-            {isAccount() ? (
-              // The common account (cuenta.<domain>): only the access screens.
-              <Router>
-                <Route path="/login" component={Login} />
-                <Route path="/forgot-password" component={ForgotPassword} />
-                <Route path="/reset-password" component={ResetPassword} />
-                <Route path="/activate" component={ActivateAccount} />
-                <Route path="*" component={ToAccountHome} />
-              </Router>
-            ) : (
-              <Router>
-                <Route path="/login" component={Login} />
-                <Route path="/forgot-password" component={ForgotPassword} />
-                <Route path="/reset-password" component={ResetPassword} />
-                <Route path="/activate" component={ActivateAccount} />
-                <Route path="/" component={AdminShell}>
-                  {FeatureRoutes()}
-                </Route>
-              </Router>
-            )}
-          </>
+          <Router>
+            <Route path="/" component={Shell}>
+              {FeatureRoutes()}
+            </Route>
+          </Router>
         )}
       </For>
     </AppQueryProvider>

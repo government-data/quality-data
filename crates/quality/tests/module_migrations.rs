@@ -2,10 +2,10 @@
 //! applied once after infrastructure's, idempotent, refused if changed.
 
 use contracts::{Migration, Module, ModuleRegistry};
-use infrastructure::module_migrations::{ModuleMigrationError, PgModuleMigrator};
 use quality::module::QualityModule;
+use quality_store::module_migrations::{ModuleMigrationError, PgModuleMigrator};
 
-async fn migrate(registry: &ModuleRegistry, pool: &infrastructure::PgPool) -> Vec<String> {
+async fn migrate(registry: &ModuleRegistry, pool: &quality_store::PgPool) -> Vec<String> {
     let mut migrator = PgModuleMigrator::load(pool).await.unwrap();
     registry.run_migrations(&mut migrator).unwrap();
     migrator.run(pool).await.unwrap()
@@ -23,55 +23,10 @@ async fn the_module_schema_is_created_once() {
     assert_eq!(
         migrate(&registry, &db.pool).await,
         [
-            "quality::0001_jobs",
-            "quality::0002_queue",
-            "quality::0003_results",
-            "quality::0004_schedules",
-            "quality::0005_manifests",
-            "quality::0006_sources",
-            "quality::0007_source_tables",
-            "quality::0008_rule_tests",
-            "quality::0009_lake_tables",
-            "quality::0010_source_records",
-            "quality::0011_schedule_triggers",
-            "quality::0012_console",
-            "quality::0013_rule_results_grouping",
-            "quality::0014_field_quality",
-            "quality::0015_entity_keys",
-            "quality::0016_icd",
-            "quality::0017_recency",
-            "quality::0018_group_metrics",
-            "quality::0019_distribution_checks",
-            "quality::0020_job_stats",
-            "quality::0021_cells",
-            "quality::0022_queue_findings",
-            "quality::0023_remediation_slas",
-            "quality::0024_queue_machines",
-            "quality::0025_trino_hold",
-            "quality::0026_jobs_uses_trino",
-            "quality::0027_claim_in_maintenance",
-            "quality::0028_claim_without_trino_hold",
-            "quality::0029_gold_run_seq",
-            "quality::0030_job_bundles",
-            "quality::0031_field_quality_floating",
-            "quality::0032_job_reports",
-            "quality::0033_job_bundles_source",
-            "quality::0034_schedule_fires",
-            "quality::0035_chain_starts",
-            "quality::0036_entity_lookups",
-            "quality::0037_event_cursors",
-            "quality::0040_catalog_jobs",
-            "quality::0041_gold_install",
-            "quality::0042_cut_failed_step",
-            "quality::0043_configuration_releases",
-            "quality::0044_advisor_links",
-            "quality::0045_tenants_contract",
-            "quality::0046_campaigns",
-            "quality::0047_slas_jobs",
-            "quality::0048_campaigns_marked_rules",
-            "quality::0049_campaigns_name_en",
-            "quality::0050_declared_sources",
-            "quality::0051_release_campaigns_schedules"
+            "quality::0001_baseline",
+            "quality::0002_source_databases",
+            "quality::0003_cut_origins",
+            "quality::0004_load_ranges"
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -143,55 +98,10 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
     assert_eq!(
         applied,
         [
-            "quality::0001_jobs",
-            "quality::0002_queue",
-            "quality::0003_results",
-            "quality::0004_schedules",
-            "quality::0005_manifests",
-            "quality::0006_sources",
-            "quality::0007_source_tables",
-            "quality::0008_rule_tests",
-            "quality::0009_lake_tables",
-            "quality::0010_source_records",
-            "quality::0011_schedule_triggers",
-            "quality::0012_console",
-            "quality::0013_rule_results_grouping",
-            "quality::0014_field_quality",
-            "quality::0015_entity_keys",
-            "quality::0016_icd",
-            "quality::0017_recency",
-            "quality::0018_group_metrics",
-            "quality::0019_distribution_checks",
-            "quality::0020_job_stats",
-            "quality::0021_cells",
-            "quality::0022_queue_findings",
-            "quality::0023_remediation_slas",
-            "quality::0024_queue_machines",
-            "quality::0025_trino_hold",
-            "quality::0026_jobs_uses_trino",
-            "quality::0027_claim_in_maintenance",
-            "quality::0028_claim_without_trino_hold",
-            "quality::0029_gold_run_seq",
-            "quality::0030_job_bundles",
-            "quality::0031_field_quality_floating",
-            "quality::0032_job_reports",
-            "quality::0033_job_bundles_source",
-            "quality::0034_schedule_fires",
-            "quality::0035_chain_starts",
-            "quality::0036_entity_lookups",
-            "quality::0037_event_cursors",
-            "quality::0040_catalog_jobs",
-            "quality::0041_gold_install",
-            "quality::0042_cut_failed_step",
-            "quality::0043_configuration_releases",
-            "quality::0044_advisor_links",
-            "quality::0045_tenants_contract",
-            "quality::0046_campaigns",
-            "quality::0047_slas_jobs",
-            "quality::0048_campaigns_marked_rules",
-            "quality::0049_campaigns_name_en",
-            "quality::0050_declared_sources",
-            "quality::0051_release_campaigns_schedules"
+            "quality::0001_baseline",
+            "quality::0002_source_databases",
+            "quality::0003_cut_origins",
+            "quality::0004_load_ranges"
         ]
     );
 }

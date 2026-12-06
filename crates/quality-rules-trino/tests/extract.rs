@@ -176,6 +176,7 @@ fn a_window_reads_the_days_before_the_cut_and_not_the_cut() {
         window: Some(SourceWindow {
             column: "FechaProceso",
             days: 365,
+            also: &[],
         }),
     };
     let edges = "\"FechaProceso\" >= DATE '2025-12-02' AND \"FechaProceso\" < DATE '2026-12-02'";
@@ -206,6 +207,7 @@ fn a_window_reads_the_days_before_the_cut_and_not_the_cut() {
         window: Some(SourceWindow {
             column: "FechaProceso",
             days: 1,
+            also: &[],
         }),
         ..windowed
     };
@@ -219,6 +221,7 @@ fn a_window_reads_the_days_before_the_cut_and_not_the_cut() {
         window: Some(SourceWindow {
             column: "a\"b",
             days: 1,
+            also: &[],
         }),
         ..windowed
     };
@@ -263,7 +266,11 @@ async fn on_trino_a_window_keeps_both_edges_and_nothing_past_them() {
     for (load, column) in [("by_date", "d"), ("by_timestamp", "ts")] {
         let source = Source {
             table: &table,
-            window: Some(SourceWindow { column, days: 365 }),
+            window: Some(SourceWindow {
+                column,
+                days: 365,
+                also: &[],
+            }),
         };
         let s = extract(&bronze, &source, &cols, (&cut, load), None).unwrap();
         trino::rows(&base, &s.sql).await;

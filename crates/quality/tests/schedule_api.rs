@@ -10,10 +10,10 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::{Extension, Router};
 use contracts::{Access, AuditEntry, AuditTrail, Caller, Change, Module, ModuleRegistry};
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping};
 use quality::module::QualityModule;
 use quality::source_store::Sealer;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -97,6 +97,7 @@ async fn fixture() -> Fixture {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.schedules OWNER TO app",
+        "GRANT SELECT ON quality.platform TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
@@ -323,12 +324,10 @@ async fn a_schedule_with_cuts_is_disabled_not_deleted() {
 #[tokio::test]
 async fn a_schedule_without_a_time_zone_takes_the_platforms() {
     let f = fixture().await;
-    sqlx::query(
-        "INSERT INTO system_settings (section, data) VALUES ('platform', '{\"timezone\": \"Europe/Madrid\"}')",
-    )
-    .execute(&f.db.pool)
-    .await
-    .unwrap();
+    sqlx::query("INSERT INTO quality.platform (timezone) VALUES ('Europe/Madrid')")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
     let (status, made) = f
         .call(false, "POST", "/quality/schedules", Some(daily("loans")))
         .await;

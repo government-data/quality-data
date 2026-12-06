@@ -23,6 +23,10 @@ pub const MAX_PAGE: u32 = 999;
 pub struct RecordsAsk {
     /// `schema.table`, as the source's listing names it.
     pub table: String,
+    /// Another database of the source's server, whose listing names the
+    /// table (decision 0108); none: the source's own.
+    #[serde(default)]
+    pub database: Option<String>,
     #[serde(default)]
     pub order: Option<String>,
     #[serde(default)]

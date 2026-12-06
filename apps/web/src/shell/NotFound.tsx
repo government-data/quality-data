@@ -1,4 +1,5 @@
 import { A } from "@solidjs/router";
+import { BASE } from "./base";
 import type { Component } from "solid-js";
 import { t } from "@knime-orchestador/i18n";
 
@@ -10,7 +11,7 @@ export const NotFound: Component = () => {
         <h1 class="feature__title">{t("web:shell.notFound.title")}</h1>
         <p class="feature__subtitle">{t("web:shell.notFound.body")}</p>
       </header>
-      <A class="link" href="/">
+      <A class="link" href={`${BASE}/`}>
         {t("web:shell.backHome")}
       </A>
     </section>

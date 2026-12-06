@@ -24,6 +24,9 @@ use crate::machine_tokens::MachineTokens;
 const INDEX_SUMMARY: &str = "index_run_summary";
 /// The statement whose rows are a `tables` run's listing.
 const LISTING: &str = "listing";
+/// The statement of a source's own listing that names the databases its
+/// login may read (`quality-jobs`' `tables::DATABASES`, decision 0108).
+const DATABASES: &str = "databases";
 
 /// What a job runner reports of a run.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -237,6 +240,30 @@ async fn report(
     if kind == "tables" && r.state == RunState::Done {
         listed(&mut tx, &run, source.as_deref(), &r).await?;
     }
+    if let (crate::bundle::FINGERPRINT, RunState::Done, Some(dataset), Some(cut)) =
+        (kind.as_str(), r.state, dataset.as_deref(), cut)
+    {
+        let job = uuid::Uuid::parse_str(&run)
+            .map_err(|_| refused(StatusCode::BAD_REQUEST, "invalid_run"))?;
+        // Its days (`corrections: fingerprint`) or a `cdc` source's
+        // version (decision 0109).
+        if let Some(rows) = rows_of(&r, crate::load_keyed::SOURCE_VERSION) {
+            let v = crate::load_keyed::source_version_from_rows(rows).ok_or_else(|| {
+                refused(StatusCode::UNPROCESSABLE_ENTITY, "source_version_invalid")
+            })?;
+            crate::load_keyed::store_source_version(&mut tx, job, (dataset, cut), v)
+                .await
+                .map_err(internal)?;
+        } else {
+            let rows = rows_of(&r, crate::load_window::FINGERPRINTS)
+                .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "fingerprints_missing"))?;
+            let days = crate::load_window::fingerprints_from_rows(rows)
+                .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "fingerprints_invalid"))?;
+            crate::load_window::store_fingerprints(&mut tx, job, dataset, cut, &days)
+                .await
+                .map_err(internal)?;
+        }
+    }
     let indexed = matches!(kind.as_str(), "evaluate" | "backfill") && r.state == RunState::Done;
     if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
         index(&mut tx, &run, dataset, cut, &b, &r).await?;
@@ -276,21 +303,40 @@ async fn listed(
     let rows = rows_of(r, LISTING)
         .ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "listing_missing"))?;
     let listing = crate::source_tables::listing_from_rows(source, rows);
-    let driver: Option<String> =
-        sqlx::query_scalar("SELECT driver FROM quality.sources WHERE name = $1")
-            .bind(source)
-            .fetch_optional(&mut **tx)
-            .await
-            .map_err(internal)?;
-    let Some(driver) = driver else {
+    // The job's source is a catalog's key (decision 0108): the source's own
+    // database, or another database of its server.
+    let target: Option<(String, String, bool)> = sqlx::query_as(
+        "SELECT s.name, s.driver, true FROM quality.sources s WHERE s.name = $1
+         UNION ALL
+         SELECT s.name, s.driver, false FROM quality.source_catalogs c
+           JOIN quality.sources s ON s.name = c.source WHERE c.key = $1
+         LIMIT 1",
+    )
+    .bind(source)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(internal)?;
+    let Some((owner, driver, own)) = target else {
         return Ok(());
     };
     if !listing.is_valid(&driver) {
         return Err(refused(StatusCode::UNPROCESSABLE_ENTITY, "listing_invalid"));
     }
-    crate::source_tables::store_run(tx, job, &listing)
+    crate::source_tables::store_run(tx, job, &listing, own)
         .await
-        .map_err(internal)
+        .map_err(internal)?;
+    // The databases its login may read, found with the source's own listing.
+    if let Some(found) = rows_of(r, DATABASES) {
+        let mut names: Vec<String> = found
+            .iter()
+            .filter_map(|row| row.first().and_then(Value::as_str).map(str::to_string))
+            .collect();
+        names.sort_by_key(|n| n.to_lowercase());
+        crate::source_tables::store_databases(tx, &owner, &names)
+            .await
+            .map_err(internal)?;
+    }
+    Ok(())
 }
 
 /// The index from the run's read-back rows (ruling 76): its summary and

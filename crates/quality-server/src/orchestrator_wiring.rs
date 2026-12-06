@@ -1,0 +1,197 @@
+//! The module's calls to the orchestrator (decision 0090, rulings 92(a),
+//! 97, 100 and 103; decision 0107): under `ORCHESTRATOR_INTERNAL_URL`
+//! (`https://<master>/modules/orchestrator/internal` by default, the
+//! master as `CORE_URL` names it), with the master's machine certificate
+//! and a token of the module's machine client for the audience
+//! `orchestrator` (`ORCHESTRATOR_AUDIENCE`). At start, the module's own
+//! flow (`POST …/core-flow {engine: trino, line: -, timeout_secs}`,
+//! idempotent, tried until made); then every two seconds the jobs a
+//! person asked for and the cuts a person opened, not handed over yet,
+//! start their chains (`POST …/chains {job_id, steps}`).
+//!
+//! Gold's install (the ruling of 2026-12-01 on gap B): every minute, the
+//! module that provides `sql-query` and its version, as the core's
+//! `/v1/modules` lists them, name the install that is due; it is queued
+//! once, and the hand-over gives it to the orchestrator.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use quality::catalog::Catalog;
+use quality::chain_starts::{hand_over, Chains};
+use quality::schedules_api::Step;
+use quality_store::PgPool;
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+use crate::core::token::CoreToken;
+use crate::core::Core;
+
+/// Each run of the module's flow times out after this, unless
+/// `ORCHESTRATOR_CORE_FLOW_TIMEOUT` (seconds) says otherwise.
+const FLOW_TIMEOUT_SECS: u64 = 3600;
+
+/// The capability of the engine gold lives in.
+const QUERY_ENGINE: &str = "sql-query";
+
+struct Orchestrator {
+    http: reqwest::Client,
+    /// `…/modules/orchestrator/internal`, no trailing `/`.
+    base: String,
+    flow_timeout: u64,
+    token: CoreToken,
+}
+
+fn var(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+impl Orchestrator {
+    async fn post(&self, path: &str, body: &Value) -> Result<reqwest::Response, String> {
+        let token = self
+            .token
+            .get()
+            .await
+            .ok_or("no token for the orchestrator")?;
+        self.http
+            .post(format!("{}{path}", self.base))
+            .bearer_auth(token)
+            .json(body)
+            .send()
+            .await
+            .map_err(|e| format!("the orchestrator: {}", e.without_url()))
+    }
+
+    /// Makes the module's flow, or finds it made; `false` to try again.
+    async fn flow(&self) -> bool {
+        let body = json!({ "engine": "trino", "line": "-", "timeout_secs": self.flow_timeout });
+        match self.post("/core-flow", &body).await.map(|r| r.status()) {
+            Ok(s) if s.is_success() => {
+                tracing::info!(
+                    status = s.as_u16(),
+                    "the module's flow is in the orchestrator"
+                );
+                true
+            }
+            Ok(s) if s.as_u16() == 409 => {
+                tracing::error!("the module's flow: the orchestrator has another flow core/chains");
+                true
+            }
+            Ok(s) => {
+                tracing::warn!(status = s.as_u16(), "the module's flow: not made yet");
+                false
+            }
+            Err(e) => {
+                tracing::warn!("the module's flow: {e}");
+                false
+            }
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl Chains for Orchestrator {
+    async fn start(&self, job: Uuid, steps: &[Step]) -> Result<String, String> {
+        let res = self
+            .post("/chains", &json!({ "job_id": job, "steps": steps }))
+            .await?;
+        let status = res.status();
+        if !status.is_success() {
+            return Err(format!("the orchestrator answered {status}"));
+        }
+        let body: Value = res.json().await.map_err(|e| e.without_url().to_string())?;
+        body.get("chain_id")
+            .and_then(|c| {
+                c.as_str()
+                    .map(str::to_owned)
+                    .or_else(|| Some(c.to_string()))
+            })
+            .filter(|c| !c.is_empty() && c != "null")
+            .ok_or_else(|| "the orchestrator answered no chain_id".to_string())
+    }
+}
+
+/// Starts the hand-over and gold's install, with the core.
+pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Catalog>>) {
+    let base = var("ORCHESTRATOR_INTERNAL_URL").or_else(|| {
+        core.host()
+            .map(|h| format!("https://{h}/modules/orchestrator/internal"))
+    });
+    let Some(base) = base else {
+        return;
+    };
+    let audience = var("ORCHESTRATOR_AUDIENCE").unwrap_or_else(|| "orchestrator".into());
+    let orchestrator = Orchestrator {
+        http: core.http.clone(),
+        base: base.trim_end_matches('/').to_owned(),
+        flow_timeout: var("ORCHESTRATOR_CORE_FLOW_TIMEOUT")
+            .and_then(|v| v.parse().ok())
+            .filter(|t| (1..=86_400).contains(t))
+            .unwrap_or(FLOW_TIMEOUT_SECS),
+        token: CoreToken::new(
+            core.http.clone(),
+            &core.issuer,
+            core.client.clone(),
+            &audience,
+        ),
+    };
+    let handing = pool.clone();
+    tokio::spawn(async move {
+        while !orchestrator.flow().await {
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        }
+        loop {
+            if let Err(e) = hand_over(&handing, &orchestrator, catalog.as_deref()).await {
+                tracing::warn!("handing jobs to the orchestrator: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    });
+    let (core, pool) = (core.clone(), pool.clone());
+    tokio::spawn(async move {
+        loop {
+            match core.get("/v1/modules").await {
+                Ok(v) => {
+                    if let Some(version) = due(&v["modules"]) {
+                        match quality::gold_install::queue_if_due(&pool, &version).await {
+                            Ok(Some(job)) => tracing::info!(%job, version, "gold's install queued"),
+                            Ok(None) => {}
+                            Err(e) => tracing::warn!("queueing gold's install: {e}"),
+                        }
+                    }
+                }
+                Err(e) => tracing::warn!("gold's install: the installed modules: {e}"),
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
+}
+
+/// The install due now, if a query engine is installed.
+fn due(modules: &Value) -> Option<String> {
+    let engine = modules.as_array()?.iter().find(|m| {
+        m["provides"]
+            .as_array()
+            .is_some_and(|p| p.iter().any(|c| c.as_str() == Some(QUERY_ENGINE)))
+    })?;
+    Some(quality::gold_install::version(
+        engine["name"].as_str()?,
+        engine["version"].as_str()?,
+        &quality_jobs::gold_layout(),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_query_engine_is_whoever_provides_sql_query() {
+        let lake = json!({ "name": "lake-rustfs", "version": "1.0.0", "provides": ["lake"] });
+        let engine =
+            json!({ "name": "query-trino", "version": "0.1.4", "provides": ["sql-query"] });
+        assert_eq!(due(&json!([lake])), None);
+        let version = due(&json!([lake, engine])).unwrap();
+        assert!(version.contains("query-trino"), "{version}");
+    }
+}

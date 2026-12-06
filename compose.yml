@@ -1,40 +1,147 @@
-# Root Compose file (bead authapp-a8f0ff): composes the edge, database, and
-# API↔DB wiring into one stack, selectable by profile.
+# The quality module's compose (core decision 0107), run by quality-sdk's
+# update agent as the project `quality` on the master server:
 #
-#   dev:   docker compose --profile dev up --build
-#          Builds the api/web images locally and layers the auto-loaded
-#          compose.override.yml (host ports, an admin-seed one-shot).
+#   docker compose --project-name quality \
+#     --project-directory /opt/quality-data/quality/current \
+#     --file /opt/quality-data/quality/current/compose.yml \
+#     --env-file /opt/quality-data/quality/.env up -d --no-build --wait
 #
-#   prod:  docker compose -f compose.yml -f compose.prod.yml --profile prod up -d
-#          Versioned images (IMAGE_API / IMAGE_WEB, else API_IMAGE / WEB_IMAGE)
-#          + Docker secrets. The `-f` list deliberately omits
-#          compose.override.yml, so no dev convenience leaks into production.
+# Two services:
 #
-# Two networks stay separated (see the included files): `edge` fronts Traefik and
-# `backend` carries API↔DB traffic. Only Traefik publishes ports to the host; the
-# database lives solely on `backend`, unreachable from `edge`.
-name: data-quality
+# - `server` (quality-server, this repository's image by digest as
+#   IMAGE_QUALITY): the people's web and API under /quality on the web entry
+#   point, the workers' routes on the internal one, the scheduler. Traefik
+#   reaches it on data-quality-edge as quality-server; its database on
+#   data-quality-db. It publishes no port.
+# - `dolt` (the catalog, decisions 0021 and 0080's amendment; IMAGE_DOLT,
+#   pinned): on the module's own network `catalog`, which only `server`
+#   shares. TLS only, with the master's machine certificate copied at each
+#   start (dolt/entrypoint.sh), a client certificate of the installation's
+#   CA required. Its databases, users and grants are in the volume
+#   `dolt-data`; root, the application's user and the catalog's database
+#   are made at the first start of an empty volume (dolt/init).
+#
+# Both serve their metrics for the observability module's Alloy (labels
+# qd.metrics.*, core decision 0102): HTTPS with the master's machine
+# certificate, published nowhere.
+#
+# Required environment (the module's .env, written by the agent): its
+# QD_SECRETS_DIR, QD_DB_* and QD_DB_CA_FILE; QD_MACHINE_DIR (the master's
+# machine certificate: ca.crt, machine.pem); QD_CORE_NAME and QD_CORE_URL
+# (the core's internal entry point); QD_OIDC_ISSUER, its host QD_OIDC_HOST
+# and QD_OIDC_MACHINE_CLIENT_ID, as every module it provisions.
+name: quality
 
-include:
-  - infra/traefik/docker-compose.yml
-  - infra/postgres/docker-compose.yml
-  - infra/postgres/api.override.yml
+networks:
+  edge:
+    name: data-quality-edge
+    external: true
+  db:
+    name: data-quality-db
+    external: true
+  # The catalog's: `server` and `dolt` alone.
+  catalog:
+    internal: true
+
+volumes:
+  dolt-data: {}
+
+secrets:
+  sealing-key:
+    file: ${QD_SECRETS_DIR:?}/sealing-key
+  bundle-key:
+    file: ${QD_SECRETS_DIR:?}/bundle-key
+  oidc-machine-secret:
+    file: ${QD_SECRETS_DIR:?}/oidc-machine-secret
+  database-password:
+    file: ${QD_SECRETS_DIR:?}/database-password
+  dolt-root-password:
+    file: ${QD_SECRETS_DIR:?}/dolt-root-password
+  dolt-app-password:
+    file: ${QD_SECRETS_DIR:?}/dolt-app-password
+  db-ca:
+    file: ${QD_DB_CA_FILE:?}
 
 services:
-  # Every core service is tagged into both profiles, so a bare `docker compose
-  # up` (no profile) starts nothing and `--profile dev|prod up` brings up the
-  # whole stack. The api/web images are named by a var: dev builds `:local`,
-  # prod overrides it (in compose.prod.yml) with a versioned, registry image.
-  traefik:
-    profiles: ["dev", "prod"]
+  server:
+    image: ${IMAGE_QUALITY:?set IMAGE_QUALITY to the image by digest}
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 1m
+    command: ["serve"]
+    labels:
+      - "qd.metrics.port=9464"
+      - "qd.metrics.scheme=https"
+    networks:
+      edge:
+        aliases: [quality-server]
+      db: {}
+      catalog: {}
+    secrets: [sealing-key, bundle-key, oidc-machine-secret, database-password, dolt-app-password, db-ca]
+    environment:
+      QD_DB_HOST: ${QD_DB_HOST:?}
+      QD_DB_PORT: ${QD_DB_PORT:-5432}
+      QD_DB_USER: ${QD_DB_USER:?}
+      QD_DB_NAME: ${QD_DB_NAME:?}
+      QD_DB_PASSWORD_FILE: /run/secrets/database-password
+      QD_DB_CA_FILE: /run/secrets/db-ca
+      QD_DB_SSLMODE: ${QD_DB_SSLMODE:-verify-full}
+      QUALITY_SEALING_KEY_FILE: /run/secrets/sealing-key
+      QUALITY_BUNDLE_KEY_FILE: /run/secrets/bundle-key
+      QD_OIDC_ISSUER: ${QD_OIDC_ISSUER:?}
+      QD_OIDC_MACHINE_CLIENT_ID: ${QD_OIDC_MACHINE_CLIENT_ID:?}
+      QD_OIDC_MACHINE_SECRET_FILE: /run/secrets/oidc-machine-secret
+      QD_MACHINE_DIR: /run/qd-node
+      # The catalog, its name verified against the machine certificate
+      # (which names `dolt`).
+      DOLT_URL: "mysql://qd_app@dolt:3306?ssl-mode=VERIFY_IDENTITY&ssl-ca=/run/qd-node/ca.crt&ssl-cert=/run/qd-node/machine.pem&ssl-key=/run/qd-node/machine.pem"
+      DOLT_PASSWORD_FILE: /run/secrets/dolt-app-password
+      CORE_URL: ${QD_CORE_URL:?}
+      QD_METRICS_ADDR: 0.0.0.0:9464
+      QD_METRICS_TLS_DIR: /run/qd-node
+    # The master's name and the issuer's host resolve to the host, where
+    # the core's Traefik passes them on 443 by SNI.
+    extra_hosts: ["${QD_CORE_NAME:?}:host-gateway", "${QD_OIDC_HOST:?}:host-gateway"]
+    volumes:
+      - ${QD_MACHINE_DIR:?}:/run/qd-node:ro
+    depends_on:
+      dolt:
+        condition: service_healthy
 
-  postgres:
-    profiles: ["dev", "prod"]
-
-  api:
-    profiles: ["dev", "prod"]
-    image: ${IMAGE_API:-${API_IMAGE:-data-quality-api:local}}
-
-  web:
-    profiles: ["dev", "prod"]
-    image: ${IMAGE_WEB:-${WEB_IMAGE:-data-quality-web:local}}
+  dolt:
+    image: ${IMAGE_DOLT:?set IMAGE_DOLT to a versioned image}
+    restart: unless-stopped
+    entrypoint: ["tini", "--", "/etc/qd/dolt/entrypoint.sh"]
+    labels:
+      - "qd.metrics.port=11228"
+      - "qd.metrics.scheme=https"
+    networks: [catalog]
+    secrets: [dolt-root-password, dolt-app-password]
+    environment:
+      QD_DOLT_TLS_SOURCE: /run/qd-node
+      QD_DOLT_TLS_DIR: /run/dolt-tls
+      DOLT_ROOT_HOST: localhost
+      DOLT_ROOT_PASSWORD_FILE: /run/secrets/dolt-root-password
+      DOLT_APP_USER: qd_app
+      DOLT_APP_PASSWORD_FILE: /run/secrets/dolt-app-password
+      # Read by config.yaml.
+      DOLT_LOG_LEVEL: ${DOLT_LOG_LEVEL:-warning}
+      DOLT_MAX_CONNECTIONS: ${DOLT_MAX_CONNECTIONS:-200}
+    tmpfs:
+      - /run/dolt-tls:mode=0700
+    volumes:
+      - dolt-data:/var/lib/dolt
+      - ./dolt/entrypoint.sh:/etc/qd/dolt/entrypoint.sh:ro
+      - ./dolt/config.yaml:/etc/dolt/servercfg.d/config.yaml:ro
+      - ./dolt/init:/docker-entrypoint-initdb.d:ro
+      - ${QD_MACHINE_DIR:?}:/run/qd-node:ro
+    # `dolt sql` has no client certificate: whether it listens.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/3306"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 12

@@ -125,7 +125,15 @@ async fn ask(
         Ok(false) => return refuse(StatusCode::NOT_FOUND, "not_found"),
         Err(e) => return internal(e),
     }
-    let listing = match source_tables::view(&pool, &name).await {
+    // Another database's table is read by its own catalog (decision 0108),
+    // by its key, which the job runner takes as the job's source.
+    let key =
+        match crate::source_catalog::key_of(&pool, &name, ask.database.as_deref(), false).await {
+            Ok(Some(key)) => key,
+            Ok(None) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, "table"),
+            Err(e) => return internal(e),
+        };
+    let listing = match source_tables::view(&pool, &key).await {
         Ok(listing) => listing,
         Err(e) => return internal(e),
     };
@@ -133,7 +141,9 @@ async fn ask(
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, why);
     }
     let mut parameters = serde_json::to_value(&ask).unwrap_or_default();
-    parameters["source"] = json!(name);
+    parameters["source"] = json!(key);
+    // The source whose page asks for it, which reads it back.
+    parameters["of"] = json!(name);
     parameters["by"] = json!(caller.account);
     match queue(&pool, &parameters).await {
         Ok(job) => {
@@ -178,7 +188,8 @@ async fn load(
     let found: Result<Option<PageRow>, _> = sqlx::query_as(
         "SELECT j.state, j.error, r.page, j.parameters FROM quality.jobs j
            LEFT JOIN quality.source_records r ON r.job = j.id
-          WHERE j.id = $1 AND j.kind = $2 AND j.parameters->>'source' = $3
+          WHERE j.id = $1 AND j.kind = $2
+            AND coalesce(j.parameters->>'of', j.parameters->>'source') = $3
             AND j.parameters->>'by' = $4",
     )
     .bind(job)

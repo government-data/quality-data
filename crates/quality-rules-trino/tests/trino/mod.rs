@@ -37,6 +37,7 @@ pub(crate) async fn run(base: &str, sql: &str) -> Answer {
     loop {
         if let Some(error) = page.get("error") {
             let name = error["errorName"].as_str().unwrap_or("UNKNOWN");
+            eprintln!("{name}: {}", error["message"].as_str().unwrap_or(""));
             return Answer::Error(name.to_string());
         }
         if let Some(data) = page.get("data").and_then(Value::as_array) {

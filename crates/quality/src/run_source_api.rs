@@ -30,7 +30,10 @@ const NAMES: [&str; 2] = ["user", "password"];
 
 /// The kinds whose bundles read a source.
 fn reads_source(kind: &str) -> bool {
-    matches!(kind, "extract" | "tables" | "records" | "map")
+    matches!(
+        kind,
+        "extract" | "tables" | "records" | "map" | crate::bundle::FINGERPRINT
+    )
 }
 
 /// A source's extra credentials: kept in the job runner's memory only.
@@ -139,6 +142,13 @@ async fn secrets_of(
                 .ok_or_else(|| refused(StatusCode::CONFLICT, "no_source"))?
         }
         (None, None) => return Err(refused(StatusCode::CONFLICT, "no_source")),
+    };
+    // A job of another database of a source's server names its catalog's
+    // key (decision 0108): the credentials are the source's.
+    let source = match crate::source_catalog::resolve(&api.pool, &source).await {
+        Ok(Some(target)) => target.source,
+        Ok(None) => source,
+        Err(e) => return Err(internal(e.to_string())),
     };
     let credentials = source_store::credentials(&api.pool, api.services.sealer.as_ref(), &source)
         .await

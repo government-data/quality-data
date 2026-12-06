@@ -1,74 +1,328 @@
-# The core's manifest for quality-sdk (decision 0080, point 1): the module
-# `quality-data`. tools/package.sh copies it into the package with
-# `version` from version.txt; the 0.0.0 here is never published.
-name: quality-data
+# The quality module's manifest for quality-sdk (core decision 0107):
+# datasets, rules, cuts, campaigns and the catalog, installed beside the
+# core, which every module requires. tools/package.sh copies it into the
+# package with `version` from version.txt; the 0.0.0 here is never
+# published.
+name: quality
 version: 0.0.0
 
-# Each must have a running container, besides their Compose healthchecks.
-# No `checks` until the API's image has a command that answers.
-health:
-  services: [traefik, postgres, api, node, web, dolt]
+# The people's web and API under /quality on the web entry point; the
+# workers' routes under /modules/quality/ on the internal one.
+route:
+  path: /quality
+  service: server
+  port: 8080
 
-# What a backup before every update covers (the critical pieces).
+# The core checks the session before Traefik passes each request: the web
+# runs on the core's site, in its frame, with the core's sign-in.
+auth: forward
+
+menu:
+  label:
+    en: Quality
+    es: Calidad
+  path:
+    en: /quality/
+    es: /quality/
+  icon: icon.svg
+  requires: quality:ViewRules
+  frame:
+    bar:
+      selector: header.topbar
+      room: 10
+
+health:
+  services: [server, dolt]
+
+# The core it runs against (sdk decision 0026: every module requires it;
+# its `/v1` routes as of 1.4.0), the engine its jobs run on, and who runs
+# them.
+requires:
+  core: ">=1.4.0"
+  capabilities:
+    - name: sql-query
+      version: 1
+      protocols: [trino-client-protocol, mtls-internal]
+    - name: orchestration
+      version: 1
+      protocols: [engine-port/1]
+
+# Its machine client (quality-sdk decision 0009): the core's `/v1` routes
+# (audience `core`), the orchestrator's internal routes (`orchestrator`),
+# and its jobs' Trino tokens, which the core gives to a module that
+# consumes `sql-query`.
+oidc:
+  machine:
+    capabilities: [sql-query]
+    audiences: [core, orchestrator]
+
+# The core's events it reads (quality-sdk decision 0017): its jobs' state
+# from the orchestrator's, the core's IAM changes and deleted accounts.
+consumes:
+  events:
+    - topic: orchestrator.run.started
+      version: 1
+    - topic: orchestrator.chain.finished
+      version: 1
+    - topic: core.iam.changed
+      version: 1
+    - topic: core.account.deleted
+      version: 1
+
+# What the update agent waits for before an update: the module's work in
+# flight (its jobs).
+drain:
+  path: /internal/drain
+
+# The part of an entity's configuration release it imports (quality-sdk
+# decision 0024; core decision 0107): the catalog (datasets, mappings,
+# rules), its sources, campaigns and schedules. The agent hands it to the
+# server's routes under `path` on the module's internal route, with its
+# certificate.
+configuration:
+  consumes: catalog
+  service: server
+  path: /updater/v1/configuration
+
+# Its own database, the catalog's volume, and the keys of both.
 data:
   databases:
-    # POSTGRES_DB in the .env (infra/package/env.example).
-    - name: quality_data
+    - name: quality
+      create: true
       critical: true
   volumes:
-    # The key of the Settings secrets (LDAP, mail, OAuth).
-    - name: settings-key
-      service: api
-      path: /var/lib/quality-data/settings
-      critical: true
-    - name: letsencrypt
-      service: traefik
-      path: /letsencrypt
-      critical: false
-    # The catalog: its databases, users and grants (decision 0080's
-    # amendment); a copy of the running container's directory restores to
-    # the same catalog (tools/verify/dolt_volume_copy.sh).
+    # The catalog: its databases, users and grants.
     - name: dolt-data
       service: dolt
       path: /var/lib/dolt
       critical: true
-  # Under /opt/quality-data/quality-data/: the installation's .env (its
-  # passwords, names and image digests; restored with the database it
-  # matches), its CA and the secrets (infra/package/compose.yml).
-  keys:
-    - path: .env
-      critical: true
-    - path: ca/ca.crt
-      critical: true
-    - path: ca/ca.key
-      critical: true
-    - path: secrets/database_url
-      critical: true
-    - path: secrets/postgres_superuser_password
-      critical: true
 
-# Dolt's root and application user's passwords (decision 0080's
-# amendment), the lake's STS issuer's keys and the OIDC signing keys: made
-# by the update agent when missing, before the start (an installation from
-# before them), owned by the API's user, which reads them; Dolt runs as
-# root. Backed up as critical keys.
+# The key the sources' credentials are sealed with (lost, they are typed
+# again), and Dolt's root and application user's passwords. The server
+# runs as 65532 (distroless's nonroot); Dolt as root.
 secrets:
   uid: 65532
   generate:
+    - name: sealing-key
+      bytes: 32
+      critical: true
     - name: dolt-root-password
+      critical: true
     - name: dolt-app-password
-    # The lake's STS issuer (decision 0091, point 4): the API's keys for
-    # the jobs' lake credentials, never written by a person.
-    - name: rustfs-sts-issuer-access-key
-      bytes: 16
-    - name: rustfs-sts-issuer-secret-key
-    # The OIDC provider's signing keys (quality-sdk decision 0012, ruling
-    # 7): PKCS#8 in base64, as `server oidc-keygen` prints them. Made once
-    # and kept; a key kind needs agent 0.4.0.
-    - name: oidc-signing-key
-      kind: ed25519
-    - name: oidc-signing-key-es256
+      critical: true
+    # The key the jobs' bundles are signed with (ruled by the user on
+    # 2026-12-04): P-256, published at /internal/quality/v1/jwks.
+    - name: bundle-key
       kind: p256
+      critical: true
 
-# No `drain`: the core counts its own work (it is not one of the modules it
-# asks).
+# Its actions and managed policies, as the core's IAM held them before the
+# split (core decision 0107, point 5). An action with a `resource` acts on
+# resources of that kind (`source/core`, `pipeline/loans`); without one, on
+# the installation as a whole.
+permissions:
+  actions:
+    - name: quality:ViewSources
+      resource: source
+      description:
+        en: "View sources"
+        es: "Ver fuentes"
+    - name: quality:ManageSources
+      resource: source
+      description:
+        en: "Manage sources"
+        es: "Administrar fuentes"
+    - name: quality:ViewEtl
+      resource: etl
+      description:
+        en: "View ETL"
+        es: "Ver ETL"
+    - name: quality:EditEtl
+      resource: etl
+      description:
+        en: "Edit ETL"
+        es: "Editar ETL"
+    - name: quality:ViewDatasets
+      resource: dataset
+      description:
+        en: "View datasets"
+        es: "Ver datasets"
+    - name: quality:ManageDatasets
+      resource: dataset
+      description:
+        en: "Manage datasets"
+        es: "Administrar datasets"
+    - name: quality:ViewRules
+      resource: catalog
+      description:
+        en: "View rules"
+        es: "Ver reglas"
+    - name: quality:EditRules
+      resource: catalog
+      description:
+        en: "Edit rules"
+        es: "Editar reglas"
+    - name: quality:ApproveRules
+      resource: catalog
+      description:
+        en: "Approve rules and mappings"
+        es: "Aprobar reglas y mapeos"
+    - name: quality:ViewPipelines
+      resource: pipeline
+      description:
+        en: "View pipelines"
+        es: "Ver pipelines"
+    - name: quality:EditPipelines
+      resource: pipeline
+      description:
+        en: "Edit pipelines"
+        es: "Editar pipelines"
+    - name: quality:RunPipeline
+      resource: pipeline
+      description:
+        en: "Run pipelines"
+        es: "Ejecutar pipelines"
+    - name: quality:ManageSchedules
+      resource: pipeline
+      description:
+        en: "Schedule pipelines"
+        es: "Programar pipelines"
+    - name: quality:ViewResults
+      resource: pipeline
+      description:
+        en: "View results"
+        es: "Ver resultados"
+    - name: quality:ExportResults
+      resource: pipeline
+      description:
+        en: "Export results"
+        es: "Exportar resultados"
+    - name: quality:ViewPersonalData
+      resource: pipeline
+      description:
+        en: "View personal data"
+        es: "Ver datos personales"
+    - name: quality:QueryData
+      description:
+        en: "Query the lake with SQL"
+        es: "Consultar el lago con SQL"
+    - name: quality:ManageSubscriptions
+      resource: pipeline
+      description:
+        en: "Manage notifications"
+        es: "Administrar notificaciones"
+    - name: quality:ViewOwnAdvisor
+      description:
+        en: "View one's own advisor quality"
+        es: "Ver su propia calidad como asesor"
+    - name: quality:ViewOfficeAdvisors
+      description:
+        en: "View the advisors of one's offices"
+        es: "Ver los asesores de sus oficinas"
+    - name: quality:ViewAllAdvisors
+      description:
+        en: "View every advisor"
+        es: "Ver todos los asesores"
+  policies:
+    - name: quality:Admin
+      description:
+        en: "Everything quality does."
+        es: "Todo lo que hace calidad."
+      actions:
+        - quality:ViewSources
+        - quality:ManageSources
+        - quality:ViewEtl
+        - quality:EditEtl
+        - quality:ViewDatasets
+        - quality:ManageDatasets
+        - quality:ViewRules
+        - quality:EditRules
+        - quality:ApproveRules
+        - quality:ViewPipelines
+        - quality:EditPipelines
+        - quality:RunPipeline
+        - quality:ManageSchedules
+        - quality:ViewResults
+        - quality:ExportResults
+        - quality:ViewPersonalData
+        - quality:QueryData
+        - quality:ManageSubscriptions
+        - quality:ViewOwnAdvisor
+        - quality:ViewOfficeAdvisors
+        - quality:ViewAllAdvisors
+    - name: quality:Steward
+      description:
+        en: "Whoever owns the rules and pipelines: every quality action except seeing personal data."
+        es: "Para quien es dueño de reglas y pipelines: todas las acciones de calidad menos ver datos personales."
+      actions:
+        - quality:ViewSources
+        - quality:ManageSources
+        - quality:ViewEtl
+        - quality:EditEtl
+        - quality:ViewDatasets
+        - quality:ManageDatasets
+        - quality:ViewRules
+        - quality:EditRules
+        - quality:ApproveRules
+        - quality:ViewPipelines
+        - quality:EditPipelines
+        - quality:RunPipeline
+        - quality:ManageSchedules
+        - quality:ViewResults
+        - quality:ExportResults
+        - quality:QueryData
+        - quality:ManageSubscriptions
+    - name: quality:Analyst
+      description:
+        en: "Whoever investigates findings: sees everything, personal data included, runs pipelines and exports results."
+        es: "Para quien investiga hallazgos: ve todo, datos personales incluidos, ejecuta pipelines y exporta resultados."
+      actions:
+        - quality:ViewSources
+        - quality:ViewEtl
+        - quality:ViewDatasets
+        - quality:ViewRules
+        - quality:ViewPipelines
+        - quality:RunPipeline
+        - quality:ViewResults
+        - quality:ExportResults
+        - quality:ViewPersonalData
+    - name: quality:Viewer
+      description:
+        en: "Managers and dashboards: pipelines, results and rules, without personal data."
+        es: "Para gerencia y tableros: pipelines, resultados y reglas, sin datos personales."
+      actions:
+        - quality:ViewPipelines
+        - quality:ViewResults
+        - quality:ViewRules
+    - name: quality:Auditor
+      description:
+        en: "Internal control: everything quality shows, without personal data; with the core's auditor, the audit log too."
+        es: "Control interno: todo lo que muestra calidad, sin datos personales; con el auditor del núcleo, también la auditoría."
+      actions:
+        - quality:ViewSources
+        - quality:ViewEtl
+        - quality:ViewDatasets
+        - quality:ViewRules
+        - quality:ViewPipelines
+        - quality:ViewResults
+        - quality:ViewOwnAdvisor
+        - quality:ViewOfficeAdvisors
+        - quality:ViewAllAdvisors
+    - name: quality:Advisor
+      description:
+        en: "An advisor: their own quality, in the advisors' dashboard only."
+        es: "Un asesor: su propia calidad, solo en el tablero de asesores."
+      actions:
+        - quality:ViewOwnAdvisor
+    - name: quality:OfficeSupervisor
+      description:
+        en: "Supervises the advisors of the offices an administrator assigns them, in the advisors' dashboard."
+        es: "Supervisa a los asesores de las oficinas que un administrador le asigna, en el tablero de asesores."
+      actions:
+        - quality:ViewOfficeAdvisors
+    - name: quality:Supervisor
+      description:
+        en: "Supervises every advisor, in the advisors' dashboard."
+        es: "Supervisa a todos los asesores, en el tablero de asesores."
+      actions:
+        - quality:ViewAllAdvisors

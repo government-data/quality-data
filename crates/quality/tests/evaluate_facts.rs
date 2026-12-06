@@ -7,10 +7,10 @@
 use async_trait::async_trait;
 use chrono::NaiveDate;
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping, RulesSource};
 use quality::job_inputs::{evaluate_facts, FactsError, ReferenceFacts};
 use quality::module::QualityModule;
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 
 const MAPPING: &str = "dataset: loans\nsource: loans\nfields:\n  \
@@ -83,6 +83,9 @@ async fn app_db() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.run_summary OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
+        "ALTER TABLE quality.load_ranges OWNER TO app",
+        "ALTER TABLE quality.load_versions OWNER TO app",
+        "ALTER TABLE quality.source_versions OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -155,6 +158,7 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
             namespace: "offices_silver".into(),
             table: "offices".into(),
             load: Some("0b9c6a1e-0000-4000-8000-000000000004".into()),
+            across: None,
         }]
     );
     for (catalog, dataset, class) in [
@@ -209,12 +213,8 @@ async fn the_cuts_load_is_its_last_extraction_run_reported_done() {
     assert_eq!(f.load.as_deref(), Some("extract-run-1"));
 }
 
-/// Ruling 68: a prepare's or an extract's columns are those the source's
-/// latest listing gives its mapped table, with Trino's type names.
-#[tokio::test]
-async fn the_mapped_tables_columns_come_from_the_sources_listing() {
-    use quality::job_inputs::source_columns;
-    use quality::mapping::Mapping;
+/// A database as the sources' listings need it, and the app's pool on it.
+async fn listings_db() -> (testkit::TestDb, sqlx::PgPool) {
     let db = testkit::spawn_test_db().await;
     sqlx::query("CREATE ROLE qd_queue LOGIN PASSWORD 'queue'")
         .execute(&db.pool)
@@ -231,6 +231,8 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -239,12 +241,24 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         .connect_with(options)
         .await
         .unwrap();
-    let mapping = |from: &str| {
-        Mapping::parse(&format!(
-            "dataset: loans\nsource: loans\n{from}fields:\n  Id: {{ column: loan_id, type: text }}\n"
-        ))
-        .unwrap()
-    };
+    (db, app)
+}
+
+/// A mapping of `loans` reading `from` (a `from:` line, or nothing).
+fn loans_from(from: &str) -> quality::mapping::Mapping {
+    quality::mapping::Mapping::parse(&format!(
+        "dataset: loans\nsource: loans\n{from}fields:\n  Id: {{ column: loan_id, type: text }}\n"
+    ))
+    .unwrap()
+}
+
+/// Ruling 68: a prepare's or an extract's columns are those the source's
+/// latest listing gives its mapped table, with Trino's type names.
+#[tokio::test]
+async fn the_mapped_tables_columns_come_from_the_sources_listing() {
+    use quality::job_inputs::source_columns;
+    let (_db, app) = listings_db().await;
+    let mapping = loans_from;
     let mapped = mapping("from: { source: core, table: public.loans }\n");
     assert_eq!(
         source_columns(&app, &mapping("")).await,
@@ -294,6 +308,56 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         )
         .await,
         Err(FactsError::Refused("source_table_not_listed"))
+    );
+}
+
+/// Decision 0108: a full name reads its database's listing: the source's
+/// own (in any case), or another database's once opened or mapped.
+#[tokio::test]
+async fn a_full_name_reads_its_databases_listing() {
+    use quality::job_inputs::source_columns;
+    let (_db, app) = listings_db().await;
+    for sql in [
+        "INSERT INTO quality.sources (name, driver, secrets, fields) \
+         VALUES ('core', 'postgres', 'x', '{\"database\": \"Core\"}')",
+        "INSERT INTO quality.source_tables (source, job, asked_at, tables) VALUES ('core', \
+         gen_random_uuid(), now(), '[{\"schema\": \"public\", \"name\": \"loans\", \"columns\": \
+         [{\"name\": \"loan_id\", \"data_type\": \"varchar(20)\"}, \
+          {\"name\": \"amount\", \"data_type\": \"decimal(12,2)\"}]}]'::jsonb)",
+    ] {
+        sqlx::query(sql).execute(&app).await.unwrap();
+    }
+    let full = |db: &str| {
+        loans_from(&format!(
+            "from: {{ source: core, table: {db}.public.loans }}\n"
+        ))
+    };
+    assert_eq!(source_columns(&app, &full("core")).await.unwrap().len(), 2);
+    assert_eq!(
+        source_columns(&app, &full("ledger")).await,
+        Err(FactsError::Refused("source_database_not_listed"))
+    );
+    let key = quality::source_catalog::key_of(&app, "core", Some("Ledger"), true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(key, "core__ledger");
+    assert_eq!(
+        source_columns(&app, &full("ledger")).await,
+        Err(FactsError::Refused("source_not_listed")),
+        "opened, not listed yet"
+    );
+    sqlx::query(
+        "INSERT INTO quality.catalog_tables (key, job, asked_at, tables) VALUES ('core__ledger', \
+         gen_random_uuid(), now(), '[{\"schema\": \"public\", \"name\": \"loans\", \"columns\": \
+         [{\"name\": \"loan_id\", \"data_type\": \"varchar(20)\"}]}]'::jsonb)",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    assert_eq!(
+        source_columns(&app, &full("LEDGER")).await.unwrap().len(),
+        1
     );
 }
 
@@ -373,5 +437,203 @@ async fn a_backfill_reads_the_cuts_manifest_and_the_catalog_at_its_commit() {
             silver: Some(77),
             bronze: Some(55)
         }
+    );
+}
+
+/// `tx` loads incrementally by `Day` over a 10-day window (decision 0109).
+struct Incremental;
+
+const TX: &str = "dataset: tx\nsource: tx\n\
+                  from: { source: sqlserver, table: dbo.tx, window: { field: Day, days: 10 }, \
+                  load: { strategy: incremental, overlap_days: 2 } }\nfields:\n  \
+                  Code: { column: code, type: text }\n  \
+                  Day: { column: fecha, type: date }\n";
+
+#[async_trait]
+impl Catalog for Incremental {
+    async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
+        Ok((dataset == "tx").then(|| CatalogSnapshot {
+            commit: "c0ffee".into(),
+            mapping: TX.into(),
+            rules: vec![RulesSource {
+                file: "r.yaml".into(),
+                yaml: RULES.replace("loans", "tx"),
+            }],
+            others: Vec::new(),
+        }))
+    }
+
+    async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// Decision 0109: an incremental cut is read across its loads, each day
+/// from the latest load that read it; a load with no range (a snapshot's)
+/// read its whole window.
+#[tokio::test]
+async fn an_incremental_cut_is_read_across_its_loads() {
+    use quality::load_window::{loaded, next_range, Loaded};
+    let (_db, app) = app_db().await;
+    let job = |n: u8| format!("0b9c6a1e-0000-4000-8000-0000000000{n:02}");
+    for (cut, n) in [("2026-11-23", 1), ("2026-11-30", 2), ("2026-12-07", 3)] {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
+             VALUES ('tx', $1::date, $2::uuid, now())",
+        )
+        .bind(cut)
+        .bind(job(n))
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    let m = quality::mapping::Mapping::parse(TX).unwrap();
+    let inc = m.incremental().unwrap();
+    // The first cut was a snapshot (no range); the next ones read from
+    // the last load less two days.
+    for (cut, n) in [("2026-11-30", 2), ("2026-12-07", 3)] {
+        let previous = loaded(&app, "tx", day(cut), 10).await.unwrap();
+        let range = next_range(day(cut), &inc, &previous);
+        quality::load_window::record(&app, job(n).parse().unwrap(), "tx", day(cut), &[range])
+            .await
+            .unwrap();
+    }
+    let ranges: Vec<(NaiveDate, NaiveDate)> =
+        sqlx::query_as("SELECT first, until FROM quality.load_ranges ORDER BY cut")
+            .fetch_all(&app)
+            .await
+            .unwrap();
+    assert_eq!(
+        ranges,
+        [
+            (day("2026-11-21"), day("2026-11-30")),
+            (day("2026-11-28"), day("2026-12-07"))
+        ]
+    );
+    let f = evaluate_facts(&app, &Incremental, "tx", day("2026-12-07"))
+        .await
+        .unwrap();
+    let across = f.across.unwrap();
+    assert_eq!(
+        (across.field.as_str(), across.column.as_str()),
+        ("Day", "fecha")
+    );
+    let l = |cut: &str, n: u8, first: &str, until: &str| Loaded {
+        cut: day(cut),
+        load: Some(job(n)),
+        first: day(first),
+        until: day(until),
+    };
+    assert_eq!(
+        across.pieces,
+        [
+            l("2026-11-30", 2, "2026-11-27", "2026-11-28"),
+            l("2026-12-07", 3, "2026-11-28", "2026-12-07"),
+        ]
+    );
+    let snapshot = evaluate_facts(&app, &Files(RULES), "loans", day("2026-12-07")).await;
+    assert!(snapshot.is_err() || snapshot.unwrap().across.is_none());
+}
+
+struct KeyedCatalog;
+
+const TX_CDC: &str = "dataset: tx\nsource: tx\nkey: [Id]\n\
+                      from: { source: sqlserver, table: dbo.tx, load: { strategy: cdc } }\n\
+                      fields:\n  Id: { column: id, type: number }\n  \
+                      Code: { column: code, type: text }\n";
+
+#[async_trait]
+impl Catalog for KeyedCatalog {
+    async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
+        Ok((dataset == "tx").then(|| CatalogSnapshot {
+            commit: "c0ffee".into(),
+            mapping: TX_CDC.into(),
+            rules: vec![RulesSource {
+                file: "r.yaml".into(),
+                yaml: RULES.replace("loans", "tx"),
+            }],
+            others: Vec::new(),
+        }))
+    }
+
+    async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// Decision 0109: a `cdc` cut is read by key across the loads from its
+/// last whole one; once a whole read is the newest, maintain retires the
+/// loads before it.
+#[tokio::test]
+async fn a_keyed_cut_is_read_across_the_loads_since_its_last_whole_one() {
+    use quality::load_keyed::{loaded, record, KeyedRead};
+    let (_db, app) = app_db().await;
+    let job = |n: u8| format!("0b9c6a1e-0000-4000-8000-0000000001{n:02}");
+    let cuts = [("2026-11-30", 1), ("2026-12-07", 2), ("2026-12-14", 3)];
+    for (cut, n) in cuts {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at, state)
+             VALUES ('tx', $1::date, $2::uuid, now(), 'done')",
+        )
+        .bind(cut)
+        .bind(job(n))
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    let reads = [
+        KeyedRead::Whole { to: Some(5) },
+        KeyedRead::Changes { from: 5, to: 9 },
+        KeyedRead::Changes { from: 9, to: 12 },
+    ];
+    for ((cut, n), read) in cuts.iter().zip(reads) {
+        record(&app, job(*n).parse().unwrap(), ("tx", day(cut)), read)
+            .await
+            .unwrap();
+    }
+    let l = loaded(&app, "tx", day("2026-12-14")).await.unwrap();
+    assert_eq!(
+        l.iter()
+            .map(|l| (l.whole, l.to_version))
+            .collect::<Vec<_>>(),
+        [(true, Some(5)), (false, Some(9)), (false, Some(12))]
+    );
+    let f = evaluate_facts(&app, &KeyedCatalog, "tx", day("2026-12-14"))
+        .await
+        .unwrap();
+    let across = f.across.unwrap();
+    assert_eq!(
+        (across.key_fields, across.key_columns, across.deletions),
+        (vec!["Id".to_string()], vec!["id".to_string()], true)
+    );
+    assert_eq!(across.column, "");
+    // A date Trino writes, though no window reads it.
+    assert!(across.pieces.iter().all(|p| p.first == day("2026-12-14")));
+    assert_eq!(
+        across.pieces.iter().map(|p| p.cut).collect::<Vec<_>>(),
+        cuts.map(|(c, _)| day(c))
+    );
+    let m = quality::mapping::Mapping::parse(TX_CDC).unwrap();
+    assert!(quality::maintain_run::retired(&app, "tx", &m)
+        .await
+        .unwrap()
+        .is_empty());
+    // The newest cut read whole: the two before it are no longer read.
+    record(
+        &app,
+        job(3).parse().unwrap(),
+        ("tx", day("2026-12-14")),
+        KeyedRead::Whole { to: Some(12) },
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        quality::maintain_run::retired(&app, "tx", &m)
+            .await
+            .unwrap(),
+        [
+            ("2026-11-30".to_string(), job(1)),
+            ("2026-12-07".to_string(), job(2))
+        ]
     );
 }

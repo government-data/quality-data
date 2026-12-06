@@ -18,10 +18,10 @@ use axum::{Extension, Router};
 use contracts::{
     Access, AuditEntry, AuditTrail, Caller, Change, Module, ModuleRegistry, ViewDetail, ViewPurpose,
 };
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping};
 use quality::module::QualityModule;
 use quality::source_store::Sealer;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -155,6 +155,8 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
         "ALTER TABLE quality.source_records OWNER TO app",
         "INSERT INTO quality.sources (name, driver, fields, secrets)
          VALUES ('core', 'sqlserver', '{}', '{}')",

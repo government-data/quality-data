@@ -228,6 +228,18 @@ pub async fn exists(pool: &PgPool, name: &str) -> Result<bool, sqlx::Error> {
         .await
 }
 
+/// The database the saved source `name` reads (its `database` field);
+/// `None` without one or without the source.
+pub async fn database_of(pool: &PgPool, name: &str) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar::<_, Option<String>>(
+        "SELECT fields->>'database' FROM quality.sources WHERE name = $1",
+    )
+    .bind(name)
+    .fetch_optional(pool)
+    .await
+    .map(Option::flatten)
+}
+
 /// The driver of the source `name`, if there is one.
 pub async fn driver_of(pool: &PgPool, name: &str) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar("SELECT driver FROM quality.sources WHERE name = $1")

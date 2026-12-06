@@ -216,9 +216,9 @@ async fn the_people_s_grants_come_beside_the_job_users() {
 #[tokio::test]
 async fn an_open_console_run_gets_its_askers_datasets() {
     use contracts::ModuleRegistry;
-    use infrastructure::module_migrations::PgModuleMigrator;
     use quality::job_grants_api::routes_with_consoles;
     use quality::module::QualityModule;
+    use quality_store::module_migrations::PgModuleMigrator;
 
     let db = testkit::spawn_test_db().await;
     sqlx::query("CREATE ROLE qd_queue LOGIN PASSWORD 'queue'")
@@ -235,6 +235,7 @@ async fn an_open_console_run_gets_its_askers_datasets() {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.jobs OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }

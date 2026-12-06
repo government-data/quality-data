@@ -45,6 +45,8 @@ pub struct TestRuleFacts {
     pub references: Vec<ReferenceFacts>,
     /// The cut's extraction, the load its silver rows carry.
     pub load: Option<String>,
+    /// An incremental cut's window across its loads (decision 0109).
+    pub across: Option<crate::job_inputs::AcrossFacts>,
     /// Fields shown besides the key and those a rule reads.
     pub columns: Vec<String>,
     pub each: u64,
@@ -118,13 +120,17 @@ pub async fn facts_of(
         let load = cut_load(pool, &other, cut)
             .await?
             .ok_or(FactsError::Refused("reference_cut_missing"))?;
+        let across =
+            crate::job_inputs::reference_across(pool, &snapshot.others, &other, cut).await?;
         pins.push(ReferenceFacts {
             name,
             namespace,
             table,
             load,
+            across,
         });
     }
+    let across = crate::job_inputs::across_of(pool, &mapping, &dataset, cut).await?;
     let columns = p
         .get("columns")
         .and_then(|c| serde_json::from_value(c.clone()).ok())
@@ -138,6 +144,7 @@ pub async fn facts_of(
         tables,
         references: pins,
         load: load.flatten(),
+        across,
         columns,
         each: p.get("each").and_then(Value::as_u64).unwrap_or(EACH as u64),
     })

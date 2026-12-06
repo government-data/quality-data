@@ -9,13 +9,13 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::Router;
 use contracts::{Module, ModuleRegistry};
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::bundle::{self, Bundle, BundleSigner, BundleStatement, Expect, RunAs};
 use quality::job_map::Drafts;
 use quality::machine_tokens::{MachineCaller, MachineTokens};
 use quality::module::QualityModule;
 use quality::proposal::Alerts;
 use quality::run_report_api::RunReportServices;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use tower::ServiceExt;
@@ -306,6 +306,8 @@ async fn a_records_runs_page_is_kept_for_its_job() {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
         "ALTER TABLE quality.source_records OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
@@ -427,7 +429,11 @@ async fn a_map_runs_profile_becomes_its_datasets_proposal() {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        // A map's first cut is dated in the platform's time zone.
+        "GRANT SELECT ON quality.platform TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }

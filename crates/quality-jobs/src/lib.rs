@@ -14,6 +14,7 @@ mod evaluate_advisors;
 mod evaluate_charts;
 mod evaluate_rows;
 mod extract;
+mod fingerprint;
 mod gold;
 mod install;
 mod maintain;
@@ -35,6 +36,10 @@ pub use evaluate::{
     evaluate, AtSnapshots, EvaluateInput, ReferencePin, INDEX_RULES, INDEX_SUMMARY,
 };
 pub use extract::{extract, ExtractInput};
+pub use fingerprint::{
+    fingerprint, Engine, FingerprintInput, Probe, ADVANCE_SLOT, FINGERPRINTS, MAX_FINGERPRINT_DAYS,
+    SOURCE_VERSION,
+};
 pub use gold::{retract, slas, RetractInput, SlasInput};
 pub use install::{gold_layout, install, FINDINGS_KEY};
 pub use maintain::{maintain, maintain_gold, MaintainInput};
@@ -103,6 +108,44 @@ impl Job<'_> {
             compiler_version: COMPILER_VERSION.to_owned(),
             placeholders: steps.placeholders,
             statements: steps.statements,
+        }
+    }
+}
+
+/// An incremental dataset's cut read across the loads that hold its window
+/// (decision 0109): the window's field (silver's column), its source column
+/// (bronze's) and the pieces.
+#[derive(Debug, Clone, Copy)]
+pub struct Window<'a> {
+    pub field: &'a str,
+    pub column: &'a str,
+    pub pieces: &'a [quality_rules_trino::Piece],
+    /// A keyed load's key (decision 0109): its fields, silver's columns.
+    pub key_fields: &'a [String],
+    /// Its source columns, bronze's.
+    pub key_columns: &'a [String],
+    /// A `cdc` load: rows mark deletions.
+    pub deletions: bool,
+}
+
+impl<'a> Window<'a> {
+    /// As silver reads it.
+    pub fn silver(&self) -> quality_rules_trino::Across<'a> {
+        quality_rules_trino::Across {
+            column: self.field,
+            pieces: self.pieces,
+            key: self.key_fields,
+            deletions: self.deletions,
+        }
+    }
+
+    /// As bronze reads it.
+    pub fn bronze(&self) -> quality_rules_trino::Across<'a> {
+        quality_rules_trino::Across {
+            column: self.column,
+            pieces: self.pieces,
+            key: self.key_columns,
+            deletions: self.deletions,
         }
     }
 }

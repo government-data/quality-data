@@ -1,14 +1,12 @@
 //! Shared integration-test harness.
 //!
 //! [`spawn_test_db`] starts a fresh, ephemeral Postgres container via
-//! `testcontainers`, applies every one of `infrastructure`'s embedded
-//! migrations against it, and hands back a connected pool. Call it once per
+//! `testcontainers` and hands back a connected pool; each test applies the
+//! module's migrations (`quality_store::module_migrations`). Call it once per
 //! test: each call gets its own container, so tests run on a schema no other
 //! test has ever touched — no manual `docker run`, no shared database, no
 //! cross-test bleed. Requires a running Docker daemon.
 
-pub mod lake;
-pub mod lake_admin;
 pub mod tls;
 
 use sqlx::PgPool;
@@ -30,7 +28,7 @@ const POSTGRES_IMAGE: (&str, &str) = ("postgres", "16-alpine");
 /// Binding it to `_` drops it immediately and the pool stops working.
 pub struct TestDb {
     _container: ContainerAsync<Postgres>,
-    /// A pool connected to the fresh, migrated database.
+    /// A pool connected to the fresh database.
     pub pool: PgPool,
 }
 
@@ -40,12 +38,12 @@ impl std::fmt::Debug for TestDb {
     }
 }
 
-/// Start a fresh Postgres container, migrate it, and connect a pool to it.
+/// Start a fresh Postgres container and connect a pool to it.
 ///
 /// # Panics
 ///
 /// Panics if Docker is unavailable, the container fails to start, or the
-/// connection/migration step fails — any of which means the test environment
+/// connection fails — any of which means the test environment
 /// itself is broken, not the code under test, so failing loudly and early is
 /// preferable to a confusing downstream assertion failure.
 pub async fn spawn_test_db() -> TestDb {
@@ -65,9 +63,6 @@ pub async fn spawn_test_db() -> TestDb {
     let pool = PgPool::connect(&url)
         .await
         .expect("failed to connect to the ephemeral postgres container");
-    infrastructure::run_migrations(&pool)
-        .await
-        .expect("failed to run migrations against the ephemeral postgres container");
 
     TestDb {
         _container: container,

@@ -8,13 +8,13 @@ use std::sync::Mutex;
 
 use chrono::{TimeZone, Utc};
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping};
 use quality::chain_starts::{hand_over, Chains};
 use quality::firing::{open_cut, CutRequest};
 use quality::module::QualityModule;
 use quality::schedule::Rerun;
 use quality::schedules_api::Step;
+use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::{json, Value};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::PgPool;
@@ -151,10 +151,12 @@ async fn a_cut_a_person_opened_starts_its_chain_once_and_a_schedules_does_not() 
 #[tokio::test]
 async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
     let (db, app) = app().await;
-    sqlx::query("ALTER TABLE quality.sources OWNER TO app")
-        .execute(&db.pool)
-        .await
-        .unwrap();
+    for sql in [
+        "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+    ] {
+        sqlx::query(sql).execute(&db.pool).await.unwrap();
+    }
     sqlx::query(
         "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
          '{\"host\": \"db\", \"database\": \"core\"}', 'sealed')",

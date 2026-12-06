@@ -3,9 +3,9 @@
 //! their backoff count, and the oldest's wait is from when it became ready.
 
 use contracts::ModuleRegistry;
-use infrastructure::module_migrations::PgModuleMigrator;
 use quality::module::QualityModule;
 use quality::queue_ready::{ready, Ready};
+use quality_store::module_migrations::PgModuleMigrator;
 use sqlx::postgres::PgPoolOptions;
 
 #[tokio::test]
