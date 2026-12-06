@@ -135,6 +135,8 @@ async fn fixture_with(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.cut_origins OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        // Run now dates the cut in the platform's time zone.
+        "GRANT SELECT ON quality.platform TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
