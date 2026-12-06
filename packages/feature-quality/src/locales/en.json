@@ -731,6 +731,7 @@
     "noDerived": "No derived fields.",
     "addDerived": "Add one in the global rules",
     "noSource": "No source",
+    "unseenSources": "Datasets of sources you may not open",
     "listAgain": "List again"
   },
   "split": {

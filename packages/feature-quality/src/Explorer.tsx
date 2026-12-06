@@ -14,6 +14,7 @@ import {
   filterSchemas,
   inDatabase,
   otherDatabases,
+  fromUnseen,
   lakeOnly,
   matches,
   readsWhat,
@@ -464,6 +465,84 @@ const NoSource: Component<{ datasets: DatasetOut[]; query: string; pipelines: bo
   );
 };
 
+/** The datasets the person may see whose source they may not open, by name. */
+const UnseenSources: Component<{
+  datasets: DatasetOut[];
+  seen: string[];
+  query: string;
+  pipelines: boolean;
+}> = (props) => {
+  const theirs = () => fromUnseen(props.datasets, props.seen);
+  return (
+    <Show when={theirs().length}>
+      <Branch
+        id="lake/+unseen"
+        class="qd-tree-source"
+        open
+        label={
+          <span>
+            <span class="qd-tree-icon">
+              <LakeIcon size={14} />
+            </span>
+            {t("quality:explorer.unseenSources")}
+          </span>
+        }
+      >
+        {() => <LakeDatasets datasets={theirs()} query={props.query} pipelines={props.pipelines} />}
+      </Branch>
+    </Show>
+  );
+};
+
+/**
+ * What the lake holds: each source the person may open, each declared one,
+ * the datasets read from no source, and those of sources they may not open.
+ */
+const InLake: Component<{
+  sources: SourceView[];
+  declared: DeclaredSource[];
+  datasets: DatasetOut[];
+  query: string;
+  manages: boolean;
+  pipelines: boolean;
+  onMap: (source: string, table: string) => void;
+  onChanged: () => void;
+}> = (props) => (
+  <>
+    <For each={props.sources}>
+      {(source) => (
+        <ServerBranch
+          source={source}
+          datasets={props.datasets}
+          query={props.query}
+          manages={props.manages}
+          pipelines={props.pipelines}
+          onMap={(table) => props.onMap(source.name, table)}
+          onChanged={props.onChanged}
+        />
+      )}
+    </For>
+    <For each={props.declared}>
+      {(source) => (
+        <DeclaredBranch
+          source={source}
+          datasets={props.datasets}
+          query={props.query}
+          pipelines={props.pipelines}
+          onChanged={props.onChanged}
+        />
+      )}
+    </For>
+    <NoSource datasets={props.datasets} query={props.query} pipelines={props.pipelines} />
+    <UnseenSources
+      datasets={props.datasets}
+      seen={[...props.sources, ...props.declared].map((s) => s.name)}
+      query={props.query}
+      pipelines={props.pipelines}
+    />
+  </>
+);
+
 /**
  * The explorer (decisions 0043 and 0049), the quality panel in the
  * sidebar: the lake, holding every server browsed as a database client
@@ -536,33 +615,16 @@ export const Explorer: Component = () => {
             }
           >
             {() => (
-              <>
-                <For each={sources()}>
-                  {(source) => (
-                    <ServerBranch
-                      source={source}
-                      datasets={datasets()!}
-                      query={query()}
-                      manages={manages()}
-                      pipelines={pipelines()}
-                      onMap={(table) => setMapping({ source: source.name, table })}
-                      onChanged={changed}
-                    />
-                  )}
-                </For>
-                <For each={declared() ?? []}>
-                  {(source) => (
-                    <DeclaredBranch
-                      source={source}
-                      datasets={datasets()!}
-                      query={query()}
-                      pipelines={pipelines()}
-                      onChanged={changed}
-                    />
-                  )}
-                </For>
-                <NoSource datasets={datasets()!} query={query()} pipelines={pipelines()} />
-              </>
+              <InLake
+                sources={sources() ?? []}
+                declared={declared() ?? []}
+                datasets={datasets()!}
+                query={query()}
+                manages={manages()}
+                pipelines={pipelines()}
+                onMap={(source, table) => setMapping({ source, table })}
+                onChanged={changed}
+              />
             )}
           </Branch>
         </ul>
