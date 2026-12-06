@@ -202,8 +202,14 @@ async fn list(
         return Err(FORBIDDEN);
     }
     let all = store::list(&s.pool).await.map_err(internal)?;
+    // Only the campaigns the caller may read, as `GET /quality/campaigns/{id}`
+    // decides it: viewing every one of its datasets' rules.
     Ok(Json(CampaignList {
-        campaigns: all.into_iter().map(CampaignOut::from).collect(),
+        campaigns: all
+            .into_iter()
+            .filter(|c| may(&caller, VIEW, &c.campaign.datasets))
+            .map(CampaignOut::from)
+            .collect(),
     }))
 }
 

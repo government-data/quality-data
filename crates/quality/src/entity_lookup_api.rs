@@ -90,8 +90,16 @@ fn takes(document: &str) -> bool {
 async fn ask(
     State(api): State<Api>,
     Extension(caller): Extension<Caller>,
-    Json(body): Json<LookupAsk>,
+    body: Result<Json<LookupAsk>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
+    // Who may not see personal data anywhere is refused before the request
+    // is even read.
+    if !caller.can_some(PERSONAL) {
+        return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    let Ok(Json(body)) = body else {
+        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "body");
+    };
     if !takes(&body.document) {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "document");
     }
@@ -297,4 +305,89 @@ pub async fn datasets_of(
         .and_then(|d| serde_json::from_value::<Vec<String>>(d.clone()).ok())
         .filter(|d| !d.is_empty())
         .ok_or(FactsError::Refused("no_dataset"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    /// Sees personal data of `cards` only, or nothing.
+    struct Personal(bool);
+    impl contracts::Access for Personal {
+        fn can(&self, action: &str, resource: &str) -> bool {
+            self.0 && action == PERSONAL && resource == "pipeline/cards"
+        }
+        fn can_some(&self, action: &str) -> bool {
+            self.can(action, "pipeline/cards")
+        }
+    }
+    struct NoAudit;
+    #[async_trait::async_trait]
+    impl contracts::AuditTrail for NoAudit {
+        async fn record(&self, _: &Caller, _: &AuditEntry) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    struct NoSealer;
+    impl Sealer for NoSealer {
+        fn seal(&self, _: &str) -> Result<String, String> {
+            Err("not in this test".into())
+        }
+        fn open(&self, _: &str) -> Result<String, String> {
+            Err("not in this test".into())
+        }
+    }
+
+    async fn ask_as(personal: bool, body: &str) -> (StatusCode, Value) {
+        // Never connected: both answers come before the database.
+        let pool = PgPool::connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap();
+        let caller = Caller::new(
+            "a1".into(),
+            None,
+            "192.0.2.1".into(),
+            None,
+            Arc::new(Personal(personal)),
+            Arc::new(NoAudit),
+        );
+        let app = routes(pool, Arc::new(NoSealer)).layer(Extension(caller));
+        let res = app
+            .oneshot(
+                Request::post("/quality/entities/lookup")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    #[tokio::test]
+    async fn whoever_sees_no_personal_data_is_refused_before_the_body_is_read() {
+        for body in [
+            r#"{"document":"1000000001","purpose":"quality_review"}"#,
+            r#"{"document":"1000000001","purpose":"nonsense"}"#,
+            r#"{"unknown":1}"#,
+        ] {
+            let (status, out) = ask_as(false, body).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+            assert_eq!(out["error"], "forbidden");
+        }
+        let (status, out) = ask_as(true, r#"{"unknown":1}"#).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(out["error"], "body");
+        let (status, out) = ask_as(true, r#"{"document":"1000000001","purpose":"nonsense"}"#).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(out["error"], "purpose");
+    }
 }
