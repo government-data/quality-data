@@ -32,7 +32,8 @@ use uuid::Uuid;
 use crate::catalog::Catalog;
 use crate::firing::{open_cut, CutRequest, Outcome};
 use crate::mapping::Mapping;
-use crate::schedule::{self, Rerun, DEFAULT_TIMEZONE};
+use crate::schedule::{self, Rerun};
+use crate::schedule_store::platform_timezone;
 
 pub const RUN: &str = "quality:RunPipeline";
 /// The action that cancels an opened cut.
@@ -127,7 +128,15 @@ async fn run_now(
         return status(code, why);
     }
     let now = Utc::now();
-    let Ok(date) = schedule::cut_date(now, DEFAULT_TIMEZONE) else {
+    // Today in the platform's time zone, as the schedules date their cuts.
+    let timezone = match platform_timezone(&api.pool).await {
+        Ok(timezone) => timezone,
+        Err(e) => {
+            tracing::error!("run now: the platform's time zone: {e}");
+            return status(StatusCode::SERVICE_UNAVAILABLE, "timezone");
+        }
+    };
+    let Ok(date) = schedule::cut_date(now, &timezone) else {
         return status(StatusCode::INTERNAL_SERVER_ERROR, "timezone");
     };
     let request = CutRequest {

@@ -13,7 +13,8 @@ use uuid::Uuid;
 
 use crate::firing::{open_cut, CutRequest};
 use crate::proposal::{propose, Alerts, Patterns, TableProfile};
-use crate::schedule::{self, Rerun, DEFAULT_TIMEZONE};
+use crate::schedule::{self, Rerun};
+use crate::schedule_store::platform_timezone;
 
 /// What a map job reports: the table it profiled.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -69,8 +70,10 @@ pub(crate) async fn publish(
 /// left as it is.
 async fn first_cut(pool: &PgPool, dataset: &str, by: Option<&str>) -> Result<(), sqlx::Error> {
     let now = Utc::now();
-    let date = schedule::cut_date(now, DEFAULT_TIMEZONE)
-        .map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
+    // Today in the platform's time zone, as _Run now_ and the schedules.
+    let timezone = platform_timezone(pool).await?;
+    let date =
+        schedule::cut_date(now, &timezone).map_err(|e| sqlx::Error::Protocol(e.to_string()))?;
     let request = CutRequest {
         dataset,
         date,

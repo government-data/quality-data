@@ -432,6 +432,8 @@ async fn a_map_runs_profile_becomes_its_datasets_proposal() {
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.catalog_tables OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        // A map's first cut is dated in the platform's time zone.
+        "GRANT SELECT ON quality.platform TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
