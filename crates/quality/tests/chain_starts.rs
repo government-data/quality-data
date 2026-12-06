@@ -74,6 +74,8 @@ async fn app() -> (testkit::TestDb, PgPool) {
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.chain_starts OWNER TO app",
+        "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -150,13 +152,7 @@ async fn a_cut_a_person_opened_starts_its_chain_once_and_a_schedules_does_not() 
 /// of its own.
 #[tokio::test]
 async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
-    let (db, app) = app().await;
-    for sql in [
-        "ALTER TABLE quality.sources OWNER TO app",
-        "ALTER TABLE quality.source_catalogs OWNER TO app",
-    ] {
-        sqlx::query(sql).execute(&db.pool).await.unwrap();
-    }
+    let (_db, app) = app().await;
     sqlx::query(
         "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
          '{\"host\": \"db\", \"database\": \"core\"}', 'sealed')",
@@ -194,4 +190,38 @@ async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
     assert_eq!(dropped.len(), 1);
     assert_eq!(dropped[0]["kind"], "catalog");
     assert!(dropped[0].get("setup").is_none());
+}
+
+/// A cut opened right after its source changed reads the source as saved:
+/// its chain makes the source's catalog first (a setup the orchestrator
+/// skips while the catalog is the one it last made).
+#[tokio::test]
+async fn a_cut_a_person_opened_makes_its_sources_catalog_first() {
+    let (_db, app) = app().await;
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
+         '{\"host\": \"new-db\", \"database\": \"core\"}', 'sealed')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    open(&app, "loans", None).await;
+
+    let chains = Started::default();
+    assert_eq!(hand_over(&app, &chains, Some(&Loans)).await.unwrap(), 1);
+    let wanted = quality::source_catalog::wanted(&app, "core")
+        .await
+        .unwrap()
+        .unwrap();
+    let started = chains.0.lock().unwrap();
+    let steps = &started[0].1;
+    let kinds: Vec<&str> = steps.iter().map(|s| s["kind"].as_str().unwrap()).collect();
+    assert_eq!(
+        kinds,
+        ["catalog", "prepare", "extract", "derive", "evaluate"]
+    );
+    assert_eq!(steps[0]["parameters"], json!({ "source": "core" }));
+    assert_eq!(steps[0]["setup"]["key"], "source:core");
+    assert_eq!(steps[0]["setup"]["fingerprint"], wanted.fingerprint);
+    assert_eq!(wanted.connection_url, "jdbc:postgresql://new-db:5432/core");
 }

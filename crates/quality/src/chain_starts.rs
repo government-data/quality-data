@@ -120,6 +120,27 @@ async fn catalog_first(
         .map(|w| crate::source_catalog::setup_step(source, &w.fingerprint)))
 }
 
+/// A cut a person opened reads its source as saved now: its chain starts
+/// with the `catalog` setup of the catalog its mapping reads (the source's,
+/// or another database's), which the orchestrator skips while that catalog
+/// is the one it last made. Without it, a cut run right after its source
+/// was changed read the old server, as the listing that remakes the catalog
+/// ran beside it.
+async fn catalog_of_cut(pool: &PgPool, mapping: &Mapping) -> Result<Option<Step>, sqlx::Error> {
+    let Some(from) = mapping.from.as_ref() else {
+        return Ok(None);
+    };
+    let source = &from.value.source;
+    let Some(key) =
+        crate::source_catalog::key_of(pool, source, from.value.database(), false).await?
+    else {
+        return Ok(None);
+    };
+    Ok(crate::source_catalog::wanted(pool, &key)
+        .await?
+        .map(|w| crate::source_catalog::setup_step(&key, &w.fingerprint)))
+}
+
 /// The cuts a person opened, whose extraction is still queued within its
 /// hour: each starts its chain (keyed by its extraction job), once.
 async fn opened_cuts(
@@ -158,7 +179,10 @@ async fn opened_cuts(
                 continue;
             }
         };
-        let steps = cut_steps(&dataset, &cut, &mapping, domains);
+        let mut steps = cut_steps(&dataset, &cut, &mapping, domains);
+        if let Some(setup) = catalog_of_cut(pool, &mapping).await? {
+            steps.insert(0, setup);
+        }
         started += u32::from(keep(pool, chains, job, "extract", &steps).await?);
     }
     Ok(started)
