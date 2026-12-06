@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DatasetOut, ListingView, RulesOut, RuleView } from "./api";
 import {
+  fromUnseen,
   columnsOf,
   databaseOf,
   filterSchemas,
@@ -395,5 +396,15 @@ describe("a server's databases (decision 0108)", () => {
       { name: "DMBdAgencias", opened: true },
       { name: "DMContable", opened: false },
     ]);
+  });
+});
+
+describe("fromUnseen", () => {
+  it("keeps the datasets of a source the person may not open, not the lake's own", () => {
+    const own = { ...loans, name: "own", from: undefined };
+    const other = { ...loans, name: "other", from: { source: "dw", table: "t" } };
+    expect(fromUnseen([loans, own, other], ["core"]).map((d) => d.name)).toEqual(["other"]);
+    expect(fromUnseen([loans, own, other], ["core", "dw"])).toEqual([]);
+    expect(fromUnseen([loans], []).map((d) => d.name)).toEqual(["loans"]);
   });
 });

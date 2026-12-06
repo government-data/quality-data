@@ -731,6 +731,7 @@
     "noDerived": "Sin derivados.",
     "addDerived": "Agregar en las reglas globales",
     "noSource": "Sin fuente",
+    "unseenSources": "Datasets de fuentes que no puedes abrir",
     "listAgain": "Listar de nuevo"
   },
   "split": {

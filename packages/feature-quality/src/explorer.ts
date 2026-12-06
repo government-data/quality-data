@@ -392,6 +392,14 @@ export function withDatasets(
 export const lakeOnly = (datasets: DatasetOut[]) => datasets.filter((d) => !d.from);
 
 /**
+ * The datasets read from a source not among `seen` (the sources the person
+ * may open, and those declared): a person who may see a dataset but not its
+ * source reaches it here.
+ */
+export const fromUnseen = (datasets: DatasetOut[], seen: string[]) =>
+  datasets.filter((d) => !!d.from && !seen.includes(d.from.source));
+
+/**
  * The datasets that read a database of `source`'s server (decision 0108):
  * `database` (none: the source's own, `own`), as each mapping's full name
  * says; a name without a database reads the source's own.
