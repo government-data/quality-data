@@ -26,6 +26,8 @@ use tower::ServiceExt;
 pub(crate) const EDITOR: &str = "00000000-0000-0000-0000-0000000000e1";
 pub(crate) const STEWARD: &str = "00000000-0000-0000-0000-0000000000f2";
 pub(crate) const NOBODY: &str = "00000000-0000-0000-0000-0000000000d3";
+/// Views the rules of `loans` only, none of `clients`.
+pub(crate) const OUTSIDER: &str = "00000000-0000-0000-0000-0000000000c4";
 /// The account advisor 5001 already has.
 pub(crate) const HAS_ACCOUNT: &str = "00000000-0000-0000-0000-0000000000a1";
 
@@ -81,10 +83,14 @@ pub(crate) fn campaign(name: &str) -> Value {
 }
 
 /// What each person may do: the editor edits and views `clients`' rules,
-/// the steward also approves them, nobody nothing.
+/// the steward also approves them, the outsider views `loans`' only,
+/// nobody nothing.
 struct Person(&'static str);
 impl Access for Person {
     fn can(&self, action: &str, resource: &str) -> bool {
+        if self.0 == OUTSIDER {
+            return action == "quality:ViewRules" && resource == "catalog/loans";
+        }
         let editing = matches!(action, "quality:ViewRules" | "quality:EditRules");
         let approving = action == "quality:ApproveRules";
         resource == "catalog/clients"
@@ -95,7 +101,7 @@ impl Access for Person {
             }
     }
     fn can_some(&self, action: &str) -> bool {
-        self.can(action, "catalog/clients")
+        self.can(action, "catalog/clients") || self.can(action, "catalog/loans")
     }
 }
 
