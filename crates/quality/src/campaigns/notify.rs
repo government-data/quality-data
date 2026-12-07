@@ -7,6 +7,7 @@
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sqlx::PgPool;
 
+use super::progress;
 use super::schedule::{cut_key, Occasion};
 use super::store::{self, Stored};
 use super::targets::targets;
@@ -79,10 +80,73 @@ pub async fn queue_due(pool: &PgPool, now: DateTime<Utc>) -> Result<usize, sqlx:
         for due in s.schedule.due(s.starts_on, s.ends_on, approved_at, now) {
             if queue(pool, &c, due.occasion, &due.key, now).await? {
                 queued += 1;
+                if due.occasion == Occasion::Start {
+                    progress_at_start(pool, &c).await?;
+                }
             }
         }
     }
     Ok(queued)
+}
+
+/// How long a start's e-mail waits for its numbers (the jobs
+/// [`progress_at_start`] queued); then it leaves with what there is.
+pub const PROGRESS_WAIT: Duration = Duration::minutes(30);
+
+/// At a campaign's start, each of its datasets already evaluated but
+/// without its numbers in it (its cuts ran before the campaign started)
+/// gets a `campaign_progress` job at its newest evaluated cut, so the
+/// start's e-mail carries them; how many it queued.
+pub async fn progress_at_start(pool: &PgPool, c: &Stored) -> Result<usize, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let mut queued = 0;
+    for dataset in &c.campaign.datasets {
+        let cut: Option<NaiveDate> =
+            sqlx::query_scalar("SELECT max(cut) FROM quality.run_summary WHERE dataset = $1")
+                .bind(dataset)
+                .fetch_one(&mut *tx)
+                .await?;
+        let Some(cut) = cut else {
+            continue;
+        };
+        let has: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM quality.campaign_progress \
+             WHERE campaign = $1 AND dataset = $2)",
+        )
+        .bind(c.id)
+        .bind(dataset)
+        .fetch_one(&mut *tx)
+        .await?;
+        if has {
+            continue;
+        }
+        let parameters = serde_json::json!({
+            "cut": cut.format("%Y-%m-%d").to_string(),
+            "campaign": c.id.to_string(),
+        });
+        crate::firing::queue_job(&mut tx, progress::JOB_KIND, Some(dataset), &parameters).await?;
+        queued += 1;
+    }
+    tx.commit().await?;
+    if queued > 0 {
+        tracing::info!(campaign = %c.id, queued, "campaign numbers asked at its start");
+    }
+    Ok(queued)
+}
+
+/// Whether a `campaign_progress` job [`progress_at_start`] queued for
+/// `campaign` is still under way and younger than [`PROGRESS_WAIT`].
+pub async fn progress_pending(pool: &PgPool, campaign: uuid::Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM quality.jobs WHERE kind = $1 \
+         AND parameters->>'campaign' = $2 AND state IN ('queued', 'running') \
+         AND created_at > now() - make_interval(mins => $3))",
+    )
+    .bind(progress::JOB_KIND)
+    .bind(campaign.to_string())
+    .bind(i32::try_from(PROGRESS_WAIT.num_minutes()).unwrap_or(30))
+    .fetch_one(pool)
+    .await
 }
 
 /// After `dataset`'s cut `cut` was evaluated: each running campaign over

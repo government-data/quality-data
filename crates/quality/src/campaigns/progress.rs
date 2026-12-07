@@ -9,6 +9,10 @@ use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+/// The job that writes them at a cut already evaluated: for a campaign
+/// approved or started after the day's cuts.
+pub const JOB_KIND: &str = "campaign_progress";
+
 /// The evaluate's statement that reads them back.
 pub const PROGRESS_READ: &str = "campaign_progress";
 

@@ -205,6 +205,41 @@ pub async fn evaluate_facts(
     facts_of(pool, snapshot, dataset, cut).await
 }
 
+/// What a `campaign_progress` job reads (decision 0098, point 8): the
+/// dataset's mapping and compiled rules on `main` now, the commit they
+/// were read at, and the cut's current (evaluated) run: the one its index
+/// was taken from. Refused when the cut has none.
+pub async fn progress_facts(
+    pool: &PgPool,
+    catalog: &dyn Catalog,
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<(String, Mapping, Vec<Compiled>, String), FactsError> {
+    let evaluated: Option<String> = sqlx::query_scalar(
+        "SELECT job_id::text FROM quality.run_summary WHERE dataset = $1 AND cut = $2",
+    )
+    .bind(dataset)
+    .bind(cut)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| FactsError::Failed(e.to_string()))?;
+    let evaluated = evaluated.ok_or(FactsError::Refused("cut_not_evaluated"))?;
+    let snapshot = catalog
+        .snapshot(dataset)
+        .await
+        .map_err(FactsError::Failed)?
+        .ok_or(FactsError::Refused("no_mapping"))?;
+    let mapping =
+        Mapping::parse(&snapshot.mapping).map_err(|_| FactsError::Refused("mapping_invalid"))?;
+    let files = snapshot
+        .rules
+        .iter()
+        .map(|r| (r.file.as_str(), r.yaml.as_str()));
+    let compiled = compile_rules(&mapping.schema(), files, Some(&snapshot.others))
+        .map_err(|e| refused_rules(dataset, &e))?;
+    Ok((snapshot.commit, mapping, compiled.rules, evaluated))
+}
+
 /// A retained cut's facts for its backfill (decision 0090, step 22, point
 /// 11.3): the mapping and rules at the commit its manifest names, and the
 /// silver and bronze snapshots the manifest recorded.
