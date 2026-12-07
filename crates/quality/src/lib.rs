@@ -21,6 +21,7 @@ pub mod console;
 pub mod console_api;
 pub mod console_run;
 pub mod cut_api;
+pub mod cut_order;
 pub mod cuts;
 pub mod dataset_api;
 pub mod delete_api;

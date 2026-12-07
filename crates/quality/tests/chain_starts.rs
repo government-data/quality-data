@@ -45,6 +45,14 @@ struct Referring;
 #[async_trait::async_trait]
 impl Catalog for Referring {
     async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
+        if dataset == "offices" {
+            return Ok(Some(CatalogSnapshot {
+                commit: "c1".into(),
+                mapping: "dataset: offices\nsource: offices\nfields:\n  Code: { column: code, type: text }\n".into(),
+                others: Vec::new(),
+                rules: Vec::new(),
+            }));
+        }
         let Some(mut s) = Loans.snapshot(dataset).await? else {
             return Ok(None);
         };
@@ -324,11 +332,13 @@ async fn a_cut_that_waited_too_long_starts_anyway() {
     let chains = Started::default();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
     assert!(chains.0.lock().unwrap().iter().all(|(j, _)| *j != job));
-    sqlx::query("UPDATE quality.jobs SET created_at = now() - interval '31 minutes' WHERE id = $1")
-        .bind(job)
-        .execute(&app)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE quality.jobs SET created_at = now() - interval '6 hours 30 minutes' WHERE id = $1",
+    )
+    .bind(job)
+    .execute(&app)
+    .await
+    .unwrap();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
     assert!(chains.0.lock().unwrap().iter().any(|(j, _)| *j == job));
 }
