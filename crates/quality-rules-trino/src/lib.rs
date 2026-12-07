@@ -73,7 +73,9 @@ pub use gold_advisors::{
     advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,
     AdvisorFindings,
 };
-pub use gold_campaigns::{campaign_progress, campaign_progress_read, CampaignScope};
+pub use gold_campaigns::{
+    campaign_progress, campaign_progress_read, campaign_rows, delete_campaign, CampaignScope,
+};
 pub use gold_charts::{
     dataset_charts, dimensions_by_cut, dimensions_by_field, meets, DOMAIN_RESOLVES, MEASURES,
     TREND_CUTS,

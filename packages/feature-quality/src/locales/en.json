@@ -1109,7 +1109,8 @@
       "catalog_not_configured": "No catalog is configured: the rules it follows cannot be counted.",
       "name_en": "The name in English is not valid.",
       "not_approved": "Only an approved campaign is withdrawn.",
-      "reason": "Write the reason (up to 500 characters)."
+      "reason": "Write the reason (up to 500 characters).",
+      "not_withdrawn": "Withdraw the campaign before deleting it."
     },
     "advisorFilter": "Filter by code or office",
     "advisorsChosen_one": "{{count}} chosen",
@@ -1130,7 +1131,8 @@
     "withdrawText": "«{{name}}» is withdrawn: it sends no more e-mails (those queued do not go) and its progress is no longer computed. What it already notified and the accounts it invited stay. This cannot be undone.",
     "withdrawReason": "Reason (kept with the campaign)",
     "withdrawn": "Campaign withdrawn: it sends no more e-mails.",
-    "withdrawnBy": "Withdrawn on {{at}}: {{reason}}"
+    "withdrawnBy": "Withdrawn on {{at}}: {{reason}}",
+    "deleteWithdrawnText": "The withdrawn campaign «{{name}}» is deleted with all it kept: sends, deliveries and its numbers (in the dashboards too). The accounts it invited stay. This cannot be undone."
   },
   "loadDialog": {
     "change": "Change",

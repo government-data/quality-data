@@ -432,7 +432,7 @@
         "tags": [
           "campaigns"
         ],
-        "summary": "A draft deleted, audited.",
+        "summary": "A campaign deleted, audited: a draft by whoever edits its rules; a\nwithdrawn one (a test campaign, say) by whoever approves them, with all\nit kept and its numbers in gold (removed by a job per dataset); an\napproved one is refused until withdrawn (409 `not_withdrawn`).",
         "operationId": "quality_delete_campaign",
         "parameters": [
           {

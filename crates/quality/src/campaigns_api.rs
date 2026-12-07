@@ -161,6 +161,7 @@ fn refused(e: StoreError) -> Refused {
         StoreError::NotFound => NOT_FOUND,
         StoreError::NotDraft => Refused(StatusCode::CONFLICT, "not_draft"),
         StoreError::NotApproved => Refused(StatusCode::CONFLICT, "not_approved"),
+        StoreError::NotWithdrawn => Refused(StatusCode::CONFLICT, "not_withdrawn"),
         StoreError::NameTaken => Refused(StatusCode::CONFLICT, "name_taken"),
         StoreError::Database(e) => internal(e),
     }
@@ -277,7 +278,10 @@ async fn update(
     Ok(Json(stored(&s.pool, &id).await?.into()))
 }
 
-/// A draft deleted, audited.
+/// A campaign deleted, audited: a draft by whoever edits its rules; a
+/// withdrawn one (a test campaign, say) by whoever approves them, with all
+/// it kept and its numbers in gold (removed by a job per dataset); an
+/// approved one is refused until withdrawn (409 `not_withdrawn`).
 #[utoipa::path(delete, path = "/quality/campaigns/{id}", operation_id = "quality_delete_campaign", tag = "campaigns",
     params(("id" = String, Path)),
     responses((status = 204), (status = 401), (status = 403),
@@ -288,12 +292,21 @@ async fn remove(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refused> {
     let before = stored(&s.pool, &id).await?;
-    if !may(&caller, EDIT, &before.campaign.datasets) {
+    let datasets = &before.campaign.datasets;
+    let action = match before.state.as_str() {
+        "draft" => EDIT,
+        _ => APPROVE,
+    };
+    if !may(&caller, action, datasets) {
         return Err(FORBIDDEN);
     }
     let mut tx = s.pool.begin().await.map_err(internal)?;
-    store::delete(&mut tx, before.id).await.map_err(refused)?;
-    audited(&caller, EDIT, before.id, Change::Deleted).await?;
+    match before.state.as_str() {
+        "draft" => store::delete(&mut tx, before.id).await,
+        _ => store::delete_withdrawn(&mut tx, before.id, datasets).await,
+    }
+    .map_err(refused)?;
+    audited(&caller, action, before.id, Change::Deleted).await?;
     tx.commit().await.map_err(internal)?;
     Ok(StatusCode::NO_CONTENT)
 }

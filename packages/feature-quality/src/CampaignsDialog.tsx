@@ -20,12 +20,15 @@ export type CampaignPane =
 
 /**
  * The campaigns, each with its state, dates and goal, the newest first:
- * _Abrir_ opens one; _Eliminar_, for whoever edits rules, deletes a draft
- * after asking (an approved campaign is not deleted).
+ * _Abrir_ opens one; _Eliminar_, after asking, deletes a draft (whoever
+ * edits rules) or a withdrawn campaign with all it kept (whoever approves:
+ * test campaigns); an approved one is withdrawn first.
  */
 export const CampaignList: Component<{
   campaigns: CampaignOut[];
   editor: boolean;
+  /** Whoever approves also deletes a withdrawn (test) campaign. */
+  approver: boolean;
   onOpen: (id: string) => void;
   onDeleted: (id: string) => void;
 }> = (props) => {
@@ -89,7 +92,12 @@ export const CampaignList: Component<{
                     >
                       {t("quality:campaigns.open")}
                     </button>
-                    <Show when={props.editor && c.state === "draft"}>
+                    <Show
+                      when={
+                        (props.editor && c.state === "draft") ||
+                        (props.approver && c.state === "withdrawn")
+                      }
+                    >
                       <button
                         type="button"
                         class="fk-btn fk-btn--sm"
@@ -109,7 +117,12 @@ export const CampaignList: Component<{
       <ConfirmDialog
         open={!!deleting()}
         title={t("quality:campaigns.deleteTitle")}
-        message={t("quality:campaigns.deleteText", { name: deleting() ? nameOf(deleting()!) : "" })}
+        message={t(
+          deleting()?.state === "withdrawn"
+            ? "quality:campaigns.deleteWithdrawnText"
+            : "quality:campaigns.deleteText",
+          { name: deleting() ? nameOf(deleting()!) : "" },
+        )}
         confirmLabel={t("quality:common.delete")}
         pending={busy()}
         onCancel={() => setDeleting(undefined)}
@@ -180,6 +193,7 @@ export const CampaignsDialog: Component<{
               <CampaignList
                 campaigns={out().campaigns}
                 editor={editor()}
+                approver={approver()}
                 onOpen={(id) => open(id)}
                 onDeleted={(id) => {
                   forget(id);

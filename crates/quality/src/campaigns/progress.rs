@@ -13,6 +13,20 @@ use uuid::Uuid;
 /// approved or started after the day's cuts.
 pub const JOB_KIND: &str = "campaign_progress";
 
+/// The campaign a `campaign_progress` job `run` removes from gold, when
+/// it is one for a deleted campaign (`{"forget": <id>}`).
+pub async fn forgotten(pool: &sqlx::PgPool, run: &str) -> Result<Option<String>, sqlx::Error> {
+    let Ok(id) = Uuid::parse_str(run) else {
+        return Ok(None);
+    };
+    sqlx::query_scalar("SELECT parameters->>'forget' FROM quality.jobs WHERE id = $1 AND kind = $2")
+        .bind(id)
+        .bind(JOB_KIND)
+        .fetch_optional(pool)
+        .await
+        .map(Option::flatten)
+}
+
 /// The evaluate's statement that reads them back.
 pub const PROGRESS_READ: &str = "campaign_progress";
 

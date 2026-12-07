@@ -1109,7 +1109,8 @@
       "catalog_not_configured": "No hay catálogo configurado: no se pueden contar las reglas que sigue.",
       "name_en": "El nombre en inglés no es válido.",
       "not_approved": "Solo se retira una campaña aprobada.",
-      "reason": "Escribe el motivo (hasta 500 caracteres)."
+      "reason": "Escribe el motivo (hasta 500 caracteres).",
+      "not_withdrawn": "Retire la campaña antes de eliminarla."
     },
     "advisorFilter": "Filtrar por código u oficina",
     "advisorsChosen_one": "{{count}} elegido",
@@ -1130,7 +1131,8 @@
     "withdrawText": "Se retira «{{name}}»: no envía más correos (los que estén en cola no salen) y su avance deja de calcularse. Lo que ya notificó y las cuentas que invitó se conservan. No se puede deshacer.",
     "withdrawReason": "Motivo (queda con la campaña)",
     "withdrawn": "Campaña retirada: no envía más correos.",
-    "withdrawnBy": "Retirada el {{at}}: {{reason}}"
+    "withdrawnBy": "Retirada el {{at}}: {{reason}}",
+    "deleteWithdrawnText": "Se borra la campaña retirada «{{name}}» con todo lo que guardó: envíos, entregas y sus cifras (también en los tableros). Las cuentas que invitó se conservan. No se puede deshacer."
   },
   "loadDialog": {
     "change": "Cambiar",
