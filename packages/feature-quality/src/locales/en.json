@@ -183,6 +183,7 @@
       "derive": "Failed deriving",
       "fingerprint": "Failed reading the source before extracting"
     },
+    "engineSaid": "The engine said: {{message}}",
     "why": {
       "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
       "gold_not_installed": "the platform's lake is not ready yet (gold's install pending); run it again in a few minutes",

@@ -245,6 +245,9 @@ pub struct CutOut {
     /// what its job said (words that name no value).
     pub failed_at: Option<String>,
     pub error: Option<String>,
+    /// Failed: the engine's message of the statement that failed, as its
+    /// run reported it (Trino's words, on one line), when it gave one.
+    pub detail: Option<String>,
 }
 
 /// Which screen asks: `pipelines` (the default) or `rules`.
@@ -351,8 +354,19 @@ pub(crate) async fn recent_cuts(
                 CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_step,
                      CASE WHEN e.state = 'failed' THEN 'extract' ELSE 'evaluate' END) END AS failed_at,
                 CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_class, v.error, e.error) END
-                    AS error
+                    AS error,
+                m.detail
            FROM quality.cuts c
+           LEFT JOIN LATERAL (
+                SELECT st->>'message' AS detail
+                  FROM quality.job_bundles b
+                  JOIN quality.job_reports r ON r.run = b.run,
+                       jsonb_array_elements(r.report->'statements') st
+                 WHERE c.state = 'failed' AND b.dataset = c.dataset AND b.cut = c.cut
+                   AND r.state = 'failed' AND r.received_at >= c.fired_at
+                   AND st->>'state' = 'failed' AND st ? 'message'
+                 ORDER BY r.received_at DESC
+                 LIMIT 1) m ON true
            LEFT JOIN quality.run_summary s
              ON s.dataset = c.dataset AND s.cut = c.cut
            LEFT JOIN quality.jobs e ON e.id = c.extract_job
