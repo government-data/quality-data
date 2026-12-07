@@ -144,7 +144,8 @@ async fn catalog_of_cut(pool: &PgPool, mapping: &Mapping) -> Result<Option<Step>
 }
 
 /// What a cut a person opened waits for before its chain starts, if
-/// anything: its catalog's listing under way (the source was just saved:
+/// anything: gold not installed yet (a fresh install whose lake is still
+/// joining), its catalog's listing under way (the source was just saved:
 /// its prepare would read the listing before it), or the day's cut of a
 /// dataset its rules read ([`crate::cut_order`]). Asked again on every
 /// round, up to [`crate::cut_order::LONGEST_WAIT_HOURS`]: then the chain
@@ -158,6 +159,9 @@ async fn waits_for(
     snapshot: &crate::catalog::CatalogSnapshot,
     cut: &str,
 ) -> Result<Option<String>, sqlx::Error> {
+    if !crate::gold_install::installed(pool).await? {
+        return Ok(Some("gold's install".to_owned()));
+    }
     if let Some(from) = mapping.from.as_ref() {
         let key =
             crate::source_catalog::key_of(pool, &from.value.source, from.value.database(), false)

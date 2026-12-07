@@ -120,7 +120,18 @@ async fn app() -> (testkit::TestDb, PgPool) {
         .connect_with(options)
         .await
         .unwrap();
+    set_gold(&app, true).await;
     (db, app)
+}
+
+/// Gold installed (an install job done) or not.
+async fn set_gold(app: &PgPool, installed: bool) {
+    let sql = if installed {
+        "INSERT INTO quality.jobs (kind, parameters, state) VALUES ('install', '{}', 'done')"
+    } else {
+        "DELETE FROM quality.jobs WHERE kind = 'install'"
+    };
+    sqlx::query(sql).execute(app).await.unwrap();
 }
 
 /// Opens `dataset`'s cut of 16 October 2026, by `schedule` or by a person.
@@ -266,7 +277,7 @@ async fn a_cut_a_person_opened_makes_its_sources_catalog_first() {
 /// listing under way and for the day's cut of a dataset its rules read to
 /// have its silver; past the longest wait it starts anyway.
 #[tokio::test]
-async fn a_cut_a_person_opened_waits_for_its_listing_and_its_references() {
+async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
     let (_db, app) = app().await;
     sqlx::query(
         "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
@@ -294,6 +305,11 @@ async fn a_cut_a_person_opened_waits_for_its_listing_and_its_references() {
             .filter(|(j, _)| *j == job)
             .count()
     };
+    set_gold(&app, false).await;
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert_eq!(started(&chains), 0, "gold is not installed");
+
+    set_gold(&app, true).await;
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
     assert_eq!(started(&chains), 0, "the source is being listed");
 

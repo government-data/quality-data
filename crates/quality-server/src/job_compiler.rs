@@ -146,6 +146,13 @@ impl JobCompiler for TrinoJobs {
             run_seq: None,
             catalog_commit: None,
         };
+        if quality::gold_install::NEEDS_GOLD.contains(&job.kind.as_str())
+            && !quality::gold_install::installed(&self.pool)
+                .await
+                .map_err(database)?
+        {
+            return Err(CompileRefused("gold_not_installed"));
+        }
         match job.kind.as_str() {
             "retract" => {
                 if j.cut.is_some() {

@@ -185,6 +185,7 @@
     },
     "why": {
       "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
+      "gold_not_installed": "the platform's lake is not ready yet (gold's install pending); run it again in a few minutes",
       "source_listing": "the source was being listed when the cut read it; run it again",
       "reference_cut_running": "today's cut of a dataset its rules read had not finished; run this again once it is done",
       "reference_cut_failed": "today's cut of a dataset its rules read failed; run it again, then this one",
