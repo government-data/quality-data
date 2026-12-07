@@ -285,6 +285,7 @@ async fn facts_of(
     let load = cut_load(pool, dataset, cut).await?;
     let mut pins = Vec::new();
     for (name, (ns, table, other)) in referenced {
+        reference_ready(pool, &other, cut).await?;
         let load = cut_load(pool, &other, cut)
             .await?
             .ok_or(FactsError::Refused("reference_cut_missing"))?;
@@ -387,6 +388,47 @@ pub async fn accepted_load(
     Ok(cut_load(pool, dataset, cut).await?.flatten())
 }
 
+/// Whether a reference's cut of the same day has its silver: a cut that
+/// is done or whose derive a runner reported done. One still running
+/// refuses the job as `reference_cut_running`, one that failed as
+/// `reference_cut_failed`, none as `reference_cut_missing`. Read before it,
+/// the reference pinned a load not in its silver: no rows, or no table at
+/// all on its dataset's first cut. A cut opened by hand waits for it
+/// before its chain starts (`chain_starts`).
+async fn reference_ready(pool: &PgPool, dataset: &str, cut: NaiveDate) -> Result<(), FactsError> {
+    let state: Option<(String, bool)> = sqlx::query_as(
+        "SELECT c.state, EXISTS (
+                SELECT 1 FROM quality.job_bundles b
+                  JOIN quality.job_reports r ON r.run = b.run
+                 WHERE b.kind = 'derive' AND r.state = 'done'
+                   AND b.dataset = c.dataset AND b.cut = c.cut)
+           FROM quality.cuts c WHERE c.dataset = $1 AND c.cut = $2",
+    )
+    .bind(dataset)
+    .bind(cut)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| FactsError::Failed(e.to_string()))?;
+    match state {
+        None => Err(FactsError::Refused("reference_cut_missing")),
+        Some((state, derived)) if state == "done" || derived => Ok(()),
+        Some((state, _)) if state == "failed" => Err(FactsError::Refused("reference_cut_failed")),
+        Some(_) => Err(FactsError::Refused("reference_cut_running")),
+    }
+}
+
+/// Whether a listing of the catalog `key` is queued or running.
+pub async fn listing_under_way(pool: &PgPool, key: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM quality.jobs
+          WHERE kind = $1 AND parameters->>'source' = $2 AND state IN ('queued', 'running'))",
+    )
+    .bind(crate::source_tables::KIND)
+    .bind(key)
+    .fetch_one(pool)
+    .await
+}
+
 /// A reference's silver namespace and table, and its dataset, by name.
 pub type Referenced = std::collections::BTreeMap<String, (String, String, String)>;
 
@@ -462,6 +504,15 @@ pub async fn source_columns(
         .fetch_optional(pool)
         .await
         .map_err(|e| FactsError::Failed(e.to_string()))?;
+    // A listing under way (the source was just saved, or its database
+    // opened): the cut would read the listing before it. A cut opened by
+    // hand waits for it before its chain starts (`chain_starts`).
+    if listing_under_way(pool, &key)
+        .await
+        .map_err(|e| FactsError::Failed(e.to_string()))?
+    {
+        return Err(FactsError::Refused("source_listing"));
+    }
     let tables = tables.ok_or(FactsError::Refused("source_not_listed"))?.0;
     let found = tables
         .into_iter()
