@@ -1,4 +1,4 @@
-//! `server quality catalog import` (decision 0021): a dataset's mapping
+//! `quality-server quality catalog import` (decision 0021): a dataset's mapping
 //! and its rules files, from YAML in git, into the catalog on Dolt as one
 //! commit on `main`, only if every rules file compiles as an evaluate
 //! compiles it (with the table's global rules, and the references among
@@ -9,7 +9,7 @@
 //! English by default.
 //!
 //! ```text
-//! server quality catalog import --mapping FILE RULES... [--author "Name <email>"]
+//! quality-server quality catalog import --mapping FILE RULES... [--author "Name <email>"]
 //! ```
 
 use std::path::Path;
