@@ -415,6 +415,83 @@
         }
       }
     },
+    "/quality/campaigns/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "An approved campaign withdrawn by a steward, audited: it notifies no\nmore (its queued e-mails are not sent) and its progress is no longer\nwritten; the accounts it invited stay (other campaigns may notify them).",
+        "operationId": "quality_withdraw_campaign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Withdrawal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quality/console": {
       "get": {
         "tags": [
@@ -3383,13 +3460,31 @@
               },
               "state": {
                 "type": "string",
-                "description": "`draft` or `approved`."
+                "description": "`draft`, `approved` or `withdrawn`."
               },
               "updated_at": {
                 "type": "string"
               },
               "updated_by": {
                 "type": "string"
+              },
+              "withdrawn_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "withdrawn_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "withdrawn_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -3398,7 +3493,7 @@
       },
       "CampaignRefusal": {
         "type": "object",
-        "description": "Why a request is refused: `forbidden`, `not_found`, `not_draft`,\n`name_taken`, `mail_unavailable`, or the field at fault (`name`,\n`datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).",
+        "description": "Why a request is refused: `forbidden`, `not_found`, `not_draft`,\n`not_approved`, `name_taken`, `mail_unavailable`, or the field at fault\n(`reason` withdrawing one) (`name`,\n`datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).",
         "required": [
           "error"
         ],
@@ -5997,6 +6092,19 @@
           "audit",
           "other"
         ]
+      },
+      "Withdrawal": {
+        "type": "object",
+        "description": "Why an approved campaign is withdrawn.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Said to whoever reads the campaign later; 1 to 500 characters."
+          }
+        }
       }
     }
   },

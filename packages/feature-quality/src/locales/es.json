@@ -989,7 +989,8 @@
     "datasets": "Datasets",
     "states": {
       "draft": "Borrador",
-      "approved": "Aprobada"
+      "approved": "Aprobada",
+      "withdrawn": "Retirada"
     },
     "dimensionsLegend": "Dimensiones (ninguna: todas)",
     "rulesHint": "Sigue las reglas de sus datasets con hallazgos, salvo las marcadas `campaign: false` en las reglas (`auto` por defecto: entra mientras tenga hallazgos; `true`: siempre).",
@@ -1103,7 +1104,9 @@
       "schedule": "La programación no es válida.",
       "no_followed_rules": "Ninguna regla de sus datasets la sigue: todas están marcadas `campaign: false` o no son de las dimensiones elegidas.",
       "catalog_not_configured": "No hay catálogo configurado: no se pueden contar las reglas que sigue.",
-      "name_en": "El nombre en inglés no es válido."
+      "name_en": "El nombre en inglés no es válido.",
+      "not_approved": "Solo se retira una campaña aprobada.",
+      "reason": "Escribe el motivo (hasta 500 caracteres)."
     },
     "advisorFilter": "Filtrar por código u oficina",
     "advisorsChosen_one": "{{count}} elegido",
@@ -1118,7 +1121,13 @@
     "officeOption_one": "{{office}} ({{count}} asesor activo)",
     "officeOption_other": "{{office}} ({{count}} asesores activos)",
     "nameEn": "Nombre en inglés",
-    "nameEnHint": "Opcional: sin él, se muestra el nombre"
+    "nameEnHint": "Opcional: sin él, se muestra el nombre",
+    "withdraw": "Retirar campaña",
+    "withdrawTitle": "Retirar la campaña",
+    "withdrawText": "Se retira «{{name}}»: no envía más correos (los que estén en cola no salen) y su avance deja de calcularse. Lo que ya notificó y las cuentas que invitó se conservan. No se puede deshacer.",
+    "withdrawReason": "Motivo (queda con la campaña)",
+    "withdrawn": "Campaña retirada: no envía más correos.",
+    "withdrawnBy": "Retirada el {{at}}: {{reason}}"
   },
   "loadDialog": {
     "change": "Cambiar",

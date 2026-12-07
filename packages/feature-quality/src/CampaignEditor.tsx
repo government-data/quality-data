@@ -16,6 +16,7 @@ import {
   type CampaignView,
 } from "./campaigns";
 import { campaignsApi } from "./campaignsApi";
+import { CampaignWithdraw } from "./CampaignWithdraw";
 import { t } from "./i18n";
 import { LoadFailed, notify, warn } from "./Notify";
 import { Tabs } from "./Tabs";
@@ -57,11 +58,15 @@ const scopeText = (c: Campaign) => {
   return [`${t("quality:campaigns.rulesFollowed")}: ${rules}`, advisors];
 };
 
+/** A state's chip tone: approved runs, withdrawn stopped, a draft waits. */
+export const stateTone = (state: string) =>
+  state === "approved" ? "good" : state === "withdrawn" ? "warning" : "neutral";
+
 /** Its state, dates, goal, schedule and scope, in a few lines. */
 const Summary: Component<{ c: CampaignOut }> = (props) => (
   <div class="qd-campaign-summary">
     <Status
-      tone={props.c.state === "draft" ? "neutral" : "good"}
+      tone={stateTone(props.c.state)}
       label={t(`quality:campaigns.states.${props.c.state}`)}
     />
     <p>{`${props.c.starts_on} → ${props.c.ends_on} · ${goalText(props.c.goal)}`}</p>
@@ -70,6 +75,14 @@ const Summary: Component<{ c: CampaignOut }> = (props) => (
     <For each={scopeText(props.c)}>{(line) => <p class="qd-hint">{line}</p>}</For>
     <Show when={props.c.approved_by}>
       <p class="qd-hint">{t("quality:campaigns.approvedBy", { at: props.c.approved_at ?? "" })}</p>
+    </Show>
+    <Show when={props.c.withdrawn_at}>
+      <p class="qd-hint">
+        {t("quality:campaigns.withdrawnBy", {
+          at: props.c.withdrawn_at ?? "",
+          reason: props.c.withdrawn_reason ?? "",
+        })}
+      </p>
     </Show>
   </div>
 );
@@ -152,16 +165,31 @@ const Fields: Component<{
   </>
 );
 
-/** Delete (a stored draft), close, save the draft, approve (a stored draft). */
+/**
+ * Delete (a stored draft), close, save the draft, approve (a stored draft),
+ * withdraw (an approved one, for whoever approves).
+ */
 const Actions: Component<{
   stored: boolean;
   editable: boolean;
+  withdrawable: boolean;
   busy: boolean;
   onDelete: () => void;
   onClose: () => void;
   onApprove: () => void;
+  onWithdraw: () => void;
 }> = (props) => (
   <footer class="qd-campaign-actions">
+    <Show when={props.withdrawable}>
+      <button
+        type="button"
+        class="fk-btn qd-campaign-delete"
+        disabled={props.busy}
+        onClick={() => props.onWithdraw()}
+      >
+        {t("quality:campaigns.withdraw")}
+      </button>
+    </Show>
     <Show when={props.stored && props.editable}>
       <button
         type="button"
@@ -206,17 +234,32 @@ const tabsOf = (stored: boolean) => [
   ...(stored ? [{ id: "deliveries", label: t("quality:campaigns.deliveries") }] : []),
 ];
 
-/** Approving (what it does, said first) and deleting (the draft's name), confirmed. */
+/**
+ * Approving (what it does, said first), deleting (the draft's name) and
+ * withdrawing (with a reason), confirmed.
+ */
 const Confirms: Component<{
   approval?: ApprovalOut;
-  /** The draft's name while asked to delete it. */
-  deleting?: string;
+  /** Deleting the draft or withdrawing the approved campaign, asked. */
+  confirm?: "delete" | "withdraw";
+  c?: CampaignOut;
   busy: boolean;
   onCancel: () => void;
   onApprove: () => void;
   onDelete: () => void;
+  onWithdrawn: () => void;
 }> = (props) => (
   <>
+    <Show when={props.confirm === "withdraw" && props.c} keyed>
+      {(c) => (
+        <CampaignWithdraw
+          id={c.id}
+          name={nameOf(c)}
+          onCancel={() => props.onCancel()}
+          onDone={() => props.onWithdrawn()}
+        />
+      )}
+    </Show>
     <ConfirmDialog
       open={!!props.approval}
       title={t("quality:campaigns.approveTitle")}
@@ -227,9 +270,9 @@ const Confirms: Component<{
       onConfirm={() => props.onApprove()}
     />
     <ConfirmDialog
-      open={props.deleting !== undefined}
+      open={props.confirm === "delete"}
       title={t("quality:campaigns.deleteTitle")}
-      message={t("quality:campaigns.deleteText", { name: props.deleting ?? "" })}
+      message={t("quality:campaigns.deleteText", { name: props.c ? nameOf(props.c) : "" })}
       confirmLabel={t("quality:campaigns.delete")}
       pending={props.busy}
       onCancel={() => props.onCancel()}
@@ -237,6 +280,35 @@ const Confirms: Component<{
     />
   </>
 );
+
+/** The tab shown: the summary, the notifications, or the draft's fields. */
+const Panel: Component<{
+  tab: CampaignTab;
+  view?: CampaignView;
+  draft: boolean;
+  f: Form;
+  set: Set;
+  datasets: string[];
+  disabled: boolean;
+}> = (props) => (
+  <div class="qd-campaign-panel" role="tabpanel">
+    <Show when={props.tab === "summary" && props.view}>{(v) => <Summary c={v().campaign} />}</Show>
+    <Show when={props.tab === "deliveries" && props.view}>{(v) => <Deliveries v={v()} />}</Show>
+    <Show when={props.tab === "scope" || props.tab === "when"}>
+      <Fields
+        approved={!props.draft}
+        tab={props.tab}
+        f={props.f}
+        set={props.set}
+        datasets={props.datasets}
+        disabled={props.disabled}
+      />
+    </Show>
+  </div>
+);
+
+/** The datasets' names, to choose a campaign's from. */
+const datasetNames = async () => (await rulesApi.datasets()).map((d) => d.name).sort();
 
 /** Runs `run` busy, a refusal said as a warning. */
 const busyWhile = (setBusy: (b: boolean) => void) => async (run: () => Promise<void>) => {
@@ -255,8 +327,8 @@ const busyWhile = (setBusy: (b: boolean) => void) => async (run: () => Promise<v
  * a new one has its scope and schedule; a stored one also its summary and
  * its notifications. A draft is changed, deleted or approved here (a
  * steward approves after reading how many advisors it notifies and
- * accounts it invites); an approved one only reads. The API checks again
- * and audits it.
+ * accounts it invites); an approved one only reads, and whoever approves
+ * may withdraw it, with a reason. The API checks again and audits it.
  */
 export const CampaignEditor: Component<{
   /** None: a new draft. */
@@ -264,6 +336,8 @@ export const CampaignEditor: Component<{
   tab?: CampaignTab;
   /** Holds `quality:EditRules`. */
   editor: boolean;
+  /** Holds `quality:ApproveRules`: may withdraw an approved campaign. */
+  approver: boolean;
   /** Back to the list. */
   onClose: () => void;
   /** Saved (its id), approved, or deleted (no id): the list reads again. */
@@ -273,11 +347,9 @@ export const CampaignEditor: Component<{
   const [f, setF] = createSignal<Form>(emptyForm());
   const [busy, setBusy] = createSignal(false);
   const [asking, setAsking] = createSignal<ApprovalOut>();
-  const [deleting, setDeleting] = createSignal(false);
+  const [confirm, setConfirm] = createSignal<"delete" | "withdraw">();
   const set: Set = (key, value) => setF((x) => ({ ...x, [key]: value }));
-  const [datasets] = createResource(async () =>
-    (await rulesApi.datasets()).map((d) => d.name).sort(),
-  );
+  const [datasets] = createResource(datasetNames);
   const [view, { refetch }] = createResource(() => props.id, campaignsApi.read);
   createEffect(() => {
     const v = view();
@@ -287,6 +359,11 @@ export const CampaignEditor: Component<{
   const draft = () => !props.id || stored()?.state === "draft";
   const editable = () => props.editor && draft();
   const act = busyWhile(setBusy);
+  const reread = () => {
+    setConfirm(undefined);
+    void refetch();
+    props.onChanged(props.id);
+  };
   const save = () => {
     const out = bodyOf(f());
     if ("problem" in out) return warn(t(`quality:campaigns.problem.${out.problem}`));
@@ -305,13 +382,12 @@ export const CampaignEditor: Component<{
       await campaignsApi.approve(props.id!);
       setAsking(undefined);
       notify(t("quality:campaigns.approved"));
-      void refetch();
-      props.onChanged(props.id);
+      reread();
     });
   const remove = () =>
     act(async () => {
       await campaignsApi.remove(props.id!);
-      setDeleting(false);
+      setConfirm(undefined);
       props.onChanged();
     });
   return (
@@ -329,39 +405,38 @@ export const CampaignEditor: Component<{
           if (editable()) void save();
         }}
       >
-        <div class="qd-campaign-panel" role="tabpanel">
-          <Show when={tab() === "summary" && view()}>{(v) => <Summary c={v().campaign} />}</Show>
-          <Show when={tab() === "deliveries" && view()}>{(v) => <Deliveries v={v()} />}</Show>
-          <Show when={tab() === "scope" || tab() === "when"}>
-            <Fields
-              approved={!draft()}
-              tab={tab()}
-              f={f()}
-              set={set}
-              datasets={datasets() ?? []}
-              disabled={!editable() || busy()}
-            />
-          </Show>
-        </div>
+        <Panel
+          tab={tab()}
+          view={view()}
+          draft={draft()}
+          f={f()}
+          set={set}
+          datasets={datasets() ?? []}
+          disabled={!editable() || busy()}
+        />
         <Actions
           stored={!!props.id}
           editable={editable()}
+          withdrawable={props.approver && stored()?.state === "approved"}
           busy={busy()}
-          onDelete={() => setDeleting(true)}
+          onDelete={() => setConfirm("delete")}
           onClose={props.onClose}
           onApprove={ask}
+          onWithdraw={() => setConfirm("withdraw")}
         />
       </form>
       <Confirms
         approval={asking()}
-        deleting={deleting() ? (stored() ? nameOf(stored()!) : "") : undefined}
+        confirm={confirm()}
+        c={stored()}
         busy={busy()}
         onCancel={() => {
           setAsking(undefined);
-          setDeleting(false);
+          setConfirm(undefined);
         }}
         onApprove={approve}
         onDelete={remove}
+        onWithdrawn={reread}
       />
     </div>
   );

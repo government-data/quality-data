@@ -295,3 +295,109 @@ async fn a_linked_person_gets_the_mail_at_their_account_and_nobody_is_invited() 
         .1
         .starts_with("https://qd.example.com/bi/superset/dashboard/qd-advisor-es/")));
 }
+
+/// A withdrawn campaign (approved, then withdrawn by a steward) sends none
+/// of the e-mails it had queued, each recorded `not_notified` for
+/// `withdrawn`, and queues no more. Behind `quality:ApproveRules`, with a
+/// reason; a draft is not withdrawn, nor a campaign twice; audited.
+#[tokio::test]
+async fn a_withdrawn_campaign_sends_nothing_more() {
+    let f = Fixture::new().await;
+    f.directory().await;
+    let today = Utc::now().date_naive();
+    let mut body = campaign("Diciembre");
+    body["starts_on"] = json!(today.pred_opt().unwrap().to_string());
+    body["ends_on"] = json!((today + chrono::Duration::days(10)).to_string());
+    body["schedule"] = json!({"every": "daily", "time": "00:00", "timezone": "UTC"});
+    let (_, created) = f.post(EDITOR, "/quality/campaigns", body).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    let withdraw = format!("/quality/campaigns/{id}/withdraw");
+    let why = json!({"reason": "Se cambió la meta"});
+
+    let (status, refused) = f.post(STEWARD, &withdraw, why.clone()).await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("not_approved")),
+        "a draft is deleted, not withdrawn"
+    );
+    let (status, _) = f
+        .post(
+            STEWARD,
+            &format!("/quality/campaigns/{id}/approve"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let now = Utc::now();
+    assert!(
+        quality::campaigns::notify::queue_due(&f.pool, now)
+            .await
+            .unwrap()
+            > 0
+    );
+
+    assert_eq!(
+        f.post(EDITOR, &withdraw, why.clone()).await.0,
+        StatusCode::FORBIDDEN,
+        "editing rules is not approving them"
+    );
+    for blank in [json!({"reason": "  "}), json!({"reason": "x".repeat(501)})] {
+        let (status, refused) = f.post(STEWARD, &withdraw, blank).await;
+        assert_eq!(
+            (status, refused["error"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some("reason"))
+        );
+    }
+    let (status, view) = f.post(STEWARD, &withdraw, why.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["campaign"]["state"], "withdrawn");
+    assert_eq!(view["campaign"]["withdrawn_by"], STEWARD);
+    assert_eq!(view["campaign"]["withdrawn_reason"], "Se cambió la meta");
+    assert!(view["campaign"]["withdrawn_at"].is_string());
+    assert_eq!(view["deliveries"]["queued"], 0);
+    let withdrawn: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM quality.campaign_deliveries \
+         WHERE campaign = $1 AND state = 'not_notified' AND reason = 'withdrawn'",
+    )
+    .bind(Uuid::parse_str(&id).unwrap())
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(withdrawn > 0, "its queued e-mails are not sent");
+
+    let outbox = Arc::new(Outbox::default());
+    let notifier = Notifier {
+        pool: f.pool.clone(),
+        accounts: f.accounts.clone(),
+        mail: outbox.clone(),
+        audit: Arc::new(Outcomes::default()),
+        link_base: "https://qd.example.com".into(),
+        per_minute: 6_000,
+    };
+    assert_eq!(notifier.tick(now).await.unwrap(), 0);
+    let tomorrow = now + chrono::Duration::days(1);
+    assert_eq!(
+        quality::campaigns::notify::queue_due(&f.pool, tomorrow)
+            .await
+            .unwrap(),
+        0,
+        "nor tomorrow's digest"
+    );
+    assert!(outbox.0.lock().unwrap().is_empty());
+
+    let (status, refused) = f.post(STEWARD, &withdraw, why).await;
+    assert_eq!(
+        (status, refused["error"].as_str()),
+        (StatusCode::CONFLICT, Some("not_approved"))
+    );
+    assert_eq!(
+        f.delete(EDITOR, &format!("/quality/campaigns/{id}")).await,
+        StatusCode::CONFLICT,
+        "it stays, with what it did"
+    );
+    assert!(f.audited().contains(&(
+        "quality:ApproveRules".into(),
+        format!("campaign/{id}"),
+        "Changed".into()
+    )));
+}

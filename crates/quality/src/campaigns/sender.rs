@@ -177,6 +177,18 @@ impl Notifier {
         accounts: &BTreeMap<String, Account>,
     ) -> Result<bool, String> {
         let db = |e: sqlx::Error| e.to_string();
+        // Withdrawn while this batch went out: read again before each e-mail.
+        let state: Option<String> =
+            sqlx::query_scalar("SELECT state FROM quality.campaigns WHERE id = $1")
+                .bind(campaign)
+                .fetch_optional(&self.pool)
+                .await
+                .map_err(db)?;
+        if state.as_deref() != Some("approved") {
+            self.finish(*campaign, key, advisor, "not_notified", Some("withdrawn"))
+                .await?;
+            return Ok(false);
+        }
         let to = match target(&self.pool, advisor).await.map_err(db)?.reach {
             Ok(Reach::Directory(email)) => {
                 let account = accounts.get(&email);

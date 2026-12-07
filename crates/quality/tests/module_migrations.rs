@@ -26,7 +26,8 @@ async fn the_module_schema_is_created_once() {
             "quality::0001_baseline",
             "quality::0002_source_databases",
             "quality::0003_cut_origins",
-            "quality::0004_load_ranges"
+            "quality::0004_load_ranges",
+            "quality::0005_campaign_withdrawn"
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -101,7 +102,8 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0001_baseline",
             "quality::0002_source_databases",
             "quality::0003_cut_origins",
-            "quality::0004_load_ranges"
+            "quality::0004_load_ranges",
+            "quality::0005_campaign_withdrawn"
         ]
     );
 }
