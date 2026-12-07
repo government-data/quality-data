@@ -19,7 +19,8 @@ use quality::bundle::Bundle;
 use quality::bundle_api::{CompileRefused, JobCompiler, JobRequest};
 use quality::catalog::Catalog;
 use quality::job_inputs::{
-    backfill_facts, dataset_slas, evaluate_facts, next_run_seq, source_columns, FactsError,
+    as_in_bronze, backfill_facts, bronze_columns, dataset_slas, evaluate_facts, next_run_seq,
+    source_columns, FactsError,
 };
 use quality::manifest::ManifestStore;
 use quality::mapping::Mapping;
@@ -349,6 +350,10 @@ impl TrinoJobs {
         let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
         let (mapping, commit) = self.mapping(dataset).await?;
         let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
+        // Cast to the types bronze has: a source column whose type changed
+        // since bronze was made is read as bronze keeps it.
+        let bronze = bronze_columns(&self.pool, dataset).await.map_err(facts)?;
+        let listed = as_in_bronze(listed, &bronze);
         let all_listed = listed.clone();
         let columns = columns::mapped(&mapping, listed);
         let from = mapping

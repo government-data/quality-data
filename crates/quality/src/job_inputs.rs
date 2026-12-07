@@ -473,3 +473,99 @@ pub async fn source_columns(
         .map(|c| (c.name, c.data_type))
         .collect())
 }
+
+/// Bronze's columns and types as `dataset`'s latest done extract read them
+/// back (its `bronze_columns` statement): none before its first extract.
+/// Bronze keeps the types it was made with; a source column whose type
+/// changed since is read as bronze's (the user's ruling of 2026-12-06).
+pub async fn bronze_columns(
+    pool: &PgPool,
+    dataset: &str,
+) -> Result<Vec<(String, String)>, FactsError> {
+    let report: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT r.report FROM quality.job_bundles b
+           JOIN quality.job_reports r ON r.run = b.run
+          WHERE b.kind = 'extract' AND r.state = 'done' AND b.dataset = $1
+          ORDER BY r.received_at DESC, b.run DESC LIMIT 1",
+    )
+    .bind(dataset)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| FactsError::Failed(e.to_string()))?;
+    Ok(report.as_ref().map(bronze_of_report).unwrap_or_default())
+}
+
+/// The `bronze_columns` rows of an extract's report: `[name, type]` each.
+pub fn bronze_of_report(report: &serde_json::Value) -> Vec<(String, String)> {
+    report["statements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["id"] == "bronze_columns")
+        .flat_map(|s| s["rows"].as_array().cloned().unwrap_or_default())
+        .filter_map(|row| {
+            Some((
+                row.get(0)?.as_str()?.to_owned(),
+                row.get(1)?.as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// The listed `columns` with the type bronze has for each it has (names
+/// compared as the mapping compares them), so the extract casts to it and
+/// derive reads it; a column bronze does not have keeps its listed type.
+pub fn as_in_bronze(
+    columns: Vec<(String, String)>,
+    bronze: &[(String, String)],
+) -> Vec<(String, String)> {
+    columns
+        .into_iter()
+        .map(|(name, listed)| {
+            let ty = bronze
+                .iter()
+                .find(|(b, _)| same_name(b, &name))
+                .map_or(listed, |(_, t)| t.clone());
+            (name, ty)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod bronze_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn bronze_s_types_are_read_from_its_statement_in_the_report() {
+        let report = json!({ "statements": [
+            { "id": "load", "state": "done" },
+            { "id": "bronze_columns", "state": "done",
+              "rows": [["zonaasesor", "integer"], ["nombre", "varchar"], ["bad"]] },
+        ]});
+        assert_eq!(
+            bronze_of_report(&report),
+            [
+                ("zonaasesor".to_owned(), "integer".to_owned()),
+                ("nombre".to_owned(), "varchar".to_owned())
+            ]
+        );
+        assert!(bronze_of_report(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn a_listed_column_takes_bronze_s_type_and_a_new_one_keeps_its_own() {
+        let listed = vec![
+            ("ZonaAsesor".to_owned(), "varchar(10)".to_owned()),
+            ("Nueva".to_owned(), "date".to_owned()),
+        ];
+        let bronze = [("zonaasesor".to_owned(), "integer".to_owned())];
+        assert_eq!(
+            as_in_bronze(listed, &bronze),
+            [
+                ("ZonaAsesor".to_owned(), "integer".to_owned()),
+                ("Nueva".to_owned(), "date".to_owned())
+            ]
+        );
+    }
+}
