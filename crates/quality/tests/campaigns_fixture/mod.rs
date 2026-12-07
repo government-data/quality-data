@@ -211,6 +211,8 @@ impl Fixture {
             "campaign_invitations",
             "run_summary",
             "jobs",
+            "advisor_delegations",
+            "platform",
         ] {
             sqlx::query(&format!("ALTER TABLE quality.{t} OWNER TO app"))
                 .execute(&db.pool)

@@ -508,6 +508,7 @@
       },
       "met": "goal met",
       "notMet": "goal not met yet",
+      "delegateCopy": "You get this copy because advisor {{advisor}} delegated the correction of their findings to you until {{until}}. The numbers are that advisor's.",
       "noNumbers": "No cut has been evaluated in the campaign yet: your numbers come with the next one.",
       "activation": "You now have an account to see your dashboard: the button lets you choose your password (or sign in with your organisation's account) and takes you to your dashboard. The link expires in 72 hours; the campaign's next e-mail brings a new one.",
       "button": {

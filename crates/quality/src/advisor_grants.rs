@@ -66,6 +66,9 @@ pub struct Advisors {
     pub links: BTreeMap<String, String>,
     pub offices: BTreeMap<String, Vec<String>>,
     pub office_codes: BTreeMap<String, Vec<String>>,
+    /// Each delegate's codes delegated to them now
+    /// ([`crate::advisor_delegations`]).
+    pub delegated: BTreeMap<String, Vec<String>>,
 }
 
 /// Who holds which advisors' action.
@@ -151,11 +154,23 @@ pub fn reading_all(
     out
 }
 
-/// The codes `account` reads: its own linked one, and its offices'.
+/// The codes `account` reads: its own linked one, those delegated to it,
+/// and its offices'. A delegation widens what an advisor or an office
+/// supervisor reads; it gives nothing to anyone else.
 fn codes(account: &str, scopes: &Scopes, advisors: &Advisors) -> Vec<String> {
     let mut out = BTreeSet::new();
     if scopes.own.contains(account) {
         out.extend(advisors.links.get(account).cloned());
+    }
+    if scopes.own.contains(account) || scopes.office.contains(account) {
+        out.extend(
+            advisors
+                .delegated
+                .get(account)
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
     }
     if scopes.office.contains(account) {
         for office in advisors.offices.get(account).into_iter().flatten() {
@@ -301,6 +316,22 @@ mod tests {
             .insert("101".into(), vec!["5001".into(), "5002".into()]);
         a.office_codes.insert("102".into(), vec!["5003".into()]);
         a
+    }
+
+    #[test]
+    fn a_delegation_adds_its_codes_to_an_advisor_or_office_supervisor_only() {
+        let mut a = advisors();
+        for who in [ADV, OFF, NEW] {
+            a.delegated.insert(who.into(), vec!["5007".into()]);
+        }
+        let scopes = Scopes {
+            all: BTreeSet::new(),
+            own: [ADV.to_string()].into(),
+            office: [OFF.to_string()].into(),
+        };
+        assert_eq!(codes(ADV, &scopes, &a), ["5001", "5007"]);
+        assert_eq!(codes(OFF, &scopes, &a), ["5001", "5002", "5007"]);
+        assert!(codes(NEW, &scopes, &a).is_empty(), "no advisor action");
     }
 
     async fn grants_of(account: &str) -> Vec<Value> {

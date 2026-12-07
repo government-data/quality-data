@@ -508,6 +508,7 @@
       },
       "met": "meta cumplida",
       "notMet": "meta aún no cumplida",
+      "delegateCopy": "Recibe esta copia porque el asesor {{advisor}} le delegó la corrección de sus novedades hasta el {{until}}. Las cifras son las de ese asesor.",
       "noNumbers": "Aún no hay un corte evaluado en la campaña: sus números llegarán con el próximo.",
       "activation": "Ya tiene una cuenta para ver su tablero: con el botón elige su contraseña (o entra con la cuenta de su organización) y llega a su tablero. El enlace vence en 72 horas; el próximo correo de la campaña trae uno nuevo.",
       "button": {

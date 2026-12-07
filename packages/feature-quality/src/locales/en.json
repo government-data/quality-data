@@ -1183,5 +1183,58 @@
       "no_source": "The dataset does not read a source table.",
       "mapping": "The dataset's mapping cannot be read."
     }
+  },
+  "advisorPeople": {
+    "title": "Advisors",
+    "peopleTitle": "People and their advisor code",
+    "peopleHint": "Each person is linked to their code by the advisors' directory e-mail. When that e-mail is not enough (several codes share it), link them here by hand: a manual link stays even when the directory changes.",
+    "search": "Search by e-mail or code",
+    "person": "Person",
+    "code": "Advisor code",
+    "source": "Link",
+    "sources": {
+      "email": "By e-mail",
+      "admin": "Manual",
+      "none": "Not linked"
+    },
+    "delegatedCodes": "Delegated codes",
+    "link": "Link",
+    "unlink": "Back to the e-mail",
+    "linked": "Link saved.",
+    "unlinked": "Manual link removed: linked by e-mail again.",
+    "delegationsTitle": "Delegations",
+    "delegationsHint": "An advisor may delegate the correction of their findings to another person until a date. Meanwhile that person sees that code's data in their dashboard and gets a copy of the advisor's campaign e-mails. They must be an advisor or an office supervisor.",
+    "delegate": "Delegate",
+    "choose": "Choose a person",
+    "until": "Until",
+    "reason": "Reason",
+    "state": "State",
+    "states": {
+      "live": "Active",
+      "ended": "Ended",
+      "revoked": "Revoked"
+    },
+    "delegateAction": "Delegate",
+    "delegated": "Delegation created.",
+    "revoke": "Revoke",
+    "revoked": "Delegation revoked.",
+    "noDelegations": "No delegations.",
+    "problem": {
+      "advisor": "Type a code of the advisors' directory.",
+      "delegate": "Choose another person: not the one who holds that code.",
+      "until": "The date goes from today to a year.",
+      "reason": "Write the reason (up to 500 characters)."
+    },
+    "refusal": {
+      "forbidden": "You may not manage advisors.",
+      "not_found": "That person or delegation no longer exists.",
+      "advisor": "That code is not in the advisors' directory.",
+      "delegate": "Choose another person: not the one who holds that code.",
+      "until": "The date goes from today to a year.",
+      "reason": "Write the reason (up to 500 characters).",
+      "exists": "That code is already delegated to that person.",
+      "revoked": "That delegation was already revoked.",
+      "offices": "The offices are not valid."
+    }
   }
 }

@@ -112,6 +112,8 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.advisors OWNER TO app",
         "ALTER TABLE quality.person_advisors OWNER TO app",
         "ALTER TABLE quality.supervisor_offices OWNER TO app",
+        "ALTER TABLE quality.advisor_delegations OWNER TO app",
+        "ALTER TABLE quality.platform OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -422,4 +424,170 @@ async fn a_deleted_accounts_link_and_offices_are_removed_and_audited() {
             format!("{GONE}/offices by sweep"),
         ]
     );
+}
+
+async fn delegations_fixture() -> Fixture {
+    let f = fixture().await;
+    f.directory(&[
+        ("5001", "ana.advisor@example.com", "101"),
+        ("5002", "other@example.com", "102"),
+    ])
+    .await;
+    f.linker.relink_all().await.unwrap();
+    f
+}
+
+fn delegation(advisor: &str, delegate: &str, until: &str, reason: &str) -> Option<Value> {
+    Some(json!({"advisor": advisor, "delegate": delegate, "until": until, "reason": reason}))
+}
+
+fn in_days(days: i64) -> String {
+    (chrono::Utc::now().date_naive() + chrono::Duration::days(days)).to_string()
+}
+
+const DELEGATIONS: &str = "/quality/advisor-delegations";
+
+/// A delegation refused: by whoever may not manage people, a code not in
+/// the directory, the person linked to it, nobody, a past day, no reason.
+#[tokio::test]
+async fn a_delegation_is_refused_unless_it_names_a_code_another_person_a_day_and_why() {
+    let f = delegations_fixture().await;
+    let until = in_days(7);
+    assert_eq!(
+        f.call(
+            false,
+            "POST",
+            DELEGATIONS,
+            delegation("5002", CY, &until, "x")
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    for (b, error) in [
+        (delegation("9999", CY, &until, "vacaciones"), "advisor"),
+        (delegation("5001", ANA, &until, "vacaciones"), "delegate"),
+        (
+            delegation("5002", "nobody", &until, "vacaciones"),
+            "delegate",
+        ),
+        (delegation("5002", CY, &in_days(-1), "x"), "until"),
+        (delegation("5002", CY, &until, " "), "reason"),
+    ] {
+        let (status, out) = f.call(true, "POST", DELEGATIONS, b).await;
+        assert_eq!(
+            (status, out["error"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some(error))
+        );
+    }
+    assert!(f.log.0.lock().unwrap().is_empty(), "nothing audited");
+}
+
+/// An advisor's code delegated to another person until a day (the ruling
+/// of 2026-12-07): made and revoked by an administrator, each audited by
+/// the delegate, never by the code; the same live delegation twice
+/// refused; listed with its state; the page lists the people and the
+/// directory.
+#[tokio::test]
+async fn an_administrator_delegates_a_code_until_a_day_and_revokes_it() {
+    let f = delegations_fixture().await;
+    let until = in_days(7);
+    let (status, out) = f
+        .call(
+            true,
+            "POST",
+            DELEGATIONS,
+            delegation("5002", CY, &until, "vacaciones"),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let d = &out["delegations"][0];
+    assert_eq!(
+        (
+            d["advisor"].as_str(),
+            d["delegate"].as_str(),
+            d["state"].as_str()
+        ),
+        (Some("5002"), Some(CY), Some("live"))
+    );
+    let id = d["id"].as_str().unwrap().to_string();
+    assert_eq!(
+        f.call(
+            true,
+            "POST",
+            DELEGATIONS,
+            delegation("5002", CY, &until, "otra")
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        quality::advisor_delegations::live(&f.pool)
+            .await
+            .unwrap()
+            .get(CY),
+        Some(&vec!["5002".to_string()])
+    );
+
+    let (_, page) = f.call(true, "GET", "/quality/advisor-people", None).await;
+    let person = |account: &str| {
+        page["people"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["account"] == account)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(person(CY)["delegated"], json!(["5002"]));
+    assert_eq!(
+        (
+            person(ANA)["advisor"].as_str(),
+            person(ANA)["source"].as_str()
+        ),
+        (Some("5001"), Some("email"))
+    );
+    assert_eq!(
+        page["advisors"][0],
+        json!({"code": "5001", "office": "101", "active": true, "linked": [ANA]})
+    );
+
+    let revoke = format!("/quality/advisor-delegations/{id}/revoke");
+    let (status, out) = f.call(true, "POST", &revoke, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["delegations"][0]["state"], "revoked");
+    assert_eq!(out["delegations"][0]["revoked_by"], ANA);
+    assert_eq!(
+        f.call(true, "POST", &revoke, None).await.0,
+        StatusCode::CONFLICT
+    );
+    assert!(quality::advisor_delegations::live(&f.pool)
+        .await
+        .unwrap()
+        .is_empty());
+    // Revoked, the same code may be delegated to that person again.
+    assert_eq!(
+        f.call(
+            true,
+            "POST",
+            DELEGATIONS,
+            delegation("5002", CY, &until, "otra vez")
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let audited: Vec<String> = f
+        .log
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|e| format!("{} {:?} {}", e.action, e.change, e.resource))
+        .collect();
+    assert_eq!(audited.len(), 3);
+    assert!(audited.iter().all(|r| r.starts_with("quality:LinkAdvisors")
+        && r.contains(&format!("person/{CY}/delegation/"))
+        && !r.contains("5002")));
 }

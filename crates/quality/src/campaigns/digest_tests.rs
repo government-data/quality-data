@@ -102,3 +102,41 @@ fn the_dashboard_link_filters_the_campaign_by_its_name() {
     assert!(decoded.starts_with("(NATIVE_FILTER-campaign:(extraFormData:"));
     assert!(decoded.contains("col:campaign_name,op:IN,val:!('Año !'uno!'!!')"));
 }
+
+#[test]
+fn a_delegates_copy_says_whose_numbers_until_when_and_opens_the_dashboard() {
+    let c = campaign(Goal::ClosePercent { target: 50.0 });
+    let d = digest(
+        &c,
+        Occasion::Start,
+        "a@example.com",
+        Some(numbers()),
+        Link::Activation("https://qd.example.com/activate?x".into()),
+    );
+    let until = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
+    let copy = delegate_copy(
+        &d,
+        "b@example.com",
+        "5001",
+        until,
+        "https://qd.example.com/d".into(),
+    );
+    assert_eq!(copy.to, "b@example.com");
+    assert_eq!(copy.subject, d.subject);
+    assert_eq!(copy.facts, d.facts, "the advisor's numbers");
+    assert_eq!(copy.paragraphs[0], d.paragraphs[0]);
+    assert!(copy.paragraphs[1].contains("el asesor 5001 le delegó"));
+    assert!(copy.paragraphs[1].contains("hasta el 20/12/2026"));
+    let activation = tr("quality.campaign.activation", &[]);
+    assert!(
+        !copy.paragraphs.contains(&activation),
+        "not the advisor's activation"
+    );
+    assert_eq!(
+        copy.button,
+        (
+            "Ver mi tablero".to_string(),
+            "https://qd.example.com/d".to_string()
+        )
+    );
+}

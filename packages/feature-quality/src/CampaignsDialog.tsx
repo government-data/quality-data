@@ -3,6 +3,7 @@ import { createResource, createSignal, For, Show, type Component } from "solid-j
 import { ConfirmDialog, Modal, Status } from "@knime-orchestador/feature-kit/ui";
 import { may, me } from "./api";
 import { refused } from "./CampaignForm";
+import { AdvisorPeople } from "./AdvisorPeople";
 import { CampaignEditor, goalText, stateTone } from "./CampaignEditor";
 import { nameOf, type CampaignOut, type CampaignTab } from "./campaigns";
 import { campaignsApi } from "./campaignsApi";
@@ -12,7 +13,10 @@ import { Tabs } from "./Tabs";
 
 /** What the dialog shows: the list, a new draft, or one campaign. */
 export type CampaignPane =
-  { kind: "list" } | { kind: "new" } | { kind: "open"; id: string; tab?: CampaignTab };
+  | { kind: "list" }
+  | { kind: "new" }
+  | { kind: "open"; id: string; tab?: CampaignTab }
+  | { kind: "advisors" };
 
 /**
  * The campaigns, each with its state, dates and goal, the newest first:
@@ -136,6 +140,7 @@ export const CampaignsDialog: Component<{
   const [who] = createResource(me);
   const editor = () => may(who(), "quality:EditRules");
   const approver = () => may(who(), "quality:ApproveRules");
+  const linker = () => may(who(), "quality:LinkAdvisors") || may(who(), "admin:ManageUsers");
   const changed = () => {
     void refetch();
     props.onChanged?.();
@@ -153,6 +158,7 @@ export const CampaignsDialog: Component<{
     { id: "list", label: t("quality:campaigns.title") },
     ...(editor() ? [{ id: "new", label: t("quality:campaigns.new") }] : []),
     ...(opened() ? [{ id: "open", label: openName() }] : []),
+    ...(linker() ? [{ id: "advisors", label: t("quality:advisorPeople.title") }] : []),
   ];
   const toList = () => setCurrent("list");
   const forget = (id?: string) => {
@@ -193,6 +199,9 @@ export const CampaignsDialog: Component<{
               if (saved) open(saved);
             }}
           />
+        </Show>
+        <Show when={current() === "advisors" && linker()}>
+          <AdvisorPeople />
         </Show>
         <Show when={current() === "open" && opened()} keyed>
           {(o) => (

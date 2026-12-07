@@ -202,6 +202,7 @@ impl Module for QualityModule {
             migration!("0004_load_ranges"),
             migration!("0005_campaign_withdrawn"),
             migration!("0006_campaign_progress_job"),
+            migration!("0007_advisor_delegations"),
         ]
     }
 
@@ -261,6 +262,9 @@ impl Module for QualityModule {
         doc.merge(<delete_api::DeleteDoc as utoipa::OpenApi>::openapi());
         doc.merge(<sla_api::SlaDoc as utoipa::OpenApi>::openapi());
         doc.merge(<advisor_links_api::AdvisorLinksDoc as utoipa::OpenApi>::openapi());
+        doc.merge(
+            <crate::advisor_delegations::AdvisorDelegationsDoc as utoipa::OpenApi>::openapi(),
+        );
         doc.merge(<campaigns_api::CampaignsDoc as utoipa::OpenApi>::openapi());
         doc
     }
@@ -298,7 +302,9 @@ impl Module for QualityModule {
             None => drafts,
         };
         let drafts = match &self.links {
-            Some(links) => drafts.merge(advisor_links_api::routes(links.clone())),
+            Some(links) => drafts
+                .merge(advisor_links_api::routes(links.clone()))
+                .merge(crate::advisor_delegations::routes(links.clone())),
             None => drafts,
         };
         let drafts = match &self.campaigns {

@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/quality/advisor-delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The delegations, newest first. */
+        get: operations["quality_advisor_delegations"];
+        put?: never;
+        /** Delegates an advisor's code to a person until a day, audited. */
+        post: operations["quality_delegate_advisor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/advisor-delegations/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes a delegation, audited. */
+        post: operations["quality_revoke_delegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/advisor-offices": {
         parameters: {
             query?: never;
@@ -13,6 +48,26 @@ export interface paths {
         };
         /** The offices of the advisors' directory, to assign. */
         get: operations["quality_advisor_offices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/advisor-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every person with their link, offices and live delegations, and the
+         *     advisors' directory.
+         */
+        get: operations["quality_advisor_people"];
         put?: never;
         post?: never;
         delete?: never;
@@ -988,6 +1043,14 @@ export interface components {
         AdvisorBody: {
             advisor?: string | null;
         };
+        /** @description An advisor of the directory. */
+        AdvisorEntry: {
+            active?: boolean | null;
+            code: string;
+            /** @description The people linked to it. */
+            linked: string[];
+            office?: string | null;
+        };
         /** @description A person's advisor link and the offices they supervise. */
         AdvisorLinkOut: {
             /** @description The advisor code; none when unlinked. */
@@ -998,6 +1061,23 @@ export interface components {
              * @description `email` (matched with the advisors' directory), `admin` (an
              *     administrator's override) or `none`.
              */
+            source: string;
+        };
+        /** @description Every person and the directory. */
+        AdvisorPeople: {
+            advisors: components["schemas"]["AdvisorEntry"][];
+            people: components["schemas"]["AdvisorPerson"][];
+        };
+        /** @description A person as the administrators' page shows them. */
+        AdvisorPerson: {
+            account: string;
+            /** @description The advisor code; none when unlinked. */
+            advisor?: string | null;
+            /** @description The codes delegated to them now. */
+            delegated: string[];
+            email: string;
+            offices: string[];
+            /** @description `email`, `admin` or `none`. */
             source: string;
         };
         /** @description Which advisors it targets: all, those of one office, or a list of codes. */
@@ -1313,6 +1393,45 @@ export interface components {
             name: string;
             /** @description The release that last declared it. */
             version: string;
+        };
+        /** @description A delegation. */
+        Delegation: {
+            advisor: string;
+            created_at: string;
+            created_by: string;
+            /** @description The delegate's account. */
+            delegate: string;
+            id: string;
+            reason: string;
+            revoked_at?: string | null;
+            revoked_by?: string | null;
+            /** @description `live`, `ended` (its day passed) or `revoked`. */
+            state: string;
+            /** @description Its last day, `YYYY-MM-DD`, in the platform's time zone. */
+            until: string;
+        };
+        /** @description A delegation to make. */
+        DelegationBody: {
+            advisor: string;
+            /** @description The delegate's account. */
+            delegate: string;
+            /** @description Why, 1 to 500 characters. */
+            reason: string;
+            /** @description Its last day, `YYYY-MM-DD`: today at the earliest, a year at most. */
+            until: string;
+        };
+        /**
+         * @description Why it is refused: `forbidden`, `not_found`, `advisor` (not in the
+         *     directory), `delegate` (no such person, or the advisor itself), `until`,
+         *     `reason`, `exists` (that code is delegated to that person already) or
+         *     `revoked`.
+         */
+        DelegationRefusal: {
+            error: string;
+        };
+        /** @description The delegations, newest first. */
+        DelegationsOut: {
+            delegations: components["schemas"]["Delegation"][];
         };
         /** @description The notifications' count by state, every send together. */
         Deliveries: {
@@ -2081,6 +2200,137 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    quality_advisor_delegations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_delegate_advisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelegationBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+        };
+    };
+    quality_revoke_delegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+        };
+    };
     quality_advisor_offices: {
         parameters: {
             query?: never;
@@ -2096,6 +2346,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfficesOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_advisor_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorPeople"];
                 };
             };
             401: {

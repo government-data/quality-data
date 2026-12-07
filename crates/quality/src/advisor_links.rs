@@ -104,6 +104,11 @@ impl Linker {
     }
 
     /// `account`'s e-mail; none if there is no such account.
+    pub async fn emails_all(&self) -> Result<Vec<(String, String)>, String> {
+        self.emails.all().await
+    }
+
+    /// One account's e-mail, if it exists.
     pub async fn email_of(&self, account: &str) -> Result<Option<String>, String> {
         self.emails.of(account).await
     }
