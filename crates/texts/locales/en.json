@@ -453,7 +453,7 @@
         "noColumn": "The source {{source}} has no column {{column}}"
       },
       "catalog": {
-        "usage": "Usage: server quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]",
+        "usage": "Usage: quality-server quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]",
         "noCatalog": "No catalog: set DOLT_URL (or DOLT_URL_FILE).",
         "otherDataset": "{{file}} belongs to dataset {{dataset}}, not {{mapping}}.",
         "notCompiled": "Not imported: {{cause}} (it does not compile as an evaluate compiles it).",
