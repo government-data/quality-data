@@ -201,6 +201,7 @@ impl Module for QualityModule {
             migration!("0003_cut_origins"),
             migration!("0004_load_ranges"),
             migration!("0005_campaign_withdrawn"),
+            migration!("0006_campaign_progress_job"),
         ]
     }
 

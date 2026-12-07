@@ -219,6 +219,17 @@ impl Notifier {
             None => Link::Dashboard(format!("{}{path}", self.link_base)),
         };
         let numbers = numbers(&self.pool, *campaign, advisor).await.map_err(db)?;
+        // The start's numbers asked at a cut already evaluated: wait for
+        // them, a while (not counted as an attempt).
+        if numbers.is_none()
+            && occasion(key) == Occasion::Start
+            && super::notify::progress_pending(&self.pool, *campaign)
+                .await
+                .map_err(db)?
+        {
+            self.wait(*campaign, key, advisor).await?;
+            return Ok(false);
+        }
         let d = digest(&c.campaign, occasion(key), &email, numbers, link);
         let who = account.map_or(advisor.as_str(), |a| a.id.as_str());
         match self.mail.send(&d).await {
@@ -268,6 +279,22 @@ impl Notifier {
         .bind(advisor)
         .bind(state)
         .bind(reason)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    }
+
+    /// Queued again in a minute, the attempt not counted.
+    async fn wait(&self, campaign: Uuid, key: &str, advisor: &str) -> Result<(), String> {
+        sqlx::query(
+            "UPDATE quality.campaign_deliveries SET attempts = greatest(attempts - 1, 0), \
+             next_try = now() + interval '1 minute', updated_at = now() \
+             WHERE campaign = $1 AND key = $2 AND advisor = $3",
+        )
+        .bind(campaign)
+        .bind(key)
+        .bind(advisor)
         .execute(&self.pool)
         .await
         .map(|_| ())

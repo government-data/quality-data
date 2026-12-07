@@ -32,6 +32,8 @@ pub const ON_DEMAND: &[&str] = &[
     "entity_key",
     // A dataset's SLAs saved (decision 0089, point 2.2).
     crate::sla_api::JOB_KIND,
+    // A campaign's numbers at a cut already evaluated (decision 0098).
+    crate::campaigns::progress::JOB_KIND,
 ];
 
 /// The most jobs handed over in one round.

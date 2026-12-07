@@ -171,6 +171,7 @@ impl JobCompiler for TrinoJobs {
                     .collect();
                 quality_jobs::slas(&j, &SlasInput { slas }).map_err(refused)
             }
+            quality::campaigns::progress::JOB_KIND => self.campaign_progress(j, job).await,
             "evaluate" => self.evaluate(j, job).await,
             "backfill" => self.backfill(j, job).await,
             "prepare" => self.prepare(j).await,
@@ -624,6 +625,41 @@ impl TrinoJobs {
             source_columns: &columns,
         };
         quality_jobs::prepare(&j, &input).map_err(refused)
+    }
+
+    /// A campaign's numbers at a cut already evaluated (decision 0098,
+    /// point 8): the campaigns running today, over the cut's current run.
+    async fn campaign_progress(
+        &self,
+        j: Job<'_>,
+        job: &JobRequest,
+    ) -> Result<Bundle, CompileRefused> {
+        let (Some(dataset), Some(cut)) = (j.dataset, job.cut) else {
+            return Err(CompileRefused("job_incomplete"));
+        };
+        let catalog = self
+            .catalog
+            .as_deref()
+            .ok_or(CompileRefused("catalog_not_configured"))?;
+        let (commit, mapping, rules, evaluated) =
+            quality::job_inputs::progress_facts(&self.pool, catalog, dataset, cut)
+                .await
+                .map_err(facts)?;
+        let campaigns = campaigns::scopes(&self.pool, dataset, &rules, chrono::Utc::now())
+            .await
+            .map_err(database)?;
+        let run_seq = next_run_seq(&self.pool).await.map_err(database)?;
+        let j = Job {
+            run_seq: Some(run_seq),
+            catalog_commit: Some(&commit),
+            ..j
+        };
+        let input = quality_jobs::CampaignProgressInput {
+            mapping: &mapping,
+            evaluated: &evaluated,
+            campaigns: &campaigns,
+        };
+        quality_jobs::campaign_progress(&j, &input).map_err(refused)
     }
 
     /// An evaluate from the catalog's `main` now, with a new `run_seq`.

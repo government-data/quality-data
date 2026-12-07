@@ -401,3 +401,115 @@ async fn a_withdrawn_campaign_sends_nothing_more() {
         "Changed".into()
     )));
 }
+
+/// A campaign started after its datasets' cuts were evaluated: its start
+/// asks a `campaign_progress` job at the newest evaluated cut of each and
+/// its e-mail waits for it (the attempt not counted), then leaves with the
+/// numbers. A dataset with no evaluated cut, or with numbers already in
+/// the campaign, asks nothing.
+#[tokio::test]
+async fn a_start_after_the_cuts_waits_for_its_numbers() {
+    let f = Fixture::new().await;
+    f.directory().await;
+    sqlx::query(
+        "INSERT INTO quality.run_summary (dataset, cut, job_id, records, duration_ms, \
+         rules_commit) VALUES ('clients', '2026-11-30', gen_random_uuid(), 10, 1, 'c1'), \
+         ('clients', '2026-12-07', gen_random_uuid(), 10, 1, 'c2')",
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let today = Utc::now().date_naive();
+    let mut body = campaign("Tarde");
+    body["starts_on"] = json!(today.to_string());
+    body["ends_on"] = json!(today.succ_opt().unwrap().to_string());
+    body["schedule"] = json!({"every": "daily", "time": "00:00", "timezone": "UTC"});
+    let (_, created) = f.post(EDITOR, "/quality/campaigns", body).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    let campaign = Uuid::parse_str(&id).unwrap();
+    let (status, _) = f
+        .post(
+            STEWARD,
+            &format!("/quality/campaigns/{id}/approve"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let outbox = Arc::new(Outbox::default());
+    let notifier = Notifier {
+        pool: f.pool.clone(),
+        accounts: f.accounts.clone(),
+        mail: outbox.clone(),
+        audit: Arc::new(Outcomes::default()),
+        link_base: "https://qd.example.com".into(),
+        per_minute: 6_000,
+    };
+    assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 0, "it waits");
+    assert!(outbox.0.lock().unwrap().is_empty());
+    let jobs: Vec<(String, serde_json::Value)> = sqlx::query_as(
+        "SELECT dataset, parameters FROM quality.jobs WHERE kind = 'campaign_progress'",
+    )
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        jobs,
+        [(
+            "clients".to_string(),
+            json!({"cut": "2026-12-07", "campaign": id})
+        )],
+        "the newest evaluated cut of its one evaluated dataset"
+    );
+    let (attempts, later): (i32, bool) = sqlx::query_as(
+        "SELECT max(attempts), bool_and(next_try > now()) FROM quality.campaign_deliveries \
+         WHERE state = 'queued'",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (attempts, later),
+        (0, true),
+        "not an attempt; a minute later"
+    );
+
+    // The job done: its rows taken, the job finished.
+    let mut tx = f.pool.begin().await.unwrap();
+    let rows = vec![vec![
+        json!(id),
+        json!("5002"),
+        json!(10),
+        json!(0.9),
+        json!(8),
+        json!(0),
+        json!(8),
+        json!(0),
+    ]];
+    let cut = "2026-12-07".parse().unwrap();
+    quality::campaigns::progress::take(&mut tx, "clients", cut, "p1", &rows)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    for sql in [
+        "UPDATE quality.jobs SET state = 'done' WHERE kind = 'campaign_progress'",
+        "UPDATE quality.campaign_deliveries SET next_try = now()",
+    ] {
+        sqlx::query(sql).execute(&f.pool).await.unwrap();
+    }
+    assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 1);
+    let sent = outbox.0.lock().unwrap().clone();
+    assert_eq!(sent[0].facts[0].1, "90,0 (ámbar)", "with its numbers");
+
+    // A second start (none comes, but the call is safe): numbers are in.
+    let stored = quality::campaigns::store::get(&f.pool, campaign)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        quality::campaigns::notify::progress_at_start(&f.pool, &stored)
+            .await
+            .unwrap(),
+        0
+    );
+}

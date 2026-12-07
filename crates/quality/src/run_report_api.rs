@@ -264,6 +264,9 @@ async fn report(
                 .map_err(internal)?;
         }
     }
+    if kind == crate::campaigns::progress::JOB_KIND && r.state == RunState::Done {
+        progress(&mut tx, &run, (dataset.as_deref(), cut), &r).await?;
+    }
     let indexed = matches!(kind.as_str(), "evaluate" | "backfill") && r.state == RunState::Done;
     if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
         index(&mut tx, &run, dataset, cut, &b, &r).await?;
@@ -281,6 +284,24 @@ async fn report(
     crate::health_metrics::run_finished(&kind, r.state == RunState::Done);
     tracing::info!(run, kind, state, "run reported");
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A `campaign_progress` run's read-back rows: the campaigns' numbers at
+/// a cut already evaluated (decision 0098, point 8).
+async fn progress(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    run: &str,
+    at: (Option<&str>, Option<chrono::NaiveDate>),
+    r: &RunReport,
+) -> Result<(), Refusal> {
+    let (Some(dataset), Some(cut)) = at else {
+        return Ok(());
+    };
+    let rows = rows_of(r, crate::campaigns::progress::PROGRESS_READ);
+    crate::campaigns::progress::take(tx, dataset, cut, run, rows.map_or(&[][..], Vec::as_slice))
+        .await
+        .map(|_| ())
+        .map_err(internal)
 }
 
 fn rows_of<'a>(r: &'a RunReport, id: &str) -> Option<&'a Vec<Vec<Value>>> {
