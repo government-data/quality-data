@@ -1079,7 +1079,8 @@
     "reasons": {
       "no_email": "no e-mail in the advisors' directory",
       "inactive": "inactive",
-      "unknown": "the directory does not know the code"
+      "unknown": "the directory does not know the code",
+      "shared_email": "its e-mail in the directory is also another code's: nobody is linked to it; correct the e-mail in the advisors' directory"
     },
     "problem": {
       "name": "Type a name.",

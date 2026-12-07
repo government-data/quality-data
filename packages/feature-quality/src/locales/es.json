@@ -1079,7 +1079,8 @@
     "reasons": {
       "no_email": "sin correo en el directorio de asesores",
       "inactive": "inactivo",
-      "unknown": "el directorio no conoce el código"
+      "unknown": "el directorio no conoce el código",
+      "shared_email": "su correo en el directorio también es el de otro código: nadie queda vinculado a él; corrige el correo en el directorio de asesores"
     },
     "problem": {
       "name": "Escribe un nombre.",

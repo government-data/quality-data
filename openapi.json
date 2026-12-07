@@ -4935,7 +4935,7 @@
       },
       "NotNotified": {
         "type": "object",
-        "description": "An advisor the campaign cannot notify, and why: `no_email`,\n`inactive` or `unknown` (a code the directory does not know).",
+        "description": "An advisor the campaign cannot notify, and why: `no_email`,\n`inactive`, `unknown` (a code the directory does not know) or\n`shared_email` (its directory e-mail is also another code's, and nobody\nis linked to it).",
         "required": [
           "advisor",
           "reason"
