@@ -336,7 +336,8 @@ fn logged(
                 .iter()
                 .find(|s| s.state == StatementState::Failed);
             let statement = failed.map_or("-", |s| s.id.as_str());
-            let message = failed.and_then(|s| s.message.as_deref()).unwrap_or("");
+            // Not `message`: tracing's own field, the line's text.
+            let cause = failed.and_then(|s| s.message.as_deref()).unwrap_or("");
             let error = r.error_class.as_deref().unwrap_or("-");
             tracing::warn!(
                 run,
@@ -345,7 +346,7 @@ fn logged(
                 cut,
                 error,
                 statement,
-                message,
+                cause,
                 "run failed"
             );
         }

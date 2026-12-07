@@ -431,10 +431,23 @@ async fn a_datasets_cuts_are_listed_newest_first_with_where_they_came_from() {
         0,
         "once"
     );
+}
+
+/// A failed cut shows the engine's message its run reported on the failed
+/// statement (the user's ruling of 2026-12-07: whoever runs the ETL may
+/// not read the platform's logs).
+#[tokio::test]
+async fn a_failed_cut_shows_the_engines_message() {
+    let f = fixture().await;
+    f.run(true, "loans", None).await;
+    sqlx::query("UPDATE quality.jobs SET state = 'failed', error = 'statement_failed'")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(quality::firing::fail_cuts(&f.db.pool).await.unwrap(), 1);
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
     assert!(cuts[0]["detail"].is_null(), "no run reported a message");
 
-    // Its extract's run reported Trino's message on the failed statement
-    // (the user's ruling of 2026-12-07): shown with the cut.
     sqlx::query(
         "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
          VALUES ('r-x', 'extract', 'loans', $1::date, 'd', 'b', 'w')",
