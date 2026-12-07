@@ -437,7 +437,7 @@
       "examplesOnTrino": "Los ejemplos de las reglas no se ejecutan aquí: una prueba de reglas los ejecuta en Trino.",
       "error": "error",
       "warning": "aviso",
-      "usage": "Uso: server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · server quality rules tidy ARCHIVO... [--check]",
+      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy ARCHIVO... [--check]",
       "mapping": {
         "parse": "No se puede leer el mapeo: {{message}}",
         "unknownKey": "La llave {{field}} no está entre los campos del mapeo",
@@ -461,7 +461,7 @@
       },
       "tidied": "{{file}}: ordenado",
       "untidy": "{{file}}: sin ordenar",
-      "untidyFiles": "Hay archivos sin ordenar: server quality rules tidy ARCHIVO..."
+      "untidyFiles": "Hay archivos sin ordenar: quality-server quality rules tidy ARCHIVO..."
     },
     "proposal": {
       "alerts": {

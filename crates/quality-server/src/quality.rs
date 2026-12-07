@@ -1,4 +1,4 @@
-//! `server quality rules lint | explain | tidy` (decision 0019): the rule
+//! `quality-server quality rules lint | explain | tidy` (decision 0019): the rule
 //! language on local files, for people and for CI. Each rules file is
 //! checked against the mapping of the dataset it names, given with
 //! `--mapping` (decision 0090, ruling 63): its fields and types are the
@@ -9,9 +9,9 @@
 //! `rule_test` job against a chosen cut (rulings 54 and 63).
 //!
 //! ```text
-//! server quality rules lint    FILE... --mapping FILE... [--type FIELD=email]... [--lang es|en]
-//! server quality rules explain FILE... --mapping FILE... [--lang es|en]
-//! server quality rules tidy    FILE... [--check] [--lang es|en]
+//! quality-server quality rules lint    FILE... --mapping FILE... [--type FIELD=email]... [--lang es|en]
+//! quality-server quality rules explain FILE... --mapping FILE... [--lang es|en]
+//! quality-server quality rules tidy    FILE... [--check] [--lang es|en]
 //! ```
 //!
 //! `tidy` (decision 0041) needs no mapping: it rewrites each file tidied,
