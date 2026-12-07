@@ -133,6 +133,7 @@ impl Caller {
     /// request if the log cannot take it: what is not audited is not done
     /// silently.
     pub async fn audit(&self, entry: AuditEntry) -> Result<(), String> {
+        own(&entry)?;
         self.audit.record(self, &entry).await
     }
 
@@ -140,7 +141,21 @@ impl Caller {
     /// shape, before the values go: a module answers the values only once
     /// this is done, and refuses them if it fails.
     pub async fn audit_view(&self, entry: AuditEntry, detail: ViewDetail) -> Result<(), String> {
+        own(&entry)?;
         self.audit.record_view(self, &entry, &detail).await
+    }
+}
+
+/// The core keeps in its chain only a module's own actions (`quality:…`)
+/// and answers 422 to any other: refused here first, so a test sees it.
+fn own(entry: &AuditEntry) -> Result<(), String> {
+    if entry.action.starts_with("quality:") {
+        Ok(())
+    } else {
+        Err(format!(
+            "{}: the action is not the module's own",
+            entry.action
+        ))
     }
 }
 
@@ -196,6 +211,26 @@ mod tests {
         };
         caller.audit(entry.clone()).await.unwrap();
         assert_eq!(*kept.0.lock().unwrap(), [("a1".to_string(), entry)]);
+    }
+
+    #[tokio::test]
+    async fn an_action_not_the_module_s_own_is_never_recorded() {
+        let kept = Arc::new(Kept::default());
+        let caller = Caller::new(
+            "a1".into(),
+            None,
+            "192.0.2.1".into(),
+            None,
+            Arc::new(OnlyView),
+            kept.clone(),
+        );
+        let entry = AuditEntry {
+            action: "admin:ManageUsers",
+            resource: "person/a2/advisor".into(),
+            change: Change::Changed,
+        };
+        assert!(caller.audit(entry).await.is_err());
+        assert!(kept.0.lock().unwrap().is_empty(), "nothing recorded");
     }
 
     #[tokio::test]

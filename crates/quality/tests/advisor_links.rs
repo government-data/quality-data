@@ -316,7 +316,7 @@ async fn an_administrator_overrides_a_link_and_the_match_leaves_it() {
         .lock()
         .unwrap()
         .iter()
-        .all(|e| e.action == "admin:ManageUsers"));
+        .all(|e| e.action == "quality:LinkAdvisors"));
 }
 
 #[tokio::test]
