@@ -29,7 +29,9 @@ pub struct Deliveries {
 }
 
 /// An advisor the campaign cannot notify, and why: `no_email`,
-/// `inactive` or `unknown` (a code the directory does not know).
+/// `inactive`, `unknown` (a code the directory does not know) or
+/// `shared_email` (its directory e-mail is also another code's, and nobody
+/// is linked to it).
 #[derive(Debug, Serialize, ToSchema, PartialEq, Eq)]
 pub struct NotNotified {
     pub advisor: String,
