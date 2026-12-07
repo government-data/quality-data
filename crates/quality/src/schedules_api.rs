@@ -156,6 +156,19 @@ async fn fire(
     if let Some(kept) = kept {
         return Ok(Json(kept.0));
     }
+    // A cut whose rules read another dataset runs after that dataset's cut
+    // of the day (`cut_order`): not answered yet, the fire stays due and
+    // the orchestrator asks again.
+    if let Target::Cut { dataset, .. } = &schedule.spec.target {
+        if crate::cut_order::may_wait(f.fire_at, chrono::Utc::now()) {
+            let date = cut_date(f.fire_at, &schedule.spec.timezone)
+                .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
+            if let Some(other) = api.waits_for(dataset, date, f.fire_at).await? {
+                tracing::debug!(schedule = %id, dataset, other, "its fire waits for another cut");
+                return Err(refused(StatusCode::TOO_EARLY, "waits_for_reference"));
+            }
+        }
+    }
     let mut tx = api.pool.begin().await.map_err(internal)?;
     let steps = match &schedule.spec.target {
         Target::Cut { dataset, rerun } => {
@@ -273,6 +286,24 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
 impl Api {
     /// `dataset`'s mapping on the catalog's `main`, and whether its rules
     /// there check an e-mail domain.
+    /// The dataset whose cut of `cut` `dataset`'s waits for, if any.
+    async fn waits_for(
+        &self,
+        dataset: &str,
+        cut: chrono::NaiveDate,
+        at: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Option<String>, Refusal> {
+        let Some(catalog) = self.services.catalog.as_deref() else {
+            return Ok(None);
+        };
+        let Some(snapshot) = catalog.snapshot(dataset).await.map_err(internal)? else {
+            return Ok(None);
+        };
+        crate::cut_order::waits_for(&self.pool, catalog, dataset, &snapshot, cut, at)
+            .await
+            .map_err(internal)
+    }
+
     async fn mapping(&self, dataset: &str) -> Result<(Mapping, bool), Refusal> {
         let catalog =
             self.services.catalog.as_deref().ok_or_else(|| {
