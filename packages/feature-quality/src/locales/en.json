@@ -185,6 +185,9 @@
     },
     "why": {
       "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
+      "source_listing": "the source was being listed when the cut read it; run it again",
+      "reference_cut_running": "today's cut of a dataset its rules read had not finished; run this again once it is done",
+      "reference_cut_failed": "today's cut of a dataset its rules read failed; run it again, then this one",
       "source_database_not_listed": "the table's database is not listed; open it in the source's explorer",
       "window_column_not_listed": "the source does not list the window's column",
       "load_field_not_listed": "the source does not list the field the load advances by",

@@ -185,6 +185,9 @@
     },
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
+      "source_listing": "la fuente se estaba listando cuando el corte la leyó; córrelo de nuevo",
+      "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; córrelo de nuevo cuando termine",
+      "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; córrelo de nuevo y luego este",
       "source_database_not_listed": "la base de datos de la tabla no está listada; ábrela en el explorador de la fuente",
       "window_column_not_listed": "la fuente no lista la columna de la ventana",
       "load_field_not_listed": "la fuente no lista el campo por el que avanza la carga",

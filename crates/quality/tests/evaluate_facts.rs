@@ -147,6 +147,24 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
     .execute(&app)
     .await
     .unwrap();
+    let not_yet = evaluate_facts(&app, &Files(REFERENCES), "loans", day("2026-10-31")).await;
+    assert_eq!(
+        not_yet.unwrap_err(),
+        FactsError::Refused("reference_cut_running"),
+        "offices' cut has no silver yet: asked again, not read empty"
+    );
+    let state = |s: &'static str| {
+        sqlx::query("UPDATE quality.cuts SET state = $1 WHERE dataset = 'offices'")
+            .bind(s)
+            .execute(&app)
+    };
+    state("failed").await.unwrap();
+    let failed = evaluate_facts(&app, &Files(REFERENCES), "loans", day("2026-10-31")).await;
+    assert_eq!(
+        failed.unwrap_err(),
+        FactsError::Refused("reference_cut_failed")
+    );
+    state("done").await.unwrap();
     let f = evaluate_facts(&app, &Files(REFERENCES), "loans", day("2026-10-31"))
         .await
         .unwrap();
@@ -233,6 +251,7 @@ async fn listings_db() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.source_tables OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.catalog_tables OWNER TO app",
+        "ALTER TABLE quality.jobs OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -274,6 +293,23 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         source_columns(&app, &mapped).await,
         Err(FactsError::Refused("source_not_listed"))
     );
+    let listing: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO quality.jobs (kind, parameters) VALUES ('tables', '{\"source\": \"core\"}')
+         RETURNING id",
+    )
+    .fetch_one(&app)
+    .await
+    .unwrap();
+    assert_eq!(
+        source_columns(&app, &mapped).await,
+        Err(FactsError::Refused("source_listing")),
+        "a listing under way is waited for"
+    );
+    sqlx::query("UPDATE quality.jobs SET state = 'failed' WHERE id = $1")
+        .bind(listing)
+        .execute(&app)
+        .await
+        .unwrap();
     sqlx::query(
         "INSERT INTO quality.source_tables (source, job, asked_at, tables) VALUES ('core', \
          gen_random_uuid(), now(), '[{\"schema\": \"public\", \"name\": \"loans\", \"columns\": \
