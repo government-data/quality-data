@@ -69,6 +69,8 @@ pub enum StoreError {
     NotDraft,
     /// Withdrawing it: it is not approved (a draft, or withdrawn already).
     NotApproved,
+    /// Deleting an approved campaign: it is withdrawn first.
+    NotWithdrawn,
     /// Another campaign has that name (in any case).
     NameTaken,
     Database(sqlx::Error),
@@ -89,6 +91,7 @@ impl std::fmt::Display for StoreError {
             Self::NotFound => f.write_str("no such campaign"),
             Self::NotDraft => f.write_str("the campaign is approved"),
             Self::NotApproved => f.write_str("the campaign is not approved"),
+            Self::NotWithdrawn => f.write_str("the campaign is not withdrawn"),
             Self::NameTaken => f.write_str("another campaign has that name"),
             Self::Database(e) => write!(f, "database: {e}"),
         }
@@ -282,6 +285,42 @@ pub async fn delete(tx: &mut Transaction<'_, Postgres>, id: Uuid) -> Result<(), 
         .bind(id)
         .execute(&mut **tx)
         .await?;
+    Ok(())
+}
+
+/// A withdrawn campaign deleted with all it kept (its sends, deliveries,
+/// invitations and numbers go with it; the accounts it invited stay), and
+/// a `campaign_progress` job per dataset that removes its numbers from
+/// gold: refused unless withdrawn (an approved one is withdrawn first, so
+/// nothing is sent while it goes).
+pub async fn delete_withdrawn(
+    tx: &mut Transaction<'_, Postgres>,
+    id: Uuid,
+    datasets: &[String],
+) -> Result<(), StoreError> {
+    let state: Option<String> =
+        sqlx::query_scalar("SELECT state FROM quality.campaigns WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    match state.as_deref() {
+        None => return Err(StoreError::NotFound),
+        Some("withdrawn") => {}
+        Some(_) => return Err(StoreError::NotWithdrawn),
+    }
+    sqlx::query("DELETE FROM quality.campaigns WHERE id = $1")
+        .bind(id)
+        .execute(&mut **tx)
+        .await?;
+    for dataset in datasets {
+        crate::firing::queue_job(
+            tx,
+            super::progress::JOB_KIND,
+            Some(dataset),
+            &serde_json::json!({ "forget": id.to_string() }),
+        )
+        .await?;
+    }
     Ok(())
 }
 

@@ -74,6 +74,20 @@ pub fn campaign_progress(
     Ok(job.bundle(steps))
 }
 
+/// A deleted campaign's rows of the job's dataset removed from gold, every
+/// cut's (the campaign is gone from PostgreSQL already): counted, then
+/// deleted. Nothing read back.
+pub fn forget_campaign(job: &Job<'_>, campaign: &str) -> Result<Bundle, CompileError> {
+    let dataset = job.dataset()?;
+    let mut steps = Steps::default();
+    steps.count_then_delete(
+        "forget_campaign",
+        trino::campaign_rows(dataset, campaign)?,
+        trino::delete_campaign(dataset, campaign)?,
+    );
+    Ok(job.bundle(steps))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +154,25 @@ mod tests {
         let read = b.statements.last().unwrap();
         assert_eq!(read.run_as, RunAs::Report);
         assert!(read.sql.contains("run_id = 'eval-3'"), "{}", read.sql);
+    }
+
+    #[test]
+    fn a_deleted_campaign_s_rows_are_counted_then_deleted_with_gold_s_lock() {
+        let mut j = job();
+        j.cut = None;
+        let b = forget_campaign(&j, "6f1c1b0e-6a7e-4d1e-9a1a-0c0b5b0f2a11").unwrap();
+        assert!(b.well_formed());
+        let ids: Vec<&str> = b.statements.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["forget_campaign_rows", "forget_campaign"]);
+        let delete = &b.statements[1];
+        assert!(delete.sql.starts_with("DELETE FROM"), "{}", delete.sql);
+        assert!(delete
+            .sql
+            .contains("campaign = '6f1c1b0e-6a7e-4d1e-9a1a-0c0b5b0f2a11'"));
+        assert!(delete.sql.contains("dataset = 'clients'"));
+        assert!(delete.lock.is_some(), "gold's mutex");
+        assert!(forget_campaign(&j, "x' OR '1'='1")
+            .is_ok_and(|b| b.statements[1].sql.contains("'x'' OR ''1''=''1'")));
     }
 
     #[test]

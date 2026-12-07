@@ -392,8 +392,8 @@ async fn a_withdrawn_campaign_sends_nothing_more() {
     );
     assert_eq!(
         f.delete(EDITOR, &format!("/quality/campaigns/{id}")).await,
-        StatusCode::CONFLICT,
-        "it stays, with what it did"
+        StatusCode::FORBIDDEN,
+        "deleting it is for whoever approves"
     );
     assert!(f.audited().contains(&(
         "quality:ApproveRules".into(),
@@ -584,4 +584,61 @@ async fn a_delegate_gets_a_copy_of_the_advisors_mail() {
         .lock()
         .unwrap()
         .contains(&(DELEGATE.to_string(), "sent".to_string())));
+}
+
+/// A test campaign deleted (the ruling of 2026-12-07: deleting is part of a
+/// campaign's cycle): an approved one only once withdrawn, by whoever
+/// approves; with it go its sends, deliveries and numbers, and a job per
+/// dataset removes its numbers from gold.
+#[tokio::test]
+async fn a_withdrawn_campaign_is_deleted_with_all_it_kept() {
+    let f = Fixture::new().await;
+    f.directory().await;
+    let today = Utc::now().date_naive();
+    let mut body = campaign("Prueba");
+    body["starts_on"] = json!(today.pred_opt().unwrap().to_string());
+    body["ends_on"] = json!(today.succ_opt().unwrap().to_string());
+    body["schedule"] = json!({"every": "daily", "time": "00:00", "timezone": "UTC"});
+    let (_, created) = f.post(EDITOR, "/quality/campaigns", body).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    let uri = format!("/quality/campaigns/{id}");
+    f.post(STEWARD, &format!("{uri}/approve"), json!({})).await;
+    quality::campaigns::notify::queue_due(&f.pool, Utc::now())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        f.delete(STEWARD, &uri).await,
+        StatusCode::CONFLICT,
+        "withdrawn first"
+    );
+    f.post(
+        STEWARD,
+        &format!("{uri}/withdraw"),
+        json!({"reason": "prueba"}),
+    )
+    .await;
+    assert_eq!(
+        f.delete(EDITOR, &uri).await,
+        StatusCode::FORBIDDEN,
+        "editing rules is not approving them"
+    );
+    assert_eq!(f.delete(STEWARD, &uri).await, StatusCode::NO_CONTENT);
+    assert_eq!(f.get(STEWARD, &uri).await.0, StatusCode::NOT_FOUND);
+    let left: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM quality.campaign_sends) \
+         + (SELECT count(*) FROM quality.campaign_deliveries)",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+    let jobs: Vec<(String, serde_json::Value)> = sqlx::query_as(
+        "SELECT dataset, parameters FROM quality.jobs WHERE kind = 'campaign_progress'",
+    )
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(jobs, [("clients".to_string(), json!({"forget": id}))]);
+    assert_eq!(f.delete(STEWARD, &uri).await, StatusCode::NOT_FOUND);
 }

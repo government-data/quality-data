@@ -142,7 +142,10 @@ async fn a_steward_sees_what_approving_does_then_approves_it_once() {
         StatusCode::CONFLICT,
         "an approved campaign never changes"
     );
-    assert_eq!(f.delete(EDITOR, &path).await, StatusCode::CONFLICT);
+    // An approved campaign is deleted only by whoever approves, once
+    // withdrawn.
+    assert_eq!(f.delete(EDITOR, &path).await, StatusCode::FORBIDDEN);
+    assert_eq!(f.delete(STEWARD, &path).await, StatusCode::CONFLICT);
     let audited = f.audited();
     assert!(audited.contains(&(
         "quality:ApproveRules".into(),

@@ -134,7 +134,12 @@ export interface paths {
          */
         put: operations["quality_update_campaign"];
         post?: never;
-        /** A draft deleted, audited. */
+        /**
+         * A campaign deleted, audited: a draft by whoever edits its rules; a
+         *     withdrawn one (a test campaign, say) by whoever approves them, with all
+         *     it kept and its numbers in gold (removed by a job per dataset); an
+         *     approved one is refused until withdrawn (409 `not_withdrawn`).
+         */
         delete: operations["quality_delete_campaign"];
         options?: never;
         head?: never;

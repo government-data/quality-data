@@ -634,6 +634,13 @@ impl TrinoJobs {
         j: Job<'_>,
         job: &JobRequest,
     ) -> Result<Bundle, CompileRefused> {
+        // A deleted campaign's rows of gold removed (its job names it).
+        if let Some(campaign) = quality::campaigns::progress::forgotten(&self.pool, j.run)
+            .await
+            .map_err(database)?
+        {
+            return quality_jobs::forget_campaign(&j, &campaign).map_err(refused);
+        }
         let (Some(dataset), Some(cut)) = (j.dataset, job.cut) else {
             return Err(CompileRefused("job_incomplete"));
         };
