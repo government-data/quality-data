@@ -32,7 +32,8 @@ pub(crate) async fn invite_all(
         let account = match s.accounts.invite(email).await {
             Ok(account) => account,
             Err(e) => {
-                tracing::warn!(campaign = %c.id, "campaign invitation failed: {e}");
+                // The advisor's code, never the address (sdk decision 0027).
+                tracing::warn!(campaign = %c.id, advisor, "campaign invitation failed: {e}");
                 failed += 1;
                 continue;
             }

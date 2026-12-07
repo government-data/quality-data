@@ -149,13 +149,13 @@ async fn chain_finished(pool: &PgPool, job: Uuid, succeeded: bool) -> Result<boo
         ("failed", Some("engine"))
     };
     let mut tx = pool.begin().await?;
-    let kind: Option<String> = sqlx::query_scalar(
+    let job_row: Option<(String, Option<String>)> = sqlx::query_as(
         "UPDATE quality.jobs SET state = $2, error = $3,
                 started_at = coalesce(started_at, now()), finished_at = now()
           WHERE id = $1 AND kind = ANY($4)
             AND (state IS DISTINCT FROM $2 OR error IS DISTINCT FROM $3)
             AND error IS DISTINCT FROM 'cancelled'
-          RETURNING kind",
+          RETURNING kind, dataset",
     )
     .bind(job)
     .bind(state)
@@ -164,26 +164,35 @@ async fn chain_finished(pool: &PgPool, job: Uuid, succeeded: bool) -> Result<boo
     .fetch_optional(&mut *tx)
     .await?;
     // Also when the job was failed already: a cut is never left open.
-    let cut = if succeeded {
-        0
+    let cuts: Vec<(String, chrono::NaiveDate)> = if succeeded {
+        Vec::new()
     } else {
-        sqlx::query(
+        sqlx::query_as(
             "UPDATE quality.cuts c SET state = 'failed'
                FROM quality.jobs j
               WHERE c.extract_job = $1 AND j.id = c.extract_job AND j.kind = $2
-                AND c.state IN ('extracting', 'evaluating')",
+                AND c.state IN ('extracting', 'evaluating')
+              RETURNING c.dataset, c.cut",
         )
         .bind(job)
         .bind(CUT)
-        .execute(&mut *tx)
+        .fetch_all(&mut *tx)
         .await?
-        .rows_affected()
     };
     tx.commit().await?;
-    if let (Some(kind), false) = (&kind, succeeded) {
-        tracing::info!(job = %job, kind, cuts = cut, "its chain failed");
+    let kind = job_row.as_ref().map(|(k, _)| k.clone());
+    if let (Some((kind, dataset)), false) = (&job_row, succeeded) {
+        // A cut that will not be evaluated is an error a person must see;
+        // another job's chain (a console query, a listing) a warning
+        // (sdk decision 0027, point 4). Why: the run's own line before it.
+        let dataset = dataset.as_deref().unwrap_or("-");
+        if let Some((cut_dataset, cut)) = cuts.first() {
+            tracing::error!(job = %job, kind, dataset = cut_dataset, cut = %cut, "a cut failed: its chain ended without it");
+        } else {
+            tracing::warn!(job = %job, kind, dataset, "a chain failed");
+        }
     }
-    Ok(kind.is_some() || cut > 0)
+    Ok(kind.is_some() || !cuts.is_empty())
 }
 
 /// The cut a failed fire's chain belongs to, marked failed with its
@@ -225,6 +234,8 @@ async fn fire_failed(pool: &PgPool, schedule: Uuid, fire_at: i64) -> Result<bool
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    let job = job.map(|j| j.to_string()).unwrap_or_default();
+    tracing::error!(job, %schedule, dataset, cut, "a scheduled cut failed: its fire's chain ended without it");
     Ok(true)
 }
 
