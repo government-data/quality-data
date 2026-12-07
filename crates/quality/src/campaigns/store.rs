@@ -1,6 +1,7 @@
 //! The campaigns in PostgreSQL (`quality.campaigns`): drafts made and
 //! changed, approved once, and only a draft deleted. An approved campaign
-//! is never changed: what it selected is what it notified about.
+//! is never changed: what it selected is what it notified about. It may be
+//! withdrawn: it notifies no more and keeps what it did.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::Value;
@@ -14,14 +15,50 @@ use super::Campaign;
 pub struct Stored {
     pub id: Uuid,
     pub campaign: Campaign,
-    /// Approved, or still a draft.
-    pub approved: bool,
+    /// `draft`, `approved` or `withdrawn`.
+    pub state: State,
     pub created_by: String,
     pub created_at: DateTime<Utc>,
     pub updated_by: String,
     pub updated_at: DateTime<Utc>,
     pub approved_by: Option<String>,
     pub approved_at: Option<DateTime<Utc>>,
+    pub withdrawn_by: Option<String>,
+    pub withdrawn_at: Option<DateTime<Utc>>,
+    pub withdrawn_reason: Option<String>,
+}
+
+/// Where a campaign is: a draft, approved (it notifies while it runs), or
+/// withdrawn after its approval (it notifies no more).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum State {
+    Draft,
+    Approved,
+    Withdrawn,
+}
+
+impl State {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Approved => "approved",
+            Self::Withdrawn => "withdrawn",
+        }
+    }
+
+    fn parse(s: &str) -> Result<Self, sqlx::Error> {
+        Ok(match s {
+            "draft" => Self::Draft,
+            "approved" => Self::Approved,
+            "withdrawn" => Self::Withdrawn,
+            other => {
+                return Err(sqlx::Error::Decode(
+                    format!("campaign state {other}").into(),
+                ))
+            }
+        })
+    }
 }
 
 /// Why a change was refused.
@@ -30,6 +67,8 @@ pub enum StoreError {
     NotFound,
     /// It is approved: it no longer changes.
     NotDraft,
+    /// Withdrawing it: it is not approved (a draft, or withdrawn already).
+    NotApproved,
     /// Another campaign has that name (in any case).
     NameTaken,
     Database(sqlx::Error),
@@ -49,6 +88,7 @@ impl std::fmt::Display for StoreError {
         match self {
             Self::NotFound => f.write_str("no such campaign"),
             Self::NotDraft => f.write_str("the campaign is approved"),
+            Self::NotApproved => f.write_str("the campaign is not approved"),
             Self::NameTaken => f.write_str("another campaign has that name"),
             Self::Database(e) => write!(f, "database: {e}"),
         }
@@ -56,7 +96,8 @@ impl std::fmt::Display for StoreError {
 }
 
 const COLUMNS: &str = "id, name, name_en, datasets, rules, advisors, starts_on, ends_on, goal, \
-     schedule, state, created_by, created_at, updated_by, updated_at, approved_by, approved_at";
+     schedule, state, created_by, created_at, updated_by, updated_at, approved_by, approved_at, \
+     withdrawn_by, withdrawn_at, withdrawn_reason";
 
 #[derive(sqlx::FromRow)]
 struct Row {
@@ -77,6 +118,9 @@ struct Row {
     updated_at: DateTime<Utc>,
     approved_by: Option<String>,
     approved_at: Option<DateTime<Utc>>,
+    withdrawn_by: Option<String>,
+    withdrawn_at: Option<DateTime<Utc>>,
+    withdrawn_reason: Option<String>,
 }
 
 fn json<T: serde::de::DeserializeOwned>(v: Value) -> Result<T, sqlx::Error> {
@@ -97,13 +141,16 @@ fn decode(r: Row) -> Result<Stored, sqlx::Error> {
             goal: json(r.goal)?,
             schedule: json(r.schedule)?,
         },
-        approved: r.state == "approved",
+        state: State::parse(&r.state)?,
         created_by: r.created_by,
         created_at: r.created_at,
         updated_by: r.updated_by,
         updated_at: r.updated_at,
         approved_by: r.approved_by,
         approved_at: r.approved_at,
+        withdrawn_by: r.withdrawn_by,
+        withdrawn_at: r.withdrawn_at,
+        withdrawn_reason: r.withdrawn_reason,
     })
 }
 
@@ -254,4 +301,43 @@ pub async fn approve(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// An approved campaign withdrawn by `by`, now, for `reason`: refused
+/// unless approved. Its e-mails still queued are not sent (`not_notified`,
+/// `withdrawn`); how many.
+pub async fn withdraw(
+    tx: &mut Transaction<'_, Postgres>,
+    id: Uuid,
+    by: &str,
+    reason: &str,
+) -> Result<u64, StoreError> {
+    let state: Option<String> =
+        sqlx::query_scalar("SELECT state FROM quality.campaigns WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut **tx)
+            .await?;
+    match state.as_deref() {
+        None => return Err(StoreError::NotFound),
+        Some("approved") => {}
+        Some(_) => return Err(StoreError::NotApproved),
+    }
+    sqlx::query(
+        "UPDATE quality.campaigns SET state = 'withdrawn', withdrawn_by = $2, \
+         withdrawn_at = now(), withdrawn_reason = $3 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(by)
+    .bind(reason)
+    .execute(&mut **tx)
+    .await?;
+    let dropped = sqlx::query(
+        "UPDATE quality.campaign_deliveries SET state = 'not_notified', reason = 'withdrawn', \
+         updated_at = now() WHERE campaign = $1 AND state = 'queued'",
+    )
+    .bind(id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(dropped)
 }

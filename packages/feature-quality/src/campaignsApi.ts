@@ -22,4 +22,13 @@ export const campaignsApi = {
   directory: () => done(api.GET("/quality/campaign-advisors")),
   approve: (id: string) =>
     done(api.POST("/quality/campaigns/{id}/approve", { ...path(id), headers: csrf() })),
+  /** An approved campaign withdrawn, with why: it notifies no more. */
+  withdraw: (id: string, reason: string) =>
+    done(
+      api.POST("/quality/campaigns/{id}/withdraw", {
+        ...path(id),
+        body: { reason },
+        headers: csrf(),
+      }),
+    ),
 };

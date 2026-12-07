@@ -3,7 +3,7 @@ import { createResource, createSignal, For, Show, type Component } from "solid-j
 import { ConfirmDialog, Modal, Status } from "@knime-orchestador/feature-kit/ui";
 import { may, me } from "./api";
 import { refused } from "./CampaignForm";
-import { CampaignEditor, goalText } from "./CampaignEditor";
+import { CampaignEditor, goalText, stateTone } from "./CampaignEditor";
 import { nameOf, type CampaignOut, type CampaignTab } from "./campaigns";
 import { campaignsApi } from "./campaignsApi";
 import { t } from "./i18n";
@@ -70,7 +70,7 @@ export const CampaignList: Component<{
                   </td>
                   <td>
                     <Status
-                      tone={c.state === "approved" ? "good" : "neutral"}
+                      tone={stateTone(c.state)}
                       label={t(`quality:campaigns.states.${c.state}`)}
                     />
                   </td>
@@ -135,6 +135,7 @@ export const CampaignsDialog: Component<{
   const [all, { refetch }] = createResource(campaignsApi.list);
   const [who] = createResource(me);
   const editor = () => may(who(), "quality:EditRules");
+  const approver = () => may(who(), "quality:ApproveRules");
   const changed = () => {
     void refetch();
     props.onChanged?.();
@@ -185,6 +186,7 @@ export const CampaignsDialog: Component<{
         <Show when={current() === "new"}>
           <CampaignEditor
             editor={editor()}
+            approver={approver()}
             onClose={toList}
             onChanged={(saved) => {
               changed();
@@ -198,6 +200,7 @@ export const CampaignsDialog: Component<{
               id={o.id}
               tab={o.tab}
               editor={editor()}
+              approver={approver()}
               onClose={toList}
               onChanged={(saved) => {
                 changed();

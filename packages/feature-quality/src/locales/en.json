@@ -989,7 +989,8 @@
     "datasets": "Datasets",
     "states": {
       "draft": "Draft",
-      "approved": "Approved"
+      "approved": "Approved",
+      "withdrawn": "Withdrawn"
     },
     "dimensionsLegend": "Dimensions (none: all)",
     "rulesHint": "It follows its datasets' rules with findings, except those marked `campaign: false` in the rules (`auto` by default: in while it has findings; `true`: always).",
@@ -1103,7 +1104,9 @@
       "schedule": "The schedule is not valid.",
       "no_followed_rules": "No rule of its datasets is followed: all are marked `campaign: false` or are not of the dimensions chosen.",
       "catalog_not_configured": "No catalog is configured: the rules it follows cannot be counted.",
-      "name_en": "The name in English is not valid."
+      "name_en": "The name in English is not valid.",
+      "not_approved": "Only an approved campaign is withdrawn.",
+      "reason": "Write the reason (up to 500 characters)."
     },
     "advisorFilter": "Filter by code or office",
     "advisorsChosen_one": "{{count}} chosen",
@@ -1118,7 +1121,13 @@
     "officeOption_one": "{{office}} ({{count}} active advisor)",
     "officeOption_other": "{{office}} ({{count}} active advisors)",
     "nameEn": "Name in English",
-    "nameEnHint": "Optional: without it, the name shows"
+    "nameEnHint": "Optional: without it, the name shows",
+    "withdraw": "Withdraw campaign",
+    "withdrawTitle": "Withdraw the campaign",
+    "withdrawText": "«{{name}}» is withdrawn: it sends no more e-mails (those queued do not go) and its progress is no longer computed. What it already notified and the accounts it invited stay. This cannot be undone.",
+    "withdrawReason": "Reason (kept with the campaign)",
+    "withdrawn": "Campaign withdrawn: it sends no more e-mails.",
+    "withdrawnBy": "Withdrawn on {{at}}: {{reason}}"
   },
   "loadDialog": {
     "change": "Change",

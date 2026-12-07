@@ -127,6 +127,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/campaigns/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An approved campaign withdrawn by a steward, audited: it notifies no
+         *     more (its queued e-mails are not sent) and its progress is no longer
+         *     written; the accounts it invited stay (other campaigns may notify them).
+         */
+        post: operations["quality_withdraw_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/console": {
         parameters: {
             query?: never;
@@ -1044,14 +1065,18 @@ export interface components {
             created_at: string;
             created_by: string;
             id: string;
-            /** @description `draft` or `approved`. */
+            /** @description `draft`, `approved` or `withdrawn`. */
             state: string;
             updated_at: string;
             updated_by: string;
+            withdrawn_at?: string | null;
+            withdrawn_by?: string | null;
+            withdrawn_reason?: string | null;
         };
         /**
          * @description Why a request is refused: `forbidden`, `not_found`, `not_draft`,
-         *     `name_taken`, `mail_unavailable`, or the field at fault (`name`,
+         *     `not_approved`, `name_taken`, `mail_unavailable`, or the field at fault
+         *     (`reason` withdrawing one) (`name`,
          *     `datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).
          */
         CampaignRefusal: {
@@ -2040,6 +2065,11 @@ export interface components {
          * @enum {string}
          */
         ViewPurpose: "quality_review" | "rule_writing" | "remediation" | "client_request" | "audit" | "other";
+        /** @description Why an approved campaign is withdrawn. */
+        Withdrawal: {
+            /** @description Said to whoever reads the campaign later; 1 to 500 characters. */
+            reason: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -2423,6 +2453,67 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+        };
+    };
+    quality_withdraw_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Withdrawal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
