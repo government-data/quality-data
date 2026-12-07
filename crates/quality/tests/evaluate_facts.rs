@@ -345,6 +345,22 @@ async fn the_mapped_tables_columns_come_from_the_sources_listing() {
         .await,
         Err(FactsError::Refused("source_table_not_listed"))
     );
+    // A column a field reads that the source no longer lists fails the
+    // job rather than load the field empty (ruling of 2026-12-07).
+    let gone = quality::mapping::Mapping::parse(
+        "dataset: loans\nsource: loans\nfrom: { source: core, table: public.loans }\nfields:\n  \
+         Id: { column: loan_id, type: text }\n  Name: { column: Borrower, type: text }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        source_columns(&app, &gone).await,
+        Err(FactsError::Refused("source_column_gone"))
+    );
+    let listed = [("loan_id".to_string(), "varchar(20)".to_string())];
+    assert_eq!(
+        quality::job_inputs::gone_columns(&gone, &listed),
+        ["Borrower"]
+    );
 }
 
 /// Decision 0108: a full name reads its database's listing: the source's
