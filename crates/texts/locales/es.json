@@ -81,78 +81,78 @@
     "account": {
       "activation": {
         "button": "Activar mi cuenta",
-        "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Si vence, pide a quien te creó la cuenta que te lo envíe de nuevo, o usa «¿Olvidaste tu contraseña?» en la pantalla de inicio de sesión.",
-        "intro": "{{greeting}}\n\nTe crearon una cuenta en Quality Data con el correo {{email}}. Para activarla, abre este enlace y elige tu contraseña:",
-        "notExpected": "Si no esperabas este correo, ignóralo: sin contraseña nadie puede entrar a la cuenta.",
-        "subject": "Activa tu cuenta de Quality Data",
-        "title": "Activa tu cuenta"
+        "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Si vence, pida a quien le creó la cuenta que se lo envíe de nuevo, o use «¿Olvidó su contraseña?» en la pantalla de inicio de sesión.",
+        "intro": "{{greeting}}\n\nLe crearon una cuenta en Quality Data con el correo {{email}}. Para activarla, abra este enlace y elija su contraseña:",
+        "notExpected": "Si no esperaba este correo, ignórelo: sin contraseña nadie puede entrar a la cuenta.",
+        "subject": "Active su cuenta de Quality Data",
+        "title": "Active su cuenta"
       },
       "commonAccount": "la cuenta de Quality Data",
       "deleted": {
         "body": "{{greeting}}\n\nUn administrador eliminó la cuenta {{email}} de Quality Data: ya no se puede entrar con ella y se cerraron sus sesiones.",
-        "mistake": "Si crees que es un error, habla con un administrador de Quality Data de tu empresa.",
-        "subject": "Tu cuenta de Quality Data se eliminó",
-        "title": "Tu cuenta se eliminó"
+        "mistake": "Si cree que es un error, hable con un administrador de Quality Data de su empresa.",
+        "subject": "Su cuenta de Quality Data se eliminó",
+        "title": "Su cuenta se eliminó"
       },
       "directory": {
-        "body": "Hola:\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Quality Data. Esta cuenta entra con el directorio de la empresa (LDAP / Active Directory), así que su contraseña se cambia allí: pídeselo a la mesa de ayuda o usa la herramienta de tu empresa.\n\nSi no pediste este cambio, ignora este correo.\n",
-        "title": "Tu contraseña se cambia en el directorio"
+        "body": "Hola:\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Quality Data. Esta cuenta entra con el directorio de la empresa (LDAP / Active Directory), así que su contraseña se cambia allí: pídaselo a la mesa de ayuda o use la herramienta de su empresa.\n\nSi no pidió este cambio, ignore este correo.\n",
+        "title": "Su contraseña se cambia en el directorio"
       },
       "greeting": "Hola:",
       "greetingName": "Hola, {{name}}:",
       "hours_one": "1 hora",
       "hours_other": "{{count}} horas",
-      "label": "Tu cuenta",
+      "label": "Su cuenta",
       "linked": {
         "body": "{{greeting}}\n\nSe vinculó una cuenta externa a la cuenta {{email}} de Quality Data: desde ahora se puede entrar también con ella.",
-        "notYou": "Si no fuiste tú, desvincúlala en tu perfil (Cuentas vinculadas) y avisa a un administrador de Quality Data.",
-        "subject": "Se vinculó {{provider}} a tu cuenta de Quality Data",
-        "title": "Una forma nueva de entrar a tu cuenta"
+        "notYou": "Si no fue usted, desvincúlela en su perfil (Cuentas vinculadas) y avise a un administrador de Quality Data.",
+        "subject": "Se vinculó {{provider}} a su cuenta de Quality Data",
+        "title": "Una forma nueva de entrar a su cuenta"
       },
       "locked": {
         "body": "{{greeting}}\n\nHubo {{attempts}} intentos seguidos de entrar a la cuenta {{email}} de Quality Data con una contraseña equivocada, así que se bloqueó por {{expiry}} para protegerla. Mientras dure, no se puede entrar ni con la contraseña correcta; después, se puede volver a intentar.",
-        "notYou": "Si no fuiste tú, alguien está probando contraseñas en tu cuenta: avisa a un administrador de Quality Data y, si tu contraseña es fácil de adivinar, cámbiala.",
-        "subject": "Tu cuenta de Quality Data se bloqueó por intentos fallidos",
-        "title": "Tu cuenta se bloqueó por un rato"
+        "notYou": "Si no fue usted, alguien está probando contraseñas en su cuenta: avise a un administrador de Quality Data y, si su contraseña es fácil de adivinar, cámbiela.",
+        "subject": "Su cuenta de Quality Data se bloqueó por intentos fallidos",
+        "title": "Su cuenta se bloqueó por un rato"
       },
       "minutes_one": "1 minuto",
       "minutes_other": "{{count}} minutos",
       "password": {
         "body": "{{greeting}}\n\nLa contraseña de la cuenta {{email}} en Quality Data se cambió con un enlace para restablecerla, y se cerraron todas las sesiones abiertas de la cuenta.",
-        "subject": "La contraseña de tu cuenta de Quality Data cambió",
-        "title": "Tu contraseña cambió"
+        "subject": "La contraseña de su cuenta de Quality Data cambió",
+        "title": "Su contraseña cambió"
       },
-      "passwordNotYou": "Si no fuiste tú, alguien más tiene acceso a la cuenta: restablece la contraseña con «¿Olvidaste tu contraseña?» y avisa a un administrador de Quality Data.",
+      "passwordNotYou": "Si no fue usted, alguien más tiene acceso a la cuenta: restablezca la contraseña con «¿Olvidó su contraseña?» y avise a un administrador de Quality Data.",
       "provider": "Proveedor",
       "providerAccount": "Cuenta en el proveedor",
       "reset": {
         "button": "Elegir una contraseña nueva",
         "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Al cambiar la contraseña se cierran todas las sesiones abiertas de la cuenta.",
-        "intro": "{{greeting}}\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Quality Data. Para elegir una nueva, abre este enlace:",
-        "notYou": "Si no pediste este cambio, ignora este correo: tu contraseña sigue igual.",
-        "subject": "Restablecer tu contraseña de Quality Data",
-        "title": "Restablece tu contraseña"
+        "intro": "{{greeting}}\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Quality Data. Para elegir una nueva, abra este enlace:",
+        "notYou": "Si no pidió este cambio, ignore este correo: su contraseña sigue igual.",
+        "subject": "Restablecer su contraseña de Quality Data",
+        "title": "Restablezca su contraseña"
       },
       "security": "Seguridad",
       "unlinked": {
         "body": "{{greeting}}\n\nYa no se puede entrar a la cuenta {{email}} de Quality Data con {{provider}}.",
-        "notYou": "Si no fuiste tú, revisa las cuentas vinculadas de tu perfil y avisa a un administrador de Quality Data.",
-        "subject": "Se desvinculó {{provider}} de tu cuenta de Quality Data",
-        "title": "Se quitó una forma de entrar a tu cuenta"
+        "notYou": "Si no fue usted, revise las cuentas vinculadas de su perfil y avise a un administrador de Quality Data.",
+        "subject": "Se desvinculó {{provider}} de su cuenta de Quality Data",
+        "title": "Se quitó una forma de entrar a su cuenta"
       },
       "welcome": {
-        "body": "{{greeting}}\n\nLa cuenta {{email}} en Quality Data quedó activa con la contraseña que elegiste. Desde ahora entras con tu correo y esa contraseña.",
-        "subject": "Tu cuenta de Quality Data está activa",
-        "title": "Tu cuenta está activa"
+        "body": "{{greeting}}\n\nLa cuenta {{email}} en Quality Data quedó activa con la contraseña que eligió. Desde ahora entra con su correo y esa contraseña.",
+        "subject": "Su cuenta de Quality Data está activa",
+        "title": "Su cuenta está activa"
       }
     },
     "mail": {
       "brand": "Quality Data",
-      "buttonFallback": "Si el botón no funciona, copia este enlace en el navegador:",
+      "buttonFallback": "Si el botón no funciona, copie este enlace en el navegador:",
       "contractEnd": "Fin del contrato",
       "customer": "Cliente",
       "details": "Detalle",
-      "footer": "Mensaje automático de Quality Data: no respondas a este correo.",
+      "footer": "Mensaje automático de Quality Data: no responda a este correo.",
       "installedVersion": "Versión instalada",
       "newVersion": "Versión nueva",
       "plan": "Plan",
@@ -177,7 +177,7 @@
       "slug": "Minúsculas, números y guiones",
       "starttlsForLdap": "StartTLS es para ldap://, no ldaps://",
       "testLabel": "Prueba",
-      "testMailBody": "Si recibes este mensaje, el correo saliente de Quality Data está bien configurado.",
+      "testMailBody": "Si recibe este mensaje, el correo saliente de Quality Data está bien configurado.",
       "testMailSubject": "Prueba de correo de Quality Data",
       "unknownSection": "sección desconocida",
       "unknownTimezone": "No es una zona horaria conocida (un nombre IANA como America/Bogota o UTC)"
@@ -225,16 +225,16 @@
         "automaticPaused": "Las actualizaciones automáticas están en pausa: se puede instalar desde Configuración → Actualizaciones.",
         "drainWait": "la espera a que termine lo que corre va de 5 min a 4 h",
         "emptyWindow": "la ventana empieza y termina a la misma hora",
-        "installFromSettings": "Para instalarla entra en Configuración → Actualizaciones y pulsa «Actualizar».",
+        "installFromSettings": "Para instalarla entre en Configuración → Actualizaciones y pulse «Actualizar».",
         "installsInWindow": "Se instalará sola en la próxima ventana ({{start}}–{{end}}, {{timezone}}), cuando no haya flujos corriendo.",
         "pickADay": "elige al menos un día de la semana",
         "timeFormat": "las horas van como HH:MM (24 h)",
-        "updatedByHand": "Se actualiza a mano: corre «orquestador actualizar» en el servidor.",
+        "updatedByHand": "Se actualiza a mano: corra «orquestador actualizar» en el servidor.",
         "scheduleGuard": "la espera por una programación cercana va hasta 2 h"
       },
       "report": {
         "beforeInstalling": "Antes de instalarla se espera a que terminen los flujos que corren, se respalda la base, y si la versión nueva no arranca se vuelve sola a la anterior.",
-        "failedCritical": "La actualización falló y no se pudo volver atrás solo. Hace falta revisar el servidor (orquestador logs api) y avisar a soporte. Cuando se resuelva, corre «orquestador-actualizador reconocer».",
+        "failedCritical": "La actualización falló y no se pudo volver atrás solo. Hace falta revisar el servidor (orquestador logs api) y avisar a soporte. Cuando se resuelva, corra «orquestador-actualizador reconocer».",
         "installedAndReady": "La instalación está en la versión {{installed}} y ya está lista la {{version}}.",
         "label": "Actualización",
         "newVersion": "Hay una versión nueva de Quality Data: {{version}}",
