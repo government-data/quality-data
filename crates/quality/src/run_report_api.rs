@@ -282,8 +282,33 @@ async fn report(
         }
     }
     crate::health_metrics::run_finished(&kind, r.state == RunState::Done);
-    tracing::info!(run, kind, state, "run reported");
+    logged(&run, &kind, (dataset.as_deref(), cut), &r);
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What ran, on which dataset and cut, and how it ended (sdk decision
+/// 0027, point 4): a failure is a warning naming its class and the first
+/// statement that failed; its chain's end says whether the cut failed.
+fn logged(
+    run: &str,
+    kind: &str,
+    (dataset, cut): (Option<&str>, Option<chrono::NaiveDate>),
+    r: &RunReport,
+) {
+    let dataset = dataset.unwrap_or("-");
+    let cut = cut.map(|c| c.to_string()).unwrap_or_default();
+    match r.state {
+        RunState::Done => tracing::info!(run, kind, dataset, cut, "run done"),
+        RunState::Failed => {
+            let statement = r
+                .statements
+                .iter()
+                .find(|s| s.state == StatementState::Failed)
+                .map_or("-", |s| s.id.as_str());
+            let error = r.error_class.as_deref().unwrap_or("-");
+            tracing::warn!(run, kind, dataset, cut, error, statement, "run failed");
+        }
+    }
 }
 
 /// A `campaign_progress` run's read-back rows: the campaigns' numbers at

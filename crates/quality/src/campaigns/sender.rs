@@ -30,6 +30,9 @@ const MAX_ATTEMPTS: i32 = 5;
 pub enum MailFailure {
     /// The mail server refused it for good (an unknown mailbox): a bounce.
     Rejected,
+    /// The address has non-ASCII characters and the mail server does not
+    /// take them (no SMTPUTF8): a bounce until the directory corrects it.
+    NotAscii,
     /// It may work later.
     Failed,
     /// No outgoing mail is configured.
@@ -146,7 +149,9 @@ impl Notifier {
                 sent += 1;
             }
         }
-        tracing::info!(sent, "campaign e-mails");
+        if sent > 0 {
+            tracing::info!(sent, "campaign e-mails");
+        }
         Ok(sent)
     }
 
@@ -239,8 +244,15 @@ impl Notifier {
                 self.copies(*campaign, advisor, &d, &path, accounts).await?;
                 Ok(true)
             }
-            Err(MailFailure::Rejected) => {
-                self.finish(*campaign, key, advisor, "bounced", Some("rejected"))
+            Err(failure @ (MailFailure::Rejected | MailFailure::NotAscii)) => {
+                let reason = if failure == MailFailure::NotAscii {
+                    "address_not_ascii"
+                } else {
+                    "rejected"
+                };
+                // The advisor's code, never the address (sdk decision 0027).
+                tracing::warn!(campaign = %campaign, advisor, reason, "campaign e-mail bounced");
+                self.finish(*campaign, key, advisor, "bounced", Some(reason))
                     .await?;
                 self.audit.delivered(*campaign, who, "bounced").await?;
                 self.copies(*campaign, advisor, &d, &path, accounts).await?;
@@ -252,10 +264,12 @@ impl Notifier {
                     _ => "error",
                 };
                 if *attempts >= MAX_ATTEMPTS {
+                    tracing::error!(campaign = %campaign, advisor, reason, attempts, "campaign e-mail failed: given up");
                     self.finish(*campaign, key, advisor, "failed", Some(reason))
                         .await?;
                     self.audit.delivered(*campaign, who, "failed").await?;
                 } else {
+                    tracing::warn!(campaign = %campaign, advisor, reason, attempts, "campaign e-mail failed: tried again later");
                     self.retry(*campaign, key, advisor, *attempts, reason)
                         .await?;
                 }

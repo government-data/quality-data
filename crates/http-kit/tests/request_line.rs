@@ -1,5 +1,5 @@
 //! The request's line, as `logging` writes it: its level follows the
-//! status, and a server error carries the cause its handler gave. Every
+//! status (an answer DEBUG, sdk decision 0027), and a server error carries the cause its handler gave. Every
 //! value here is synthetic.
 
 use axum::body::Body;
@@ -55,10 +55,10 @@ fn request_line(path: &str) -> Map<String, Value> {
 }
 
 #[test]
-fn an_answer_or_a_redirect_is_info() {
+fn an_answer_or_a_redirect_is_debug() {
     for (path, status) in [("/ok", 200), ("/continue", 100), ("/redirect", 302)] {
         let line = request_line(path);
-        assert_eq!(line["level"], "INFO", "{path}: {line:?}");
+        assert_eq!(line["level"], "DEBUG", "{path}: {line:?}");
         assert_eq!(line["msg"], "request completed", "{path}");
         assert_eq!(line["status"], status, "{path}");
         assert!(line.contains_key("bytes"), "{path}: {line:?}");

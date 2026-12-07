@@ -113,11 +113,13 @@ pub fn with_cause(mut response: Response, cause: &'static str) -> Response {
 }
 
 /// The request's one line, at the level its status calls for: an answer
-/// (`1xx`, `2xx`, a redirect) is `INFO`, the client's error `WARN`, the
-/// server's `ERROR` with its cause when the handler gave one.
+/// (`1xx`, `2xx`, a redirect) is `DEBUG` (its count and latency are
+/// metrics, who made it the audit: sdk decision 0027, point 4), the
+/// client's error `WARN`, the server's `ERROR` with its cause when the
+/// handler gave one.
 fn completed(status: u16, duration_ms: f64, bytes: u64, cause: Option<&'static str>) {
     match (status, cause) {
-        (100..=399, _) => tracing::info!(status, duration_ms, bytes, "request completed"),
+        (100..=399, _) => tracing::debug!(status, duration_ms, bytes, "request completed"),
         (400..=499, _) => tracing::warn!(status, duration_ms, "client error"),
         (_, Some(cause)) => tracing::error!(status, duration_ms, cause, "server error"),
         (_, None) => tracing::error!(status, duration_ms, "server error"),
