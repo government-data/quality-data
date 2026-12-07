@@ -17,7 +17,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::accounts::{Account, Accounts};
-use super::digest::{dashboard_path, digest, Digest, Link, Numbers};
+use super::digest::{dashboard_path, delegate_copy, digest, Digest, Link, Numbers};
 use super::schedule::Occasion;
 use super::store::{self, Stored};
 use super::targets::{target, Reach};
@@ -219,10 +219,10 @@ impl Notifier {
             None => Link::Dashboard(format!("{}{path}", self.link_base)),
         };
         let numbers = numbers(&self.pool, *campaign, advisor).await.map_err(db)?;
-        // The start's numbers asked at a cut already evaluated: wait for
-        // them, a while (not counted as an attempt).
-        if numbers.is_none()
-            && occasion(key) == Occasion::Start
+        // The start's numbers asked at a cut already evaluated, one job
+        // per dataset: wait for every one, a while (not counted as an
+        // attempt), so it does not leave with one dataset's numbers.
+        if occasion(key) == Occasion::Start
             && super::notify::progress_pending(&self.pool, *campaign)
                 .await
                 .map_err(db)?
@@ -236,12 +236,14 @@ impl Notifier {
             Ok(()) => {
                 self.finish(*campaign, key, advisor, "sent", None).await?;
                 self.audit.delivered(*campaign, who, "sent").await?;
+                self.copies(*campaign, advisor, &d, &path, accounts).await?;
                 Ok(true)
             }
             Err(MailFailure::Rejected) => {
                 self.finish(*campaign, key, advisor, "bounced", Some("rejected"))
                     .await?;
                 self.audit.delivered(*campaign, who, "bounced").await?;
+                self.copies(*campaign, advisor, &d, &path, accounts).await?;
                 Ok(false)
             }
             Err(why) => {
@@ -260,6 +262,41 @@ impl Notifier {
                 Ok(false)
             }
         }
+    }
+
+    /// A copy of `d` to each live delegate of `advisor`, once, when the
+    /// advisor's own e-mail is done with (sent or bounced): each audited
+    /// under the delegate's account, none tried again.
+    async fn copies(
+        &self,
+        campaign: Uuid,
+        advisor: &str,
+        d: &Digest,
+        path: &str,
+        accounts: &BTreeMap<String, Account>,
+    ) -> Result<(), String> {
+        let delegates = crate::advisor_delegations::delegates_of(&self.pool, advisor)
+            .await
+            .map_err(|e| e.to_string())?;
+        for (delegate, until) in delegates {
+            let Some((email, _)) = accounts.iter().find(|(_, a)| a.id == delegate) else {
+                continue;
+            };
+            let copy = delegate_copy(
+                d,
+                email,
+                advisor,
+                until,
+                format!("{}{path}", self.link_base),
+            );
+            let outcome = match self.mail.send(&copy).await {
+                Ok(()) => "sent",
+                Err(MailFailure::Rejected) => "bounced",
+                Err(_) => "failed",
+            };
+            self.audit.delivered(campaign, &delegate, outcome).await?;
+        }
+        Ok(())
     }
 
     async fn finish(

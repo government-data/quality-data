@@ -1183,5 +1183,58 @@
       "no_source": "El dataset no lee de una tabla de fuente.",
       "mapping": "El mapping del dataset no se puede leer."
     }
+  },
+  "advisorPeople": {
+    "title": "Asesores",
+    "peopleTitle": "Personas y su código de asesor",
+    "peopleHint": "Cada persona se vincula a su código por el correo del directorio de asesores. Cuando ese correo no alcanza (lo comparten varios códigos), vincúlela aquí a mano: el vínculo manual se mantiene aunque cambie el directorio.",
+    "search": "Buscar por correo o código",
+    "person": "Persona",
+    "code": "Código de asesor",
+    "source": "Vínculo",
+    "sources": {
+      "email": "Por correo",
+      "admin": "Manual",
+      "none": "Sin vínculo"
+    },
+    "delegatedCodes": "Códigos delegados",
+    "link": "Vincular",
+    "unlink": "Volver al correo",
+    "linked": "Vínculo guardado.",
+    "unlinked": "Vínculo manual quitado: se vincula de nuevo por correo.",
+    "delegationsTitle": "Delegaciones",
+    "delegationsHint": "Un asesor puede delegar la corrección de sus novedades a otra persona hasta una fecha. Mientras dure, esa persona ve los datos de ese código en su tablero y recibe copia de los correos de las campañas del asesor. Debe ser asesor o supervisor de oficina.",
+    "delegate": "Delegado",
+    "choose": "Elija una persona",
+    "until": "Hasta",
+    "reason": "Motivo",
+    "state": "Estado",
+    "states": {
+      "live": "Vigente",
+      "ended": "Vencida",
+      "revoked": "Revocada"
+    },
+    "delegateAction": "Delegar",
+    "delegated": "Delegación creada.",
+    "revoke": "Revocar",
+    "revoked": "Delegación revocada.",
+    "noDelegations": "No hay delegaciones.",
+    "problem": {
+      "advisor": "Escriba un código del directorio de asesores.",
+      "delegate": "Elija a otra persona: no la que ya tiene ese código.",
+      "until": "La fecha va de hoy a un año.",
+      "reason": "Escriba el motivo (hasta 500 caracteres)."
+    },
+    "refusal": {
+      "forbidden": "No tiene permiso para administrar asesores.",
+      "not_found": "Esa persona o delegación ya no existe.",
+      "advisor": "Ese código no está en el directorio de asesores.",
+      "delegate": "Elija a otra persona: no la que ya tiene ese código.",
+      "until": "La fecha va de hoy a un año.",
+      "reason": "Escriba el motivo (hasta 500 caracteres).",
+      "exists": "Ese código ya está delegado a esa persona.",
+      "revoked": "Esa delegación ya estaba revocada.",
+      "offices": "Las oficinas no son válidas."
+    }
   }
 }

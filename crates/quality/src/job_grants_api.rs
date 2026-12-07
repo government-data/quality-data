@@ -288,5 +288,6 @@ async fn linked(pool: &PgPool, advisors: &mut Advisors) -> Result<(), sqlx::Erro
         .collect();
     advisors.offices = crate::advisor_links::supervised_offices(pool).await?;
     advisors.office_codes = crate::advisor_links::codes_of_offices(pool).await?;
+    advisors.delegated = crate::advisor_delegations::live(pool).await?;
     Ok(())
 }

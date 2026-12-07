@@ -366,7 +366,10 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
     assert_eq!(
         paths,
         [
+            "/quality/advisor-delegations",
+            "/quality/advisor-delegations/{id}/revoke",
             "/quality/advisor-offices",
+            "/quality/advisor-people",
             "/quality/campaign-advisors",
             "/quality/campaigns",
             "/quality/campaigns/{id}",

@@ -513,3 +513,75 @@ async fn a_start_after_the_cuts_waits_for_its_numbers() {
         0
     );
 }
+
+/// An advisor's code delegated to another person (the ruling of
+/// 2026-12-07): the delegate gets a copy of the advisor's e-mail, saying
+/// whose numbers they are, audited under the delegate; a revoked
+/// delegation sends none.
+#[tokio::test]
+async fn a_delegate_gets_a_copy_of_the_advisors_mail() {
+    const DELEGATE: &str = "00000000-0000-0000-0000-0000000000d1";
+    let f = Fixture::new().await;
+    f.directory().await;
+    f.accounts
+        .others
+        .lock()
+        .unwrap()
+        .push(("delegate@example.com".into(), DELEGATE.into()));
+    let today = Utc::now().date_naive();
+    for (advisor, revoked) in [("5002", false), ("5003", true)] {
+        sqlx::query(
+            "INSERT INTO quality.advisor_delegations (advisor, delegate, until, reason, \
+             created_by, revoked_by, revoked_at) VALUES ($1, $2, $3, 'vacaciones', 'admin', \
+             $4, CASE WHEN $4 IS NULL THEN NULL ELSE now() END)",
+        )
+        .bind(advisor)
+        .bind(DELEGATE)
+        .bind(today)
+        .bind(revoked.then_some("admin"))
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    let mut body = campaign("Delegada");
+    body["starts_on"] = json!(today.pred_opt().unwrap().to_string());
+    body["ends_on"] = json!(today.succ_opt().unwrap().to_string());
+    body["schedule"] = json!({"every": "daily", "time": "00:00", "timezone": "UTC"});
+    let (_, created) = f.post(EDITOR, "/quality/campaigns", body).await;
+    let id = created["id"].as_str().unwrap().to_string();
+    f.post(
+        STEWARD,
+        &format!("/quality/campaigns/{id}/approve"),
+        json!({}),
+    )
+    .await;
+
+    let outbox = Arc::new(Outbox::default());
+    let outcomes = Arc::new(Outcomes::default());
+    let notifier = Notifier {
+        pool: f.pool.clone(),
+        accounts: f.accounts.clone(),
+        mail: outbox.clone(),
+        audit: outcomes.clone(),
+        link_base: "https://qd.example.com".into(),
+        per_minute: 6_000,
+    };
+    notifier.tick(Utc::now()).await.unwrap();
+    let sent = outbox.0.lock().unwrap().clone();
+    let to: Vec<&str> = sent.iter().map(|d| d.to.as_str()).collect();
+    assert_eq!(to, ["a5002@example.com", "delegate@example.com"]);
+    let copy = &sent[1];
+    assert!(
+        copy.paragraphs[1].contains("el asesor 5002 le delegó"),
+        "{copy:?}"
+    );
+    assert!(copy
+        .button
+        .1
+        .starts_with("https://qd.example.com/bi/superset/dashboard/"));
+    assert!(outcomes
+        .0
+        .lock()
+        .unwrap()
+        .contains(&(DELEGATE.to_string(), "sent".to_string())));
+}
