@@ -1057,6 +1057,21 @@ async fn a_fire_waits_for_the_cut_its_rules_read() {
         let req = fire();
         async move { r.oneshot(req).await.unwrap().status() }
     };
+    let early = router.clone().oneshot(fire()).await.unwrap();
+    assert_eq!(early.status(), StatusCode::TOO_EARLY);
+    let body = axum::body::to_bytes(early.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&body).contains("waits_for_gold"),
+        "gold is not installed"
+    );
+    sqlx::query(
+        "INSERT INTO quality.jobs (kind, parameters, state) VALUES ('install', '{}', 'done')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
     assert_eq!(
         status(&router).await,
         StatusCode::TOO_EARLY,

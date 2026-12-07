@@ -161,6 +161,14 @@ async fn fire(
     // the orchestrator asks again.
     if let Target::Cut { dataset, .. } = &schedule.spec.target {
         if crate::cut_order::may_wait(f.fire_at, chrono::Utc::now()) {
+            // Gold not installed yet (a fresh install): its jobs would fail.
+            if !crate::gold_install::installed(&api.pool)
+                .await
+                .map_err(internal)?
+            {
+                tracing::debug!(schedule = %id, dataset, "its fire waits for gold's install");
+                return Err(refused(StatusCode::TOO_EARLY, "waits_for_gold"));
+            }
             let date = cut_date(f.fire_at, &schedule.spec.timezone)
                 .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
             if let Some(other) = api.waits_for(dataset, date, f.fire_at).await? {
