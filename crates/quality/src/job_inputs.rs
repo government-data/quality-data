@@ -518,11 +518,38 @@ pub async fn source_columns(
         .into_iter()
         .find(|t| same_name(table, &t.name) && schema.is_none_or(|s| same_name(s, &t.schema)))
         .ok_or(FactsError::Refused("source_table_not_listed"))?;
-    Ok(found
+    let listed: Vec<(String, String)> = found
         .columns
         .into_iter()
         .map(|c| (c.name, c.data_type))
-        .collect())
+        .collect();
+    // A column a field reads that the source no longer lists: the cut
+    // fails, naming it in the log, rather than load the field empty (the
+    // user's ruling of 2026-12-07).
+    let gone = gone_columns(mapping, &listed);
+    if !gone.is_empty() {
+        tracing::warn!(
+            dataset = %mapping.dataset.value,
+            columns = %gone.join(", "),
+            "the source no longer lists columns the mapping reads: restore them or take their fields out"
+        );
+        return Err(FactsError::Refused("source_column_gone"));
+    }
+    Ok(listed)
+}
+
+/// The columns `mapping`'s fields read that `listed` does not have, in
+/// the mapping's order.
+#[must_use]
+pub fn gone_columns(mapping: &Mapping, listed: &[(String, String)]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for f in mapping.fields.values() {
+        let c = &f.value.column;
+        if !listed.iter().any(|(n, _)| same_name(c, n)) && !out.iter().any(|o| same_name(o, c)) {
+            out.push(c.clone());
+        }
+    }
+    out
 }
 
 /// Bronze's columns and types as `dataset`'s latest done extract read them
