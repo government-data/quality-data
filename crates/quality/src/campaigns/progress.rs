@@ -27,6 +27,65 @@ pub async fn forgotten(pool: &sqlx::PgPool, run: &str) -> Result<Option<String>,
         .map(Option::flatten)
 }
 
+/// The most times a deleted campaign's rows of one dataset are tried to
+/// be removed from gold: the first job and its retries.
+pub const FORGET_TRIES: i64 = 12;
+
+/// The longest wait, in minutes, before a failed removal is tried again.
+pub const FORGET_BACKOFF_MAX_MINUTES: u32 = 60;
+
+/// Queues again the removal from gold of a deleted campaign's rows whose
+/// last job failed (a lake read cut by a restart, the engine away): one
+/// job per dataset and campaign, 1, 2, 4… minutes after the last failure,
+/// at most [`FORGET_BACKOFF_MAX_MINUTES`], until one is done or
+/// [`FORGET_TRIES`] failed. Removing twice is harmless (counted, then
+/// deleted). A campaign that exists again is left alone. The jobs queued.
+pub async fn retry_forgets(pool: &sqlx::PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    // One server queues at a time; a second waits here and then sees the jobs.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('quality.campaign_forget'))")
+        .execute(&mut *tx)
+        .await?;
+    let due: Vec<(String, String)> = sqlx::query_as(
+        "WITH f AS (
+             SELECT dataset, parameters->>'forget' AS campaign,
+                    count(*) FILTER (WHERE state = 'failed') AS failed,
+                    bool_or(state <> 'failed') AS covered,
+                    max(coalesce(finished_at, created_at))
+                        FILTER (WHERE state = 'failed') AS last
+               FROM quality.jobs
+              WHERE kind = $1 AND dataset IS NOT NULL
+                AND parameters->>'forget' IS NOT NULL
+              GROUP BY 1, 2)
+         SELECT dataset, campaign FROM f
+          WHERE NOT covered AND failed < $2
+            AND now() >= last
+                + least(power(2, least(failed - 1, 10)), $3) * interval '1 minute'
+            AND NOT EXISTS (SELECT 1 FROM quality.campaigns c
+                             WHERE c.id::text = f.campaign)
+          ORDER BY 1, 2",
+    )
+    .bind(JOB_KIND)
+    .bind(FORGET_TRIES)
+    .bind(f64::from(FORGET_BACKOFF_MAX_MINUTES))
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut queued = Vec::with_capacity(due.len());
+    for (dataset, campaign) in due {
+        queued.push(
+            crate::firing::queue_job(
+                &mut tx,
+                JOB_KIND,
+                Some(&dataset),
+                &serde_json::json!({ "forget": campaign }),
+            )
+            .await?,
+        );
+    }
+    tx.commit().await?;
+    Ok(queued)
+}
+
 /// The evaluate's statement that reads them back.
 pub const PROGRESS_READ: &str = "campaign_progress";
 
