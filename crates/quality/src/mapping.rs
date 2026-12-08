@@ -298,6 +298,16 @@ pub enum FieldRole {
     /// On the advisors' dataset (decision 0098): the advisor's e-mail,
     /// which links a person to their advisor code. One field, text.
     AdvisorEmail,
+    /// Who a record is, for whoever corrects it (the ruling of 2026-12-08
+    /// on decision 0098): the kind of the holder's identity document. One
+    /// field. Shown, with the other two, only in the advisors' records to
+    /// correct, to those who read the advisor's rows.
+    DocumentType,
+    /// The number of the holder's identity document. One field.
+    DocumentNumber,
+    /// The holder's name: one field, or several (given names, surnames)
+    /// joined by a space in the order the mapping writes them.
+    DisplayName,
 }
 
 impl FieldRole {
@@ -314,6 +324,9 @@ impl FieldRole {
             Self::Advisor => "advisor",
             Self::AdvisorOffice => "advisor_office",
             Self::AdvisorEmail => "advisor_email",
+            Self::DocumentType => "document_type",
+            Self::DocumentNumber => "document_number",
+            Self::DisplayName => "display_name",
         }
     }
 
@@ -328,6 +341,8 @@ impl FieldRole {
                 | Self::Advisor
                 | Self::AdvisorOffice
                 | Self::AdvisorEmail
+                | Self::DocumentType
+                | Self::DocumentNumber
         )
     }
 

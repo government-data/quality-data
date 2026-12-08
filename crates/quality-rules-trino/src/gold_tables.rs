@@ -328,6 +328,27 @@ pub const DETAILS: &[GoldTable] = &[
         name: "chart_advisor_offices",
         columns: &[("advisor", TEXT), ("office", TEXT)],
     },
+    // Each client record failing a rule, with who the client is and its
+    // fields' values (decision 0098, the rulings of 2026-12-08): personal
+    // data, read only by the record's advisor and whoever may see the
+    // dataset's personal data; the newest cut only.
+    GoldTable {
+        name: "chart_advisor_records",
+        columns: &[
+            ("advisor", TEXT),
+            ("record", TEXT),
+            ("document_type", TEXT),
+            ("document_number", TEXT),
+            ("display_name", TEXT),
+            ("last_update", "DATE"),
+            ("rules", "ARRAY(VARCHAR)"),
+            ("fields", "ARRAY(VARCHAR)"),
+            ("failures", BIGINT),
+            ("priority", DOUBLE),
+            ("since", "DATE"),
+            ("field_values", "MAP(VARCHAR, VARCHAR)"),
+        ],
+    },
     // Each campaign's progress per advisor (decision 0098, point 8).
     GoldTable {
         name: "chart_campaign_progress",
