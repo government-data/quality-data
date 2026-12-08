@@ -198,6 +198,7 @@ impl Core {
                 .http
                 .request(method.clone(), format!("{}{path}", self.base))
                 .bearer_auth(token);
+            request = with_request_id(request);
             if let Some(body) = &body {
                 if json {
                     request = request.header(reqwest::header::CONTENT_TYPE, "application/json");
@@ -231,6 +232,16 @@ impl Core {
     }
 }
 
+/// `request` naming the request being served (`x-request-id`), when there
+/// is one: the core's lines for the call, and an audit entry it writes,
+/// carry the id of the person's request (sdk decision 0027's request id).
+pub(crate) fn with_request_id(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    match http_kit::telemetry::current_request_id() {
+        Some(id) => request.header(http_kit::telemetry::REQUEST_ID_HEADER, id),
+        None => request,
+    }
+}
+
 /// An HTTP client that presents the machine's certificate (`machine.pem`:
 /// certificate then key) and trusts the installation's CA (`ca.crt`).
 fn machine_http(dir: &Path) -> Result<reqwest::Client, String> {
@@ -251,6 +262,20 @@ fn machine_http(dir: &Path) -> Result<reqwest::Client, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_call_names_the_request_it_serves_and_none_outside_one() {
+        let http = reqwest::Client::new();
+        let built = |http: &reqwest::Client| {
+            with_request_id(http.get("http://core.invalid/v1/platform"))
+                .build()
+                .unwrap()
+        };
+        let inside =
+            http_kit::telemetry::in_request("abc-123".into(), async { built(&http) }).await;
+        assert_eq!(inside.headers()["x-request-id"], "abc-123");
+        assert!(built(&http).headers().get("x-request-id").is_none());
+    }
 
     #[test]
     fn a_429_waits_as_asked_else_longer_each_time_and_never_too_long() {
