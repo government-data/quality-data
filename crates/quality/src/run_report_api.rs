@@ -63,6 +63,36 @@ pub struct StatementReport {
     pub state: StatementState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows: Option<Vec<Vec<Value>>>,
+    /// A failed statement's message from the engine (Trino's, on one
+    /// line; the user's ruling of 2026-12-07): shown with the cut that
+    /// failed, for whoever runs the ETL. Kept to [`MESSAGE_CHARS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// The longest engine message kept of a failed statement.
+pub const MESSAGE_CHARS: usize = 1000;
+
+/// Every statement's message on one line, at most [`MESSAGE_CHARS`].
+fn trim_messages(r: &mut RunReport) {
+    for st in &mut r.statements {
+        st.message = st.message.as_deref().and_then(kept);
+    }
+}
+
+/// `message` on one line, at most [`MESSAGE_CHARS`] characters.
+fn kept(message: &str) -> Option<String> {
+    let joined = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    if joined.is_empty() {
+        return None;
+    }
+    Some(if joined.chars().count() > MESSAGE_CHARS {
+        let mut cut: String = joined.chars().take(MESSAGE_CHARS - 1).collect();
+        cut.push('…');
+        cut
+    } else {
+        joined
+    })
 }
 
 /// A placeholder as the runner filled it: a snapshot id or a bigint.
@@ -181,8 +211,9 @@ async fn report(
     State(api): State<Api>,
     Path(run): Path<String>,
     headers: HeaderMap,
-    Json(r): Json<RunReport>,
+    Json(mut r): Json<RunReport>,
 ) -> Result<StatusCode, Refusal> {
+    trim_messages(&mut r);
     let caller = headers
         .get(AUTHORIZATION)
         .and_then(|h| h.to_str().ok())
@@ -300,13 +331,24 @@ fn logged(
     match r.state {
         RunState::Done => tracing::info!(run, kind, dataset, cut, "run done"),
         RunState::Failed => {
-            let statement = r
+            let failed = r
                 .statements
                 .iter()
-                .find(|s| s.state == StatementState::Failed)
-                .map_or("-", |s| s.id.as_str());
+                .find(|s| s.state == StatementState::Failed);
+            let statement = failed.map_or("-", |s| s.id.as_str());
+            // Not `message`: tracing's own field, the line's text.
+            let cause = failed.and_then(|s| s.message.as_deref()).unwrap_or("");
             let error = r.error_class.as_deref().unwrap_or("-");
-            tracing::warn!(run, kind, dataset, cut, error, statement, "run failed");
+            tracing::warn!(
+                run,
+                kind,
+                dataset,
+                cut,
+                error,
+                statement,
+                cause,
+                "run failed"
+            );
         }
     }
 }

@@ -134,6 +134,8 @@ async fn fixture_with(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.cut_origins OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
+        "ALTER TABLE quality.job_bundles OWNER TO app",
+        "ALTER TABLE quality.job_reports OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         // Run now dates the cut in the platform's time zone.
         "GRANT SELECT ON quality.platform TO app",
@@ -428,6 +430,48 @@ async fn a_datasets_cuts_are_listed_newest_first_with_where_they_came_from() {
         quality::firing::fail_cuts(&f.db.pool).await.unwrap(),
         0,
         "once"
+    );
+}
+
+/// A failed cut shows the engine's message its run reported on the failed
+/// statement (the user's ruling of 2026-12-07: whoever runs the ETL may
+/// not read the platform's logs).
+#[tokio::test]
+async fn a_failed_cut_shows_the_engines_message() {
+    let f = fixture().await;
+    f.run(true, "loans", None).await;
+    sqlx::query("UPDATE quality.jobs SET state = 'failed', error = 'statement_failed'")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    assert_eq!(quality::firing::fail_cuts(&f.db.pool).await.unwrap(), 1);
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert!(cuts[0]["detail"].is_null(), "no run reported a message");
+
+    sqlx::query(
+        "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
+         VALUES ('r-x', 'extract', 'loans', $1::date, 'd', 'b', 'w')",
+    )
+    .bind(cuts[0]["cut"].as_str())
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO quality.job_reports (run, state, error_class, report, reported_by)
+         VALUES ('r-x', 'failed', 'statement_failed', $1, 'w')",
+    )
+    .bind(serde_json::json!({ "statements": [
+        { "id": "pin", "state": "done" },
+        { "id": "counts_rows", "state": "failed",
+          "message": "line 1:22: Schema 'quality_gold' does not exist" }
+    ]}))
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(
+        cuts[0]["detail"].as_str(),
+        Some("line 1:22: Schema 'quality_gold' does not exist")
     );
 }
 

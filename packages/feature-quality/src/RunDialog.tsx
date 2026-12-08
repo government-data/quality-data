@@ -77,6 +77,11 @@ const Cuts: Component<{ dataset: string }> = (props) => {
                   </small>
                 )}
               </Show>
+              <Show when={cut.failed_at && cut.detail}>
+                <div class="qd-hint qd-run-detail">
+                  {t("quality:cuts.engineSaid", { message: cut.detail })}
+                </div>
+              </Show>
             </li>
           )}
         </For>

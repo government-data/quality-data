@@ -183,6 +183,7 @@
       "derive": "Falló al derivar",
       "fingerprint": "Falló al leer la fuente antes de extraer"
     },
+    "engineSaid": "El motor dijo: {{message}}",
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
       "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); córrelo de nuevo en unos minutos",

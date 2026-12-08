@@ -125,6 +125,7 @@ async fn fixture(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.cut_origins OWNER TO app",
         "GRANT SELECT ON quality.run_summary TO app",
+        "GRANT SELECT ON quality.job_bundles, quality.job_reports TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }

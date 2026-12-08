@@ -2026,6 +2026,15 @@ button.qd-tree-add {
   display: grid;
   gap: 0.4rem;
 }
+/* A failed cut's message from the engine: long, wrapped, selectable. */
+.qd-run-detail {
+  margin-top: 0.2rem;
+  font-family: var(--fk-font-mono, ui-monospace, monospace);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 /* A row's ⋯: its menu, without a right click; seen on hover or focus. */
 .qd-tree-more {
   margin-left: 0.35rem;

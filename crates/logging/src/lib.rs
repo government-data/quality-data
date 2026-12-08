@@ -62,7 +62,8 @@ pub const DEFAULT_FILTER: &str = "info,sqlx::postgres::notice=warn";
 /// Installs the global subscriber for `service` (`server`, `account`, …), as
 /// the crate's documentation says. Call it once per process.
 pub fn init(service: &str) {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_FILTER));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_FILTER));
     let pretty = std::env::var("LOG_FORMAT").is_ok_and(|v| v.eq_ignore_ascii_case("pretty"));
     let registry = tracing_subscriber::registry().with(filter);
     if pretty {

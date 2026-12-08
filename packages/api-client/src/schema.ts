@@ -1287,6 +1287,11 @@ export interface components {
         CutOut: {
             /** @description `YYYY-MM-DD`. */
             cut: string;
+            /**
+             * @description Failed: the engine's message of the statement that failed, as its
+             *     run reported it (Trino's words, on one line), when it gave one.
+             */
+            detail?: string | null;
             /** Format: date-time */
             due_at: string;
             error?: string | null;
