@@ -113,7 +113,8 @@ impl Chains for Orchestrator {
     }
 }
 
-/// Starts the hand-over and gold's install, with the core.
+/// Starts the hand-over, gold's install and the retries of deleted
+/// campaigns' removals from gold, with the core.
 pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Catalog>>) {
     let base = var("ORCHESTRATOR_INTERNAL_URL").or_else(|| {
         core.host()
@@ -152,6 +153,14 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
     let (core, pool) = (core.clone(), pool.clone());
     tokio::spawn(async move {
         loop {
+            match quality::campaigns::progress::retry_forgets(&pool).await {
+                Ok(jobs) => {
+                    for job in jobs {
+                        tracing::info!(%job, "a deleted campaign's removal from gold queued again");
+                    }
+                }
+                Err(e) => tracing::warn!("queueing deleted campaigns' removals again: {e}"),
+            }
             match core.get("/v1/modules").await {
                 Ok(v) => {
                     if let Some(version) = due(&v["modules"]) {
