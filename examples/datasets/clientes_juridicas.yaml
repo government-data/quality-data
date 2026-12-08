@@ -472,4 +472,5 @@ fields:
     type: number
     semantic: amount
     description: "Ingresos por valorizaciones."
-  SourceCut: { column: "cut", type: date, description: "The cut date the source's table carries itself." }
+  SourceCut:
+    { column: "cut", type: date, description: "The cut date the source's table carries itself." }
