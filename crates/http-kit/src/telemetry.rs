@@ -18,7 +18,26 @@ use tracing::Instrument;
 
 /// The request-id header, both accepted (to continue a trace an upstream proxy
 /// started) and echoed back on the response.
-const REQUEST_ID_HEADER: &str = "x-request-id";
+///
+/// Trusted only from a hop of the installation (sdk decision 0027's request
+/// id): the core's Traefik removes a client's own on its public entry point
+/// (`request-id-untrusted`), so an inbound id is the one the core's
+/// forward-auth answer handed this module (`authResponseHeaders`), or one a
+/// machine of the installation forwards. Exported for the calls that
+/// forward it (the core's `/v1`, the orchestrator).
+pub const REQUEST_ID_HEADER: &str = "x-request-id";
+
+/// An inbound id, if it is one: 1 to 128 characters of letters, digits and
+/// `-_.:`. Anything else (spaces, quotes, control characters) is replaced
+/// by a new id, so it can be logged and stored as it is.
+pub fn inbound_id(value: &str) -> Option<&str> {
+    let value = value.trim();
+    let ok = (1..=128).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'));
+    ok.then_some(value)
+}
 
 tokio::task_local! {
     static REQUEST_ID: String;
@@ -29,6 +48,12 @@ tokio::task_local! {
 /// so callers fall back to [`new_id`].
 pub fn current_request_id() -> Option<String> {
     REQUEST_ID.try_with(|id| id.clone()).ok()
+}
+
+/// `fut` run as part of the request `id`: what it logs and audits names that
+/// id, as inside [`request_context`] (a test, or work a request hands on).
+pub async fn in_request<F: std::future::Future>(id: String, fut: F) -> F::Output {
+    REQUEST_ID.scope(id, fut).await
 }
 
 /// A fresh, short correlation id. Not cryptographic — just unique enough to tie
@@ -61,8 +86,7 @@ pub async fn request_context(request: Request, next: Next) -> Response {
         .headers()
         .get(REQUEST_ID_HEADER)
         .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && s.len() <= 128 && s.is_ascii())
+        .and_then(inbound_id)
         .map(str::to_string)
         .unwrap_or_else(new_id);
 
@@ -129,6 +153,17 @@ fn completed(status: u16, duration_ms: f64, bytes: u64, cause: Option<&'static s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_inbound_id_is_kept_only_when_plain() {
+        assert_eq!(inbound_id(" 0123abcd "), Some("0123abcd"));
+        assert_eq!(inbound_id("a-b_c.d:e"), Some("a-b_c.d:e"));
+        assert_eq!(inbound_id(""), None);
+        assert_eq!(inbound_id("a b"), None);
+        assert_eq!(inbound_id("a\"b"), None);
+        assert_eq!(inbound_id(&"x".repeat(129)), None);
+        assert!(inbound_id(&new_id()).is_some());
+    }
 
     #[test]
     fn ids_are_distinct() {

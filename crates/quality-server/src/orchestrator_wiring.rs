@@ -53,13 +53,15 @@ impl Orchestrator {
             .get()
             .await
             .ok_or("no token for the orchestrator")?;
-        self.http
-            .post(format!("{}{path}", self.base))
-            .bearer_auth(token)
-            .json(body)
-            .send()
-            .await
-            .map_err(|e| format!("the orchestrator: {}", e.without_url()))
+        crate::core::with_request_id(
+            self.http
+                .post(format!("{}{path}", self.base))
+                .bearer_auth(token),
+        )
+        .json(body)
+        .send()
+        .await
+        .map_err(|e| format!("the orchestrator: {}", e.without_url()))
     }
 
     /// Makes the module's flow, or finds it made; `false` to try again.
