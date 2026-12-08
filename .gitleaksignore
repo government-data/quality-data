@@ -1,0 +1,3 @@
+# Test credentials in the lake contract's shared test helper (crate removed
+# since, in history only): fixed fake keys a contract test sends, not secrets.
+c4586ed45644d2dfc3b9cf5cc6caa58dd5597510:crates/lake-contract/src/admin_wire.rs:generic-api-key:112
