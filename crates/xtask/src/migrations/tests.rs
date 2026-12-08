@@ -77,8 +77,40 @@ fn a_check_replaced_in_the_same_statement_is_accepted() {
     for sql in [
         "ALTER TABLE jobs DROP CONSTRAINT jobs_kind_check",
         "ALTER TABLE jobs DROP CONSTRAINT IF EXISTS k, ADD CONSTRAINT other CHECK (true)",
-        "ALTER TABLE jobs DROP CONSTRAINT k; ALTER TABLE jobs ADD CONSTRAINT k CHECK (true)",
         "ALTER TABLE jobs DROP CONSTRAINT k, ADD CONSTRAINT k UNIQUE (kind)",
+    ] {
+        assert_eq!(reasons_of(sql), vec![dropped], "{sql}");
+    }
+}
+
+#[test]
+fn a_check_replaced_by_a_later_statement_is_accepted() {
+    // As migrations 0005 and 0006 do: one transaction, so the previous
+    // version never sees the table without the check.
+    let widened = "ALTER TABLE quality.jobs DROP CONSTRAINT jobs_kind_check;
+        ALTER TABLE quality.jobs ADD CONSTRAINT jobs_kind_check
+            CHECK (kind = ANY (ARRAY['map'::text, 'tables'::text]));
+        ALTER TABLE quality.jobs ADD CONSTRAINT other CHECK (true)";
+    assert!(reasons_of(widened).is_empty());
+    assert!(reasons_of(
+        "ALTER TABLE IF EXISTS ONLY jobs DROP CONSTRAINT IF EXISTS k;
+         CREATE INDEX i ON jobs (kind);
+         ALTER TABLE jobs ADD CONSTRAINT k CHECK (true)"
+    )
+    .is_empty());
+    let dropped = "drops a constraint (an ON CONFLICT of the previous version may depend on it)";
+    for sql in [
+        // Never added again.
+        "ALTER TABLE jobs DROP CONSTRAINT k; ALTER TABLE jobs ADD COLUMN x TEXT",
+        // Added again under another name.
+        "ALTER TABLE jobs DROP CONSTRAINT k; ALTER TABLE jobs ADD CONSTRAINT other CHECK (true)",
+        // Added again as something other than a check.
+        "ALTER TABLE jobs DROP CONSTRAINT k; ALTER TABLE jobs ADD CONSTRAINT k UNIQUE (kind)",
+        // Added again on another table (or another schema's table).
+        "ALTER TABLE jobs DROP CONSTRAINT k; ALTER TABLE runs ADD CONSTRAINT k CHECK (true)",
+        "ALTER TABLE a.jobs DROP CONSTRAINT k; ALTER TABLE b.jobs ADD CONSTRAINT k CHECK (true)",
+        // Added before the drop, not after.
+        "ALTER TABLE jobs ADD CONSTRAINT k CHECK (true); ALTER TABLE jobs DROP CONSTRAINT k",
     ] {
         assert_eq!(reasons_of(sql), vec![dropped], "{sql}");
     }

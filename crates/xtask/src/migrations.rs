@@ -71,15 +71,17 @@ pub(crate) fn check(file: &str, sql: &str) -> Vec<Finding> {
     if is_contraction(sql) {
         return Vec::new();
     }
-    statements(sql)
-        .iter()
+    let all = statements(sql);
+    all.iter()
         .enumerate()
         .flat_map(|(i, s)| {
-            reasons(s).into_iter().map(move |reason| Finding {
-                file: file.to_string(),
-                statement: i + 1,
-                reason,
-            })
+            reasons(s, &all[i + 1..])
+                .into_iter()
+                .map(move |reason| Finding {
+                    file: file.to_string(),
+                    statement: i + 1,
+                    reason,
+                })
         })
         .collect()
 }
@@ -93,8 +95,9 @@ fn is_contraction(sql: &str) -> bool {
 }
 
 /// What breaks the previous version in a statement (upper case, without
-/// comments or literals).
-fn reasons(t: &[String]) -> Vec<&'static str> {
+/// comments or literals); `later` are the statements after it in the same
+/// migration.
+fn reasons(t: &[String], later: &[Vec<String>]) -> Vec<&'static str> {
     let mut reasons = Vec::new();
     let has = |seq: &[&str]| {
         t.windows(seq.len())
@@ -129,7 +132,7 @@ fn reasons(t: &[String]) -> Vec<&'static str> {
     if t.first().is_some_and(|w| w == "TRUNCATE") {
         reasons.push("empties a table");
     }
-    if drops_a_constraint(t) {
+    if drops_a_constraint(t, later) {
         reasons
             .push("drops a constraint (an ON CONFLICT of the previous version may depend on it)");
     }
@@ -143,10 +146,13 @@ fn reasons(t: &[String]) -> Vec<&'static str> {
     reasons
 }
 
-/// A `DROP CONSTRAINT c` the same statement does not add again as a
-/// `CHECK` (`ADD CONSTRAINT c CHECK …`): replacing a check, to widen it,
-/// leaves nothing an `ON CONFLICT` needs, which is an index.
-fn drops_a_constraint(t: &[String]) -> bool {
+/// A `DROP CONSTRAINT c` that neither the same statement nor a later one of
+/// the same migration on the same table adds again as a `CHECK`
+/// (`ADD CONSTRAINT c CHECK …`): replacing a check, to widen it, leaves
+/// nothing an `ON CONFLICT` needs, which is an index. A later statement is
+/// as good as the same one because sqlx runs each migration in one
+/// transaction: the previous version never sees the table without it.
+fn drops_a_constraint(t: &[String], later: &[Vec<String>]) -> bool {
     let named = |i: usize| {
         let at = i + 2 + usize::from(t.get(i + 2).is_some_and(|w| w == "IF"));
         let at = if t.get(at).is_some_and(|w| w == "EXISTS") {
@@ -156,15 +162,43 @@ fn drops_a_constraint(t: &[String]) -> bool {
         };
         t.get(at)
     };
+    let adds_check = |s: &[String], name: Option<&String>| {
+        s.windows(4).any(|w| {
+            w[0] == "ADD" && w[1] == "CONSTRAINT" && Some(&w[2]) == name && w[3] == "CHECK"
+        })
+    };
+    let table = altered_table(t);
     t.windows(2)
         .enumerate()
         .filter(|(_, w)| w[0] == "DROP" && w[1] == "CONSTRAINT")
         .any(|(i, _)| {
             let name = named(i);
-            !t.windows(4).any(|w| {
-                w[0] == "ADD" && w[1] == "CONSTRAINT" && Some(&w[2]) == name && w[3] == "CHECK"
-            })
+            !adds_check(t, name)
+                && !(table.is_some()
+                    && later
+                        .iter()
+                        .any(|s| altered_table(s) == table && adds_check(s, name)))
         })
+}
+
+/// The table of an `ALTER TABLE [IF EXISTS] [ONLY] name …` statement, as its
+/// words and dots (`QUALITY . JOBS`).
+fn altered_table(t: &[String]) -> Option<&[String]> {
+    if t.first()? != "ALTER" || t.get(1)? != "TABLE" {
+        return None;
+    }
+    let mut at = 2;
+    if t.get(at).is_some_and(|w| w == "IF") && t.get(at + 1).is_some_and(|w| w == "EXISTS") {
+        at += 2;
+    }
+    if t.get(at).is_some_and(|w| w == "ONLY") {
+        at += 1;
+    }
+    let mut end = at + 1;
+    while t.get(end).is_some_and(|w| w == ".") && t.get(end + 1).is_some() {
+        end += 2;
+    }
+    t.get(at..end)
 }
 
 /// `ALTER COLUMN c TYPE …` or `ALTER COLUMN c SET DATA TYPE …`.
