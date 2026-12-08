@@ -16,6 +16,7 @@ mod field_quality;
 mod findings;
 mod fingerprint;
 mod gold;
+mod gold_advisor_records;
 mod gold_advisors;
 mod gold_campaigns;
 mod gold_chart_tables;
@@ -69,6 +70,7 @@ pub use findings::{
 };
 pub use fingerprint::{source_fingerprints, FINGERPRINT_COLUMNS};
 pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
+pub use gold_advisor_records::{advisor_records, earlier_records, ADVISOR_RECORDS};
 pub use gold_advisors::{
     advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,
     AdvisorFindings,

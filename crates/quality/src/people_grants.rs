@@ -14,7 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use contracts::Grantees;
 
-use crate::advisor_grants::{advisors_only, reading_all, Advisors, Scopes};
+use crate::advisor_grants::{
+    advisors_only, personal_datasets, reading_all, records_grant, Advisors, Scopes,
+};
 use crate::job_grants::{is_name, Grant, Privilege, Rows, GOLD};
 use crate::layers::namespaces;
 use crate::rule_test::PERSONAL;
@@ -120,7 +122,8 @@ fn resource(dataset: &str) -> String {
 /// `{subject, namespace: <dataset>_silver, tables: [*], privileges:
 /// [SELECT]}`. Silver's schema is the dataset's, so it needs no row
 /// filter. A dataset whose name the merge would refuse gets no grant.
-/// The advisors' rows follow [`crate::advisor_grants`].
+/// The advisors' rows follow [`crate::advisor_grants`], their records to
+/// correct [`crate::advisor_grants::records_grant`].
 pub async fn people_grants(
     grantees: &dyn Grantees,
     datasets: &[String],
@@ -167,6 +170,13 @@ pub async fn people_grants(
             .filter(|d| sees.is_some_and(|r| r.contains(&resource(d))))
             .map(|d| silver_grant(&subject, d))
             .collect();
+        let mut records = personal_datasets(&personal, &g.account);
+        if !scopes.reads_all(&g.account) {
+            records.retain(|d| values.contains(d));
+        }
+        out.push(records_grant(
+            &subject, &g.account, &scopes, advisors, records,
+        ));
         if scopes.reads_all(&g.account) {
             out.extend(reading_all(&subject, PEOPLE_GOLD, &values, advisors));
         } else {
@@ -205,6 +215,7 @@ mod tests {
     use contracts::Grantee;
 
     use super::*;
+    use crate::advisor_grants::RECORDS_GOLD;
 
     /// Ana may view `ventas` and `pagos` and see every dataset's personal
     /// data; Bea may view every dataset and see none; Cy may see `ventas`'
@@ -252,6 +263,16 @@ mod tests {
         )
         .await
         .unwrap();
+        let records: Vec<&Grant> = grants.iter().filter(|g| g.tables == RECORDS_GOLD).collect();
+        // No client dataset here: nobody reads a record.
+        assert_eq!(records.len(), 2);
+        assert!(records
+            .iter()
+            .all(|g| g.rows.as_ref().unwrap().values.is_empty()));
+        let grants: Vec<Grant> = grants
+            .into_iter()
+            .filter(|g| g.tables != RECORDS_GOLD)
+            .collect();
         let gold: Vec<(String, Vec<String>)> = grants
             .iter()
             .filter(|g| g.namespace == GOLD)
@@ -331,7 +352,8 @@ mod tests {
         let grants = people_grants(&ViewOnly, &names(&["ventas"]), &[], &Advisors::default())
             .await
             .unwrap();
-        assert_eq!(grants.len(), 1);
-        assert_eq!(grants[0].namespace, GOLD);
+        assert_eq!(grants.len(), 2);
+        assert_eq!(grants[0].tables, RECORDS_GOLD);
+        assert_eq!(grants[1].namespace, GOLD);
     }
 }

@@ -192,6 +192,10 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
             trino::delete_older(t, &run)?,
         );
     }
+    if trino::advisor_field(input.mapping).is_some() {
+        let (count, delete) = trino::earlier_records(&run)?;
+        steps.count_then_delete("earlier_chart_advisor_records", count, delete);
+    }
     index_reads(&mut steps, &run)?;
     Ok(job.bundle(steps))
 }
