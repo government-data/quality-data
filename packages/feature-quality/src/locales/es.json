@@ -183,8 +183,13 @@
       "derive": "Falló al derivar",
       "fingerprint": "Falló al leer la fuente antes de extraer"
     },
+    "engineSaid": "El motor dijo: {{message}}",
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
+      "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); córrelo de nuevo en unos minutos",
+      "source_listing": "la fuente se estaba listando cuando el corte la leyó; córrelo de nuevo",
+      "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; córrelo de nuevo cuando termine",
+      "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; córrelo de nuevo y luego este",
       "source_database_not_listed": "la base de datos de la tabla no está listada; ábrela en el explorador de la fuente",
       "window_column_not_listed": "la fuente no lista la columna de la ventana",
       "load_field_not_listed": "la fuente no lista el campo por el que avanza la carga",
@@ -194,7 +199,10 @@
       "source_version_missing": "no se leyó la versión de la fuente antes de extraer; corre el corte de nuevo",
       "mapping_has_no_source": "el mapeo no dice de qué tabla leer",
       "version_column_not_listed": "la fuente no lista la columna de versión de la carga",
-      "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente"
+      "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente",
+      "type_mismatch": "el tipo de una columna de la fuente no es con el que se hizo su bronze (la fuente lo cambió); el log de la ejecución en el orquestador nombra la columna",
+      "source_column_gone": "la fuente ya no tiene una columna que lee el mapeo (el explorador la marca); restáurala en la fuente o quita su campo del mapeo, y vuelve a listar la fuente",
+      "column_not_found": "la fuente ya no tiene una columna que el corte lee (el log de la ejecución en el orquestador la nombra); vuelve a listar la fuente y, si el mapeo aún la lee, restáurala o quita su campo"
     }
   },
   "schedules": {
@@ -684,6 +692,8 @@
       "inSource": "En la fuente {{source}}",
       "inLake": "En el lago",
       "notListed": "El último listado no tiene esta tabla.",
+      "noAccess": "No tienes acceso a esta tabla ni a un dataset que la lea.",
+      "sourceHidden": "No puedes leer la fuente {{source}}: se muestran las columnas que leen sus datasets, sin tipo.",
       "noDataset": "Ningún dataset lee esta tabla. Sus columnas, como las da el catálogo:",
       "origin": "Origen",
       "source": "Fuente",
@@ -729,6 +739,7 @@
     "noDerived": "Sin derivados.",
     "addDerived": "Agregar en las reglas globales",
     "noSource": "Sin fuente",
+    "unseenSources": "Datasets de fuentes que no puedes abrir",
     "listAgain": "Listar de nuevo"
   },
   "split": {
@@ -982,7 +993,8 @@
     "datasets": "Datasets",
     "states": {
       "draft": "Borrador",
-      "approved": "Aprobada"
+      "approved": "Aprobada",
+      "withdrawn": "Retirada"
     },
     "dimensionsLegend": "Dimensiones (ninguna: todas)",
     "rulesHint": "Sigue las reglas de sus datasets con hallazgos, salvo las marcadas `campaign: false` en las reglas (`auto` por defecto: entra mientras tenga hallazgos; `true`: siempre).",
@@ -1069,7 +1081,8 @@
     "reasons": {
       "no_email": "sin correo en el directorio de asesores",
       "inactive": "inactivo",
-      "unknown": "el directorio no conoce el código"
+      "unknown": "el directorio no conoce el código",
+      "shared_email": "su correo en el directorio también es el de otro código: nadie queda vinculado a él; corrige el correo en el directorio de asesores"
     },
     "problem": {
       "name": "Escribe un nombre.",
@@ -1096,7 +1109,10 @@
       "schedule": "La programación no es válida.",
       "no_followed_rules": "Ninguna regla de sus datasets la sigue: todas están marcadas `campaign: false` o no son de las dimensiones elegidas.",
       "catalog_not_configured": "No hay catálogo configurado: no se pueden contar las reglas que sigue.",
-      "name_en": "El nombre en inglés no es válido."
+      "name_en": "El nombre en inglés no es válido.",
+      "not_approved": "Solo se retira una campaña aprobada.",
+      "reason": "Escribe el motivo (hasta 500 caracteres).",
+      "not_withdrawn": "Retire la campaña antes de eliminarla."
     },
     "advisorFilter": "Filtrar por código u oficina",
     "advisorsChosen_one": "{{count}} elegido",
@@ -1111,7 +1127,14 @@
     "officeOption_one": "{{office}} ({{count}} asesor activo)",
     "officeOption_other": "{{office}} ({{count}} asesores activos)",
     "nameEn": "Nombre en inglés",
-    "nameEnHint": "Opcional: sin él, se muestra el nombre"
+    "nameEnHint": "Opcional: sin él, se muestra el nombre",
+    "withdraw": "Retirar campaña",
+    "withdrawTitle": "Retirar la campaña",
+    "withdrawText": "Se retira «{{name}}»: no envía más correos (los que estén en cola no salen) y su avance deja de calcularse. Lo que ya notificó y las cuentas que invitó se conservan. No se puede deshacer.",
+    "withdrawReason": "Motivo (queda con la campaña)",
+    "withdrawn": "Campaña retirada: no envía más correos.",
+    "withdrawnBy": "Retirada el {{at}}: {{reason}}",
+    "deleteWithdrawnText": "Se borra la campaña retirada «{{name}}» con todo lo que guardó: envíos, entregas y sus cifras (también en los tableros). Las cuentas que invitó se conservan. No se puede deshacer."
   },
   "loadDialog": {
     "change": "Cambiar",
@@ -1163,6 +1186,59 @@
       "load": "El mapping no admite esa carga: revisa la clave, el campo fecha o la ventana.",
       "no_source": "El dataset no lee de una tabla de fuente.",
       "mapping": "El mapping del dataset no se puede leer."
+    }
+  },
+  "advisorPeople": {
+    "title": "Asesores",
+    "peopleTitle": "Personas y su código de asesor",
+    "peopleHint": "Cada persona se vincula a su código por el correo del directorio de asesores. Cuando ese correo no alcanza (lo comparten varios códigos), vincúlela aquí a mano: el vínculo manual se mantiene aunque cambie el directorio.",
+    "search": "Buscar por correo o código",
+    "person": "Persona",
+    "code": "Código de asesor",
+    "source": "Vínculo",
+    "sources": {
+      "email": "Por correo",
+      "admin": "Manual",
+      "none": "Sin vínculo"
+    },
+    "delegatedCodes": "Códigos delegados",
+    "link": "Vincular",
+    "unlink": "Volver al correo",
+    "linked": "Vínculo guardado.",
+    "unlinked": "Vínculo manual quitado: se vincula de nuevo por correo.",
+    "delegationsTitle": "Delegaciones",
+    "delegationsHint": "Un asesor puede delegar la corrección de sus novedades a otra persona hasta una fecha. Mientras dure, esa persona ve los datos de ese código en su tablero y recibe copia de los correos de las campañas del asesor. Debe ser asesor o supervisor de oficina.",
+    "delegate": "Delegado",
+    "choose": "Elija una persona",
+    "until": "Hasta",
+    "reason": "Motivo",
+    "state": "Estado",
+    "states": {
+      "live": "Vigente",
+      "ended": "Vencida",
+      "revoked": "Revocada"
+    },
+    "delegateAction": "Delegar",
+    "delegated": "Delegación creada.",
+    "revoke": "Revocar",
+    "revoked": "Delegación revocada.",
+    "noDelegations": "No hay delegaciones.",
+    "problem": {
+      "advisor": "Escriba un código del directorio de asesores.",
+      "delegate": "Elija a otra persona: no la que ya tiene ese código.",
+      "until": "La fecha va de hoy a un año.",
+      "reason": "Escriba el motivo (hasta 500 caracteres)."
+    },
+    "refusal": {
+      "forbidden": "No tiene permiso para administrar asesores.",
+      "not_found": "Esa persona o delegación ya no existe.",
+      "advisor": "Ese código no está en el directorio de asesores.",
+      "delegate": "Elija a otra persona: no la que ya tiene ese código.",
+      "until": "La fecha va de hoy a un año.",
+      "reason": "Escriba el motivo (hasta 500 caracteres).",
+      "exists": "Ese código ya está delegado a esa persona.",
+      "revoked": "Esa delegación ya estaba revocada.",
+      "offices": "Las oficinas no son válidas."
     }
   }
 }

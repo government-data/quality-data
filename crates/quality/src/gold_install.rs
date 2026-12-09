@@ -77,6 +77,38 @@ pub async fn queue_if_due(pool: &PgPool, version: &str) -> Result<Option<Uuid>, 
     Ok(Some(job))
 }
 
+/// Whether gold was ever installed (an install job ended done): its
+/// schemas and tables exist. Until then a cut's jobs, which write gold's
+/// counts and charts, would fail on a schema not found: on a fresh install
+/// the first installs can fail while the lake joins, and a cut opened
+/// meanwhile waits for one done ([`crate::chain_starts`], a schedule's
+/// fire) or is refused as `gold_not_installed` (the job compiler).
+pub async fn installed(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM quality.jobs WHERE kind = $1 AND state = 'done')",
+    )
+    .bind(KIND)
+    .fetch_one(pool)
+    .await
+}
+
+/// The job kinds that read or write gold, refused until [`installed`].
+pub const NEEDS_GOLD: &[&str] = &[
+    "prepare",
+    "extract",
+    crate::bundle::FINGERPRINT,
+    "derive",
+    crate::bundle::DOMAINS,
+    crate::bundle::DIRECTORY,
+    "evaluate",
+    "backfill",
+    "maintain",
+    "retract",
+    "slas",
+    "test_rule",
+    crate::campaigns::progress::JOB_KIND,
+];
+
 /// The findings key as 64 lower-case hex digits: the one kept, or a new
 /// one generated and kept sealed now.
 pub async fn findings_key(pool: &PgPool, sealer: &dyn Sealer) -> Result<String, String> {

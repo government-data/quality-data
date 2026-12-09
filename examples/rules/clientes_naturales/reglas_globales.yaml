@@ -101,12 +101,22 @@ derived:
   Edad: "round(days_between(FecNacimiento, :cut) / 365.25, 2)"
   AnnosExpedicionCedula: "round(days_between(FecExpedicion, :cut) / 365.25, 3)"
 
-
 # The quality dimensions measured per field and cut, as the user guide's
 # formulas define them; apart from the rules, which find each record.
 measures:
   completeness:
-    [Nit, TipIdnent, Nombre, PriApellido, Email, Celular, FecNacimiento, FecExpedicion, TotIngresos, TotEgresos]
+    [
+      Nit,
+      TipIdnent,
+      Nombre,
+      PriApellido,
+      Email,
+      Celular,
+      FecNacimiento,
+      FecExpedicion,
+      TotIngresos,
+      TotEgresos,
+    ]
   validity:
     Nit: document
     FamNit1: document

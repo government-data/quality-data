@@ -1,8 +1,8 @@
 //! A run's Trino token (decision 0090, point 7.1) on an ephemeral
 //! PostgreSQL, driven without a socket: the job runner of a pinned run
 //! gets a token of one of its kind's users, recorded first; a run with no
-//! bundle, a user its kind does not need, an unknown caller and a failed
-//! record get none. Synthetic names only.
+//! bundle, a user its kind does not need, an unknown user, an unknown
+//! caller and a failed record get none. Synthetic names only.
 
 use std::sync::{Arc, Mutex};
 
@@ -251,10 +251,21 @@ async fn no_bundle_another_kinds_user_an_unknown_caller_or_no_record_gets_nothin
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _) = f.ask("run-1", Some("token-runner"), rules.clone()).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (status, _) = f
+    let (status, body) = f
         .ask(RUN, Some("token-runner"), json!({ "user": "catalog" }))
         .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        (status, body),
+        (
+            StatusCode::FORBIDDEN,
+            json!({ "error": "user_not_allowed" })
+        ),
+        "a user an evaluate does not need"
+    );
+    let (status, _) = f
+        .ask(RUN, Some("token-runner"), json!({ "user": "nobody" }))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "no such user");
     let (status, _) = f.ask(RUN, Some("token-deny"), rules).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert!(f.trail().is_empty(), "nothing issued: {:?}", f.trail());

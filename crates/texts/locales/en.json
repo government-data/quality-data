@@ -437,7 +437,7 @@
       "examplesOnTrino": "The rules' examples are not run here: a rule test runs them on Trino.",
       "error": "error",
       "warning": "warning",
-      "usage": "Usage: server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · server quality rules tidy FILE... [--check]",
+      "usage": "Usage: quality-server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · quality-server quality rules tidy FILE... [--check]",
       "mapping": {
         "parse": "The mapping cannot be read: {{message}}",
         "unknownKey": "The key {{field}} is not among the mapping's fields",
@@ -453,7 +453,7 @@
         "noColumn": "The source {{source}} has no column {{column}}"
       },
       "catalog": {
-        "usage": "Usage: server quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]",
+        "usage": "Usage: quality-server quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]",
         "noCatalog": "No catalog: set DOLT_URL (or DOLT_URL_FILE).",
         "otherDataset": "{{file}} belongs to dataset {{dataset}}, not {{mapping}}.",
         "notCompiled": "Not imported: {{cause}} (it does not compile as an evaluate compiles it).",
@@ -461,7 +461,7 @@
       },
       "tidied": "{{file}}: tidied",
       "untidy": "{{file}}: not tidy",
-      "untidyFiles": "Some files are not tidy: server quality rules tidy FILE..."
+      "untidyFiles": "Some files are not tidy: quality-server quality rules tidy FILE..."
     },
     "proposal": {
       "alerts": {
@@ -508,6 +508,7 @@
       },
       "met": "goal met",
       "notMet": "goal not met yet",
+      "delegateCopy": "You get this copy because advisor {{advisor}} delegated the correction of their findings to you until {{until}}. The numbers are that advisor's.",
       "noNumbers": "No cut has been evaluated in the campaign yet: your numbers come with the next one.",
       "activation": "You now have an account to see your dashboard: the button lets you choose your password (or sign in with your organisation's account) and takes you to your dashboard. The link expires in 72 hours; the campaign's next e-mail brings a new one.",
       "button": {

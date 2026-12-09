@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::Value;
 use tracing_subscriber::layer::SubscriberExt;
 
-use super::{json_layer, pretty_layer, REDACTED};
+use super::{json_layer, pretty_layer, DEFAULT_FILTER, REDACTED};
 
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -280,4 +280,23 @@ fn a_panic_is_logged_in_pretty_too() {
     assert!(text.contains("panic"), "{text}");
     assert!(text.contains("location"), "{text}");
     assert!(!text.contains("synthetic-payload"), "{text}");
+}
+
+#[test]
+fn the_default_filter_keeps_postgres_notices_out_but_its_warnings_in() {
+    let out = Captured::default();
+    let writer = out.clone();
+    let layer = json_layer("server", "vm-test", move || writer.clone());
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::new(DEFAULT_FILTER))
+        .with(layer);
+    tracing::subscriber::with_default(subscriber, || {
+        tracing::info!(target: "sqlx::postgres::notice", "relation already exists, skipping");
+        tracing::warn!(target: "sqlx::postgres::notice", "a warning from the database");
+        tracing::info!(target: "server", "started");
+    });
+    let text = out.text();
+    assert!(!text.contains("skipping"), "{text}");
+    assert!(text.contains("a warning from the database"), "{text}");
+    assert!(text.contains("started"), "{text}");
 }

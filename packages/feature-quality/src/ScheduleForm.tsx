@@ -1,7 +1,7 @@
 import { createMemo, createResource, createSignal, Show, type Component } from "solid-js";
 import { A } from "@solidjs/router";
 import { Modal } from "@knime-orchestador/feature-kit/ui";
-import { QualityError, rulesApi, schedulesApi, type ScheduleOut } from "./api";
+import { QualityError, rulesApi, schedulesApi, type DatasetOut, type ScheduleOut } from "./api";
 import { propertiesPath } from "./explorer";
 import { loadText } from "./loadText";
 import { t } from "./i18n";
@@ -69,6 +69,45 @@ const FiresFields: Component<{ form: Form; set: Set }> = (props) => (
 );
 
 /**
+ * How the dataset's cuts load (decision 0109): changed in the table's
+ * properties, not per schedule; every schedule of the dataset loads the
+ * same way.
+ */
+const LoadHint: Component<{ dataset?: DatasetOut; onClose: () => void }> = (props) => {
+  return (
+    <Show when={props.dataset}>
+      {(d) => (
+        <p class="qd-hint">
+          {t("quality:schedules.form.load")}: {loadText(d().load)}
+          <Show when={d().load.reload}>
+            {(every) => <> · {t(`quality:explorer.props.reload.${every()}`)}</>}
+          </Show>
+          <Show when={d().from}>
+            {(from) => (
+              <>
+                {" "}
+                <A
+                  class="qd-link"
+                  href={propertiesPath({
+                    source: from().source,
+                    database: from().database ?? undefined,
+                    schema: from().schema ?? "",
+                    table: from().table,
+                  })}
+                  onClick={props.onClose}
+                >
+                  {t("quality:schedules.form.changeLoad")}
+                </A>
+              </>
+            )}
+          </Show>
+        </p>
+      )}
+    </Show>
+  );
+};
+
+/**
  * A schedule's form (decision 0035), as `knime-orchestador`'s: when it
  * fires (once, daily, weekly, monthly from a start, or a cron; a random
  * delay, repetition, expiry), said in words as it is chosen, and what it
@@ -134,8 +173,6 @@ export const ScheduleForm: Component<{
     }
   };
 
-  // How its cuts load (decision 0109): changed in the table's properties,
-  // not per schedule; every schedule of the dataset loads the same way.
   const [loaded] = createResource(
     () => props.dataset,
     async (name) => (await rulesApi.datasets()).find((d) => d.name === name),
@@ -148,34 +185,8 @@ export const ScheduleForm: Component<{
           {t("quality:schedules.form.dataset")}: <span class="qd-mono">{props.dataset}</span>
         </p>
         <FiresFields form={form()} set={set} />
-        <Show when={form().fires === "cut" && loaded()}>
-          {(d) => (
-            <p class="qd-hint">
-              {t("quality:schedules.form.load")}: {loadText(d().load)}
-              <Show when={d().load.reload}>
-                {(every) => <> · {t(`quality:explorer.props.reload.${every()}`)}</>}
-              </Show>
-              <Show when={d().from}>
-                {(from) => (
-                  <>
-                    {" "}
-                    <A
-                      class="qd-link"
-                      href={propertiesPath({
-                        source: from().source,
-                        database: from().database ?? undefined,
-                        schema: from().schema ?? "",
-                        table: from().table,
-                      })}
-                      onClick={props.onClose}
-                    >
-                      {t("quality:schedules.form.changeLoad")}
-                    </A>
-                  </>
-                )}
-              </Show>
-            </p>
-          )}
+        <Show when={form().fires === "cut"}>
+          <LoadHint dataset={loaded()} onClose={props.onClose} />
         </Show>
         <label class="qd-check">
           <input

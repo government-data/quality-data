@@ -195,6 +195,10 @@ async fn the_people_s_grants_come_beside_the_job_users() {
     assert_eq!(
         person,
         [
+            // No client dataset with an advisor here: no advisor's record.
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
+            "tables": quality::advisor_grants::RECORDS_GOLD, "privileges": ["SELECT"],
+            "rows": { "column": "dataset", "in": [] } }),
             &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
             "tables": quality::people_grants::PEOPLE_GOLD, "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": ["clients"] } }),

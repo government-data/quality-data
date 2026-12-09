@@ -53,10 +53,17 @@ use tracing_subscriber::{fmt, EnvFilter};
 pub use capture::json_lines;
 pub use redact::{is_sensitive, REDACTED};
 
+/// The filter when `RUST_LOG` is not set: info, but PostgreSQL's notices
+/// (`relation "_sqlx_migrations" already exists, skipping`, sent on every
+/// start and by each one-shot command, whose output a person reads) only from
+/// a warning up.
+pub const DEFAULT_FILTER: &str = "info,sqlx::postgres::notice=warn";
+
 /// Installs the global subscriber for `service` (`server`, `account`, …), as
 /// the crate's documentation says. Call it once per process.
 pub fn init(service: &str) {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_FILTER));
     let pretty = std::env::var("LOG_FORMAT").is_ok_and(|v| v.eq_ignore_ascii_case("pretty"));
     let registry = tracing_subscriber::registry().with(filter);
     if pretty {

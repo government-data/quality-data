@@ -11,7 +11,11 @@
 //!   advisors it targets, those it cannot notify, the accounts it invites;
 //! - `POST /quality/campaigns/{id}/approve`: approved by a steward
 //!   (`quality:ApproveRules` on each dataset, as a draft of rules is), and
-//!   each targeted active advisor without an account invited.
+//!   each targeted active advisor without an account invited;
+//! - `POST /quality/campaigns/{id}/withdraw`: an approved campaign
+//!   withdrawn by a steward (`quality:ApproveRules` on each dataset), with
+//!   a reason: it notifies no more, its queued e-mails are not sent, its
+//!   progress is no longer written; it stays, with what it did.
 //!
 //! Every change is audited on `campaign/<id>` before it holds.
 
@@ -23,7 +27,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use contracts::{AuditEntry, Caller, Change};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
@@ -64,6 +68,7 @@ pub fn routes(services: CampaignServices) -> Router {
             get(campaigns_view::approval),
         )
         .route("/quality/campaigns/{id}/approve", post(approve))
+        .route("/quality/campaigns/{id}/withdraw", post(withdraw))
         .route("/quality/campaign-advisors", get(campaigns_view::directory))
         .with_state(services)
 }
@@ -71,10 +76,10 @@ pub fn routes(services: CampaignServices) -> Router {
 /// The routes' OpenAPI paths and schemas.
 #[derive(Debug, OpenApi)]
 #[openapi(
-    paths(list, create, update, remove, approve, campaigns_view::read, campaigns_view::approval,
+    paths(list, create, update, remove, approve, withdraw, campaigns_view::read, campaigns_view::approval,
         campaigns_view::directory),
     components(schemas(Campaign, RuleScope, AdvisorScope, Goal, Schedule,
-        crate::campaigns::Every, CampaignOut, CampaignList, CampaignView, ApprovalOut,
+        crate::campaigns::Every, CampaignOut, Withdrawal, CampaignList, CampaignView, ApprovalOut,
         campaigns_view::Deliveries, campaigns_view::NotNotified, CampaignRefusal,
         campaigns_view::Directory, campaigns_view::Office, campaigns_view::DirectoryAdvisor)),
     tags((name = "campaigns", description = "Campaigns that notify advisors of their quality")),
@@ -87,7 +92,7 @@ pub struct CampaignOut {
     pub id: String,
     #[serde(flatten)]
     pub campaign: Campaign,
-    /// `draft` or `approved`.
+    /// `draft`, `approved` or `withdrawn`.
     pub state: String,
     pub created_by: String,
     pub created_at: String,
@@ -95,6 +100,9 @@ pub struct CampaignOut {
     pub updated_at: String,
     pub approved_by: Option<String>,
     pub approved_at: Option<String>,
+    pub withdrawn_by: Option<String>,
+    pub withdrawn_at: Option<String>,
+    pub withdrawn_reason: Option<String>,
 }
 
 impl From<Stored> for CampaignOut {
@@ -102,13 +110,16 @@ impl From<Stored> for CampaignOut {
         Self {
             id: s.id.to_string(),
             campaign: s.campaign,
-            state: if s.approved { "approved" } else { "draft" }.into(),
+            state: s.state.as_str().into(),
             created_by: s.created_by,
             created_at: s.created_at.to_rfc3339(),
             updated_by: s.updated_by,
             updated_at: s.updated_at.to_rfc3339(),
             approved_by: s.approved_by,
             approved_at: s.approved_at.map(|t| t.to_rfc3339()),
+            withdrawn_by: s.withdrawn_by,
+            withdrawn_at: s.withdrawn_at.map(|t| t.to_rfc3339()),
+            withdrawn_reason: s.withdrawn_reason,
         }
     }
 }
@@ -120,7 +131,8 @@ pub struct CampaignList {
 }
 
 /// Why a request is refused: `forbidden`, `not_found`, `not_draft`,
-/// `name_taken`, `mail_unavailable`, or the field at fault (`name`,
+/// `not_approved`, `name_taken`, `mail_unavailable`, or the field at fault
+/// (`reason` withdrawing one) (`name`,
 /// `datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CampaignRefusal {
@@ -148,6 +160,8 @@ fn refused(e: StoreError) -> Refused {
     match e {
         StoreError::NotFound => NOT_FOUND,
         StoreError::NotDraft => Refused(StatusCode::CONFLICT, "not_draft"),
+        StoreError::NotApproved => Refused(StatusCode::CONFLICT, "not_approved"),
+        StoreError::NotWithdrawn => Refused(StatusCode::CONFLICT, "not_withdrawn"),
         StoreError::NameTaken => Refused(StatusCode::CONFLICT, "name_taken"),
         StoreError::Database(e) => internal(e),
     }
@@ -202,8 +216,14 @@ async fn list(
         return Err(FORBIDDEN);
     }
     let all = store::list(&s.pool).await.map_err(internal)?;
+    // Only the campaigns the caller may read, as `GET /quality/campaigns/{id}`
+    // decides it: viewing every one of its datasets' rules.
     Ok(Json(CampaignList {
-        campaigns: all.into_iter().map(CampaignOut::from).collect(),
+        campaigns: all
+            .into_iter()
+            .filter(|c| may(&caller, VIEW, &c.campaign.datasets))
+            .map(CampaignOut::from)
+            .collect(),
     }))
 }
 
@@ -258,7 +278,10 @@ async fn update(
     Ok(Json(stored(&s.pool, &id).await?.into()))
 }
 
-/// A draft deleted, audited.
+/// A campaign deleted, audited: a draft by whoever edits its rules; a
+/// withdrawn one (a test campaign, say) by whoever approves them, with all
+/// it kept and its numbers in gold (removed by a job per dataset); an
+/// approved one is refused until withdrawn (409 `not_withdrawn`).
 #[utoipa::path(delete, path = "/quality/campaigns/{id}", operation_id = "quality_delete_campaign", tag = "campaigns",
     params(("id" = String, Path)),
     responses((status = 204), (status = 401), (status = 403),
@@ -269,12 +292,21 @@ async fn remove(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Refused> {
     let before = stored(&s.pool, &id).await?;
-    if !may(&caller, EDIT, &before.campaign.datasets) {
+    let datasets = &before.campaign.datasets;
+    let action = match before.state.as_str() {
+        "draft" => EDIT,
+        _ => APPROVE,
+    };
+    if !may(&caller, action, datasets) {
         return Err(FORBIDDEN);
     }
     let mut tx = s.pool.begin().await.map_err(internal)?;
-    store::delete(&mut tx, before.id).await.map_err(refused)?;
-    audited(&caller, EDIT, before.id, Change::Deleted).await?;
+    match before.state.as_str() {
+        "draft" => store::delete(&mut tx, before.id).await,
+        _ => store::delete_withdrawn(&mut tx, before.id, datasets).await,
+    }
+    .map_err(refused)?;
+    audited(&caller, action, before.id, Change::Deleted).await?;
     tx.commit().await.map_err(internal)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -308,5 +340,47 @@ async fn approve(
     audited(&caller, APPROVE, before.id, Change::Approved).await?;
     tx.commit().await.map_err(internal)?;
     crate::campaigns::invite::invite_all(&s, &caller, &before).await?;
+    Ok(Json(campaigns_view::view(&s, &id).await?))
+}
+
+/// The longest reason a campaign is withdrawn for.
+const REASON_MAX: usize = 500;
+
+/// Why an approved campaign is withdrawn.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct Withdrawal {
+    /// Said to whoever reads the campaign later; 1 to 500 characters.
+    pub reason: String,
+}
+
+/// An approved campaign withdrawn by a steward, audited: it notifies no
+/// more (its queued e-mails are not sent) and its progress is no longer
+/// written; the accounts it invited stay (other campaigns may notify them).
+#[utoipa::path(post, path = "/quality/campaigns/{id}/withdraw", operation_id = "quality_withdraw_campaign", tag = "campaigns",
+    params(("id" = String, Path)), request_body = Withdrawal,
+    responses((status = 200, body = CampaignView), (status = 401), (status = 403),
+        (status = 404, body = CampaignRefusal), (status = 409, body = CampaignRefusal),
+        (status = 422, body = CampaignRefusal)))]
+async fn withdraw(
+    State(s): State<CampaignServices>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+    Json(body): Json<Withdrawal>,
+) -> Result<Json<CampaignView>, Refused> {
+    let before = stored(&s.pool, &id).await?;
+    if !may(&caller, APPROVE, &before.campaign.datasets) {
+        return Err(FORBIDDEN);
+    }
+    let reason = body.reason.trim();
+    if reason.is_empty() || reason.chars().count() > REASON_MAX {
+        return Err(Refused(StatusCode::UNPROCESSABLE_ENTITY, "reason"));
+    }
+    let mut tx = s.pool.begin().await.map_err(internal)?;
+    let dropped = store::withdraw(&mut tx, before.id, &caller.account, reason)
+        .await
+        .map_err(refused)?;
+    audited(&caller, APPROVE, before.id, Change::Changed).await?;
+    tx.commit().await.map_err(internal)?;
+    tracing::info!(campaign = %before.id, dropped, "campaign withdrawn");
     Ok(Json(campaigns_view::view(&s, &id).await?))
 }

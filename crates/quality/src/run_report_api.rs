@@ -63,6 +63,36 @@ pub struct StatementReport {
     pub state: StatementState,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rows: Option<Vec<Vec<Value>>>,
+    /// A failed statement's message from the engine (Trino's, on one
+    /// line; the user's ruling of 2026-12-07): shown with the cut that
+    /// failed, for whoever runs the ETL. Kept to [`MESSAGE_CHARS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// The longest engine message kept of a failed statement.
+pub const MESSAGE_CHARS: usize = 1000;
+
+/// Every statement's message on one line, at most [`MESSAGE_CHARS`].
+fn trim_messages(r: &mut RunReport) {
+    for st in &mut r.statements {
+        st.message = st.message.as_deref().and_then(kept);
+    }
+}
+
+/// `message` on one line, at most [`MESSAGE_CHARS`] characters.
+fn kept(message: &str) -> Option<String> {
+    let joined = message.split_whitespace().collect::<Vec<_>>().join(" ");
+    if joined.is_empty() {
+        return None;
+    }
+    Some(if joined.chars().count() > MESSAGE_CHARS {
+        let mut cut: String = joined.chars().take(MESSAGE_CHARS - 1).collect();
+        cut.push('…');
+        cut
+    } else {
+        joined
+    })
 }
 
 /// A placeholder as the runner filled it: a snapshot id or a bigint.
@@ -181,8 +211,9 @@ async fn report(
     State(api): State<Api>,
     Path(run): Path<String>,
     headers: HeaderMap,
-    Json(r): Json<RunReport>,
+    Json(mut r): Json<RunReport>,
 ) -> Result<StatusCode, Refusal> {
+    trim_messages(&mut r);
     let caller = headers
         .get(AUTHORIZATION)
         .and_then(|h| h.to_str().ok())
@@ -264,6 +295,9 @@ async fn report(
                 .map_err(internal)?;
         }
     }
+    if kind == crate::campaigns::progress::JOB_KIND && r.state == RunState::Done {
+        progress(&mut tx, &run, (dataset.as_deref(), cut), &r).await?;
+    }
     let indexed = matches!(kind.as_str(), "evaluate" | "backfill") && r.state == RunState::Done;
     if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
         index(&mut tx, &run, dataset, cut, &b, &r).await?;
@@ -279,8 +313,62 @@ async fn report(
         }
     }
     crate::health_metrics::run_finished(&kind, r.state == RunState::Done);
-    tracing::info!(run, kind, state, "run reported");
+    logged(&run, &kind, (dataset.as_deref(), cut), &r);
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// What ran, on which dataset and cut, and how it ended (sdk decision
+/// 0027, point 4): a failure is a warning naming its class and the first
+/// statement that failed; its chain's end says whether the cut failed.
+fn logged(
+    run: &str,
+    kind: &str,
+    (dataset, cut): (Option<&str>, Option<chrono::NaiveDate>),
+    r: &RunReport,
+) {
+    let dataset = dataset.unwrap_or("-");
+    let cut = cut.map(|c| c.to_string()).unwrap_or_default();
+    match r.state {
+        RunState::Done => tracing::info!(run, kind, dataset, cut, "run done"),
+        RunState::Failed => {
+            let failed = r
+                .statements
+                .iter()
+                .find(|s| s.state == StatementState::Failed);
+            let statement = failed.map_or("-", |s| s.id.as_str());
+            // Not `message`: tracing's own field, the line's text.
+            let cause = failed.and_then(|s| s.message.as_deref()).unwrap_or("");
+            let error = r.error_class.as_deref().unwrap_or("-");
+            tracing::warn!(
+                run,
+                kind,
+                dataset,
+                cut,
+                error,
+                statement,
+                cause,
+                "run failed"
+            );
+        }
+    }
+}
+
+/// A `campaign_progress` run's read-back rows: the campaigns' numbers at
+/// a cut already evaluated (decision 0098, point 8).
+async fn progress(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    run: &str,
+    at: (Option<&str>, Option<chrono::NaiveDate>),
+    r: &RunReport,
+) -> Result<(), Refusal> {
+    let (Some(dataset), Some(cut)) = at else {
+        return Ok(());
+    };
+    let rows = rows_of(r, crate::campaigns::progress::PROGRESS_READ);
+    crate::campaigns::progress::take(tx, dataset, cut, run, rows.map_or(&[][..], Vec::as_slice))
+        .await
+        .map(|_| ())
+        .map_err(internal)
 }
 
 fn rows_of<'a>(r: &'a RunReport, id: &str) -> Option<&'a Vec<Vec<Value>>> {

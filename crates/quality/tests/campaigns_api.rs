@@ -8,7 +8,7 @@
 mod campaigns_fixture;
 
 use axum::http::StatusCode;
-use campaigns_fixture::{campaign, Fixture, EDITOR, NOBODY, STEWARD};
+use campaigns_fixture::{campaign, Fixture, EDITOR, NOBODY, OUTSIDER, STEWARD};
 use serde_json::json;
 
 #[tokio::test]
@@ -54,6 +54,12 @@ async fn a_draft_is_made_changed_and_deleted_by_whoever_edits_its_rules() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["campaigns"].as_array().unwrap().len(), 1);
     assert_eq!(body["campaigns"][0]["name_en"], "December");
+    // Whoever views other datasets' rules only does not see it listed,
+    // as its detail refuses them.
+    let (status, body) = f.get(OUTSIDER, "/quality/campaigns").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["campaigns"], json!([]));
+    assert_eq!(f.get(OUTSIDER, &path).await.0, StatusCode::FORBIDDEN);
 
     assert_eq!(f.delete(EDITOR, &path).await, StatusCode::NO_CONTENT);
     assert_eq!(f.get(EDITOR, &path).await.0, StatusCode::NOT_FOUND);
@@ -136,7 +142,10 @@ async fn a_steward_sees_what_approving_does_then_approves_it_once() {
         StatusCode::CONFLICT,
         "an approved campaign never changes"
     );
-    assert_eq!(f.delete(EDITOR, &path).await, StatusCode::CONFLICT);
+    // An approved campaign is deleted only by whoever approves, once
+    // withdrawn.
+    assert_eq!(f.delete(EDITOR, &path).await, StatusCode::FORBIDDEN);
+    assert_eq!(f.delete(STEWARD, &path).await, StatusCode::CONFLICT);
     let audited = f.audited();
     assert!(audited.contains(&(
         "quality:ApproveRules".into(),

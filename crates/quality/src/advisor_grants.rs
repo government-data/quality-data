@@ -46,6 +46,13 @@ pub const ADVISOR_GOLD: &[&str] = &[
     "v_advisor_office",
 ];
 
+/// The advisors' records to correct (the user's rulings of 2026-12-08):
+/// who each failing client is and its record's values, personal data. The
+/// advisor family (an advisor, an office supervisor, a delegate) reads its
+/// codes' rows; anyone else only the datasets whose personal data they may
+/// see ([`records_grant`]).
+pub const RECORDS_GOLD: &[&str] = &["chart_advisor_records", "v_chart_advisor_records"];
+
 /// What the advisors' views read beside them: each cut's current run.
 pub const RUN_GOLD: &[&str] = &["run_summary", "current_run"];
 
@@ -66,6 +73,9 @@ pub struct Advisors {
     pub links: BTreeMap<String, String>,
     pub offices: BTreeMap<String, Vec<String>>,
     pub office_codes: BTreeMap<String, Vec<String>>,
+    /// Each delegate's codes delegated to them now
+    /// ([`crate::advisor_delegations`]).
+    pub delegated: BTreeMap<String, Vec<String>>,
 }
 
 /// Who holds which advisors' action.
@@ -151,11 +161,23 @@ pub fn reading_all(
     out
 }
 
-/// The codes `account` reads: its own linked one, and its offices'.
+/// The codes `account` reads: its own linked one, those delegated to it,
+/// and its offices'. A delegation widens what an advisor or an office
+/// supervisor reads; it gives nothing to anyone else.
 fn codes(account: &str, scopes: &Scopes, advisors: &Advisors) -> Vec<String> {
     let mut out = BTreeSet::new();
     if scopes.own.contains(account) {
         out.extend(advisors.links.get(account).cloned());
+    }
+    if scopes.own.contains(account) || scopes.office.contains(account) {
+        out.extend(
+            advisors
+                .delegated
+                .get(account)
+                .into_iter()
+                .flatten()
+                .cloned(),
+        );
     }
     if scopes.office.contains(account) {
         for office in advisors.offices.get(account).into_iter().flatten() {
@@ -180,6 +202,49 @@ fn codes(account: &str, scopes: &Scopes, advisors: &Advisors) -> Vec<String> {
     named
 }
 
+/// `subject`'s grant on [`RECORDS_GOLD`]: the rows of the client datasets
+/// in `personal` (those whose personal data it may see among those whose
+/// every advisor's rows it reads: a viewer's datasets, or all for a global
+/// supervisor), else, for the advisor family, those of its codes, else none.
+/// One row filter per table: someone with personal data on a dataset reads
+/// that dataset's records, not also their own codes' of another.
+pub fn records_grant(
+    subject: &str,
+    account: &str,
+    scopes: &Scopes,
+    advisors: &Advisors,
+    personal: Vec<String>,
+) -> Grant {
+    let clients: Vec<String> = advisors
+        .datasets
+        .iter()
+        .filter(|d| d.silver.is_some() && personal.contains(&d.dataset))
+        .map(|d| d.dataset.clone())
+        .collect();
+    let rows = if !clients.is_empty() {
+        rows("dataset", clients)
+    } else if scopes.own.contains(account) || scopes.office.contains(account) {
+        rows("advisor", codes(account, scopes, advisors))
+    } else {
+        rows("dataset", Vec::new())
+    };
+    grant(subject, GOLD, RECORDS_GOLD, rows)
+}
+
+/// The datasets `account` may see the personal data of, by name.
+pub(crate) fn personal_datasets(
+    personal: &BTreeMap<String, Vec<String>>,
+    account: &str,
+) -> Vec<String> {
+    personal
+        .get(account)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r.strip_prefix("pipeline/"))
+        .map(str::to_string)
+        .collect()
+}
+
 /// The grants of those who view no result but read advisors (`viewers`
 /// already have theirs): an advisor's or office supervisor's codes in the
 /// advisors' tables, the runs of the advisors' datasets, and the silver of
@@ -201,6 +266,15 @@ pub fn advisors_only(
     let mut out = Vec::new();
     for account in readers {
         let subject = format!("person-{account}");
+        // Only who reads every advisor's rows widens to a dataset's records
+        // by its personal data; an advisor or office supervisor keeps to
+        // their codes' (as their silver).
+        let sees = if scopes.reads_all(account) {
+            personal_datasets(personal, account)
+        } else {
+            Vec::new()
+        };
+        out.push(records_grant(&subject, account, scopes, advisors, sees));
         if scopes.reads_all(account) {
             out.extend(reading_all(&subject, &[], &[], advisors));
             continue;
@@ -235,151 +309,5 @@ pub fn advisors_only(
 }
 
 #[cfg(test)]
-mod tests {
-    use async_trait::async_trait;
-    use contracts::Grantee;
-    use serde_json::{json, Value};
-
-    use super::*;
-    use crate::people_grants::{people_grants, PEOPLE_GOLD};
-    use crate::rule_test::PERSONAL;
-
-    const SUP: &str = "00000000-0000-0000-0000-00000000000a";
-    const ADV: &str = "00000000-0000-0000-0000-00000000000b";
-    const OFF: &str = "00000000-0000-0000-0000-00000000000c";
-    const NEW: &str = "00000000-0000-0000-0000-00000000000d";
-    const VIEWER: &str = "00000000-0000-0000-0000-00000000000e";
-
-    /// SUP supervises every advisor and views `clients`; ADV is an advisor
-    /// who may see `clients`' personal data; OFF supervises offices; NEW is
-    /// an advisor not linked yet; VIEWER views `clients` and is an advisor.
-    struct Iam;
-
-    #[async_trait]
-    impl Grantees for Iam {
-        async fn allowed(&self, action: &str, r: &[String]) -> Result<Vec<Grantee>, String> {
-            let to = |accounts: &[&str]| {
-                accounts
-                    .iter()
-                    .map(|a| Grantee {
-                        account: (*a).into(),
-                        resources: r.to_vec(),
-                    })
-                    .collect()
-            };
-            Ok(match action {
-                crate::people_grants::VIEW => to(&[SUP, VIEWER]),
-                PERSONAL => to(&[ADV]),
-                VIEW_ALL => to(&[SUP]),
-                VIEW_OWN => to(&[ADV, NEW, VIEWER]),
-                VIEW_OFFICE => to(&[OFF]),
-                other => panic!("asked {other}"),
-            })
-        }
-    }
-
-    fn advisors() -> Advisors {
-        let mut a = Advisors {
-            datasets: vec![
-                AdvisorDataset {
-                    dataset: "clients".into(),
-                    silver: Some(("clients_src".into(), "codadvisor".into())),
-                },
-                AdvisorDataset {
-                    dataset: "advisors".into(),
-                    silver: None,
-                },
-            ],
-            ..Advisors::default()
-        };
-        a.links.insert(ADV.into(), "5001".into());
-        a.links.insert(VIEWER.into(), "5009".into());
-        a.links.insert(OFF.into(), "Not A Name".into());
-        a.offices
-            .insert(OFF.into(), vec!["101".into(), "103".into()]);
-        a.office_codes
-            .insert("101".into(), vec!["5001".into(), "5002".into()]);
-        a.office_codes.insert("102".into(), vec!["5003".into()]);
-        a
-    }
-
-    async fn grants_of(account: &str) -> Vec<Value> {
-        let datasets = vec!["clients".to_string(), "advisors".to_string()];
-        let silver = vec!["clients".to_string()];
-        people_grants(&Iam, &datasets, &silver, &advisors())
-            .await
-            .unwrap()
-            .iter()
-            .filter(|g| g.subject == format!("person-{account}"))
-            .map(|g| serde_json::to_value(g).unwrap())
-            .collect()
-    }
-
-    #[tokio::test]
-    async fn an_advisor_reads_their_own_code_and_its_clients_silver() {
-        assert_eq!(
-            grants_of(ADV).await,
-            [
-                json!({"subject": format!("person-{ADV}"), "namespace": "quality_gold",
-                    "tables": RUN_GOLD, "privileges": ["SELECT"],
-                    "rows": {"column": "dataset", "in": ["advisors", "clients"]}}),
-                json!({"subject": format!("person-{ADV}"), "namespace": "quality_gold",
-                    "tables": ADVISOR_GOLD, "privileges": ["SELECT"],
-                    "rows": {"column": "advisor", "in": ["5001"]}}),
-                json!({"subject": format!("person-{ADV}"), "namespace": "clients_silver",
-                    "tables": ["clients_src"], "privileges": ["SELECT"],
-                    "rows": {"column": "codadvisor", "in": ["5001"]}}),
-            ]
-        );
-    }
-
-    #[tokio::test]
-    async fn an_unlinked_advisor_reads_no_row_and_an_office_supervisor_their_offices() {
-        let new = grants_of(NEW).await;
-        assert_eq!(new.len(), 2);
-        assert_eq!(new[1]["rows"], json!({"column": "advisor", "in": []}));
-        // Not their own link (not an advisor), and not a code the merge
-        // refuses; 103 has no advisor.
-        let off = grants_of(OFF).await;
-        assert_eq!(off.len(), 2, "no silver without personal data");
-        assert_eq!(
-            off[1]["rows"],
-            json!({"column": "advisor", "in": ["5001", "5002"]})
-        );
-    }
-
-    #[tokio::test]
-    async fn a_global_supervisor_reads_every_advisor_and_a_viewer_keeps_their_grant() {
-        let sup = grants_of(SUP).await;
-        assert_eq!(sup.len(), 3);
-        let general: Vec<String> = serde_json::from_value(sup[0]["tables"].clone()).unwrap();
-        assert!(general
-            .iter()
-            .all(|t| !t.contains("advisor") && !RUN_GOLD.contains(&t.as_str())));
-        assert_eq!(
-            general.len(),
-            PEOPLE_GOLD.len() - ADVISOR_GOLD.len() - RUN_GOLD.len()
-        );
-        assert_eq!(
-            sup[1]["rows"],
-            json!({"column": "dataset", "in": ["advisors", "clients"]})
-        );
-        assert_eq!(sup[2]["tables"], json!(ADVISOR_GOLD));
-        assert!(sup[2].get("rows").is_none());
-        // A viewer who is also an advisor: their results' grant, as before.
-        let viewer = grants_of(VIEWER).await;
-        assert_eq!(viewer.len(), 1);
-        assert_eq!(viewer[0]["tables"], json!(PEOPLE_GOLD));
-        assert_eq!(
-            viewer[0]["rows"],
-            json!({"column": "dataset", "in": ["clients", "advisors"]})
-        );
-    }
-
-    #[test]
-    fn every_advisor_and_run_table_is_one_people_read() {
-        for t in ADVISOR_GOLD.iter().chain(RUN_GOLD) {
-            assert!(PEOPLE_GOLD.contains(t), "{t}");
-        }
-    }
-}
+#[path = "advisor_grants_tests.rs"]
+mod tests;

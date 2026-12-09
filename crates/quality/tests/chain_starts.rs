@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 use chrono::{TimeZone, Utc};
 use contracts::ModuleRegistry;
-use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping};
+use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping, RulesSource};
 use quality::chain_starts::{hand_over, Chains};
 use quality::firing::{open_cut, CutRequest};
 use quality::module::QualityModule;
@@ -34,6 +34,40 @@ impl Catalog for Loans {
             others: Vec::new(),
             rules: Vec::new(),
         }))
+    }
+    async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// Has `loans`, read from a source, whose rules read `offices`.
+struct Referring;
+#[async_trait::async_trait]
+impl Catalog for Referring {
+    async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
+        if dataset == "offices" {
+            return Ok(Some(CatalogSnapshot {
+                commit: "c1".into(),
+                mapping: "dataset: offices\nsource: offices\nfields:\n  Code: { column: code, type: text }\n".into(),
+                others: Vec::new(),
+                rules: Vec::new(),
+            }));
+        }
+        let Some(mut s) = Loans.snapshot(dataset).await? else {
+            return Ok(None);
+        };
+        s.rules = vec![RulesSource {
+            file: "r.yaml".into(),
+            yaml: "dataset: loans\nreferences:\n  o: { dataset: offices, key: Code }\nrules: []\n"
+                .into(),
+        }];
+        s.others = vec![DatasetMapping {
+            dataset: "offices".into(),
+            yaml:
+                "dataset: offices\nsource: offices\nfields:\n  Code: { column: code, type: text }\n"
+                    .into(),
+        }];
+        Ok(Some(s))
     }
     async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
         Ok(Vec::new())
@@ -74,6 +108,10 @@ async fn app() -> (testkit::TestDb, PgPool) {
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.chain_starts OWNER TO app",
+        "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.job_bundles OWNER TO app",
+        "ALTER TABLE quality.job_reports OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -82,7 +120,18 @@ async fn app() -> (testkit::TestDb, PgPool) {
         .connect_with(options)
         .await
         .unwrap();
+    set_gold(&app, true).await;
     (db, app)
+}
+
+/// Gold installed (an install job done) or not.
+async fn set_gold(app: &PgPool, installed: bool) {
+    let sql = if installed {
+        "INSERT INTO quality.jobs (kind, parameters, state) VALUES ('install', '{}', 'done')"
+    } else {
+        "DELETE FROM quality.jobs WHERE kind = 'install'"
+    };
+    sqlx::query(sql).execute(app).await.unwrap();
 }
 
 /// Opens `dataset`'s cut of 16 October 2026, by `schedule` or by a person.
@@ -150,13 +199,7 @@ async fn a_cut_a_person_opened_starts_its_chain_once_and_a_schedules_does_not() 
 /// of its own.
 #[tokio::test]
 async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
-    let (db, app) = app().await;
-    for sql in [
-        "ALTER TABLE quality.sources OWNER TO app",
-        "ALTER TABLE quality.source_catalogs OWNER TO app",
-    ] {
-        sqlx::query(sql).execute(&db.pool).await.unwrap();
-    }
+    let (_db, app) = app().await;
     sqlx::query(
         "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
          '{\"host\": \"db\", \"database\": \"core\"}', 'sealed')",
@@ -194,4 +237,124 @@ async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
     assert_eq!(dropped.len(), 1);
     assert_eq!(dropped[0]["kind"], "catalog");
     assert!(dropped[0].get("setup").is_none());
+}
+
+/// A cut opened right after its source changed reads the source as saved:
+/// its chain makes the source's catalog first (a setup the orchestrator
+/// skips while the catalog is the one it last made).
+#[tokio::test]
+async fn a_cut_a_person_opened_makes_its_sources_catalog_first() {
+    let (_db, app) = app().await;
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
+         '{\"host\": \"new-db\", \"database\": \"core\"}', 'sealed')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    open(&app, "loans", None).await;
+
+    let chains = Started::default();
+    assert_eq!(hand_over(&app, &chains, Some(&Loans)).await.unwrap(), 1);
+    let wanted = quality::source_catalog::wanted(&app, "core")
+        .await
+        .unwrap()
+        .unwrap();
+    let started = chains.0.lock().unwrap();
+    let steps = &started[0].1;
+    let kinds: Vec<&str> = steps.iter().map(|s| s["kind"].as_str().unwrap()).collect();
+    assert_eq!(
+        kinds,
+        ["catalog", "prepare", "extract", "derive", "evaluate"]
+    );
+    assert_eq!(steps[0]["parameters"], json!({ "source": "core" }));
+    assert_eq!(steps[0]["setup"]["key"], "source:core");
+    assert_eq!(steps[0]["setup"]["fingerprint"], wanted.fingerprint);
+    assert_eq!(wanted.connection_url, "jdbc:postgresql://new-db:5432/core");
+}
+
+/// A cut a person opened waits, before its chain starts, for its source's
+/// listing under way and for the day's cut of a dataset its rules read to
+/// have its silver; past the longest wait it starts anyway.
+#[tokio::test]
+async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
+    let (_db, app) = app().await;
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', 'postgres', \
+         '{\"host\": \"db\", \"database\": \"core\"}', 'sealed')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    let listing: Uuid = sqlx::query_scalar(
+        "INSERT INTO quality.jobs (kind, parameters) VALUES ('tables', '{\"source\": \"core\"}')
+         RETURNING id",
+    )
+    .fetch_one(&app)
+    .await
+    .unwrap();
+    let job = open(&app, "loans", None).await;
+    let offices = open(&app, "offices", None).await;
+    let chains = Started::default();
+    let started = |chains: &Started| {
+        chains
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(j, _)| *j == job)
+            .count()
+    };
+    set_gold(&app, false).await;
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert_eq!(started(&chains), 0, "gold is not installed");
+
+    set_gold(&app, true).await;
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert_eq!(started(&chains), 0, "the source is being listed");
+
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(listing)
+        .execute(&app)
+        .await
+        .unwrap();
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert_eq!(started(&chains), 0, "offices' cut has no silver yet");
+
+    let derive = Uuid::new_v4().to_string();
+    sqlx::query(
+        "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
+         VALUES ($1, 'derive', 'offices', DATE '2026-10-16', 'd', 'b', 'runner')",
+    )
+    .bind(&derive)
+    .execute(&app)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO quality.job_reports (run, state, report, reported_by) VALUES ($1, 'done', '{}', 'runner')")
+        .bind(&derive)
+        .execute(&app)
+        .await
+        .unwrap();
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert_eq!(started(&chains), 1, "offices' silver is there");
+    let _ = offices;
+}
+
+#[tokio::test]
+async fn a_cut_that_waited_too_long_starts_anyway() {
+    let (_db, app) = app().await;
+    let job = open(&app, "loans", None).await;
+    open(&app, "offices", None).await;
+    let chains = Started::default();
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert!(chains.0.lock().unwrap().iter().all(|(j, _)| *j != job));
+    sqlx::query(
+        "UPDATE quality.jobs SET created_at = now() - interval '6 hours 30 minutes' WHERE id = $1",
+    )
+    .bind(job)
+    .execute(&app)
+    .await
+    .unwrap();
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert!(chains.0.lock().unwrap().iter().any(|(j, _)| *j == job));
 }

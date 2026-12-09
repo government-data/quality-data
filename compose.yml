@@ -62,8 +62,16 @@ secrets:
   db-ca:
     file: ${QD_DB_CA_FILE:?}
 
+# Every service logs with Docker's local driver, kept to 2 files of
+# 10 MB: only a buffer until the observability module's Alloy ships the
+# lines to Loki (sdk decision 0027); both write JSON.
+x-logging: &logging
+  driver: local
+  options: { max-size: "10m", max-file: "2" }
+
 services:
   server:
+    logging: *logging
     image: ${IMAGE_QUALITY:?set IMAGE_QUALITY to the image by digest}
     restart: unless-stopped
     user: "65532:65532"
@@ -80,7 +88,8 @@ services:
         aliases: [quality-server]
       db: {}
       catalog: {}
-    secrets: [sealing-key, bundle-key, oidc-machine-secret, database-password, dolt-app-password, db-ca]
+    secrets:
+      [sealing-key, bundle-key, oidc-machine-secret, database-password, dolt-app-password, db-ca]
     environment:
       QD_DB_HOST: ${QD_DB_HOST:?}
       QD_DB_PORT: ${QD_DB_PORT:-5432}
@@ -112,6 +121,7 @@ services:
         condition: service_healthy
 
   dolt:
+    logging: *logging
     image: ${IMAGE_DOLT:?set IMAGE_DOLT to a versioned image}
     restart: unless-stopped
     entrypoint: ["tini", "--", "/etc/qd/dolt/entrypoint.sh"]

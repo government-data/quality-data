@@ -1,7 +1,7 @@
 //! The advisors' chart rows of an evaluate (decision 0098, point 3): on a
 //! client dataset whose mapping marks its `advisor` field, the score, what
-//! to fix first and the timeline, over the run's findings and the previous
-//! cut's; on the advisors' dataset, the offices (its directory is read by
+//! to fix first, the timeline and the records to correct, over the run's
+//! findings and the previous cut's; on the advisors' dataset, the offices (its directory is read by
 //! a step of its own, `directory`, decision 0098 ruling 8). Nothing on any
 //! other.
 
@@ -41,10 +41,12 @@ pub(crate) fn advisors(
     let score = trino::advisor_score(run, mapping, run.run_id, findings)?;
     let fields = trino::advisor_fields(run, mapping, run.run_id, input.rules, now.relations())?;
     let timeline = trino::advisor_timeline(run, mapping)?;
+    let records = trino::advisor_records(run, silver, mapping, now.relations())?;
     for (t, body) in [
         ("chart_advisor_score", score),
         ("chart_advisor_fields", fields),
         ("chart_advisor_timeline", timeline),
+        (trino::ADVISOR_RECORDS, records),
     ] {
         if let Some(body) = body {
             steps.insert(t.into(), rows(t, body)?);

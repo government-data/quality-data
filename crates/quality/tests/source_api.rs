@@ -125,6 +125,7 @@ async fn fixture(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.cut_origins OWNER TO app",
         "GRANT SELECT ON quality.run_summary TO app",
+        "GRANT SELECT ON quality.job_bundles, quality.job_reports TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -366,12 +367,16 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
     assert_eq!(
         paths,
         [
+            "/quality/advisor-delegations",
+            "/quality/advisor-delegations/{id}/revoke",
             "/quality/advisor-offices",
+            "/quality/advisor-people",
             "/quality/campaign-advisors",
             "/quality/campaigns",
             "/quality/campaigns/{id}",
             "/quality/campaigns/{id}/approval",
             "/quality/campaigns/{id}/approve",
+            "/quality/campaigns/{id}/withdraw",
             "/quality/console",
             "/quality/console/{job}",
             "/quality/console/{job}/reveal",
@@ -383,6 +388,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/datasets/{dataset}/fields",
             "/quality/datasets/{dataset}/files/{file}",
             "/quality/datasets/{dataset}/history",
+            "/quality/datasets/{dataset}/load",
             "/quality/datasets/{dataset}/queues/slas",
             "/quality/datasets/{dataset}/rules",
             "/quality/datasets/{dataset}/split",

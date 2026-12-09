@@ -88,7 +88,7 @@ const GOLD_TARGET: &str = "gold";
 /// Trino, each over its dataset.
 fn users_of(kind: &str) -> &'static [TrinoUser] {
     match kind {
-        "evaluate" | "backfill" | "rule_test" | "retract" | "slas" => {
+        "evaluate" | "backfill" | "rule_test" | "retract" | "slas" | "campaign_progress" => {
             &[TrinoUser::Rules, TrinoUser::Report]
         }
         "prepare" | "maintain" => &[TrinoUser::Maint],

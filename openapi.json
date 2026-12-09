@@ -5,6 +5,145 @@
     "version": "1.4.0"
   },
   "paths": {
+    "/quality/advisor-delegations": {
+      "get": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "The delegations, newest first.",
+        "operationId": "quality_advisor_delegations",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "Delegates an advisor's code to a person until a day, audited.",
+        "operationId": "quality_delegate_advisor",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/advisor-delegations/{id}/revoke": {
+      "post": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "Revokes a delegation, audited.",
+        "operationId": "quality_revoke_delegation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quality/advisor-offices": {
       "get": {
         "tags": [
@@ -19,6 +158,33 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OfficesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/advisor-people": {
+      "get": {
+        "tags": [
+          "advisors"
+        ],
+        "summary": "Every person with their link, offices and live delegations, and the\nadvisors' directory.",
+        "operationId": "quality_advisor_people",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvisorPeople"
                 }
               }
             }
@@ -266,7 +432,7 @@
         "tags": [
           "campaigns"
         ],
-        "summary": "A draft deleted, audited.",
+        "summary": "A campaign deleted, audited: a draft by whoever edits its rules; a\nwithdrawn one (a test campaign, say) by whoever approves them, with all\nit kept and its numbers in gold (removed by a job per dataset); an\napproved one is refused until withdrawn (409 `not_withdrawn`).",
         "operationId": "quality_delete_campaign",
         "parameters": [
           {
@@ -403,6 +569,83 @@
             }
           },
           "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/campaigns/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "campaigns"
+        ],
+        "summary": "An approved campaign withdrawn by a steward, audited: it notifies no\nmore (its queued e-mails are not sent) and its progress is no longer\nwritten; the accounts it invited stay (other campaigns may notify them).",
+        "operationId": "quality_withdraw_campaign",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Withdrawal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignRefusal"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "",
             "content": {
               "application/json": {
@@ -3151,6 +3394,38 @@
           }
         }
       },
+      "AdvisorEntry": {
+        "type": "object",
+        "description": "An advisor of the directory.",
+        "required": [
+          "code",
+          "linked"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The people linked to it."
+          },
+          "office": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "AdvisorLinkOut": {
         "type": "object",
         "description": "A person's advisor link and the offices they supervise.",
@@ -3176,6 +3451,71 @@
           "source": {
             "type": "string",
             "description": "`email` (matched with the advisors' directory), `admin` (an\nadministrator's override) or `none`."
+          }
+        }
+      },
+      "AdvisorPeople": {
+        "type": "object",
+        "description": "Every person and the directory.",
+        "required": [
+          "people",
+          "advisors"
+        ],
+        "properties": {
+          "advisors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvisorEntry"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvisorPerson"
+            }
+          }
+        }
+      },
+      "AdvisorPerson": {
+        "type": "object",
+        "description": "A person as the administrators' page shows them.",
+        "required": [
+          "account",
+          "email",
+          "source",
+          "offices",
+          "delegated"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "advisor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The advisor code; none when unlinked."
+          },
+          "delegated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The codes delegated to them now."
+          },
+          "email": {
+            "type": "string"
+          },
+          "offices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "`email`, `admin` or `none`."
           }
         }
       },
@@ -3383,13 +3723,31 @@
               },
               "state": {
                 "type": "string",
-                "description": "`draft` or `approved`."
+                "description": "`draft`, `approved` or `withdrawn`."
               },
               "updated_at": {
                 "type": "string"
               },
               "updated_by": {
                 "type": "string"
+              },
+              "withdrawn_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "withdrawn_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "withdrawn_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -3398,7 +3756,7 @@
       },
       "CampaignRefusal": {
         "type": "object",
-        "description": "Why a request is refused: `forbidden`, `not_found`, `not_draft`,\n`name_taken`, `mail_unavailable`, or the field at fault (`name`,\n`datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).",
+        "description": "Why a request is refused: `forbidden`, `not_found`, `not_draft`,\n`not_approved`, `name_taken`, `mail_unavailable`, or the field at fault\n(`reason` withdrawing one) (`name`,\n`datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).",
         "required": [
           "error"
         ],
@@ -3718,6 +4076,13 @@
             "type": "string",
             "description": "`YYYY-MM-DD`."
           },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Failed: the engine's message of the statement that failed, as its\nrun reported it (Trino's words, on one line), when it gave one."
+          },
           "due_at": {
             "type": "string",
             "format": "date-time"
@@ -3971,6 +4336,115 @@
           "version": {
             "type": "string",
             "description": "The release that last declared it."
+          }
+        }
+      },
+      "Delegation": {
+        "type": "object",
+        "description": "A delegation.",
+        "required": [
+          "id",
+          "advisor",
+          "delegate",
+          "until",
+          "reason",
+          "created_by",
+          "created_at",
+          "state"
+        ],
+        "properties": {
+          "advisor": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "delegate": {
+            "type": "string",
+            "description": "The delegate's account."
+          },
+          "id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "description": "`live`, `ended` (its day passed) or `revoked`."
+          },
+          "until": {
+            "type": "string",
+            "description": "Its last day, `YYYY-MM-DD`, in the platform's time zone."
+          }
+        }
+      },
+      "DelegationBody": {
+        "type": "object",
+        "description": "A delegation to make.",
+        "required": [
+          "advisor",
+          "delegate",
+          "until",
+          "reason"
+        ],
+        "properties": {
+          "advisor": {
+            "type": "string"
+          },
+          "delegate": {
+            "type": "string",
+            "description": "The delegate's account."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, 1 to 500 characters."
+          },
+          "until": {
+            "type": "string",
+            "description": "Its last day, `YYYY-MM-DD`: today at the earliest, a year at most."
+          }
+        }
+      },
+      "DelegationRefusal": {
+        "type": "object",
+        "description": "Why it is refused: `forbidden`, `not_found`, `advisor` (not in the\ndirectory), `delegate` (no such person, or the advisor itself), `until`,\n`reason`, `exists` (that code is delegated to that person already) or\n`revoked`.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "DelegationsOut": {
+        "type": "object",
+        "description": "The delegations, newest first.",
+        "required": [
+          "delegations"
+        ],
+        "properties": {
+          "delegations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Delegation"
+            }
           }
         }
       },
@@ -4840,7 +5314,7 @@
       },
       "NotNotified": {
         "type": "object",
-        "description": "An advisor the campaign cannot notify, and why: `no_email`,\n`inactive` or `unknown` (a code the directory does not know).",
+        "description": "An advisor the campaign cannot notify, and why: `no_email`,\n`inactive`, `unknown` (a code the directory does not know) or\n`shared_email` (its directory e-mail is also another code's, and nobody\nis linked to it).",
         "required": [
           "advisor",
           "reason"
@@ -5997,6 +6471,19 @@
           "audit",
           "other"
         ]
+      },
+      "Withdrawal": {
+        "type": "object",
+        "description": "Why an approved campaign is withdrawn.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Said to whoever reads the campaign later; 1 to 500 characters."
+          }
+        }
       }
     }
   },

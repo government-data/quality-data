@@ -185,6 +185,36 @@ pub fn digest(
     }
 }
 
+/// A delegate's copy of `d` (decision 0098, the ruling of 2026-12-07): to
+/// `to`, saying whose numbers they are and until when, its button the
+/// dashboard (the delegate's account is not the advisor's: no activation).
+pub fn delegate_copy(
+    d: &Digest,
+    to: &str,
+    advisor: &str,
+    until: NaiveDate,
+    dashboard: String,
+) -> Digest {
+    let activation = tr("quality.campaign.activation", &[]);
+    let note = tr(
+        "quality.campaign.delegateCopy",
+        &[("advisor", advisor.to_string()), ("until", day(until))],
+    );
+    let mut paragraphs: Vec<String> = d
+        .paragraphs
+        .iter()
+        .filter(|p| **p != activation)
+        .cloned()
+        .collect();
+    paragraphs.insert(paragraphs.len().min(1), note);
+    Digest {
+        to: to.to_string(),
+        paragraphs,
+        button: (tr("quality.campaign.button.dashboard", &[]), dashboard),
+        ..d.clone()
+    }
+}
+
 /// Where the e-mail's button goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Link {

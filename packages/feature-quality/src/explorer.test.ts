@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DatasetOut, ListingView, RulesOut, RuleView } from "./api";
 import {
+  fromUnseen,
   columnsOf,
   databaseOf,
   filterSchemas,
@@ -287,9 +288,29 @@ describe("withDatasets", () => {
       {
         name: "public",
         tables: [
-          { schema: "public", name: "loans", columns: [], datasets: ["loans"], mark: "read" },
+          {
+            schema: "public",
+            name: "loans",
+            columns: [
+              { name: "ID", data_type: "" },
+              { name: "amount", data_type: "" },
+              { name: "branch_code", data_type: "" },
+            ],
+            datasets: ["loans"],
+            mark: "read",
+            unknown: true,
+          },
         ],
       },
+    ]);
+  });
+  it("marks no column of a table it cannot see gone: its fields' columns, untyped", () => {
+    const [schema] = withDatasets(sourceSchemas("core", unlisted, [loans]), "core", [loans]);
+    const { columns } = columnsOf(schema!.tables[0]!, loans, undefined);
+    expect(columns.map((c) => [c.name, c.mark, c.dataType])).toEqual([
+      ["ID", "read", ""],
+      ["amount", "read", ""],
+      ["branch_code", "read", ""],
     ]);
   });
   it("leaves a listed dataset where the listing has it, and others' datasets out", () => {
@@ -375,5 +396,15 @@ describe("a server's databases (decision 0108)", () => {
       { name: "DMBdAgencias", opened: true },
       { name: "DMContable", opened: false },
     ]);
+  });
+});
+
+describe("fromUnseen", () => {
+  it("keeps the datasets of a source the person may not open, not the lake's own", () => {
+    const own = { ...loans, name: "own", from: undefined };
+    const other = { ...loans, name: "other", from: { source: "dw", table: "t" } };
+    expect(fromUnseen([loans, own, other], ["core"]).map((d) => d.name)).toEqual(["other"]);
+    expect(fromUnseen([loans, own, other], ["core", "dw"])).toEqual([]);
+    expect(fromUnseen([loans], []).map((d) => d.name)).toEqual(["loans"]);
   });
 });

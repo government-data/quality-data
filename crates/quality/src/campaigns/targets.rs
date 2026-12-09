@@ -4,8 +4,11 @@
 //! code (by e-mail or an administrator's override, ruling 1) at that
 //! person's account address; an advisor nobody is linked to, at its
 //! directory e-mail (where ruling 7 invites an account). The others are
-//! listed as not notified with why: no e-mail, inactive, or a code the
-//! directory does not know. Never silently left out.
+//! listed as not notified with why: no e-mail, inactive, a code the
+//! directory does not know, or an e-mail the directory gives to several
+//! codes (nobody is linked by it, so its person would open an empty
+//! dashboard: the directory has to say whose it is, or an administrator
+//! links the person). Never silently left out.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -22,6 +25,9 @@ pub enum Unreachable {
     Inactive,
     /// The directory does not know the code.
     Unknown,
+    /// Nobody is linked to it and its directory e-mail is also another
+    /// code's: no person can be linked by it.
+    SharedEmail,
 }
 
 impl Unreachable {
@@ -30,6 +36,7 @@ impl Unreachable {
             Self::NoEmail => "no_email",
             Self::Inactive => "inactive",
             Self::Unknown => "unknown",
+            Self::SharedEmail => "shared_email",
         }
     }
 }
@@ -53,10 +60,16 @@ pub struct Target {
 /// The directory's row: code, e-mail, office, state.
 type Row = (String, Option<String>, Option<String>, Option<bool>);
 
+/// An e-mail as the directory and the links compare it.
+fn normal(email: &str) -> String {
+    email.trim().to_lowercase()
+}
+
 fn reach(
     email: Option<String>,
     active: Option<bool>,
     linked: Option<&String>,
+    shared: &BTreeSet<String>,
 ) -> Result<Reach, Unreachable> {
     if active == Some(false) {
         return Err(Unreachable::Inactive);
@@ -64,11 +77,29 @@ fn reach(
     if let Some(account) = linked {
         return Ok(Reach::Linked(account.clone()));
     }
-    email
-        .map(|e| e.trim().to_lowercase())
+    let email = email
+        .map(|e| normal(&e))
         .filter(|e| !e.is_empty())
-        .map(Reach::Directory)
-        .ok_or(Unreachable::NoEmail)
+        .ok_or(Unreachable::NoEmail)?;
+    if shared.contains(&email) {
+        return Err(Unreachable::SharedEmail);
+    }
+    Ok(Reach::Directory(email))
+}
+
+/// The e-mails the directory gives to more than one code, as compared.
+fn shared_emails(rows: &[Row]) -> BTreeSet<String> {
+    let mut codes: BTreeMap<String, usize> = BTreeMap::new();
+    for e in rows.iter().filter_map(|r| r.1.as_deref()).map(normal) {
+        if !e.is_empty() {
+            *codes.entry(e).or_default() += 1;
+        }
+    }
+    codes
+        .into_iter()
+        .filter(|(_, n)| *n > 1)
+        .map(|(e, _)| e)
+        .collect()
 }
 
 /// The targets of `scope` among the directory's `rows`, by code, each
@@ -78,9 +109,10 @@ pub fn select(
     rows: Vec<Row>,
     linked: &BTreeMap<String, String>,
 ) -> Vec<Target> {
+    let shared = shared_emails(&rows);
     let by_code: BTreeMap<String, Row> = rows.into_iter().map(|r| (r.0.clone(), r)).collect();
     let row = |(code, email, _, active): Row| Target {
-        reach: reach(email, active, linked.get(&code)),
+        reach: reach(email, active, linked.get(&code), &shared),
         advisor: code,
     };
     match scope {
@@ -187,6 +219,45 @@ mod tests {
         assert_eq!(list[0].reach, Ok(Reach::Directory("d@example.com".into())));
         assert_eq!(list[1].reach, Err(Unreachable::Unknown));
         assert_eq!(Unreachable::Unknown.as_str(), "unknown");
+    }
+
+    #[test]
+    fn an_e_mail_of_several_codes_reaches_nobody_until_a_person_is_linked() {
+        let r = |c: &str, e: &str| {
+            (
+                c.to_string(),
+                Some(e.to_string()),
+                Some("101".to_string()),
+                Some(true),
+            )
+        };
+        let rows = vec![
+            r("6001", "Same@example.com "),
+            r("6002", "same@example.com"),
+            r("6003", "own@example.com"),
+        ];
+        let none = BTreeMap::new();
+        let reach: Vec<_> = select(&AdvisorScope::All, rows.clone(), &none)
+            .into_iter()
+            .map(|t| t.reach)
+            .collect();
+        assert_eq!(
+            reach,
+            [
+                Err(Unreachable::SharedEmail),
+                Err(Unreachable::SharedEmail),
+                Ok(Reach::Directory("own@example.com".into())),
+            ]
+        );
+        // An administrator linked a person to one of them: reached there.
+        let linked: BTreeMap<String, String> = [("6002".to_string(), "acc-9".to_string())].into();
+        let reach: Vec<_> = select(&AdvisorScope::All, rows, &linked)
+            .into_iter()
+            .map(|t| t.reach)
+            .collect();
+        assert_eq!(reach[0], Err(Unreachable::SharedEmail));
+        assert_eq!(reach[1], Ok(Reach::Linked("acc-9".into())));
+        assert_eq!(Unreachable::SharedEmail.as_str(), "shared_email");
     }
 
     #[test]

@@ -223,6 +223,9 @@ impl CampaignMail for CoreMail {
         {
             Ok(_) => Ok(()),
             Err(CoreError::Answered(409, _)) => Err(MailFailure::Unavailable),
+            Err(CoreError::Answered(422, why)) if why == "address_not_ascii" => {
+                Err(MailFailure::NotAscii)
+            }
             Err(CoreError::Answered(422, _)) => Err(MailFailure::Rejected),
             // The answer may name the address: not logged.
             Err(_) => Err(MailFailure::Failed),

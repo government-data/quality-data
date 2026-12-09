@@ -223,6 +223,10 @@ permissions:
       description:
         en: "View every advisor"
         es: "Ver todos los asesores"
+    - name: quality:LinkAdvisors
+      description:
+        en: "Link people to advisor codes and offices"
+        es: "Vincular personas a códigos de asesor y oficinas"
   policies:
     - name: quality:Admin
       description:
@@ -250,6 +254,7 @@ permissions:
         - quality:ViewOwnAdvisor
         - quality:ViewOfficeAdvisors
         - quality:ViewAllAdvisors
+        - quality:LinkAdvisors
     - name: quality:Steward
       description:
         en: "Whoever owns the rules and pipelines: every quality action except seeing personal data."

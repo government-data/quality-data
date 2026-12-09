@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/quality/advisor-delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The delegations, newest first. */
+        get: operations["quality_advisor_delegations"];
+        put?: never;
+        /** Delegates an advisor's code to a person until a day, audited. */
+        post: operations["quality_delegate_advisor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/advisor-delegations/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes a delegation, audited. */
+        post: operations["quality_revoke_delegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/advisor-offices": {
         parameters: {
             query?: never;
@@ -13,6 +48,26 @@ export interface paths {
         };
         /** The offices of the advisors' directory, to assign. */
         get: operations["quality_advisor_offices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/advisor-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every person with their link, offices and live delegations, and the
+         *     advisors' directory.
+         */
+        get: operations["quality_advisor_people"];
         put?: never;
         post?: never;
         delete?: never;
@@ -79,7 +134,12 @@ export interface paths {
          */
         put: operations["quality_update_campaign"];
         post?: never;
-        /** A draft deleted, audited. */
+        /**
+         * A campaign deleted, audited: a draft by whoever edits its rules; a
+         *     withdrawn one (a test campaign, say) by whoever approves them, with all
+         *     it kept and its numbers in gold (removed by a job per dataset); an
+         *     approved one is refused until withdrawn (409 `not_withdrawn`).
+         */
         delete: operations["quality_delete_campaign"];
         options?: never;
         head?: never;
@@ -121,6 +181,27 @@ export interface paths {
          *     without outgoing mail: a campaign notifies by e-mail.
          */
         post: operations["quality_approve_campaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/campaigns/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An approved campaign withdrawn by a steward, audited: it notifies no
+         *     more (its queued e-mails are not sent) and its progress is no longer
+         *     written; the accounts it invited stay (other campaigns may notify them).
+         */
+        post: operations["quality_withdraw_campaign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -967,6 +1048,14 @@ export interface components {
         AdvisorBody: {
             advisor?: string | null;
         };
+        /** @description An advisor of the directory. */
+        AdvisorEntry: {
+            active?: boolean | null;
+            code: string;
+            /** @description The people linked to it. */
+            linked: string[];
+            office?: string | null;
+        };
         /** @description A person's advisor link and the offices they supervise. */
         AdvisorLinkOut: {
             /** @description The advisor code; none when unlinked. */
@@ -977,6 +1066,23 @@ export interface components {
              * @description `email` (matched with the advisors' directory), `admin` (an
              *     administrator's override) or `none`.
              */
+            source: string;
+        };
+        /** @description Every person and the directory. */
+        AdvisorPeople: {
+            advisors: components["schemas"]["AdvisorEntry"][];
+            people: components["schemas"]["AdvisorPerson"][];
+        };
+        /** @description A person as the administrators' page shows them. */
+        AdvisorPerson: {
+            account: string;
+            /** @description The advisor code; none when unlinked. */
+            advisor?: string | null;
+            /** @description The codes delegated to them now. */
+            delegated: string[];
+            email: string;
+            offices: string[];
+            /** @description `email`, `admin` or `none`. */
             source: string;
         };
         /** @description Which advisors it targets: all, those of one office, or a list of codes. */
@@ -1044,14 +1150,18 @@ export interface components {
             created_at: string;
             created_by: string;
             id: string;
-            /** @description `draft` or `approved`. */
+            /** @description `draft`, `approved` or `withdrawn`. */
             state: string;
             updated_at: string;
             updated_by: string;
+            withdrawn_at?: string | null;
+            withdrawn_by?: string | null;
+            withdrawn_reason?: string | null;
         };
         /**
          * @description Why a request is refused: `forbidden`, `not_found`, `not_draft`,
-         *     `name_taken`, `mail_unavailable`, or the field at fault (`name`,
+         *     `not_approved`, `name_taken`, `mail_unavailable`, or the field at fault
+         *     (`reason` withdrawing one) (`name`,
          *     `datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).
          */
         CampaignRefusal: {
@@ -1177,6 +1287,11 @@ export interface components {
         CutOut: {
             /** @description `YYYY-MM-DD`. */
             cut: string;
+            /**
+             * @description Failed: the engine's message of the statement that failed, as its
+             *     run reported it (Trino's words, on one line), when it gave one.
+             */
+            detail?: string | null;
             /** Format: date-time */
             due_at: string;
             error?: string | null;
@@ -1288,6 +1403,45 @@ export interface components {
             name: string;
             /** @description The release that last declared it. */
             version: string;
+        };
+        /** @description A delegation. */
+        Delegation: {
+            advisor: string;
+            created_at: string;
+            created_by: string;
+            /** @description The delegate's account. */
+            delegate: string;
+            id: string;
+            reason: string;
+            revoked_at?: string | null;
+            revoked_by?: string | null;
+            /** @description `live`, `ended` (its day passed) or `revoked`. */
+            state: string;
+            /** @description Its last day, `YYYY-MM-DD`, in the platform's time zone. */
+            until: string;
+        };
+        /** @description A delegation to make. */
+        DelegationBody: {
+            advisor: string;
+            /** @description The delegate's account. */
+            delegate: string;
+            /** @description Why, 1 to 500 characters. */
+            reason: string;
+            /** @description Its last day, `YYYY-MM-DD`: today at the earliest, a year at most. */
+            until: string;
+        };
+        /**
+         * @description Why it is refused: `forbidden`, `not_found`, `advisor` (not in the
+         *     directory), `delegate` (no such person, or the advisor itself), `until`,
+         *     `reason`, `exists` (that code is delegated to that person already) or
+         *     `revoked`.
+         */
+        DelegationRefusal: {
+            error: string;
+        };
+        /** @description The delegations, newest first. */
+        DelegationsOut: {
+            delegations: components["schemas"]["Delegation"][];
         };
         /** @description The notifications' count by state, every send together. */
         Deliveries: {
@@ -1587,7 +1741,9 @@ export interface components {
         };
         /**
          * @description An advisor the campaign cannot notify, and why: `no_email`,
-         *     `inactive` or `unknown` (a code the directory does not know).
+         *     `inactive`, `unknown` (a code the directory does not know) or
+         *     `shared_email` (its directory e-mail is also another code's, and nobody
+         *     is linked to it).
          */
         NotNotified: {
             advisor: string;
@@ -2040,6 +2196,11 @@ export interface components {
          * @enum {string}
          */
         ViewPurpose: "quality_review" | "rule_writing" | "remediation" | "client_request" | "audit" | "other";
+        /** @description Why an approved campaign is withdrawn. */
+        Withdrawal: {
+            /** @description Said to whoever reads the campaign later; 1 to 500 characters. */
+            reason: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -2049,6 +2210,137 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    quality_advisor_delegations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_delegate_advisor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelegationBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+        };
+    };
+    quality_revoke_delegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+        };
+    };
     quality_advisor_offices: {
         parameters: {
             query?: never;
@@ -2064,6 +2356,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfficesOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_advisor_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisorPeople"];
                 };
             };
             401: {
@@ -2423,6 +2746,67 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+        };
+    };
+    quality_withdraw_campaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Withdrawal"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignView"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignRefusal"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

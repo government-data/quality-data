@@ -32,6 +32,8 @@ pub const ON_DEMAND: &[&str] = &[
     "entity_key",
     // A dataset's SLAs saved (decision 0089, point 2.2).
     crate::sla_api::JOB_KIND,
+    // A campaign's numbers at a cut already evaluated (decision 0098).
+    crate::campaigns::progress::JOB_KIND,
 ];
 
 /// The most jobs handed over in one round.
@@ -120,30 +122,93 @@ async fn catalog_first(
         .map(|w| crate::source_catalog::setup_step(source, &w.fingerprint)))
 }
 
-/// The cuts a person opened, whose extraction is still queued within its
-/// hour: each starts its chain (keyed by its extraction job), once.
+/// A cut a person opened reads its source as saved now: its chain starts
+/// with the `catalog` setup of the catalog its mapping reads (the source's,
+/// or another database's), which the orchestrator skips while that catalog
+/// is the one it last made. Without it, a cut run right after its source
+/// was changed read the old server, as the listing that remakes the catalog
+/// ran beside it.
+async fn catalog_of_cut(pool: &PgPool, mapping: &Mapping) -> Result<Option<Step>, sqlx::Error> {
+    let Some(from) = mapping.from.as_ref() else {
+        return Ok(None);
+    };
+    let source = &from.value.source;
+    let Some(key) =
+        crate::source_catalog::key_of(pool, source, from.value.database(), false).await?
+    else {
+        return Ok(None);
+    };
+    Ok(crate::source_catalog::wanted(pool, &key)
+        .await?
+        .map(|w| crate::source_catalog::setup_step(&key, &w.fingerprint)))
+}
+
+/// What a cut a person opened waits for before its chain starts, if
+/// anything: gold not installed yet (a fresh install whose lake is still
+/// joining), its catalog's listing under way (the source was just saved:
+/// its prepare would read the listing before it), or the day's cut of a
+/// dataset its rules read ([`crate::cut_order`]). Asked again on every
+/// round, up to [`crate::cut_order::LONGEST_WAIT_HOURS`]: then the chain
+/// starts anyway, and its prepare or evaluate says why if it is still not
+/// ready.
+async fn waits_for(
+    pool: &PgPool,
+    catalog: &dyn Catalog,
+    dataset: &str,
+    mapping: &Mapping,
+    snapshot: &crate::catalog::CatalogSnapshot,
+    cut: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    if !crate::gold_install::installed(pool).await? {
+        return Ok(Some("gold's install".to_owned()));
+    }
+    if let Some(from) = mapping.from.as_ref() {
+        let key =
+            crate::source_catalog::key_of(pool, &from.value.source, from.value.database(), false)
+                .await?;
+        if let Some(key) = key {
+            if crate::job_inputs::listing_under_way(pool, &key).await? {
+                return Ok(Some(format!("the listing of {key}")));
+            }
+        }
+    }
+    let Ok(day) = cut.parse() else {
+        return Ok(None);
+    };
+    Ok(
+        crate::cut_order::waits_for(pool, catalog, dataset, snapshot, day, chrono::Utc::now())
+            .await?
+            .map(|other| format!("the cut of {other}")),
+    )
+}
+
+/// The cuts a person opened, whose extraction is still queued (within
+/// its hour, past what it may wait for): each starts its chain (keyed by its extraction job), once, when
+/// nothing it reads is still being made ([`waits_for`]).
 async fn opened_cuts(
     pool: &PgPool,
     chains: &dyn Chains,
     catalog: &dyn Catalog,
 ) -> Result<u32, sqlx::Error> {
-    let cuts: Vec<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT j.id, c.dataset, c.cut::text FROM quality.cuts c
+    let cuts: Vec<(Uuid, String, String, bool)> = sqlx::query_as(
+        "SELECT j.id, c.dataset, c.cut::text,
+                j.created_at > now() - make_interval(hours => $2) FROM quality.cuts c
            JOIN quality.jobs j ON j.id = c.extract_job
           WHERE c.schedule_id IS NULL AND c.state = 'extracting'
             AND j.kind = 'extract' AND j.state = 'queued'
-            AND j.created_at > now() - interval '1 hour'
+            AND j.created_at > now() - make_interval(hours => $2 + 1)
             AND NOT EXISTS (SELECT 1 FROM quality.chain_starts s WHERE s.job = j.id)
           ORDER BY j.created_at LIMIT $1",
     )
     .bind(ROUND)
+    .bind(i32::try_from(crate::cut_order::LONGEST_WAIT_HOURS).unwrap_or(6))
     .fetch_all(pool)
     .await?;
     let mut started = 0;
-    for (job, dataset, cut) in cuts {
-        let (mapping, domains) = match catalog.snapshot(&dataset).await {
+    for (job, dataset, cut, may_wait) in cuts {
+        let (mapping, domains, snapshot) = match catalog.snapshot(&dataset).await {
             Ok(Some(s)) => match Mapping::parse(&s.mapping) {
-                Ok(m) => (m, crate::job_inputs::checks_domains(&s)),
+                Ok(m) => (m, crate::job_inputs::checks_domains(&s), s),
                 Err(_) => {
                     tracing::warn!(job = %job, dataset, "its cut's mapping does not parse");
                     continue;
@@ -158,7 +223,17 @@ async fn opened_cuts(
                 continue;
             }
         };
-        let steps = cut_steps(&dataset, &cut, &mapping, domains);
+        if may_wait {
+            if let Some(why) = waits_for(pool, catalog, &dataset, &mapping, &snapshot, &cut).await?
+            {
+                tracing::debug!(job = %job, dataset, why, "its cut waits");
+                continue;
+            }
+        }
+        let mut steps = cut_steps(&dataset, &cut, &mapping, domains);
+        if let Some(setup) = catalog_of_cut(pool, &mapping).await? {
+            steps.insert(0, setup);
+        }
         started += u32::from(keep(pool, chains, job, "extract", &steps).await?);
     }
     Ok(started)

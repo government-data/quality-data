@@ -515,6 +515,10 @@ fn the_measures_rows_are_written_before_the_flip() {
     assert!(rows.sql.contains("CASE WHEN u.n_active = 0 THEN NULL"));
 }
 
+fn plain_ids_have(id: &str) -> bool {
+    ids(&bundle(Some("2026-09-30")).unwrap()).contains(&id)
+}
+
 #[test]
 fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
     let plain = ids(&bundle(Some("2026-09-30")).unwrap())
@@ -549,7 +553,19 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
     assert!(at("finding_groups") < at("chart_advisor_score"));
     assert!(at("chart_advisor_score") < at("chart_advisor_fields"));
     assert!(at("chart_advisor_fields") < at("chart_advisor_timeline"));
-    assert!(at("chart_advisor_timeline") < at("scratch_end"));
+    assert!(at("chart_advisor_timeline") < at("chart_advisor_records"));
+    assert!(at("chart_advisor_records") < at("scratch_end"));
+    // The records of earlier cuts go after the flip: the newest cut's only.
+    assert!(at("flip") < at("earlier_chart_advisor_records"));
+    let records = &b.statements[at("chart_advisor_records")];
+    assert!(
+        records.sql.contains("loans_silver"),
+        "read from the cut's silver"
+    );
+    assert!(
+        !plain_ids_have("earlier_chart_advisor_records"),
+        "no advisor, no records to replace"
+    );
     assert!(
         !ids.contains(&"chart_advisor_offices"),
         "not the advisors' dataset"

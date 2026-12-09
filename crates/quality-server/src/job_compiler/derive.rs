@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use quality::bundle::Bundle;
 use quality::bundle_api::{CompileRefused, JobRequest};
-use quality::job_inputs::{accepted_load, source_columns};
+use quality::job_inputs::{accepted_load, as_in_bronze, bronze_columns, source_columns};
 use quality_jobs::{DeriveInput, Job};
 
 use super::{facts, lake, refused, TrinoJobs};
@@ -28,9 +28,9 @@ impl TrinoJobs {
             .await
             .map_err(facts)?
             .ok_or(CompileRefused("no_load"))?;
-        let bronze_types: BTreeMap<String, String> = source_columns(&self.pool, &mapping)
-            .await
-            .map_err(facts)?
+        let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
+        let bronze = bronze_columns(&self.pool, dataset).await.map_err(facts)?;
+        let bronze_types: BTreeMap<String, String> = as_in_bronze(listed, &bronze)
             .into_iter()
             .map(|(n, t)| (n, quality_rules_trino::bronze_type(&t).0))
             .collect();

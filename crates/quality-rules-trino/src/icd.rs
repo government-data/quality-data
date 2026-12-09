@@ -176,7 +176,7 @@ pub(crate) fn key(mapping: &Mapping, names: &[&String]) -> Result<String, Error>
 }
 
 /// A key's keyed hash, lower-case hex, by the key read in the engine.
-fn hashed(k: &str) -> String {
+pub(crate) fn hashed(k: &str) -> String {
     format!("lower(to_hex(hmac_sha256(to_utf8({k}), h.\"key\")))")
 }
 

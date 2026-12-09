@@ -3,6 +3,7 @@
 //! a job runner submits. Pure: the server gathers the input (PostgreSQL,
 //! the catalog, the sequence) and signs what this returns.
 
+mod campaign_progress;
 mod catalog;
 mod console;
 mod derive;
@@ -26,6 +27,7 @@ mod steps;
 mod tables;
 mod test_rule;
 
+pub use campaign_progress::{campaign_progress, forget_campaign, CampaignProgressInput};
 pub use catalog::{catalog, CatalogInput};
 pub use console::console;
 pub use derive::{derive, DeriveInput};

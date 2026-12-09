@@ -1,6 +1,7 @@
 //! A person's advisor link and supervised offices, for administrators
 //! (decision 0098, rulings 1 and 4), in the module's `user_router`, behind
-//! `admin:ManageUsers` asked of the request's [`Caller`]:
+//! `admin:ManageUsers` (the core's) or `quality:LinkAdvisors` asked of the
+//! request's [`Caller`]:
 //!
 //! - `GET /quality/people/{account}/advisor`: the link, where it comes
 //!   from (`email`, `admin` or `none`) and the offices it supervises;
@@ -12,7 +13,10 @@
 //!   knows, to choose from.
 //!
 //! Each change is audited before it holds, by the person's link or offices
-//! (`person/<account>/advisor`, `…/offices`), never a code or an office.
+//! (`person/<account>/advisor`, `…/offices`), never a code or an office, as
+//! `quality:LinkAdvisors`: the core keeps in its chain only a module's own
+//! actions, so the audit of an `admin:ManageUsers` caller was refused and
+//! every change answered 500.
 
 use std::sync::Arc;
 
@@ -28,6 +32,8 @@ use utoipa::{OpenApi, ToSchema};
 use crate::advisor_links::{link, Linker};
 
 pub const MANAGE: &str = "admin:ManageUsers";
+/// The module's own action for the same, and the one audited.
+pub const LINK: &str = "quality:LinkAdvisors";
 /// The longest advisor code or office, in characters.
 const MAX_NAME: usize = 64;
 /// The most offices one supervisor holds.
@@ -127,7 +133,7 @@ pub fn checked_offices(raw: &[String]) -> Option<Vec<String>> {
 
 /// The caller may manage people, and `account` is one.
 async fn allowed(linker: &Linker, caller: &Caller, account: &str) -> Result<(), Refused> {
-    if !caller.can(MANAGE, "*") {
+    if !caller.can(MANAGE, "*") && !caller.can(LINK, "*") {
         return Err(FORBIDDEN);
     }
     match linker.email_of(account).await {
@@ -161,7 +167,7 @@ async fn out(linker: &Linker, account: &str) -> Result<AdvisorLinkOut, Refused> 
 async fn audited(caller: &Caller, resource: String) -> Result<(), Refused> {
     caller
         .audit(AuditEntry {
-            action: MANAGE,
+            action: LINK,
             resource,
             change: Change::Changed,
         })
@@ -281,7 +287,7 @@ async fn offices(
     State(linker): State<Arc<Linker>>,
     Extension(caller): Extension<Caller>,
 ) -> Result<Json<OfficesOut>, Refused> {
-    if !caller.can(MANAGE, "*") {
+    if !caller.can(MANAGE, "*") && !caller.can(LINK, "*") {
         return Err(FORBIDDEN);
     }
     let offices: Vec<String> = sqlx::query_scalar(

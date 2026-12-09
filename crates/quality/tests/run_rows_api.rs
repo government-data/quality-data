@@ -3,6 +3,7 @@
 //! read of the run's pinned bundle, within its columns and rows, before
 //! the run reports, and never through the report. Synthetic values only.
 
+use chrono::Timelike;
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -970,4 +971,143 @@ impl quality::job_sources::IssueLog for Issued {
         kept.push((format!("{kind} {machine}"), resource.to_owned()));
         Ok(())
     }
+}
+
+/// `loans`, whose rules read `offices`, and `offices`.
+struct Ordered;
+
+#[async_trait::async_trait]
+impl quality::catalog::Catalog for Ordered {
+    async fn snapshot(
+        &self,
+        dataset: &str,
+    ) -> Result<Option<quality::catalog::CatalogSnapshot>, String> {
+        let mapping = |d: &str| {
+            format!("dataset: {d}\nsource: {d}\nfields:\n  Code: {{ column: code, type: text }}\n")
+        };
+        let rules = match dataset {
+            "loans" => {
+                "dataset: loans\nreferences:\n  o: { dataset: offices, key: Code }\nrules: []\n"
+            }
+            "offices" => "dataset: offices\nrules: []\n",
+            _ => return Ok(None),
+        };
+        Ok(Some(quality::catalog::CatalogSnapshot {
+            commit: "c1".into(),
+            mapping: mapping(dataset),
+            rules: vec![quality::catalog::RulesSource {
+                file: "r.yaml".into(),
+                yaml: rules.into(),
+            }],
+            others: vec![quality::catalog::DatasetMapping {
+                dataset: "offices".into(),
+                yaml: mapping("offices"),
+            }],
+        }))
+    }
+    async fn mappings(&self) -> Result<Vec<quality::catalog::DatasetMapping>, String> {
+        Ok(vec![])
+    }
+}
+
+/// The order the rules declare (`references:`): a fire of a cut whose rules
+/// read `offices` is not answered (425, asked again) while `offices`' cut of
+/// the day is still to come or has no silver; then it runs.
+#[tokio::test]
+async fn a_fire_waits_for_the_cut_its_rules_read() {
+    let b = bundle("evaluate");
+    let (db, app, router) = fixture_with(&b, None, Some(Arc::new(Ordered))).await;
+    for sql in [
+        "ALTER TABLE quality.schedules OWNER TO app",
+        "ALTER TABLE quality.schedule_fires OWNER TO app",
+        "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.jobs OWNER TO app",
+        "ALTER TABLE quality.job_bundles OWNER TO app",
+        "ALTER TABLE quality.job_reports OWNER TO app",
+    ] {
+        sqlx::query(sql).execute(&db.pool).await.unwrap();
+    }
+    let schedule = |dataset: &'static str| {
+        sqlx::query_scalar::<_, uuid::Uuid>(
+            "INSERT INTO quality.schedules (cron, timezone, fires, dataset, rerun)
+             VALUES ('* * * * *', 'UTC', 'cut', $1, 'block') RETURNING id",
+        )
+        .bind(dataset)
+        .fetch_one(&app)
+    };
+    let loans = schedule("loans").await.unwrap();
+    schedule("offices").await.unwrap();
+    let now = chrono::Utc::now();
+    let at = now
+        .date_naive()
+        .and_hms_opt(now.time().hour(), now.time().minute(), 0)
+        .unwrap()
+        .and_utc()
+        .to_rfc3339();
+    let today = now.date_naive();
+    let fire = || {
+        Request::post(format!("/internal/quality/v1/schedules/{loans}/fires"))
+            .header("content-type", "application/json")
+            .header("authorization", "Bearer token-orchestrator")
+            .body(Body::from(json!({ "fire_at": at }).to_string()))
+            .unwrap()
+    };
+    let status = |r: &Router| {
+        let r = r.clone();
+        let req = fire();
+        async move { r.oneshot(req).await.unwrap().status() }
+    };
+    let early = router.clone().oneshot(fire()).await.unwrap();
+    assert_eq!(early.status(), StatusCode::TOO_EARLY);
+    let body = axum::body::to_bytes(early.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert!(
+        String::from_utf8_lossy(&body).contains("waits_for_gold"),
+        "gold is not installed"
+    );
+    sqlx::query(
+        "INSERT INTO quality.jobs (kind, parameters, state) VALUES ('install', '{}', 'done')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    assert_eq!(
+        status(&router).await,
+        StatusCode::TOO_EARLY,
+        "offices fired today, no cut yet"
+    );
+    sqlx::query(
+        "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
+         VALUES ('offices', $1, gen_random_uuid(), now())",
+    )
+    .bind(today)
+    .execute(&app)
+    .await
+    .unwrap();
+    assert_eq!(
+        status(&router).await,
+        StatusCode::TOO_EARLY,
+        "offices' cut has no silver"
+    );
+    sqlx::query(
+        "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
+         VALUES ('r-derive', 'derive', 'offices', $1, 'd', 'b', 'runner')",
+    )
+    .bind(today)
+    .execute(&app)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO quality.job_reports (run, state, report, reported_by)
+         VALUES ('r-derive', 'done', '{}', 'runner')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    assert_eq!(
+        status(&router).await,
+        StatusCode::OK,
+        "offices' silver is there"
+    );
 }

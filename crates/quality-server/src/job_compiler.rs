@@ -19,7 +19,8 @@ use quality::bundle::Bundle;
 use quality::bundle_api::{CompileRefused, JobCompiler, JobRequest};
 use quality::catalog::Catalog;
 use quality::job_inputs::{
-    backfill_facts, dataset_slas, evaluate_facts, next_run_seq, source_columns, FactsError,
+    as_in_bronze, backfill_facts, bronze_columns, dataset_slas, evaluate_facts, next_run_seq,
+    source_columns, FactsError,
 };
 use quality::manifest::ManifestStore;
 use quality::mapping::Mapping;
@@ -145,6 +146,13 @@ impl JobCompiler for TrinoJobs {
             run_seq: None,
             catalog_commit: None,
         };
+        if quality::gold_install::NEEDS_GOLD.contains(&job.kind.as_str())
+            && !quality::gold_install::installed(&self.pool)
+                .await
+                .map_err(database)?
+        {
+            return Err(CompileRefused("gold_not_installed"));
+        }
         match job.kind.as_str() {
             "retract" => {
                 if j.cut.is_some() {
@@ -170,6 +178,7 @@ impl JobCompiler for TrinoJobs {
                     .collect();
                 quality_jobs::slas(&j, &SlasInput { slas }).map_err(refused)
             }
+            quality::campaigns::progress::JOB_KIND => self.campaign_progress(j, job).await,
             "evaluate" => self.evaluate(j, job).await,
             "backfill" => self.backfill(j, job).await,
             "prepare" => self.prepare(j).await,
@@ -349,6 +358,10 @@ impl TrinoJobs {
         let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
         let (mapping, commit) = self.mapping(dataset).await?;
         let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
+        // Cast to the types bronze has: a source column whose type changed
+        // since bronze was made is read as bronze keeps it.
+        let bronze = bronze_columns(&self.pool, dataset).await.map_err(facts)?;
+        let listed = as_in_bronze(listed, &bronze);
         let all_listed = listed.clone();
         let columns = columns::mapped(&mapping, listed);
         let from = mapping
@@ -619,6 +632,48 @@ impl TrinoJobs {
             source_columns: &columns,
         };
         quality_jobs::prepare(&j, &input).map_err(refused)
+    }
+
+    /// A campaign's numbers at a cut already evaluated (decision 0098,
+    /// point 8): the campaigns running today, over the cut's current run.
+    async fn campaign_progress(
+        &self,
+        j: Job<'_>,
+        job: &JobRequest,
+    ) -> Result<Bundle, CompileRefused> {
+        // A deleted campaign's rows of gold removed (its job names it).
+        if let Some(campaign) = quality::campaigns::progress::forgotten(&self.pool, j.run)
+            .await
+            .map_err(database)?
+        {
+            return quality_jobs::forget_campaign(&j, &campaign).map_err(refused);
+        }
+        let (Some(dataset), Some(cut)) = (j.dataset, job.cut) else {
+            return Err(CompileRefused("job_incomplete"));
+        };
+        let catalog = self
+            .catalog
+            .as_deref()
+            .ok_or(CompileRefused("catalog_not_configured"))?;
+        let (commit, mapping, rules, evaluated) =
+            quality::job_inputs::progress_facts(&self.pool, catalog, dataset, cut)
+                .await
+                .map_err(facts)?;
+        let campaigns = campaigns::scopes(&self.pool, dataset, &rules, chrono::Utc::now())
+            .await
+            .map_err(database)?;
+        let run_seq = next_run_seq(&self.pool).await.map_err(database)?;
+        let j = Job {
+            run_seq: Some(run_seq),
+            catalog_commit: Some(&commit),
+            ..j
+        };
+        let input = quality_jobs::CampaignProgressInput {
+            mapping: &mapping,
+            evaluated: &evaluated,
+            campaigns: &campaigns,
+        };
+        quality_jobs::campaign_progress(&j, &input).map_err(refused)
     }
 
     /// An evaluate from the catalog's `main` now, with a new `run_seq`.

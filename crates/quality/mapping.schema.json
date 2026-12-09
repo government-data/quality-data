@@ -177,6 +177,21 @@
           "description": "On the advisors' dataset (decision 0098): the advisor's e-mail,\nwhich links a person to their advisor code. One field, text.",
           "type": "string",
           "const": "advisor_email"
+        },
+        {
+          "description": "Who a record is, for whoever corrects it (the ruling of 2026-12-08\non decision 0098): the kind of the holder's identity document. One\nfield. Shown, with the other two, only in the advisors' records to\ncorrect, to those who read the advisor's rows.",
+          "type": "string",
+          "const": "document_type"
+        },
+        {
+          "description": "The number of the holder's identity document. One field.",
+          "type": "string",
+          "const": "document_number"
+        },
+        {
+          "description": "The holder's name: one field, or several (given names, surnames)\njoined by a space in the order the mapping writes them.",
+          "type": "string",
+          "const": "display_name"
         }
       ]
     },

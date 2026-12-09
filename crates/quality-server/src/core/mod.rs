@@ -28,6 +28,26 @@ use self::token::{CoreToken, MachineClient};
 /// The audience of the core's `/v1` routes.
 pub(crate) const CORE_AUDIENCE: &str = "core";
 
+/// How many times a call the core's entry point refused as too many (429:
+/// its rate limit per machine, 50 a second with bursts of 100) is tried
+/// again, after the wait it asks for or a growing one. A campaign approved
+/// for hundreds of advisors makes that many calls at once.
+const RETRIES_ON_429: u32 = 5;
+/// The longest wait before trying again.
+const LONGEST_WAIT: Duration = Duration::from_secs(10);
+
+/// The wait before try `attempt` (from 0) of a call answered 429: the
+/// answer's `Retry-After` seconds, else 250 ms doubling; never above
+/// [`LONGEST_WAIT`].
+pub(crate) fn wait_after_429(attempt: u32, retry_after: Option<&str>) -> Duration {
+    let asked = retry_after
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(Duration::from_secs);
+    asked
+        .unwrap_or_else(|| Duration::from_millis(250u64.saturating_mul(1 << attempt.min(6))))
+        .min(LONGEST_WAIT)
+}
+
 /// A call the core did not answer as asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CoreError {
@@ -129,30 +149,11 @@ impl Core {
         path: &str,
         body: Option<&Value>,
     ) -> Result<(StatusCode, Value), CoreError> {
-        let token = self
-            .token
-            .get()
-            .await
-            .ok_or_else(|| CoreError::Down("no machine token".into()))?;
-        let mut request = self
-            .http
-            .request(method, format!("{}{path}", self.base))
-            .bearer_auth(token);
-        if let Some(body) = body {
-            request = request.json(body);
-        }
-        let response = request
-            .send()
-            .await
-            .map_err(|e| CoreError::Down(e.without_url().to_string()))?;
-        let status = response.status();
-        if status == StatusCode::UNAUTHORIZED {
-            self.token.forget().await;
-        }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| CoreError::Down(e.without_url().to_string()))?;
+        let body = body
+            .map(serde_json::to_vec)
+            .transpose()
+            .map_err(|e| CoreError::Down(e.to_string()))?;
+        let (status, bytes) = self.send(method, path, body, true).await?;
         let value: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
         if status.is_success() {
             Ok((status, value))
@@ -173,31 +174,71 @@ impl Core {
         path: &str,
         body: Option<Vec<u8>>,
     ) -> Result<(StatusCode, Vec<u8>), CoreError> {
-        let token = self
-            .token
-            .get()
-            .await
-            .ok_or_else(|| CoreError::Down("no machine token".into()))?;
-        let mut request = self
-            .http
-            .request(method, format!("{}{path}", self.base))
-            .bearer_auth(token);
-        if let Some(body) = body {
-            request = request.body(body);
+        self.send(method, path, body, false).await
+    }
+
+    /// `method path` with `body` (JSON when `json`), tried again while the
+    /// core's entry point answers 429 ([`wait_after_429`]); the status and
+    /// the answer's bytes.
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<Vec<u8>>,
+        json: bool,
+    ) -> Result<(StatusCode, Vec<u8>), CoreError> {
+        let mut attempt = 0;
+        loop {
+            let token = self
+                .token
+                .get()
+                .await
+                .ok_or_else(|| CoreError::Down("no machine token".into()))?;
+            let mut request = self
+                .http
+                .request(method.clone(), format!("{}{path}", self.base))
+                .bearer_auth(token);
+            request = with_request_id(request);
+            if let Some(body) = &body {
+                if json {
+                    request = request.header(reqwest::header::CONTENT_TYPE, "application/json");
+                }
+                request = request.body(body.clone());
+            }
+            let response = request
+                .send()
+                .await
+                .map_err(|e| CoreError::Down(e.without_url().to_string()))?;
+            let status = response.status();
+            if status == StatusCode::TOO_MANY_REQUESTS && attempt < RETRIES_ON_429 {
+                let asked = response
+                    .headers()
+                    .get(reqwest::header::RETRY_AFTER)
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_owned);
+                tokio::time::sleep(wait_after_429(attempt, asked.as_deref())).await;
+                attempt += 1;
+                continue;
+            }
+            if status == StatusCode::UNAUTHORIZED {
+                self.token.forget().await;
+            }
+            let bytes = response
+                .bytes()
+                .await
+                .map_err(|e| CoreError::Down(e.without_url().to_string()))?;
+            return Ok((status, bytes.to_vec()));
         }
-        let response = request
-            .send()
-            .await
-            .map_err(|e| CoreError::Down(e.without_url().to_string()))?;
-        let status = response.status();
-        if status == StatusCode::UNAUTHORIZED {
-            self.token.forget().await;
-        }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| CoreError::Down(e.without_url().to_string()))?;
-        Ok((status, bytes.to_vec()))
+    }
+}
+
+/// `request` naming the request being served (`x-request-id`), when there
+/// is one: the core's lines for the call, and an audit entry it writes,
+/// carry the id of the person's request (sdk decision 0027's request id).
+pub(crate) fn with_request_id(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    match http_kit::telemetry::current_request_id() {
+        Some(id) => request.header(http_kit::telemetry::REQUEST_ID_HEADER, id),
+        None => request,
     }
 }
 
@@ -216,4 +257,33 @@ fn machine_http(dir: &Path) -> Result<reqwest::Client, String> {
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_call_names_the_request_it_serves_and_none_outside_one() {
+        let http = reqwest::Client::new();
+        let built = |http: &reqwest::Client| {
+            with_request_id(http.get("http://core.invalid/v1/platform"))
+                .build()
+                .unwrap()
+        };
+        let inside =
+            http_kit::telemetry::in_request("abc-123".into(), async { built(&http) }).await;
+        assert_eq!(inside.headers()["x-request-id"], "abc-123");
+        assert!(built(&http).headers().get("x-request-id").is_none());
+    }
+
+    #[test]
+    fn a_429_waits_as_asked_else_longer_each_time_and_never_too_long() {
+        assert_eq!(wait_after_429(0, Some("2")), Duration::from_secs(2));
+        assert_eq!(wait_after_429(3, Some("60")), LONGEST_WAIT);
+        assert_eq!(wait_after_429(0, None), Duration::from_millis(250));
+        assert_eq!(wait_after_429(1, Some("soon")), Duration::from_millis(500));
+        assert_eq!(wait_after_429(4, None), Duration::from_secs(4));
+        assert_eq!(wait_after_429(9, None), LONGEST_WAIT);
+    }
 }

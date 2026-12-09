@@ -66,7 +66,7 @@ const Cuts: Component<{ dataset: string }> = (props) => {
                 <small class="qd-hint">
                   {t("quality:explorer.records", { n: formatNumber(cut.records ?? 0) })}
                 </small>
-              </Show>
+              </Show>{" "}
               <Show when={cut.failed_at}>
                 {(at) => (
                   <small class="qd-error" title={cut.error ?? undefined}>
@@ -76,6 +76,11 @@ const Cuts: Component<{ dataset: string }> = (props) => {
                       : ""}
                   </small>
                 )}
+              </Show>
+              <Show when={cut.failed_at && cut.detail}>
+                <div class="qd-hint qd-run-detail">
+                  {t("quality:cuts.engineSaid", { message: cut.detail })}
+                </div>
               </Show>
             </li>
           )}

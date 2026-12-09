@@ -7,7 +7,6 @@ derived:
   Pasivo: "CASE WHEN TipoPerJur = 'FINANCIERA' THEN PasivosTotal WHEN TipoPerJur = 'NO FINANCIERA' THEN TotPasivosNoFin END"
   Patrimonio: "CASE WHEN TipoPerJur = 'FINANCIERA' THEN Patriminio WHEN TipoPerJur = 'NO FINANCIERA' THEN TotPatrimoNoFin END"
 
-
 # The quality dimensions measured per field and cut, as the user guide's
 # formulas define them; apart from the rules, which find each record.
 measures:

@@ -3,7 +3,8 @@ import { createResource, createSignal, For, Show, type Component } from "solid-j
 import { ConfirmDialog, Modal, Status } from "@knime-orchestador/feature-kit/ui";
 import { may, me } from "./api";
 import { refused } from "./CampaignForm";
-import { CampaignEditor, goalText } from "./CampaignEditor";
+import { AdvisorPeople } from "./AdvisorPeople";
+import { CampaignEditor, goalText, stateTone } from "./CampaignEditor";
 import { nameOf, type CampaignOut, type CampaignTab } from "./campaigns";
 import { campaignsApi } from "./campaignsApi";
 import { t } from "./i18n";
@@ -12,16 +13,22 @@ import { Tabs } from "./Tabs";
 
 /** What the dialog shows: the list, a new draft, or one campaign. */
 export type CampaignPane =
-  { kind: "list" } | { kind: "new" } | { kind: "open"; id: string; tab?: CampaignTab };
+  | { kind: "list" }
+  | { kind: "new" }
+  | { kind: "open"; id: string; tab?: CampaignTab }
+  | { kind: "advisors" };
 
 /**
  * The campaigns, each with its state, dates and goal, the newest first:
- * _Abrir_ opens one; _Eliminar_, for whoever edits rules, deletes a draft
- * after asking (an approved campaign is not deleted).
+ * _Abrir_ opens one; _Eliminar_, after asking, deletes a draft (whoever
+ * edits rules) or a withdrawn campaign with all it kept (whoever approves:
+ * test campaigns); an approved one is withdrawn first.
  */
 export const CampaignList: Component<{
   campaigns: CampaignOut[];
   editor: boolean;
+  /** Whoever approves also deletes a withdrawn (test) campaign. */
+  approver: boolean;
   onOpen: (id: string) => void;
   onDeleted: (id: string) => void;
 }> = (props) => {
@@ -70,7 +77,7 @@ export const CampaignList: Component<{
                   </td>
                   <td>
                     <Status
-                      tone={c.state === "approved" ? "good" : "neutral"}
+                      tone={stateTone(c.state)}
                       label={t(`quality:campaigns.states.${c.state}`)}
                     />
                   </td>
@@ -85,7 +92,12 @@ export const CampaignList: Component<{
                     >
                       {t("quality:campaigns.open")}
                     </button>
-                    <Show when={props.editor && c.state === "draft"}>
+                    <Show
+                      when={
+                        (props.editor && c.state === "draft") ||
+                        (props.approver && c.state === "withdrawn")
+                      }
+                    >
                       <button
                         type="button"
                         class="fk-btn fk-btn--sm"
@@ -105,7 +117,12 @@ export const CampaignList: Component<{
       <ConfirmDialog
         open={!!deleting()}
         title={t("quality:campaigns.deleteTitle")}
-        message={t("quality:campaigns.deleteText", { name: deleting() ? nameOf(deleting()!) : "" })}
+        message={t(
+          deleting()?.state === "withdrawn"
+            ? "quality:campaigns.deleteWithdrawnText"
+            : "quality:campaigns.deleteText",
+          { name: deleting() ? nameOf(deleting()!) : "" },
+        )}
         confirmLabel={t("quality:common.delete")}
         pending={busy()}
         onCancel={() => setDeleting(undefined)}
@@ -135,6 +152,8 @@ export const CampaignsDialog: Component<{
   const [all, { refetch }] = createResource(campaignsApi.list);
   const [who] = createResource(me);
   const editor = () => may(who(), "quality:EditRules");
+  const approver = () => may(who(), "quality:ApproveRules");
+  const linker = () => may(who(), "quality:LinkAdvisors") || may(who(), "admin:ManageUsers");
   const changed = () => {
     void refetch();
     props.onChanged?.();
@@ -152,6 +171,7 @@ export const CampaignsDialog: Component<{
     { id: "list", label: t("quality:campaigns.title") },
     ...(editor() ? [{ id: "new", label: t("quality:campaigns.new") }] : []),
     ...(opened() ? [{ id: "open", label: openName() }] : []),
+    ...(linker() ? [{ id: "advisors", label: t("quality:advisorPeople.title") }] : []),
   ];
   const toList = () => setCurrent("list");
   const forget = (id?: string) => {
@@ -173,6 +193,7 @@ export const CampaignsDialog: Component<{
               <CampaignList
                 campaigns={out().campaigns}
                 editor={editor()}
+                approver={approver()}
                 onOpen={(id) => open(id)}
                 onDeleted={(id) => {
                   forget(id);
@@ -185,6 +206,7 @@ export const CampaignsDialog: Component<{
         <Show when={current() === "new"}>
           <CampaignEditor
             editor={editor()}
+            approver={approver()}
             onClose={toList}
             onChanged={(saved) => {
               changed();
@@ -192,12 +214,16 @@ export const CampaignsDialog: Component<{
             }}
           />
         </Show>
+        <Show when={current() === "advisors" && linker()}>
+          <AdvisorPeople />
+        </Show>
         <Show when={current() === "open" && opened()} keyed>
           {(o) => (
             <CampaignEditor
               id={o.id}
               tab={o.tab}
               editor={editor()}
+              approver={approver()}
               onClose={toList}
               onChanged={(saved) => {
                 changed();

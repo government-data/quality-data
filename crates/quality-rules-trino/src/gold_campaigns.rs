@@ -125,6 +125,30 @@ pub fn campaign_progress_read(run: &Run<'_>) -> Result<Statement, Error> {
     })
 }
 
+/// A deleted campaign's rows of `dataset`, every cut's: counted, then
+/// deleted (only once counted).
+fn of_campaign(dataset: &str, campaign: &str) -> Result<String, Error> {
+    Ok(format!(
+        "{GOLD}.\"chart_campaign_progress\" WHERE dataset = {} AND campaign = {}",
+        quote_text(dataset)?,
+        quote_text(campaign)?
+    ))
+}
+
+/// How many rows a deleted campaign left in `dataset`'s chart.
+pub fn campaign_rows(dataset: &str, campaign: &str) -> Result<Statement, Error> {
+    Ok(Statement {
+        sql: format!("SELECT count(*) FROM {}", of_campaign(dataset, campaign)?),
+    })
+}
+
+/// Those rows deleted.
+pub fn delete_campaign(dataset: &str, campaign: &str) -> Result<Statement, Error> {
+    Ok(Statement {
+        sql: format!("DELETE FROM {}", of_campaign(dataset, campaign)?),
+    })
+}
+
 #[cfg(test)]
 #[path = "gold_campaigns_tests.rs"]
 mod tests;

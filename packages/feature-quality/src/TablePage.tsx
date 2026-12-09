@@ -6,6 +6,7 @@ import { A, useSearchParams } from "@solidjs/router";
 import {
   lakeApi,
   may,
+  QualityError,
   rulesApi,
   sourcesApi,
   type DatasetOut,
@@ -71,7 +72,7 @@ const DatasetColumnsTable: Component<{
                     </small>
                   </Show>
                 </td>
-                <td class="qd-mono qd-hint">{c.dataType ?? "—"}</td>
+                <td class="qd-mono qd-hint">{c.dataType || "—"}</td>
                 <td class="qd-mono">{c.fields.join(", ") || "—"}</td>
                 <td>
                   <Show when={c.gap}>
@@ -105,6 +106,69 @@ const Prop: Component<{ name: string; children: JSX.Element }> = (props) => (
   </div>
 );
 
+/** A dataset's load, changed here by whoever may manage it (decision 0109). */
+const LoadProp: Component<{
+  dataset: DatasetOut;
+  source?: SourceView;
+  manages?: boolean;
+  onChanged?: () => void;
+}> = (props) => {
+  const [editing, setEditing] = createSignal(false);
+  return (
+    <Prop name={t("quality:explorer.props.load")}>
+      {loadText(props.dataset.load)}
+      <Show when={props.dataset.load.version}>
+        {(column) => <small class="qd-hint"> · {column()}</small>}
+      </Show>
+      <Show when={props.dataset.load.reload}>
+        {(every) => (
+          <small class="qd-hint">
+            {" · "}
+            {t(`quality:explorer.props.reload.${every()}`)}
+          </small>
+        )}
+      </Show>
+      <Show when={props.manages}>
+        {" "}
+        <button type="button" class="fk-btn fk-btn--sm" onClick={() => setEditing(true)}>
+          {t("quality:loadDialog.change")}
+        </button>
+      </Show>
+      <Show when={editing()}>
+        <LoadDialog
+          dataset={props.dataset}
+          driver={props.source?.driver}
+          onClose={() => setEditing(false)}
+          onSaved={() => props.onChanged?.()}
+        />
+      </Show>
+    </Prop>
+  );
+};
+
+/** A dataset's tables in the lake: its bronze and, once derived, its silver. */
+const LakeTables: Component<{ dataset: DatasetOut }> = (props) => (
+  <section>
+    <h3>{t("quality:explorer.props.lake")}</h3>
+    <dl>
+      <Prop name="bronze">
+        <span class="qd-mono">
+          {props.dataset.name}_bronze.{props.dataset.bronze ?? props.dataset.name}
+        </span>
+      </Prop>
+      <Show when={props.dataset.silver}>
+        {(silver) => (
+          <Prop name="silver">
+            <span class="qd-mono">
+              {props.dataset.name}_silver.{silver()}
+            </span>
+          </Prop>
+        )}
+      </Show>
+    </dl>
+  </section>
+);
+
 /**
  * A dataset's properties (decision 0108): where it comes from (its source,
  * the server its administrator wrote, the table by its full name and its
@@ -119,7 +183,6 @@ const DatasetProperties: Component<{
   manages?: boolean;
   onChanged?: () => void;
 }> = (props) => {
-  const [editing, setEditing] = createSignal(false);
   const [schedules] = createResource(allSchedules);
   const cuts = () =>
     (schedules() ?? []).filter((s) => s.dataset === props.dataset.name && s.fires === "cut");
@@ -150,7 +213,7 @@ const DatasetProperties: Component<{
               )}
             </span>
           </Prop>
-          <Prop name={t("quality:explorer.props.columns")}>{props.table.columns.length}</Prop>
+          <Prop name={t("quality:explorer.props.columns")}>{columnCount(props.table)}</Prop>
         </dl>
       </section>
       <section>
@@ -173,34 +236,12 @@ const DatasetProperties: Component<{
               ? t("quality:explorer.props.days", { days: props.dataset.window_days })
               : t("quality:explorer.props.wholeTable")}
           </Prop>
-          <Prop name={t("quality:explorer.props.load")}>
-            {loadText(props.dataset.load)}
-            <Show when={props.dataset.load.version}>
-              {(column) => <small class="qd-hint"> · {column()}</small>}
-            </Show>
-            <Show when={props.dataset.load.reload}>
-              {(every) => (
-                <small class="qd-hint">
-                  {" · "}
-                  {t(`quality:explorer.props.reload.${every()}`)}
-                </small>
-              )}
-            </Show>
-            <Show when={props.manages}>
-              {" "}
-              <button type="button" class="fk-btn fk-btn--sm" onClick={() => setEditing(true)}>
-                {t("quality:loadDialog.change")}
-              </button>
-            </Show>
-            <Show when={editing()}>
-              <LoadDialog
-                dataset={props.dataset}
-                driver={props.source?.driver}
-                onClose={() => setEditing(false)}
-                onSaved={() => props.onChanged?.()}
-              />
-            </Show>
-          </Prop>
+          <LoadProp
+            dataset={props.dataset}
+            source={props.source}
+            manages={props.manages}
+            onChanged={props.onChanged}
+          />
           <Prop name={t("quality:explorer.props.lastRun")}>
             {props.dataset.last_cut ?? t("quality:explorer.props.noRun")}
             <Show when={props.dataset.last_cut && props.dataset.last_server}>
@@ -209,36 +250,44 @@ const DatasetProperties: Component<{
           </Prop>
         </dl>
       </section>
-      <section>
-        <h3>{t("quality:explorer.props.lake")}</h3>
-        <dl>
-          <Prop name="bronze">
-            <span class="qd-mono">
-              {props.dataset.name}_bronze.{props.dataset.bronze ?? props.dataset.name}
-            </span>
-          </Prop>
-          <Show when={props.dataset.silver}>
-            {(silver) => (
-              <Prop name="silver">
-                <span class="qd-mono">
-                  {props.dataset.name}_silver.{silver()}
-                </span>
-              </Prop>
-            )}
-          </Show>
-        </dl>
-      </section>
+      <LakeTables dataset={props.dataset} />
     </div>
   );
 };
+
+/** How many columns the table has; unknown when its source was not read. */
+const columnCount = (table: TableNode) => (table.unknown ? "—" : table.columns.length);
+
+/** Why the table, or its columns' types, are not shown: not listed, or the source not to be read. */
+const Unread: Component<{ found: boolean; hidden: boolean; source?: string }> = (props) => (
+  <>
+    <Show when={!props.found}>
+      <p class="qd-hint">
+        {t(props.hidden ? "quality:explorer.props.noAccess" : "quality:explorer.props.notListed")}
+      </p>
+    </Show>
+    <Show when={props.found && props.hidden}>
+      <p class="qd-hint">
+        {t("quality:explorer.props.sourceHidden", { source: props.source ?? "" })}
+      </p>
+    </Show>
+  </>
+);
 
 /** The table asked, from its source's last listing (or the lake's), and the datasets. */
 async function load(at: { source?: string; database?: string; schema: string; table: string }) {
   // A source a release declares has no listing until its credentials are
   // written (decision 0108): its datasets' tables still have properties.
   const unlisted = { state: "none", tables: [], truncated: false } as unknown as ListingView;
+  // A person who may not read the source sees what its datasets read of it.
+  let hidden = false;
   const [listing, datasets, sources] = await Promise.all([
-    at.source ? sourcesApi.tables(at.source, at.database).catch(() => unlisted) : lakeApi.tables(),
+    at.source
+      ? sourcesApi.tables(at.source, at.database).catch((e: unknown) => {
+          hidden = e instanceof QualityError && e.status === 403;
+          return unlisted;
+        })
+      : lakeApi.tables(),
     rulesApi.datasets(),
     at.source ? sourcesApi.list().catch(() => []) : Promise.resolve([]),
   ]);
@@ -246,7 +295,7 @@ async function load(at: { source?: string; database?: string; schema: string; ta
     ? withDatasets(sourceSchemas(at.source, listing, datasets), at.source, datasets)
     : lakeTables(listing, datasets);
   const source = sources.find((s) => s.name === at.source);
-  return { table: findTable(schemas, at.schema, at.table), datasets, source };
+  return { table: findTable(schemas, at.schema, at.table), datasets, source, hidden };
 }
 
 /**
@@ -297,8 +346,8 @@ export const TablePage: Component = () => {
         </div>
       </header>
       <LoadFailed when={found.error} />
-      <Show when={found() && !found()!.table}>
-        <p class="qd-hint">{t("quality:explorer.props.notListed")}</p>
+      <Show when={found()}>
+        {(f) => <Unread found={!!f().table} hidden={f().hidden} source={search.source} />}
       </Show>
       <Show when={found()?.table}>
         {(table) => (

@@ -183,8 +183,13 @@
       "derive": "Failed deriving",
       "fingerprint": "Failed reading the source before extracting"
     },
+    "engineSaid": "The engine said: {{message}}",
     "why": {
       "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
+      "gold_not_installed": "the platform's lake is not ready yet (gold's install pending); run it again in a few minutes",
+      "source_listing": "the source was being listed when the cut read it; run it again",
+      "reference_cut_running": "today's cut of a dataset its rules read had not finished; run this again once it is done",
+      "reference_cut_failed": "today's cut of a dataset its rules read failed; run it again, then this one",
       "source_database_not_listed": "the table's database is not listed; open it in the source's explorer",
       "window_column_not_listed": "the source does not list the window's column",
       "load_field_not_listed": "the source does not list the field the load advances by",
@@ -194,7 +199,10 @@
       "source_version_missing": "the source's version was not read before extracting; run the cut again",
       "mapping_has_no_source": "the mapping does not say which table to read",
       "version_column_not_listed": "the source does not list the load's version column",
-      "version_column_not_a_counter": "the version column must be a rowversion (SQL Server) or an increasing integer"
+      "version_column_not_a_counter": "the version column must be a rowversion (SQL Server) or an increasing integer",
+      "type_mismatch": "a source column's type is not the one its bronze was made with (the source changed it); the run's log in the orchestrator names the column",
+      "source_column_gone": "the source no longer has a column the mapping reads (the explorer marks it); restore it in the source or take its field out of the mapping, and list the source again",
+      "column_not_found": "the source no longer has a column the cut reads (the run's log in the orchestrator names it); list the source again and, if the mapping still reads it, restore it or take its field out"
     }
   },
   "schedules": {
@@ -684,6 +692,8 @@
       "inSource": "In the source {{source}}",
       "inLake": "In the lake",
       "notListed": "The last listing does not have this table.",
+      "noAccess": "You have no access to this table nor to a dataset that reads it.",
+      "sourceHidden": "You may not read the source {{source}}: these are the columns its datasets read, without types.",
       "noDataset": "No dataset reads this table. Its columns, as the catalog gives them:",
       "origin": "Origin",
       "source": "Source",
@@ -729,6 +739,7 @@
     "noDerived": "No derived fields.",
     "addDerived": "Add one in the global rules",
     "noSource": "No source",
+    "unseenSources": "Datasets of sources you may not open",
     "listAgain": "List again"
   },
   "split": {
@@ -982,7 +993,8 @@
     "datasets": "Datasets",
     "states": {
       "draft": "Draft",
-      "approved": "Approved"
+      "approved": "Approved",
+      "withdrawn": "Withdrawn"
     },
     "dimensionsLegend": "Dimensions (none: all)",
     "rulesHint": "It follows its datasets' rules with findings, except those marked `campaign: false` in the rules (`auto` by default: in while it has findings; `true`: always).",
@@ -1069,7 +1081,8 @@
     "reasons": {
       "no_email": "no e-mail in the advisors' directory",
       "inactive": "inactive",
-      "unknown": "the directory does not know the code"
+      "unknown": "the directory does not know the code",
+      "shared_email": "its e-mail in the directory is also another code's: nobody is linked to it; correct the e-mail in the advisors' directory"
     },
     "problem": {
       "name": "Type a name.",
@@ -1096,7 +1109,10 @@
       "schedule": "The schedule is not valid.",
       "no_followed_rules": "No rule of its datasets is followed: all are marked `campaign: false` or are not of the dimensions chosen.",
       "catalog_not_configured": "No catalog is configured: the rules it follows cannot be counted.",
-      "name_en": "The name in English is not valid."
+      "name_en": "The name in English is not valid.",
+      "not_approved": "Only an approved campaign is withdrawn.",
+      "reason": "Write the reason (up to 500 characters).",
+      "not_withdrawn": "Withdraw the campaign before deleting it."
     },
     "advisorFilter": "Filter by code or office",
     "advisorsChosen_one": "{{count}} chosen",
@@ -1111,7 +1127,14 @@
     "officeOption_one": "{{office}} ({{count}} active advisor)",
     "officeOption_other": "{{office}} ({{count}} active advisors)",
     "nameEn": "Name in English",
-    "nameEnHint": "Optional: without it, the name shows"
+    "nameEnHint": "Optional: without it, the name shows",
+    "withdraw": "Withdraw campaign",
+    "withdrawTitle": "Withdraw the campaign",
+    "withdrawText": "«{{name}}» is withdrawn: it sends no more e-mails (those queued do not go) and its progress is no longer computed. What it already notified and the accounts it invited stay. This cannot be undone.",
+    "withdrawReason": "Reason (kept with the campaign)",
+    "withdrawn": "Campaign withdrawn: it sends no more e-mails.",
+    "withdrawnBy": "Withdrawn on {{at}}: {{reason}}",
+    "deleteWithdrawnText": "The withdrawn campaign «{{name}}» is deleted with all it kept: sends, deliveries and its numbers (in the dashboards too). The accounts it invited stay. This cannot be undone."
   },
   "loadDialog": {
     "change": "Change",
@@ -1163,6 +1186,59 @@
       "load": "The mapping does not take that load: check the key, the date field or the window.",
       "no_source": "The dataset does not read a source table.",
       "mapping": "The dataset's mapping cannot be read."
+    }
+  },
+  "advisorPeople": {
+    "title": "Advisors",
+    "peopleTitle": "People and their advisor code",
+    "peopleHint": "Each person is linked to their code by the advisors' directory e-mail. When that e-mail is not enough (several codes share it), link them here by hand: a manual link stays even when the directory changes.",
+    "search": "Search by e-mail or code",
+    "person": "Person",
+    "code": "Advisor code",
+    "source": "Link",
+    "sources": {
+      "email": "By e-mail",
+      "admin": "Manual",
+      "none": "Not linked"
+    },
+    "delegatedCodes": "Delegated codes",
+    "link": "Link",
+    "unlink": "Back to the e-mail",
+    "linked": "Link saved.",
+    "unlinked": "Manual link removed: linked by e-mail again.",
+    "delegationsTitle": "Delegations",
+    "delegationsHint": "An advisor may delegate the correction of their findings to another person until a date. Meanwhile that person sees that code's data in their dashboard and gets a copy of the advisor's campaign e-mails. They must be an advisor or an office supervisor.",
+    "delegate": "Delegate",
+    "choose": "Choose a person",
+    "until": "Until",
+    "reason": "Reason",
+    "state": "State",
+    "states": {
+      "live": "Active",
+      "ended": "Ended",
+      "revoked": "Revoked"
+    },
+    "delegateAction": "Delegate",
+    "delegated": "Delegation created.",
+    "revoke": "Revoke",
+    "revoked": "Delegation revoked.",
+    "noDelegations": "No delegations.",
+    "problem": {
+      "advisor": "Type a code of the advisors' directory.",
+      "delegate": "Choose another person: not the one who holds that code.",
+      "until": "The date goes from today to a year.",
+      "reason": "Write the reason (up to 500 characters)."
+    },
+    "refusal": {
+      "forbidden": "You may not manage advisors.",
+      "not_found": "That person or delegation no longer exists.",
+      "advisor": "That code is not in the advisors' directory.",
+      "delegate": "Choose another person: not the one who holds that code.",
+      "until": "The date goes from today to a year.",
+      "reason": "Write the reason (up to 500 characters).",
+      "exists": "That code is already delegated to that person.",
+      "revoked": "That delegation was already revoked.",
+      "offices": "The offices are not valid."
     }
   }
 }

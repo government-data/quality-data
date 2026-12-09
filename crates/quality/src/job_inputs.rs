@@ -205,6 +205,41 @@ pub async fn evaluate_facts(
     facts_of(pool, snapshot, dataset, cut).await
 }
 
+/// What a `campaign_progress` job reads (decision 0098, point 8): the
+/// dataset's mapping and compiled rules on `main` now, the commit they
+/// were read at, and the cut's current (evaluated) run: the one its index
+/// was taken from. Refused when the cut has none.
+pub async fn progress_facts(
+    pool: &PgPool,
+    catalog: &dyn Catalog,
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<(String, Mapping, Vec<Compiled>, String), FactsError> {
+    let evaluated: Option<String> = sqlx::query_scalar(
+        "SELECT job_id::text FROM quality.run_summary WHERE dataset = $1 AND cut = $2",
+    )
+    .bind(dataset)
+    .bind(cut)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| FactsError::Failed(e.to_string()))?;
+    let evaluated = evaluated.ok_or(FactsError::Refused("cut_not_evaluated"))?;
+    let snapshot = catalog
+        .snapshot(dataset)
+        .await
+        .map_err(FactsError::Failed)?
+        .ok_or(FactsError::Refused("no_mapping"))?;
+    let mapping =
+        Mapping::parse(&snapshot.mapping).map_err(|_| FactsError::Refused("mapping_invalid"))?;
+    let files = snapshot
+        .rules
+        .iter()
+        .map(|r| (r.file.as_str(), r.yaml.as_str()));
+    let compiled = compile_rules(&mapping.schema(), files, Some(&snapshot.others))
+        .map_err(|e| refused_rules(dataset, &e))?;
+    Ok((snapshot.commit, mapping, compiled.rules, evaluated))
+}
+
 /// A retained cut's facts for its backfill (decision 0090, step 22, point
 /// 11.3): the mapping and rules at the commit its manifest names, and the
 /// silver and bronze snapshots the manifest recorded.
@@ -285,6 +320,7 @@ async fn facts_of(
     let load = cut_load(pool, dataset, cut).await?;
     let mut pins = Vec::new();
     for (name, (ns, table, other)) in referenced {
+        reference_ready(pool, &other, cut).await?;
         let load = cut_load(pool, &other, cut)
             .await?
             .ok_or(FactsError::Refused("reference_cut_missing"))?;
@@ -387,6 +423,47 @@ pub async fn accepted_load(
     Ok(cut_load(pool, dataset, cut).await?.flatten())
 }
 
+/// Whether a reference's cut of the same day has its silver: a cut that
+/// is done or whose derive a runner reported done. One still running
+/// refuses the job as `reference_cut_running`, one that failed as
+/// `reference_cut_failed`, none as `reference_cut_missing`. Read before it,
+/// the reference pinned a load not in its silver: no rows, or no table at
+/// all on its dataset's first cut. A cut opened by hand waits for it
+/// before its chain starts (`chain_starts`).
+async fn reference_ready(pool: &PgPool, dataset: &str, cut: NaiveDate) -> Result<(), FactsError> {
+    let state: Option<(String, bool)> = sqlx::query_as(
+        "SELECT c.state, EXISTS (
+                SELECT 1 FROM quality.job_bundles b
+                  JOIN quality.job_reports r ON r.run = b.run
+                 WHERE b.kind = 'derive' AND r.state = 'done'
+                   AND b.dataset = c.dataset AND b.cut = c.cut)
+           FROM quality.cuts c WHERE c.dataset = $1 AND c.cut = $2",
+    )
+    .bind(dataset)
+    .bind(cut)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| FactsError::Failed(e.to_string()))?;
+    match state {
+        None => Err(FactsError::Refused("reference_cut_missing")),
+        Some((state, derived)) if state == "done" || derived => Ok(()),
+        Some((state, _)) if state == "failed" => Err(FactsError::Refused("reference_cut_failed")),
+        Some(_) => Err(FactsError::Refused("reference_cut_running")),
+    }
+}
+
+/// Whether a listing of the catalog `key` is queued or running.
+pub async fn listing_under_way(pool: &PgPool, key: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM quality.jobs
+          WHERE kind = $1 AND parameters->>'source' = $2 AND state IN ('queued', 'running'))",
+    )
+    .bind(crate::source_tables::KIND)
+    .bind(key)
+    .fetch_one(pool)
+    .await
+}
+
 /// A reference's silver namespace and table, and its dataset, by name.
 pub type Referenced = std::collections::BTreeMap<String, (String, String, String)>;
 
@@ -462,14 +539,146 @@ pub async fn source_columns(
         .fetch_optional(pool)
         .await
         .map_err(|e| FactsError::Failed(e.to_string()))?;
+    // A listing under way (the source was just saved, or its database
+    // opened): the cut would read the listing before it. A cut opened by
+    // hand waits for it before its chain starts (`chain_starts`).
+    if listing_under_way(pool, &key)
+        .await
+        .map_err(|e| FactsError::Failed(e.to_string()))?
+    {
+        return Err(FactsError::Refused("source_listing"));
+    }
     let tables = tables.ok_or(FactsError::Refused("source_not_listed"))?.0;
     let found = tables
         .into_iter()
         .find(|t| same_name(table, &t.name) && schema.is_none_or(|s| same_name(s, &t.schema)))
         .ok_or(FactsError::Refused("source_table_not_listed"))?;
-    Ok(found
+    let listed: Vec<(String, String)> = found
         .columns
         .into_iter()
         .map(|c| (c.name, c.data_type))
-        .collect())
+        .collect();
+    // A column a field reads that the source no longer lists: the cut
+    // fails, naming it in the log, rather than load the field empty (the
+    // user's ruling of 2026-12-07).
+    let gone = gone_columns(mapping, &listed);
+    if !gone.is_empty() {
+        tracing::warn!(
+            dataset = %mapping.dataset.value,
+            columns = %gone.join(", "),
+            "the source no longer lists columns the mapping reads: restore them or take their fields out"
+        );
+        return Err(FactsError::Refused("source_column_gone"));
+    }
+    Ok(listed)
+}
+
+/// The columns `mapping`'s fields read that `listed` does not have, in
+/// the mapping's order.
+#[must_use]
+pub fn gone_columns(mapping: &Mapping, listed: &[(String, String)]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for f in mapping.fields.values() {
+        let c = &f.value.column;
+        if !listed.iter().any(|(n, _)| same_name(c, n)) && !out.iter().any(|o| same_name(o, c)) {
+            out.push(c.clone());
+        }
+    }
+    out
+}
+
+/// Bronze's columns and types as `dataset`'s latest done extract read them
+/// back (its `bronze_columns` statement): none before its first extract.
+/// Bronze keeps the types it was made with; a source column whose type
+/// changed since is read as bronze's (the user's ruling of 2026-12-06).
+pub async fn bronze_columns(
+    pool: &PgPool,
+    dataset: &str,
+) -> Result<Vec<(String, String)>, FactsError> {
+    let report: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT r.report FROM quality.job_bundles b
+           JOIN quality.job_reports r ON r.run = b.run
+          WHERE b.kind = 'extract' AND r.state = 'done' AND b.dataset = $1
+          ORDER BY r.received_at DESC, b.run DESC LIMIT 1",
+    )
+    .bind(dataset)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| FactsError::Failed(e.to_string()))?;
+    Ok(report.as_ref().map(bronze_of_report).unwrap_or_default())
+}
+
+/// The `bronze_columns` rows of an extract's report: `[name, type]` each.
+pub fn bronze_of_report(report: &serde_json::Value) -> Vec<(String, String)> {
+    report["statements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["id"] == "bronze_columns")
+        .flat_map(|s| s["rows"].as_array().cloned().unwrap_or_default())
+        .filter_map(|row| {
+            Some((
+                row.get(0)?.as_str()?.to_owned(),
+                row.get(1)?.as_str()?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// The listed `columns` with the type bronze has for each it has (names
+/// compared as the mapping compares them), so the extract casts to it and
+/// derive reads it; a column bronze does not have keeps its listed type.
+pub fn as_in_bronze(
+    columns: Vec<(String, String)>,
+    bronze: &[(String, String)],
+) -> Vec<(String, String)> {
+    columns
+        .into_iter()
+        .map(|(name, listed)| {
+            let ty = bronze
+                .iter()
+                .find(|(b, _)| same_name(b, &name))
+                .map_or(listed, |(_, t)| t.clone());
+            (name, ty)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod bronze_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn bronze_s_types_are_read_from_its_statement_in_the_report() {
+        let report = json!({ "statements": [
+            { "id": "load", "state": "done" },
+            { "id": "bronze_columns", "state": "done",
+              "rows": [["zonaasesor", "integer"], ["nombre", "varchar"], ["bad"]] },
+        ]});
+        assert_eq!(
+            bronze_of_report(&report),
+            [
+                ("zonaasesor".to_owned(), "integer".to_owned()),
+                ("nombre".to_owned(), "varchar".to_owned())
+            ]
+        );
+        assert!(bronze_of_report(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn a_listed_column_takes_bronze_s_type_and_a_new_one_keeps_its_own() {
+        let listed = vec![
+            ("ZonaAsesor".to_owned(), "varchar(10)".to_owned()),
+            ("Nueva".to_owned(), "date".to_owned()),
+        ];
+        let bronze = [("zonaasesor".to_owned(), "integer".to_owned())];
+        assert_eq!(
+            as_in_bronze(listed, &bronze),
+            [
+                ("ZonaAsesor".to_owned(), "integer".to_owned()),
+                ("Nueva".to_owned(), "date".to_owned())
+            ]
+        );
+    }
 }

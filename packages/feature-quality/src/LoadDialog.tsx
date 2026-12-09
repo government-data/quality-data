@@ -19,26 +19,16 @@ function refusal(err: unknown): string {
   return t("quality:common.saveError");
 }
 
-/**
- * How each cut loads a dataset (decision 0109), changed by whoever may
- * manage it: the strategy and the options it takes, saved as its
- * mapping's `from.load` on `main`. Change tracking and fingerprints are
- * offered on SQL Server and PostgreSQL only.
- */
-export const LoadDialog: Component<{
-  dataset: DatasetOut;
-  driver?: string;
-  onClose: () => void;
-  onSaved: () => void;
-}> = (props) => {
-  const load = props.dataset.load;
+/** The dialog's fields, read from the dataset's load as saved. */
+function loadForm(dataset: DatasetOut, driver: string | undefined) {
+  const load = dataset.load;
   const [strategy, setStrategy] = createSignal<Strategy>(
     (STRATEGIES as readonly string[]).includes(load.strategy)
       ? (load.strategy as Strategy)
       : "snapshot",
   );
   const [by, setBy] = createSignal<"date" | "version">(load.version ? "version" : "date");
-  const dates = () => props.dataset.fields.filter((f) => f.date).map((f) => f.field);
+  const dates = () => dataset.fields.filter((f) => f.date).map((f) => f.field);
   const [field, setField] = createSignal(load.field ?? dates()[0] ?? "");
   const [version, setVersion] = createSignal(load.version ?? "");
   const [overlap, setOverlap] = createSignal(load.overlap_days ?? 0);
@@ -46,8 +36,8 @@ export const LoadDialog: Component<{
   const [reload, setReload] = createSignal(load.reload ?? "");
   const [refused, setRefused] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
-  const logged = () => !props.driver || LOGGED.includes(props.driver);
-  const windowed = () => props.dataset.window_days != null;
+  const logged = () => !driver || LOGGED.includes(driver);
+  const windowed = () => dataset.window_days != null;
   const takesOverlap = () =>
     strategy() === "incremental" || (strategy() === "upsert" && by() === "date");
   const takesReload = () => ["incremental", "upsert", "cdc"].includes(strategy());
@@ -63,6 +53,149 @@ export const LoadDialog: Component<{
         return true;
     }
   };
+  return {
+    strategy,
+    setStrategy,
+    by,
+    setBy,
+    dates,
+    field,
+    setField,
+    version,
+    setVersion,
+    overlap,
+    setOverlap,
+    corrections,
+    setCorrections,
+    reload,
+    setReload,
+    refused,
+    setRefused,
+    busy,
+    setBusy,
+    logged,
+    windowed,
+    takesOverlap,
+    takesReload,
+    ready,
+  };
+}
+
+type LoadForm = ReturnType<typeof loadForm>;
+
+/** An upsert's key: a date field, or a version column. */
+const UpsertKey: Component<{ f: LoadForm }> = (props) => {
+  const { by, setBy, dates, field, setField, version, setVersion } = props.f;
+  return (
+    <>
+      <fieldset class="qd-field">
+        <legend>{t("quality:loadDialog.by")}</legend>
+        <label>
+          <input type="radio" name="by" checked={by() === "date"} onChange={() => setBy("date")} />{" "}
+          {t("quality:loadDialog.byDate")}
+        </label>{" "}
+        <label>
+          <input
+            type="radio"
+            name="by"
+            checked={by() === "version"}
+            onChange={() => setBy("version")}
+          />{" "}
+          {t("quality:loadDialog.byVersion")}
+        </label>
+      </fieldset>
+      <Show
+        when={by() === "date"}
+        fallback={
+          <label class="qd-field">
+            <span>{t("quality:loadDialog.version")}</span>
+            <input
+              class="qd-mono"
+              autocomplete="off"
+              value={version()}
+              onInput={(e) => setVersion(e.currentTarget.value)}
+            />
+            <small>{t("quality:loadDialog.versionHint")}</small>
+          </label>
+        }
+      >
+        <label class="qd-field">
+          <span>{t("quality:loadDialog.field")}</span>
+          <select value={field()} onChange={(e) => setField(e.currentTarget.value)}>
+            <For each={dates()}>{(f) => <option value={f}>{f}</option>}</For>
+          </select>
+          <Show when={!dates().length}>
+            <small class="qd-error">{t("quality:loadDialog.noDates")}</small>
+          </Show>
+        </label>
+      </Show>
+    </>
+  );
+};
+
+/** What the chosen strategy takes besides: overlap, corrections, reload. */
+const LoadOptions: Component<{ f: LoadForm }> = (props) => {
+  const { strategy, overlap, setOverlap, corrections, setCorrections, reload, setReload } = props.f;
+  const { logged, takesOverlap, takesReload } = props.f;
+  return (
+    <>
+      <Show when={takesOverlap()}>
+        <label class="qd-field">
+          <span>{t("quality:loadDialog.overlap")}</span>
+          <input
+            type="number"
+            min="0"
+            max="31"
+            value={overlap()}
+            onInput={(e) =>
+              setOverlap(Math.max(0, Math.min(31, Number(e.currentTarget.value) || 0)))
+            }
+          />
+          <small>{t("quality:loadDialog.overlapHint")}</small>
+        </label>
+      </Show>
+      <Show when={strategy() === "incremental"}>
+        <label class="qd-field">
+          <span>{t("quality:loadDialog.corrections")}</span>
+          <select value={corrections()} onChange={(e) => setCorrections(e.currentTarget.value)}>
+            <option value="reversal">{t("quality:loadDialog.reversal")}</option>
+            <option value="fingerprint" disabled={!logged()}>
+              {t("quality:loadDialog.fingerprint")}
+            </option>
+          </select>
+          <small>{t(`quality:loadDialog.correctionsHelp.${corrections()}`)}</small>
+        </label>
+      </Show>
+      <Show when={takesReload()}>
+        <label class="qd-field">
+          <span>{t("quality:loadDialog.reload")}</span>
+          <select value={reload()} onChange={(e) => setReload(e.currentTarget.value)}>
+            <option value="">{t("quality:loadDialog.reloadNever")}</option>
+            <option value="weekly">{t("quality:loadDialog.reloadWeekly")}</option>
+            <option value="monthly">{t("quality:loadDialog.reloadMonthly")}</option>
+          </select>
+          <small>{t("quality:loadDialog.reloadHint")}</small>
+        </label>
+      </Show>
+    </>
+  );
+};
+
+/**
+ * How each cut loads a dataset (decision 0109), changed by whoever may
+ * manage it: the strategy and the options it takes, saved as its
+ * mapping's `from.load` on `main`. Change tracking and fingerprints are
+ * offered on SQL Server and PostgreSQL only.
+ */
+export const LoadDialog: Component<{
+  dataset: DatasetOut;
+  driver?: string;
+  onClose: () => void;
+  onSaved: () => void;
+}> = (props) => {
+  const f = loadForm(props.dataset, props.driver);
+  const { strategy, setStrategy, by, field, version, overlap, corrections, reload } = f;
+  const { setRefused, setBusy, logged, windowed, takesOverlap, takesReload } = f;
 
   const save = async (e: Event) => {
     e.preventDefault();
@@ -116,91 +249,9 @@ export const LoadDialog: Component<{
           <p class="qd-error">{t("quality:loadDialog.needsWindow")}</p>
         </Show>
         <Show when={strategy() === "upsert"}>
-          <fieldset class="qd-field">
-            <legend>{t("quality:loadDialog.by")}</legend>
-            <label>
-              <input
-                type="radio"
-                name="by"
-                checked={by() === "date"}
-                onChange={() => setBy("date")}
-              />{" "}
-              {t("quality:loadDialog.byDate")}
-            </label>{" "}
-            <label>
-              <input
-                type="radio"
-                name="by"
-                checked={by() === "version"}
-                onChange={() => setBy("version")}
-              />{" "}
-              {t("quality:loadDialog.byVersion")}
-            </label>
-          </fieldset>
-          <Show
-            when={by() === "date"}
-            fallback={
-              <label class="qd-field">
-                <span>{t("quality:loadDialog.version")}</span>
-                <input
-                  class="qd-mono"
-                  autocomplete="off"
-                  value={version()}
-                  onInput={(e) => setVersion(e.currentTarget.value)}
-                />
-                <small>{t("quality:loadDialog.versionHint")}</small>
-              </label>
-            }
-          >
-            <label class="qd-field">
-              <span>{t("quality:loadDialog.field")}</span>
-              <select value={field()} onChange={(e) => setField(e.currentTarget.value)}>
-                <For each={dates()}>{(f) => <option value={f}>{f}</option>}</For>
-              </select>
-              <Show when={!dates().length}>
-                <small class="qd-error">{t("quality:loadDialog.noDates")}</small>
-              </Show>
-            </label>
-          </Show>
+          <UpsertKey f={f} />
         </Show>
-        <Show when={takesOverlap()}>
-          <label class="qd-field">
-            <span>{t("quality:loadDialog.overlap")}</span>
-            <input
-              type="number"
-              min="0"
-              max="31"
-              value={overlap()}
-              onInput={(e) =>
-                setOverlap(Math.max(0, Math.min(31, Number(e.currentTarget.value) || 0)))
-              }
-            />
-            <small>{t("quality:loadDialog.overlapHint")}</small>
-          </label>
-        </Show>
-        <Show when={strategy() === "incremental"}>
-          <label class="qd-field">
-            <span>{t("quality:loadDialog.corrections")}</span>
-            <select value={corrections()} onChange={(e) => setCorrections(e.currentTarget.value)}>
-              <option value="reversal">{t("quality:loadDialog.reversal")}</option>
-              <option value="fingerprint" disabled={!logged()}>
-                {t("quality:loadDialog.fingerprint")}
-              </option>
-            </select>
-            <small>{t(`quality:loadDialog.correctionsHelp.${corrections()}`)}</small>
-          </label>
-        </Show>
-        <Show when={takesReload()}>
-          <label class="qd-field">
-            <span>{t("quality:loadDialog.reload")}</span>
-            <select value={reload()} onChange={(e) => setReload(e.currentTarget.value)}>
-              <option value="">{t("quality:loadDialog.reloadNever")}</option>
-              <option value="weekly">{t("quality:loadDialog.reloadWeekly")}</option>
-              <option value="monthly">{t("quality:loadDialog.reloadMonthly")}</option>
-            </select>
-            <small>{t("quality:loadDialog.reloadHint")}</small>
-          </label>
-        </Show>
+        <LoadOptions f={f} />
         <Show when={strategy() === "cdc"}>
           <p class="qd-hint">{t("quality:loadDialog.cdcNeeds")}</p>
         </Show>
@@ -208,12 +259,12 @@ export const LoadDialog: Component<{
           <p class="qd-hint">{t("quality:loadDialog.notLogged", { driver: props.driver ?? "" })}</p>
         </Show>
         <p class="qd-hint">{t("quality:loadDialog.onMain")}</p>
-        <Show when={refused()}>{(text) => <p class="qd-error">{text()}</p>}</Show>
+        <Show when={f.refused()}>{(text) => <p class="qd-error">{text()}</p>}</Show>
         <div class="qd-actions">
           <button type="button" class="fk-btn" onClick={props.onClose}>
             {t("quality:common.cancel")}
           </button>
-          <button type="submit" class="fk-btn fk-btn--primary" disabled={!ready() || busy()}>
+          <button type="submit" class="fk-btn fk-btn--primary" disabled={!f.ready() || f.busy()}>
             {t("quality:loadDialog.submit")}
           </button>
         </div>
