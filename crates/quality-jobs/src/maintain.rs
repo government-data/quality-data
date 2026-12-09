@@ -171,10 +171,15 @@ mod tests {
             .statements
             .iter()
             .all(|s| s.sql.contains("\"lake_maint\".")));
-        assert!(b
+        // The scratch rows are every evaluate's: their delete holds the
+        // table's lock; the dataset's own layers need none.
+        assert!(b.statements.iter().all(|s| s.run_as == RunAs::Job));
+        let locked: Vec<(&str, &str)> = b
             .statements
             .iter()
-            .all(|s| s.run_as == RunAs::Job && s.lock.is_none()));
+            .filter_map(|s| Some((s.id.as_str(), s.lock.as_deref()?)))
+            .collect();
+        assert_eq!(locked, [("scratch_1", "lake.quality_scratch.record_icd")]);
         assert!(
             matches!(&b.statements[0].expects, Expect::Rows { columns, .. }
             if columns[0].0 == "metric_name")
