@@ -15,14 +15,14 @@ the lake's grants) it asks over the core's API.
 
 ## Layout
 
-| Path | What |
-| --- | --- |
-| `module.yaml` | the manifest: route, menu, permissions, data, secrets |
-| `compose.yml`, `dolt/` | the services the agent runs, and Dolt's files |
-| `Dockerfile` | the image: `quality-server` and the built web |
-| `crates/` | the rule language (`quality-rules-*`), the module (`quality`), its storage (`quality-store`), the server (`quality-server`) |
-| `apps/web`, `packages/` | the web (SolidJS) and its packages |
-| `tools/package.sh` | the package a release publishes |
+| Path                    | What                                                                                                                        |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `module.yaml`           | the manifest: route, menu, permissions, data, secrets                                                                       |
+| `compose.yml`, `dolt/`  | the services the agent runs, and Dolt's files                                                                               |
+| `Dockerfile`            | the image: `quality-server` and the built web                                                                               |
+| `crates/`               | the rule language (`quality-rules-*`), the module (`quality`), its storage (`quality-store`), the server (`quality-server`) |
+| `apps/web`, `packages/` | the web (SolidJS) and its packages                                                                                          |
+| `tools/package.sh`      | the package a release publishes                                                                                             |
 
 The user guide is the `docs` module, in its own repository
 ([government-data/docs](https://github.com/government-data/docs)).

@@ -88,7 +88,8 @@ services:
         aliases: [quality-server]
       db: {}
       catalog: {}
-    secrets: [sealing-key, bundle-key, oidc-machine-secret, database-password, dolt-app-password, db-ca]
+    secrets:
+      [sealing-key, bundle-key, oidc-machine-secret, database-password, dolt-app-password, db-ca]
     environment:
       QD_DB_HOST: ${QD_DB_HOST:?}
       QD_DB_PORT: ${QD_DB_PORT:-5432}

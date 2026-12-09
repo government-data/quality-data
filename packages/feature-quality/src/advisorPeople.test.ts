@@ -3,7 +3,14 @@ import { dayPlus, found, problem, SHOWN } from "./advisorPeople";
 import type { AdvisorPerson } from "./advisorsApi";
 
 const person = (account: string, email: string, advisor?: string, delegated: string[] = []) =>
-  ({ account, email, advisor: advisor ?? null, source: advisor ? "email" : "none", offices: [], delegated }) as AdvisorPerson;
+  ({
+    account,
+    email,
+    advisor: advisor ?? null,
+    source: advisor ? "email" : "none",
+    offices: [],
+    delegated,
+  }) as AdvisorPerson;
 
 const people = [
   person("a1", "ana@example.com", "5001"),
