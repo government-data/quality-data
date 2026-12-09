@@ -20,6 +20,7 @@ mod gold;
 mod install;
 mod maintain;
 mod map;
+mod needs;
 mod prepare;
 mod records;
 mod rule_test;

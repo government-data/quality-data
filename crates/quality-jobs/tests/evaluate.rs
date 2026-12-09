@@ -722,3 +722,96 @@ fn many_rules_write_their_counts_and_findings_in_parts() {
     assert!(at("scratch") < at("rule_results") && at("rule_results_2") < at("findings"));
     assert!(at("run_rule_results") < at("rule_results"));
 }
+
+/// For each statement, the statements that have ended before it starts:
+/// every earlier one for a statement without `needs`, else those before
+/// its last barrier (and the barrier) and what it needs, with theirs.
+fn ended_before(b: &Bundle) -> Vec<std::collections::BTreeSet<usize>> {
+    let at = |id: &str| b.statements.iter().position(|s| s.id == id).unwrap();
+    let mut out: Vec<std::collections::BTreeSet<usize>> = Vec::new();
+    for (j, s) in b.statements.iter().enumerate() {
+        let mut set = std::collections::BTreeSet::new();
+        match &s.needs {
+            None => set.extend(0..j),
+            Some(needs) => {
+                if let Some(bar) = b.statements[..j].iter().rposition(|s| s.needs.is_none()) {
+                    set.extend(0..=bar);
+                }
+                for n in needs {
+                    let i = at(n);
+                    set.insert(i);
+                    set.extend(out[i].iter().copied());
+                }
+            }
+        }
+        out.push(set);
+    }
+    out
+}
+
+/// The gold or scratch table `sql` writes, as `"schema"."table"`.
+fn written(sql: &str) -> Option<String> {
+    let rest = sql
+        .strip_prefix("INSERT INTO ")
+        .or_else(|| sql.strip_prefix("DELETE FROM "))?;
+    let name = rest.split_whitespace().next()?;
+    Some(name.split_once('.')?.1.to_string())
+}
+
+#[test]
+fn a_statement_starts_after_every_earlier_one_it_depends_on() {
+    for b in [bundle(Some("2026-09-30")).unwrap(), bundle(None).unwrap()] {
+        assert!(b.well_formed(), "{:#?}", ids(&b));
+        let before = ended_before(&b);
+        let at = |id: &str| ids(&b).iter().position(|i| *i == id).unwrap();
+        for (j, s) in b.statements.iter().enumerate() {
+            for (i, e) in b.statements[..j].iter().enumerate() {
+                let Some(t) = written(&e.sql) else { continue };
+                // Two inserts into one table need no order.
+                let both_insert = s.sql.starts_with("INSERT INTO ")
+                    && e.sql.starts_with("INSERT INTO ")
+                    && written(&s.sql).as_deref() == Some(t.as_str());
+                let body = s.sql.split_once(&t).map_or(s.sql.as_str(), |(_, r)| r);
+                let touches =
+                    if s.sql.starts_with("INSERT INTO ") || s.sql.starts_with("DELETE FROM ") {
+                        written(&s.sql).as_deref() == Some(t.as_str()) || body.contains(&t)
+                    } else {
+                        s.sql.contains(&t)
+                    };
+                let keyed = t.ends_with("\"job_counts\"")
+                    && e.sql.starts_with("INSERT INTO ")
+                    && s.sql.contains(" AND step = ");
+                if touches && !both_insert && !keyed {
+                    assert!(
+                        before[j].contains(&i),
+                        "{} starts before {} ended",
+                        s.id,
+                        e.id
+                    );
+                }
+            }
+        }
+        // The flip waits for everything; the older rows' deletes for it.
+        let flip = at("flip");
+        assert!(b.statements[flip].needs.is_none());
+        assert_eq!(before[flip].len(), flip);
+        assert!(before[at("older_rule_results")].contains(&flip));
+        assert!(b.statements[at("rule_results")].needs.is_some());
+        assert!(before[at("scratch")].contains(&at("silver_snapshot")));
+        // The bundle's stretches: how many statements wait in line.
+        let mut depth = vec![0usize; b.statements.len()];
+        for j in 0..b.statements.len() {
+            depth[j] = 1 + before[j].iter().map(|i| depth[*i]).max().unwrap_or(0);
+        }
+        let longest = depth.iter().max().copied().unwrap_or(0);
+        eprintln!(
+            "{} statements, {longest} in the longest line",
+            b.statements.len()
+        );
+        assert!(
+            longest * 2 < b.statements.len(),
+            "{longest} of {}",
+            b.statements.len()
+        );
+    }
+}
