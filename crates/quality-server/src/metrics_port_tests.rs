@@ -119,3 +119,37 @@ async fn certificates_written_later_are_read_at_the_handshake() {
     let answer = alloy.get(&url).send().await.unwrap();
     assert_eq!(answer.status(), 200);
 }
+
+#[tokio::test]
+async fn a_client_certificate_the_installation_revoked_is_refused() {
+    let ca = TestCa::new();
+    let certs = TempDir::new();
+    std::fs::write(certs.0.join("ca.crt"), &ca.pem).unwrap();
+    std::fs::write(
+        certs.0.join("machine.pem"),
+        ca.machine("app", "localhost").bundle(),
+    )
+    .unwrap();
+    let addr = serve(listener().await, Some(certs.0.clone()), metrics()).unwrap();
+    let url = format!("https://localhost:{}/metrics", addr.port());
+    let lost = ca.machine("updater", "updater").bundle();
+    let alloy = client(&ca, Some(ca.machine("lake", "lake-1").bundle()), addr);
+    let first = client(&ca, Some(lost.clone()), addr);
+    assert_eq!(
+        first.get(&url).send().await.unwrap().status(),
+        200,
+        "no list yet"
+    );
+
+    // The updater signed again on the spot (a restored master): every
+    // certificate of it that starts earlier is refused, others pass.
+    std::fs::write(
+        certs.0.join("revoked-before"),
+        "# moments\nupdater updater 4000000000\n",
+    )
+    .unwrap();
+    // A new connection (the lists are read at each one).
+    let lost = client(&ca, Some(lost), addr);
+    assert!(lost.get(&url).send().await.is_err(), "revoked");
+    assert_eq!(alloy.get(&url).send().await.unwrap().status(), 200);
+}
