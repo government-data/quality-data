@@ -9,4 +9,7 @@
 #     - id: CVE-2026-0001
 #       statement: the vulnerable module is never loaded; fixed by base 1.2.3
 #       expired_at: 2027-01-31
-vulnerabilities: []
+vulnerabilities:
+  - id: CVE-2023-45853
+    statement: "zlib1g in the Dolt image (dolthub/dolt-sql-server 2.6.1, Debian 12; 2.8.2 has it too): the flaw is in minizip's zipOpenNewFileInZip4_64, which Debian's zlib1g does not build or ship, and Dolt is a Go binary that does not link it; Debian has no fix (no-dsa). Review on the next Dolt release."
+    expired_at: 2027-03-10
