@@ -17,6 +17,8 @@
 pub mod port;
 mod process;
 mod read;
+#[cfg(feature = "port")]
+pub mod revoked;
 
 #[cfg(test)]
 mod tests;

@@ -12,6 +12,10 @@
 //!   listener presents the machine's certificate and asks every client for
 //!   one of the CA (mutual TLS, as every hop of decision 0071, point 6); no
 //!   role is checked. `off` serves plain HTTP, for development only.
+//!   A client certificate the installation revoked is refused after the
+//!   handshake ([`super::revoked`]: the node agent's `revoked-serials` and
+//!   `revoked-before` in the same directory, read at every connection;
+//!   without them, the CA's check alone).
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -219,10 +223,15 @@ impl MtlsListener {
                     }
                 };
                 let tx = tx.clone();
+                let dir = certs.dir.clone();
                 tokio::spawn(async move {
                     let handshake = TlsAcceptor::from(config).accept(stream);
                     match tokio::time::timeout(HANDSHAKE, handshake).await {
                         Ok(Ok(tls)) => {
+                            if let Some(why) = revoked_client(&dir, &tls) {
+                                tracing::warn!(peer = %addr, why, "metrics port: a revoked client certificate refused");
+                                return;
+                            }
                             let _ = tx.send((tls, addr)).await;
                         }
                         Ok(Err(e)) => {
@@ -237,6 +246,20 @@ impl MtlsListener {
         });
         Ok(Self { accepted, local })
     }
+}
+
+/// Why the client's certificate on `tls` must not pass, by the lists in
+/// `dir`; `None` when it may (or when it does not parse: rustls verified
+/// it against the CA, the lists cannot name it).
+fn revoked_client(dir: &Path, tls: &TlsStream<TcpStream>) -> Option<String> {
+    let first = tls.get_ref().1.peer_certificates()?.first()?;
+    let cert = super::revoked::presented(first.as_ref())?;
+    super::revoked::refused(dir, &cert).map(|why| {
+        format!(
+            "{why}: {} {} serial {}",
+            cert.role, cert.machine, cert.serial
+        )
+    })
 }
 
 impl Listener for MtlsListener {
