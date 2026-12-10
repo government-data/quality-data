@@ -224,6 +224,9 @@ async fn token_of(
     let dataset = target
         .filter(|_| users_of(&kind).contains(&ask.user))
         .ok_or_else(|| refused(StatusCode::FORBIDDEN, "user_not_allowed"))?;
+    if matches!(ask.user, TrinoUser::Console | TrinoUser::Lookup) {
+        crate::rules_freshness::wait_for_rules(&api.pool, job).await;
+    }
     let actor = caller.worker_prefix();
     let resource = match ask.user {
         TrinoUser::Admin => "trino/qd-admin".to_string(),

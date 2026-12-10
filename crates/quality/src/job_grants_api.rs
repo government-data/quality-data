@@ -237,6 +237,7 @@ async fn grants_of(
         grants.extend(theirs);
     }
     if let Some(pool) = &api.consoles {
+        let read_at = chrono::Utc::now();
         let failed = |e: sqlx::Error| {
             tracing::error!("job grants: the open runs: {e}");
             refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
@@ -246,6 +247,7 @@ async fn grants_of(
         // Entity lookups (ruling 102), `entity_key` jobs.
         let lookups = open_runs(pool, "entity_key").await.map_err(failed)?;
         grants.extend(lookup_grants(&lookups));
+        crate::rules_freshness::served(read_at);
     }
     Ok(Json(JobGrants { grants }))
 }

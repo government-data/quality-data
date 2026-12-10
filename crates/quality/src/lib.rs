@@ -74,6 +74,7 @@ pub mod rule_test;
 mod rule_test_view;
 pub mod rules_api;
 pub mod rules_compile;
+pub mod rules_freshness;
 pub mod rules_skeleton;
 pub mod rules_text;
 pub mod run_report_api;
