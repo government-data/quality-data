@@ -22,8 +22,9 @@ on:
   # restore (see `backend`).
   push:
     branches: [main]
-  # Weekly re-audit of dependencies: a vulnerability disclosed against an
-  # unchanged dependency is caught even when no one pushes.
+  # Weekly re-audit of dependencies, and the image built and scanned again:
+  # a vulnerability disclosed against an unchanged dependency or base image
+  # is caught even when no one pushes.
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC
   workflow_dispatch:
@@ -103,6 +104,8 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'tsconfig*.json'
+              - '.github/scan-image.sh'
+              - '.trivyignore.yaml'
               - '.github/workflows/ci.yml'
             dependencies:
               - 'Cargo.lock'
@@ -201,7 +204,7 @@ jobs:
             -p 127.0.0.1:18484:8080 \
             -v "$RUNNER_TEMP/trino/config.properties:/etc/trino/config.properties:ro" \
             -v "$RUNNER_TEMP/trino/lake.properties:/etc/trino/catalog/lake.properties:ro" \
-            trinodb/trino:484
+            trinodb/trino:484@sha256:2704eb53935af5e582d63d6033e9bf99d20c325e9b0e30b1016ef59a4773979f
           for _ in $(seq 1 90); do
             if curl -sf http://127.0.0.1:18484/v1/info | grep -q '"starting":false'; then exit 0; fi
             sleep 2
@@ -264,7 +267,7 @@ jobs:
   # backend's Rust caches. The runner's disk is freed first.
   image:
     needs: check
-    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image == 'true' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.event_name != 'pull_request' && github.event_name != 'push' && (needs.check.outputs.image == 'true' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -300,6 +303,11 @@ jobs:
           path: ${{ runner.temp }}/qd-quality.tar
           retention-days: 7
           if-no-files-found: error
+      # Its vulnerability scan (sdk decision 0031): CRITICAL fails, after the
+      # image is kept; exceptions with a statement and an expiry in
+      # .trivyignore.yaml.
+      - name: Scan the image
+        run: .github/scan-image.sh "${{ runner.temp }}/qd-quality.tar"
 
   # Single required status check for branch protection: green when every
   # affected job passed. Skipped stacks (unaffected) do not fail the gate.
