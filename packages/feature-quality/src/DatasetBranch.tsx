@@ -45,6 +45,7 @@ const anchorOf = (dataset: string) => `qd-dataset-${dataset}`;
  */
 const DatasetColumns: Component<{
   source?: string;
+  database?: string;
   table: TableNode;
   dataset: DatasetOut;
   pipelines: boolean;
@@ -80,7 +81,12 @@ const DatasetColumns: Component<{
               label={
                 <span>
                   <span class="qd-mono">{column.name}</span>{" "}
-                  <Info source={props.source} table={props.table} column={column.name} />{" "}
+                  <Info
+                    source={props.source}
+                    database={props.database}
+                    table={props.table}
+                    column={column.name}
+                  />{" "}
                   <small class="qd-hint">{column.dataType}</small> <MarkOf mark={column.mark} />
                   <Show when={column.gap}>
                     <small class="qd-mark qd-mark--gap">{t("quality:explorer.mark.gap")}</small>
@@ -110,9 +116,11 @@ const DatasetColumns: Component<{
   );
 };
 
-/** The listing a dataset's table is in: its source's, or the lake's; none if not to be seen. */
-const listingOf = (dataset: DatasetOut): Promise<ListingView | undefined> =>
-  (dataset.from ? sourcesApi.tables(dataset.from.source) : lakeApi.tables()).catch(() => undefined);
+/** Its table's listing: its source's, of its database (0108), or the lake's; none if not to be seen. */
+const listingOf = ({ from }: DatasetOut): Promise<ListingView | undefined> =>
+  (from ? sourcesApi.tables(from.source, from.database ?? undefined) : lakeApi.tables()).catch(
+    () => undefined,
+  );
 
 /** What a dataset's menu may do, by what the person may. */
 export interface DatasetMenuMay {
@@ -254,6 +262,7 @@ export const DatasetBranch: Component<{
             </Show>
             <DatasetColumns
               source={props.dataset.from?.source}
+              database={props.dataset.from?.database ?? undefined}
               table={table()}
               dataset={props.dataset}
               pipelines={props.pipelines}
