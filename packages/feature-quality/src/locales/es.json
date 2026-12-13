@@ -109,7 +109,7 @@
         "engine": "No se pudo leer el catálogo de la fuente.",
         "other": "El listado no pudo terminar."
       },
-      "failed": "No se pudieron leer las tablas. Revise la conexión de la fuente y actualice.",
+      "failed": "No se pudieron leer las tablas. Revisa la conexión de la fuente y actualice.",
       "none": "Aún no se han leído sus tablas.",
       "listedAt_one": "{{n}} tabla, leída {{at}}.",
       "listedAt_other": "{{n}} tablas, leídas {{at}}.",
@@ -1191,7 +1191,7 @@
   "advisorPeople": {
     "title": "Asesores",
     "peopleTitle": "Personas y su código de asesor",
-    "peopleHint": "Cada persona se vincula a su código por el correo del directorio de asesores. Cuando ese correo no alcanza (lo comparten varios códigos), vincúlela aquí a mano: el vínculo manual se mantiene aunque cambie el directorio.",
+    "peopleHint": "Cada persona se vincula a su código por el correo del directorio de asesores. Cuando ese correo no alcanza (lo comparten varios códigos), vincúlala aquí a mano: el vínculo manual se mantiene aunque cambie el directorio.",
     "search": "Buscar por correo o código",
     "person": "Persona",
     "code": "Código de asesor",
@@ -1209,7 +1209,7 @@
     "delegationsTitle": "Delegaciones",
     "delegationsHint": "Un asesor puede delegar la corrección de sus novedades a otra persona hasta una fecha. Mientras dure, esa persona ve los datos de ese código en su tablero y recibe copia de los correos de las campañas del asesor. Debe ser asesor o supervisor de oficina.",
     "delegate": "Delegado",
-    "choose": "Elija una persona",
+    "choose": "Elige una persona",
     "until": "Hasta",
     "reason": "Motivo",
     "state": "Estado",
@@ -1224,18 +1224,18 @@
     "revoked": "Delegación revocada.",
     "noDelegations": "No hay delegaciones.",
     "problem": {
-      "advisor": "Escriba un código del directorio de asesores.",
-      "delegate": "Elija a otra persona: no la que ya tiene ese código.",
+      "advisor": "Escribe un código del directorio de asesores.",
+      "delegate": "Elige a otra persona: no la que ya tiene ese código.",
       "until": "La fecha va de hoy a un año.",
-      "reason": "Escriba el motivo (hasta 500 caracteres)."
+      "reason": "Escribe el motivo (hasta 500 caracteres)."
     },
     "refusal": {
-      "forbidden": "No tiene permiso para administrar asesores.",
+      "forbidden": "No tienes permiso para administrar asesores.",
       "not_found": "Esa persona o delegación ya no existe.",
       "advisor": "Ese código no está en el directorio de asesores.",
-      "delegate": "Elija a otra persona: no la que ya tiene ese código.",
+      "delegate": "Elige a otra persona: no la que ya tiene ese código.",
       "until": "La fecha va de hoy a un año.",
-      "reason": "Escriba el motivo (hasta 500 caracteres).",
+      "reason": "Escribe el motivo (hasta 500 caracteres).",
       "exists": "Ese código ya está delegado a esa persona.",
       "revoked": "Esa delegación ya estaba revocada.",
       "offices": "Las oficinas no son válidas."

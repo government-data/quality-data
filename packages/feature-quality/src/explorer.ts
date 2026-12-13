@@ -419,6 +419,22 @@ export function inDatabase(
   });
 }
 
+/**
+ * The datasets a listing of `database` of `source`'s server can hold
+ * (decision 0108): the source's own database whether it is named or not,
+ * else that other database. A dataset of another database is not in the
+ * listing, so it is not "gone" from it.
+ */
+export function readersIn(
+  datasets: DatasetOut[],
+  source: string,
+  own: string | undefined,
+  database?: string,
+): DatasetOut[] {
+  const other = database && !(own && same(own, database)) ? database : undefined;
+  return inDatabase(datasets, source, own, other);
+}
+
 /** A database of a server other than its source's own, as the tree shows it. */
 export interface OtherDatabase {
   name: string;

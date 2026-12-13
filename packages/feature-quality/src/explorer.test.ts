@@ -14,6 +14,7 @@ import {
   datasetName,
   fullName,
   inDatabase,
+  readersIn,
   otherDatabases,
   propertiesPath,
   sourceSchemas,
@@ -208,6 +209,9 @@ describe("a table's properties", () => {
     expect(propertiesPath({ schema: "x_bronze", table: "x", column: "a b" })).toBe(
       "/quality/table?schema=x_bronze&table=x&column=a+b",
     );
+    expect(
+      propertiesPath({ source: "ms", database: "DMBdAgencias", schema: "dbo", table: "Asesores" }),
+    ).toBe("/quality/table?source=ms&database=DMBdAgencias&schema=dbo&table=Asesores");
   });
 
   it("find their table in any case", () => {
@@ -386,6 +390,28 @@ describe("a server's databases (decision 0108)", () => {
       "asesores",
     ]);
     expect(inDatabase(all, "ms", "DMTransaccional", "DMTransaccional")).toEqual([]);
+  });
+  it("give a listing only its database's datasets, the own one named or not", () => {
+    const names = (ds: DatasetOut[]) => ds.map((d) => d.name);
+    expect(names(readersIn(all, "ms", "DMTransaccional", "dmtransaccional"))).toEqual([
+      "clientes",
+      "loose",
+    ]);
+    expect(names(readersIn(all, "ms", "DMTransaccional"))).toEqual(["clientes", "loose"]);
+    expect(names(readersIn(all, "ms", "DMTransaccional", "DMBdAgencias"))).toEqual(["asesores"]);
+  });
+  it("never mark another database's table gone from the own database's listing", () => {
+    const own = listing([{ schema: "dbo", name: "clientes", columns: [] }]);
+    const mine = readersIn(all, "ms", "DMTransaccional");
+    const tables = sourceSchemas("ms", own, mine).flatMap((s) => s.tables);
+    expect(tables.find((t) => t.name === "asesores")).toBeUndefined();
+    const agencias = listing([{ schema: "dbo", name: "Asesores", columns: [] }]);
+    const theirs = sourceSchemas(
+      "ms",
+      agencias,
+      readersIn(all, "ms", "DMTransaccional", "DMBdAgencias"),
+    );
+    expect(findTable(theirs, "dbo", "asesores")?.mark).toBe("read");
   });
   it("list the other databases found, opened or named, once each", () => {
     const found = [
