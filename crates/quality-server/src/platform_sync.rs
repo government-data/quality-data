@@ -16,6 +16,37 @@ use crate::core::Core;
 /// How often.
 const EVERY: Duration = Duration::from_secs(60);
 
+/// How often whether the lake's writes pause is read.
+const PAUSE_EVERY: Duration = Duration::from_secs(5);
+
+/// Reads whether the lake's writes pause (core decision 0110,
+/// `GET /v1/lake/move`) every [`PAUSE_EVERY`]: [`quality::lake_pause`]. A
+/// core without the route (404) has no move.
+pub(crate) fn spawn_lake_pause(core: Arc<Core>) {
+    tokio::spawn(async move {
+        let mut was = false;
+        loop {
+            match core.get("/v1/lake/move").await {
+                Ok(v) => {
+                    let paused = v["writes_paused"].as_bool().unwrap_or(false);
+                    if paused != was {
+                        tracing::info!(
+                            paused,
+                            state = v["state"].as_str(),
+                            "the lake's writes pause or go on"
+                        );
+                    }
+                    was = paused;
+                    quality::lake_pause::set(paused);
+                }
+                Err(crate::core::CoreError::Answered(404, _)) => quality::lake_pause::set(false),
+                Err(e) => tracing::debug!("the lake's move: {e}"),
+            }
+            tokio::time::sleep(PAUSE_EVERY).await;
+        }
+    });
+}
+
 /// Starts the loop.
 pub(crate) fn spawn(core: Arc<Core>, pool: PgPool) {
     tokio::spawn(async move {

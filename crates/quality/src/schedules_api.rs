@@ -134,6 +134,41 @@ pub fn columns_fingerprint(mapping: &Mapping) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
+/// Why a schedule's fire of a cut of `dataset` is not answered yet (425:
+/// kept due, the orchestrator asks again): the lake's writes pause, gold
+/// is not installed, or a cut its rules read is not done (`cut_order`).
+async fn fire_waits(
+    api: &Api,
+    id: Uuid,
+    dataset: &str,
+    fire_at: chrono::DateTime<chrono::Utc>,
+    timezone: &str,
+) -> Result<(), Refusal> {
+    if !crate::cut_order::may_wait(fire_at, chrono::Utc::now()) {
+        return Ok(());
+    }
+    // The lake's writes pause (core decision 0110): a minute or two.
+    if crate::lake_pause::paused() {
+        tracing::debug!(schedule = %id, dataset, "its fire waits, the lake's writes pause");
+        return Err(refused(StatusCode::TOO_EARLY, crate::lake_pause::CLASS));
+    }
+    // Gold not installed yet (a fresh install): its jobs would fail.
+    if !crate::gold_install::installed(&api.pool)
+        .await
+        .map_err(internal)?
+    {
+        tracing::debug!(schedule = %id, dataset, "its fire waits for gold's install");
+        return Err(refused(StatusCode::TOO_EARLY, "waits_for_gold"));
+    }
+    let date = cut_date(fire_at, timezone)
+        .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
+    if let Some(other) = api.waits_for(dataset, date, fire_at).await? {
+        tracing::debug!(schedule = %id, dataset, other, "its fire waits for another cut");
+        return Err(refused(StatusCode::TOO_EARLY, "waits_for_reference"));
+    }
+    Ok(())
+}
+
 async fn fire(
     State(api): State<Api>,
     Path(id): Path<Uuid>,
@@ -156,26 +191,8 @@ async fn fire(
     if let Some(kept) = kept {
         return Ok(Json(kept.0));
     }
-    // A cut whose rules read another dataset runs after that dataset's cut
-    // of the day (`cut_order`): not answered yet, the fire stays due and
-    // the orchestrator asks again.
     if let Target::Cut { dataset, .. } = &schedule.spec.target {
-        if crate::cut_order::may_wait(f.fire_at, chrono::Utc::now()) {
-            // Gold not installed yet (a fresh install): its jobs would fail.
-            if !crate::gold_install::installed(&api.pool)
-                .await
-                .map_err(internal)?
-            {
-                tracing::debug!(schedule = %id, dataset, "its fire waits for gold's install");
-                return Err(refused(StatusCode::TOO_EARLY, "waits_for_gold"));
-            }
-            let date = cut_date(f.fire_at, &schedule.spec.timezone)
-                .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
-            if let Some(other) = api.waits_for(dataset, date, f.fire_at).await? {
-                tracing::debug!(schedule = %id, dataset, other, "its fire waits for another cut");
-                return Err(refused(StatusCode::TOO_EARLY, "waits_for_reference"));
-            }
-        }
+        fire_waits(&api, id, dataset, f.fire_at, &schedule.spec.timezone).await?;
     }
     let mut tx = api.pool.begin().await.map_err(internal)?;
     let steps = match &schedule.spec.target {
