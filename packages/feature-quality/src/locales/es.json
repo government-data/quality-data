@@ -105,15 +105,15 @@
       },
       "retrying": "{{why}} Reintentando, intento {{n}} de {{max}}…",
       "reason": {
-        "connect": "La fuente no aceptó la conexión: revise su servidor, puerto y credenciales.",
+        "connect": "La fuente no aceptó la conexión: revisa su servidor, puerto y credenciales.",
         "engine": "No se pudo leer el catálogo de la fuente.",
         "other": "El listado no pudo terminar."
       },
-      "failed": "No se pudieron leer las tablas. Revisa la conexión de la fuente y actualice.",
+      "failed": "No se pudieron leer las tablas. Revisa la conexión de la fuente y actualiza.",
       "none": "Aún no se han leído sus tablas.",
       "listedAt_one": "Leída el {{at}}: {{n}} tabla.",
       "listedAt_other": "Leídas el {{at}}: {{n}} tablas.",
-      "truncated": "Solo se muestran las primeras: busque la que necesita.",
+      "truncated": "Solo se muestran las primeras: busca la que necesitas.",
       "search": "Buscar",
       "noMatch": "Ninguna tabla coincide.",
       "columns_one": "{{n}} columna",
