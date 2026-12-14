@@ -45,6 +45,7 @@ pub mod job_inputs;
 pub mod job_map;
 pub mod job_sources;
 pub mod lake;
+pub mod lake_pause;
 pub mod lake_tables;
 pub mod layers;
 pub mod load_api;

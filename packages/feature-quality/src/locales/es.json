@@ -187,6 +187,7 @@
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
       "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); córrelo de nuevo en unos minutos",
+      "lake_moving": "el lago de la plataforma pausó sus escrituras un momento (su traslado a pools, o un pool que sale); se repite solo",
       "source_listing": "la fuente se estaba listando cuando el corte la leyó; córrelo de nuevo",
       "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; córrelo de nuevo cuando termine",
       "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; córrelo de nuevo y luego este",
