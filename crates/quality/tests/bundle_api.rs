@@ -73,6 +73,7 @@ impl JobCompiler for Compiler {
                 reads_source: false,
                 only_if_rows: None,
                 lock: None,
+                needs: None,
             }],
         })
     }

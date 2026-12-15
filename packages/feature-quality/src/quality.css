@@ -196,7 +196,19 @@
 
 .qd-prop dd {
   margin: 0;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A long name (a table's full name, a lake table) wraps inside its column,
+   after a dot first, instead of running over the next one. */
+.qd-props > section,
+.qd-prop dd .qd-mono {
+  min-width: 0;
+}
+
+.qd-prop dd .qd-mono {
+  white-space: normal;
 }
 
 /* A server's source name beside its host (decision 0108). */

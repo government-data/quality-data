@@ -1,5 +1,8 @@
 //! Building a bundle's statements in order: reads, counts, writes and the
-//! deletes guarded by a count (`only_if_rows`, amendment A1).
+//! deletes guarded by a count (`only_if_rows`, amendment A1). Between
+//! [`Steps::side_by_side`] and [`Steps::in_order`] the statements may run
+//! beside each other: each names in `needs` the earlier ones of the same
+//! stretch it depends on (see [`crate::needs`]).
 
 use quality::bundle::{
     BundleStatement, Expect, OnlyIfRows, Placeholder, PlaceholderFrom, PlaceholderType, RunAs,
@@ -15,9 +18,50 @@ const COUNT: &str = "_col0";
 pub(crate) struct Steps {
     pub(crate) placeholders: Vec<Placeholder>,
     pub(crate) statements: Vec<BundleStatement>,
+    /// Where the statements that may run side by side began, if they may.
+    side: Option<usize>,
+    /// Per statement, what the dependencies are worked out from.
+    facts: Vec<crate::needs::Facts>,
 }
 
 impl Steps {
+    /// From here the statements may run beside each other, each after the
+    /// earlier ones it depends on.
+    pub(crate) fn side_by_side(&mut self) {
+        if self.side.is_none() {
+            self.side = Some(self.statements.len());
+        }
+    }
+
+    /// From here each statement waits for every earlier one again.
+    pub(crate) fn in_order(&mut self) {
+        self.side = None;
+    }
+
+    /// The last statement pushed waits for `id` too (beyond what its SQL
+    /// shows), and reads only its own step of `job_counts`.
+    fn keyed_count_read(&mut self, id: &str) {
+        if let Some(f) = self.facts.last_mut() {
+            f.keyed_counts = true;
+            f.also.push(id.to_owned());
+        }
+        self.renew_needs();
+    }
+
+    /// The last statement's `needs`, worked out again from its facts.
+    fn renew_needs(&mut self) {
+        let Some(start) = self.side else {
+            return;
+        };
+        let n = self.statements.len() - 1;
+        let needs = crate::needs::needs(
+            &self.statements[start..],
+            &self.facts[start..],
+            &self.placeholders,
+        );
+        self.statements[n].needs = Some(needs);
+    }
+
     fn push(&mut self, id: String, sql: String, expects: Expect, after: Option<String>) {
         // A count reads gold, which only the report user may (point 7.3:
         // a bare `SELECT` by a rule user is refused).
@@ -38,7 +82,10 @@ impl Steps {
             reads_source: false,
             lock,
             only_if_rows: after.map(|after| OnlyIfRows { after }),
+            needs: None,
         });
+        self.facts.push(crate::needs::Facts::default());
+        self.renew_needs();
     }
 
     /// An `INSERT`.
@@ -196,6 +243,7 @@ impl Steps {
             trino::count_read(dataset, run, id)?,
             COUNT_COLUMN,
         );
+        self.keyed_count_read(&format!("{id}_count"));
         Ok(read)
     }
 }

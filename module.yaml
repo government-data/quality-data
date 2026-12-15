@@ -47,6 +47,19 @@ requires:
       version: 1
       protocols: [engine-port/1]
 
+# What other modules may build on (core decision 0089, Open 7 (a)): the
+# `quality_gold` tables and views as a contract, read through Trino within
+# the core's grants (`quality-gold/1`), and the `quality:*` actions a
+# consumer's menu and roles name (`quality-actions/1`). bi-superset
+# requires it: the agent installs quality first, refuses to add bi-superset
+# without it and to remove quality while bi-superset is installed. A
+# breaking change of either is a new version.
+provides:
+  capabilities:
+    - name: quality-results
+      version: 1
+      protocols: [quality-gold/1, quality-actions/1]
+
 # Its machine client (quality-sdk decision 0009): the core's `/v1` routes
 # (audience `core`), the orchestrator's internal routes (`orchestrator`),
 # and its jobs' Trino tokens, which the core gives to a module that

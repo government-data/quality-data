@@ -57,6 +57,7 @@ fn read(id: &str, columns: &[(&str, &str)], max_rows: u64) -> BundleStatement {
         reads_source: false,
         only_if_rows: None,
         lock: None,
+        needs: None,
     }
 }
 
@@ -81,6 +82,7 @@ fn bundle() -> Bundle {
                 reads_source: false,
                 only_if_rows: None,
                 lock: None,
+                needs: None,
             },
             read(
                 "index_run_summary",

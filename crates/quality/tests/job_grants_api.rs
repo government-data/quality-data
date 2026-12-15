@@ -200,8 +200,14 @@ async fn the_people_s_grants_come_beside_the_job_users() {
             "tables": quality::advisor_grants::RECORDS_GOLD, "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": [] } }),
             &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
-            "tables": quality::people_grants::PEOPLE_GOLD, "privileges": ["SELECT"],
+            "tables": quality::people_grants::PEOPLE_GOLD.iter()
+                .filter(|t| !quality::job_grants::GOLD_WITHOUT_DATASET.contains(t))
+                .collect::<Vec<_>>(), "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": ["clients"] } }),
+            // The offices' view has no `dataset`: unfiltered (SECURITY
+            // INVOKER, its rows those of the filtered tables under it).
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
+            "tables": quality::job_grants::GOLD_WITHOUT_DATASET, "privileges": ["SELECT"] }),
             // Decision 0089's amendment: its silver, as they also see its
             // personal data (this IAM allows every action alike).
             &serde_json::json!({ "subject": "person-acct-1", "namespace": "clients_silver",
@@ -288,7 +294,18 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .collect();
     assert_eq!(
         namespaces,
-        ["clients_bronze", "clients_silver", "quality_gold"]
+        [
+            "clients_bronze",
+            "clients_silver",
+            "quality_gold",
+            "quality_gold"
+        ]
     );
     assert_eq!(console[2]["rows"]["in"], serde_json::json!(["clients"]));
+    // Gold's views with no `dataset` column: unfiltered, apart.
+    assert_eq!(
+        console[3]["tables"],
+        serde_json::json!(quality::job_grants::GOLD_WITHOUT_DATASET)
+    );
+    assert!(console[3].get("rows").is_none());
 }

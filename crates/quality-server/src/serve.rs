@@ -116,6 +116,7 @@ fn background(
     };
     crate::runners::spawn_callers(core.clone(), outside.callers.clone());
     crate::platform_sync::spawn(core.clone(), pool.clone());
+    crate::platform_sync::spawn_lake_pause(core.clone());
     crate::orchestrator_wiring::spawn(core, pool, catalog);
     if let Some(accounts) = &outside.accounts {
         crate::advisors::spawn_notifier(core, pool, accounts.clone());

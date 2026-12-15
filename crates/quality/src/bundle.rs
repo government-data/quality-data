@@ -141,20 +141,37 @@ pub struct BundleStatement {
     /// 92(b): one writer per gold table, point 4); signed with the rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lock: Option<String>,
+    /// The earlier statements it waits for, when it may run beside the
+    /// others (a cut's independent statements): it starts once each named
+    /// one and every earlier statement without `needs` ended. Absent, it
+    /// waits for every earlier statement, as statements always did. The
+    /// compiler names here every statement it reads from: a placeholder's
+    /// or its `only_if_rows`' source, and an earlier writer of a table it
+    /// reads or writes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Vec<String>>,
 }
 
 /// The shared table a statement writes (`INSERT INTO` or `DELETE FROM` one
-/// of `lake.quality_gold`'s tables, or the checked e-mail domains, which
-/// every dataset's `domains` job writes, decision 0097), as its lock
+/// of `lake.quality_gold`'s tables, the checked e-mail domains, which
+/// every dataset's `domains` job writes, decision 0097, or the evaluations'
+/// scratch rows, which every dataset's evaluate writes), as its lock
 /// names it.
 pub fn gold_lock(sql: &str) -> Option<String> {
     const GOLD: &str = "\"lake\".\"quality_gold\".\"";
     const DOMAINS: &str = "\"lake\".\"quality_ref\".\"email_domains\"";
+    const SCRATCH: [&str; 2] = [
+        "\"lake\".\"quality_scratch\".\"record_icd\"",
+        "\"lake_maint\".\"quality_scratch\".\"record_icd\"",
+    ];
     let rest = sql
         .strip_prefix("INSERT INTO ")
         .or_else(|| sql.strip_prefix("DELETE FROM "))?;
     if rest.starts_with(DOMAINS) {
         return Some("lake.quality_ref.email_domains".into());
+    }
+    if SCRATCH.iter().any(|t| rest.starts_with(t)) {
+        return Some("lake.quality_scratch.record_icd".into());
     }
     let rest = rest.strip_prefix(GOLD)?;
     let table = &rest[..rest.find('"')?];
@@ -225,6 +242,49 @@ impl Bundle {
                 .statements
                 .iter()
                 .all(|s| s.lock.is_none() || s.lock == gold_lock(&s.sql))
+            && self
+                .statements
+                .iter()
+                .enumerate()
+                .all(|(i, s)| self.needs_checked(i, s))
+    }
+
+    /// The last statement before `i` without `needs`: every statement
+    /// before it has ended when it ends.
+    fn barrier_before(&self, i: usize) -> Option<usize> {
+        self.statements[..i].iter().rposition(|s| s.needs.is_none())
+    }
+
+    /// Whether statement `source` has ended before statement `i` starts:
+    /// it is before `i`'s last barrier (or that barrier), or `i` names it.
+    fn ended_before(&self, i: usize, source: &str) -> bool {
+        let Some(at) = self.statements[..i].iter().position(|s| s.id == source) else {
+            return false;
+        };
+        let s = &self.statements[i];
+        match &s.needs {
+            None => true,
+            Some(needs) => {
+                self.barrier_before(i).is_some_and(|b| at <= b) || needs.iter().any(|n| n == source)
+            }
+        }
+    }
+
+    /// A statement's `needs` name earlier statements, and each statement it
+    /// takes a value or a count from has ended before it starts.
+    fn needs_checked(&self, i: usize, s: &BundleStatement) -> bool {
+        let named = s
+            .needs
+            .as_ref()
+            .is_none_or(|needs| needs.iter().all(|n| self.earlier(n, i).is_some()));
+        let sources = tokens(&s.sql)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|n| self.placeholders.iter().find(|p| p.name == n))
+            .filter_map(|p| p.from.as_ref().map(|f| f.statement.as_str()))
+            .chain(s.only_if_rows.as_ref().map(|g| g.after.as_str()))
+            .all(|source| self.ended_before(i, source));
+        named && sources
     }
 
     /// The statement `id` among the first `before`, if any.
@@ -403,6 +463,7 @@ mod tests {
                 reads_source: false,
                 only_if_rows: None,
                 lock: None,
+                needs: None,
             }],
         }
     }
@@ -511,6 +572,46 @@ mod tests {
     }
 
     #[test]
+    fn a_statement_beside_others_names_earlier_ones_and_waits_for_its_count() {
+        let count = BundleStatement {
+            id: "rows".into(),
+            sql: "SELECT count(*) FROM t".into(),
+            expects: Expect::Rows {
+                columns: vec![("_col0".into(), "bigint".into())],
+                max_rows: 1,
+            },
+            ..bundle().statements[0].clone()
+        };
+        let delete = |needs: Option<Vec<String>>| BundleStatement {
+            id: "gone".into(),
+            sql: "DELETE FROM t".into(),
+            expects: Expect::delete(),
+            only_if_rows: Some(OnlyIfRows {
+                after: "rows".into(),
+            }),
+            needs,
+            ..bundle().statements[0].clone()
+        };
+        let with = |count_needs: Option<Vec<String>>, delete_needs| {
+            let mut b = bundle();
+            let mut c = count.clone();
+            c.needs = count_needs;
+            b.statements.extend([c, delete(delete_needs)]);
+            b.well_formed()
+        };
+        // In order, or beside others but after the count it waits on.
+        assert!(with(None, None));
+        assert!(with(Some(vec![]), Some(vec!["rows".into()])));
+        // After a barrier that is the count.
+        assert!(with(None, Some(vec![])));
+        // The count may still be running.
+        assert!(!with(Some(vec![]), Some(vec![])));
+        // Only earlier statements.
+        assert!(!with(Some(vec!["gone".into()]), Some(vec!["rows".into()])));
+        assert!(bundle().canonical().find("needs").is_none());
+    }
+
+    #[test]
     fn a_gold_write_is_locked_by_its_table_and_nothing_else_is() {
         assert_eq!(
             gold_lock("INSERT INTO \"lake\".\"quality_gold\".\"rule_results\" (dataset) SELECT 1")
@@ -525,9 +626,20 @@ mod tests {
         for sql in [
             "SELECT * FROM \"lake\".\"quality_gold\".\"findings\"",
             "INSERT INTO \"lake\".\"loans_bronze\".\"loans\" SELECT 1",
-            "DELETE FROM \"lake\".\"quality_scratch\".\"record_icd\"",
         ] {
             assert_eq!(gold_lock(sql), None, "{sql}");
+        }
+        // Every evaluate's scratch rows, on either catalog: one lock.
+        for sql in [
+            "DELETE FROM \"lake\".\"quality_scratch\".\"record_icd\" WHERE job_id = 'r'",
+            "DELETE FROM \"lake_maint\".\"quality_scratch\".\"record_icd\" WHERE job_id = 'r'",
+            "INSERT INTO \"lake\".\"quality_scratch\".\"record_icd\" SELECT 1",
+        ] {
+            assert_eq!(
+                gold_lock(sql).as_deref(),
+                Some("lake.quality_scratch.record_icd"),
+                "{sql}"
+            );
         }
         let mut b = bundle();
         b.statements[0].sql = "INSERT INTO \"lake\".\"quality_gold\".\"cells\" SELECT 1".into();
@@ -550,6 +662,7 @@ mod tests {
             run_as: RunAs::Job,
             reads_source: false,
             only_if_rows: None,
+            needs: None,
         };
         let outcome = Placeholder {
             name: "checked".into(),

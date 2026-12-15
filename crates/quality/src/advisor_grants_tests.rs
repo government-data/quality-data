@@ -3,6 +3,7 @@ use contracts::Grantee;
 use serde_json::{json, Value};
 
 use super::*;
+use crate::job_grants::GOLD_WITHOUT_DATASET;
 use crate::people_grants::{people_grants, PEOPLE_GOLD};
 use crate::rule_test::PERSONAL;
 
@@ -161,17 +162,26 @@ async fn a_global_supervisor_reads_every_advisor_and_a_viewer_keeps_their_grant(
     // A viewer who is also an advisor: their results' grant, as before.
     // Without personal data their records are their own code's.
     let viewer = grants_of(VIEWER).await;
-    assert_eq!(viewer.len(), 2);
+    assert_eq!(viewer.len(), 3);
     assert_eq!(viewer[0]["tables"], json!(RECORDS_GOLD));
     assert_eq!(
         viewer[0]["rows"],
         json!({"column": "advisor", "in": ["5009"]})
     );
-    assert_eq!(viewer[1]["tables"], json!(PEOPLE_GOLD));
+    let filtered: Vec<&str> = PEOPLE_GOLD
+        .iter()
+        .copied()
+        .filter(|t| !GOLD_WITHOUT_DATASET.contains(t))
+        .collect();
+    assert_eq!(viewer[1]["tables"], json!(filtered));
     assert_eq!(
         viewer[1]["rows"],
         json!({"column": "dataset", "in": ["clients", "advisors"]})
     );
+    // `v_advisor_office` has no `dataset`: unfiltered, its rows those the
+    // viewer's filter on `v_chart_advisor_offices` gives (SECURITY INVOKER).
+    assert_eq!(viewer[2]["tables"], json!(["v_advisor_office"]));
+    assert!(viewer[2].get("rows").is_none());
 }
 
 #[test]

@@ -52,6 +52,7 @@ fn statement(id: &str, expects: Expect, run_as: RunAs) -> BundleStatement {
         reads_source: true,
         only_if_rows: None,
         lock: None,
+        needs: None,
     }
 }
 

@@ -14,7 +14,7 @@
 
 : "${P:?set P to qd-verify-<name> before sourcing}"
 TRINO_IMAGE=${TRINO_IMAGE:-trinodb/trino:484}
-RUSTFS_IMAGE=${RUSTFS_IMAGE:-rustfs/rustfs:1.0.5}
+RUSTFS_IMAGE=${RUSTFS_IMAGE:-docker.io/rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c}
 TRINO_HEAP=${TRINO_HEAP:-2G}
 WAREHOUSE=${WAREHOUSE:-qd-tenant-00000000000000000000000000000090}
 FAILED=0

@@ -18,11 +18,13 @@ workspace = true
 # every Rust service keeps (decision 0071, point 9), `prometheus-client`.
 # It is here, the one crate the API, the worker and the node agent already
 # share, because the node agent depends on no other crate of the workspace;
-# and, behind `port`, the listener that serves them (decision 0102).
+# and, behind `port`, the listener that serves them (decision 0102), which
+# reads a client's certificate (`x509-parser`) against the node agent's
+# revoked certificates (sdk decision 0034, third amendment).
 [features]
 # The metrics on a labelled port (decision 0102): `metrics::port`, an HTTP
 # listener with mutual TLS, for the services that serve their metrics.
-port = ["dep:axum", "dep:rustls", "dep:tokio", "dep:tokio-rustls"]
+port = ["dep:axum", "dep:rustls", "dep:tokio", "dep:tokio-rustls", "dep:x509-parser"]
 
 [dependencies]
 prometheus-client.workspace = true
@@ -30,6 +32,8 @@ axum = { workspace = true, optional = true }
 rustls = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["sync"], optional = true }
 tokio-rustls = { workspace = true, optional = true }
+# A client certificate read for the revoked certificates' lists (`port`).
+x509-parser = { workspace = true, optional = true }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 serde_json.workspace = true

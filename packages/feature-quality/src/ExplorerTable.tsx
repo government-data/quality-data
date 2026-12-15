@@ -101,7 +101,7 @@ export const ExplorerTable: Component<{
         <span>
           <span class="qd-mono">{props.table.name}</span>{" "}
           <LoadingMark source={props.source} table={props.table} />
-          <Info source={props.source} table={props.table} />{" "}
+          <Info source={props.source} database={props.database} table={props.table} />{" "}
           <For each={props.table.datasets}>{(name) => <DatasetLink name={name} />}</For>{" "}
           <Show when={props.source && props.table.mark !== "gone"}>
             <A
@@ -153,6 +153,7 @@ export const ExplorerTable: Component<{
                 name={column.name}
                 dataType={column.data_type}
                 source={props.source}
+                database={props.database}
                 table={props.table}
                 read={read().has(column.name.toLowerCase())}
               />

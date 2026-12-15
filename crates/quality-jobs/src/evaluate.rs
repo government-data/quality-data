@@ -118,6 +118,10 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         run_seq: job.run_seq()?,
     };
     let mut steps = Steps::default();
+    // Up to the scratch rows' end, each statement waits only for those it
+    // depends on (its values, counts and tables): the rules' parts, the
+    // dimensions, the findings and the charts run side by side.
+    steps.side_by_side();
     undo_attempt(&mut steps, &run)?;
     let started = steps.bare_count(dataset, job.run, "started", &trino::started_ms())?;
     steps.placeholder(
@@ -167,6 +171,7 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         started_ms: None,
     };
     crate::evaluate_charts::charts(&mut steps, &run, input, &now, tables)?;
+    steps.in_order();
     let end = steps.bare_count(
         dataset,
         job.run,
@@ -185,6 +190,9 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
         "flip".into(),
         trino::flip(&run, &trino::summary(&run, &summary)?)?,
     );
+    // After the flip, the older runs' rows go and the index is read side
+    // by side again.
+    steps.side_by_side();
     for t in gold_tables().skip(1).chain([RUN_SUMMARY.name]) {
         steps.count_then_delete(
             &format!("older_{t}"),

@@ -2,7 +2,7 @@
 # people's web it serves under /quality/ (QUALITY_WEB_DIR's default), on a
 # distroless, non-root base. Build context: the repository's root:
 #   docker build -t quality .
-FROM node:22-slim AS web
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS web
 RUN corepack enable
 WORKDIR /app
 COPY . .
@@ -16,12 +16,12 @@ RUN APP_VERSION="${APP_VERSION:-$(tr -d '[:space:]' <version.txt)}" pnpm run bui
 # (a 0640 icon.svg was served as index.html).
 RUN chmod -R a+rX /app/apps/web/dist
 
-FROM rust:1.90-bookworm AS builder
+FROM rust:1.90-bookworm@sha256:3914072ca0c3b8aad871db9169a651ccfce30cf58303e5d6f2db16d1d8a7e58f AS builder
 WORKDIR /app
 COPY . .
 RUN cargo build --release --locked -p quality-server --bin quality-server
 
-FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
+FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS runtime
 COPY --from=builder /app/target/release/quality-server /usr/local/bin/quality-server
 COPY --from=web /app/apps/web/dist /usr/share/quality/web
 USER nonroot

@@ -19,6 +19,7 @@ import {
   databaseOf,
   findTable,
   fullName,
+  readersIn,
   lakeTables,
   sourceSchemas,
   withDatasets,
@@ -98,6 +99,24 @@ const DatasetColumnsTable: Component<{
   );
 };
 
+/** A dotted name with a line break allowed after each dot, so a long one wraps between its parts. */
+const Dotted: Component<{ name: string }> = (props) => (
+  <span class="qd-mono">
+    <For each={props.name.split(".")}>
+      {(part, i) => (
+        <>
+          {i() > 0 && (
+            <>
+              .<wbr />
+            </>
+          )}
+          {part}
+        </>
+      )}
+    </For>
+  </span>
+);
+
 /** One line of a properties card: its name and value. */
 const Prop: Component<{ name: string; children: JSX.Element }> = (props) => (
   <div class="qd-prop">
@@ -152,16 +171,14 @@ const LakeTables: Component<{ dataset: DatasetOut }> = (props) => (
     <h3>{t("quality:explorer.props.lake")}</h3>
     <dl>
       <Prop name="bronze">
-        <span class="qd-mono">
-          {props.dataset.name}_bronze.{props.dataset.bronze ?? props.dataset.name}
-        </span>
+        <Dotted
+          name={`${props.dataset.name}_bronze.${props.dataset.bronze ?? props.dataset.name}`}
+        />
       </Prop>
       <Show when={props.dataset.silver}>
         {(silver) => (
           <Prop name="silver">
-            <span class="qd-mono">
-              {props.dataset.name}_silver.{silver()}
-            </span>
+            <Dotted name={`${props.dataset.name}_silver.${silver()}`} />
           </Prop>
         )}
       </Show>
@@ -202,8 +219,8 @@ const DatasetProperties: Component<{
             <span class="qd-mono">{props.source?.fields.host || "—"}</span>
           </Prop>
           <Prop name={t("quality:explorer.props.table")}>
-            <span class="qd-mono">
-              {fullName(
+            <Dotted
+              name={fullName(
                 // As the mapping names it (the listing has Trino's lower case).
                 {
                   schema: from()?.schema ?? props.table.schema,
@@ -211,7 +228,7 @@ const DatasetProperties: Component<{
                 },
                 database(),
               )}
-            </span>
+            />
           </Prop>
           <Prop name={t("quality:explorer.props.columns")}>{columnCount(props.table)}</Prop>
         </dl>
@@ -291,10 +308,16 @@ async function load(at: { source?: string; database?: string; schema: string; ta
     rulesApi.datasets(),
     at.source ? sourcesApi.list().catch(() => []) : Promise.resolve([]),
   ]);
-  const schemas = at.source
-    ? withDatasets(sourceSchemas(at.source, listing, datasets), at.source, datasets)
-    : lakeTables(listing, datasets);
   const source = sources.find((s) => s.name === at.source);
+  // Only the datasets that read this database of the server (decision 0108):
+  // another database's dataset is not in this listing, so not "gone" from it.
+  const mine =
+    at.source && source
+      ? readersIn(datasets, at.source, databaseOf(source.fields), at.database)
+      : datasets;
+  const schemas = at.source
+    ? withDatasets(sourceSchemas(at.source, listing, mine), at.source, mine)
+    : lakeTables(listing, datasets);
   return { table: findTable(schemas, at.schema, at.table), datasets, source, hidden };
 }
 

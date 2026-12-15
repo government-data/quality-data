@@ -72,14 +72,23 @@ export const RuleItem: Component<{ dataset: string; rule: RuleLeaf }> = (props) 
   </li>
 );
 
-/** Opens the properties of a table, or of a column among them, in the work area. */
-export const Info: Component<{ source?: string; table: TableNode; column?: string }> = (props) => (
+/**
+ * Opens the properties of a table, or of a column among them, in the work
+ * area; a table of another database of its source's server says which.
+ */
+export const Info: Component<{
+  source?: string;
+  database?: string;
+  table: TableNode;
+  column?: string;
+}> = (props) => (
   <A
     class="qd-tree-info"
     title={t("quality:explorer.props.open")}
     aria-label={t("quality:explorer.props.open")}
     href={propertiesPath({
       source: props.source,
+      database: props.database,
       schema: props.table.schema,
       table: props.table.name,
       column: props.column,
@@ -106,13 +115,15 @@ export const ColumnLeaf: Component<{
   name: string;
   dataType?: string;
   source?: string;
+  /** Another database of the source's server (decision 0108); none: its own. */
+  database?: string;
   table: TableNode;
   /** A dataset's field reads it. */
   read?: boolean;
 }> = (props) => (
   <li role="treeitem" class={`qd-tree-column qd-tree--${props.read ? "read" : "unread"}`}>
     <span class="qd-mono">{props.name}</span>{" "}
-    <Info source={props.source} table={props.table} column={props.name} />{" "}
+    <Info source={props.source} database={props.database} table={props.table} column={props.name} />{" "}
     <small class="qd-hint">{props.dataType}</small>
   </li>
 );

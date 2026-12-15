@@ -156,6 +156,7 @@ mod tests {
             reads_source: false,
             only_if_rows: None,
             lock: None,
+            needs: None,
         }
     }
 
@@ -168,6 +169,7 @@ mod tests {
             reads_source: false,
             only_if_rows: after.map(|a| OnlyIfRows { after: a.into() }),
             lock: None,
+            needs: None,
         }
     }
 

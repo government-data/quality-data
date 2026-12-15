@@ -125,6 +125,19 @@ async fn bundle_of(
     if !is_run(&run) {
         return Err(refused(StatusCode::BAD_REQUEST, "invalid_run"));
     }
+    // The lake's writes pause (its move into pools, a pool leaving): the
+    // runner repeats the run as for a service that does not answer.
+    if crate::lake_pause::paused() && crate::lake_pause::writes_lake(&job.kind) {
+        tracing::info!(
+            run,
+            kind = job.kind,
+            "bundle: waits, the lake's writes pause"
+        );
+        return Err(refused(
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::lake_pause::CLASS,
+        ));
+    }
     if let Some(pinned) = api.pinned(&run).await? {
         return pinned_for(&run, &job, pinned);
     }
