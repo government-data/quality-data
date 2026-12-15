@@ -1022,6 +1022,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{name}/seed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The source's seed: its steps and the events, newest first. */
+        get: operations["quality_source_seed"];
+        put?: never;
+        /** Records a step applied or undone on the source's server, audited. */
+        post: operations["quality_record_seed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{name}/tables": {
         parameters: {
             query?: never;
@@ -2021,6 +2039,66 @@ export interface components {
              *     `never_fires`, `kind`, `dataset` or `unknown_dataset`.
              */
             error: string;
+        };
+        /** @description One event: a step applied or undone. */
+        SeedEvent: {
+            /** @description `applied` or `undone`. */
+            event: string;
+            /** @description `sha256:` and 64 hex digits: the step's content when it was recorded. */
+            hash: string;
+            recorded_at: string;
+            /** @description The account that recorded it. */
+            recorded_by: string;
+            /** @description The repository's release (version, tag or commit). */
+            release: string;
+            /** @description Rows written (applied) or removed (undone), by table. */
+            rows: {
+                [key: string]: number;
+            };
+            /** @description The step's id, `NNNN-name`. */
+            step: string;
+        };
+        /** @description A source's seed: its steps in their order and the events, newest first. */
+        SeedHistory: {
+            events: components["schemas"]["SeedEvent"][];
+            source: string;
+            steps: components["schemas"]["SeedStep"][];
+        };
+        /** @description A step applied or undone, as the repository's command records it. */
+        SeedRecord: {
+            /** @description `applied` or `undone`. */
+            event: string;
+            /** @description `sha256:` and 64 lower-case hex digits. */
+            hash: string;
+            /** @description The repository's release, 1 to 200 characters. */
+            release: string;
+            /** @description Rows by table, at most 100 tables, none negative. */
+            rows?: {
+                [key: string]: number;
+            };
+            /** @description `NNNN-name`: four digits, then lower-case letters, digits and dashes. */
+            step: string;
+        };
+        /**
+         * @description Why a record is refused: `forbidden`, `not_found` (no such source),
+         *     `step`, `hash`, `release`, `event`, `rows`, `already_applied`,
+         *     `not_applied` or `out_of_order`.
+         */
+        SeedRefusal: {
+            error: string;
+        };
+        /** @description A step as it stands: its newest event. */
+        SeedStep: {
+            hash: string;
+            recorded_at: string;
+            recorded_by: string;
+            release: string;
+            rows: {
+                [key: string]: number;
+            };
+            /** @description `applied` or `undone`. */
+            state: string;
+            step: string;
         };
         /** @description One queue's SLA, or a dimension's default. */
         Sla: {
@@ -5521,6 +5599,115 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    quality_source_seed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedHistory"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such source and no seed recorded for it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedRefusal"];
+                };
+            };
+        };
+    };
+    quality_record_seed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeedRecord"];
+            };
+        };
+        responses: {
+            /** @description Recorded; the source's seed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedHistory"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedRefusal"];
+                };
+            };
+            /** @description Out of the steps' order */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedRefusal"];
+                };
+            };
+            /** @description A field is malformed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeedRefusal"];
+                };
             };
         };
     };

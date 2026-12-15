@@ -421,6 +421,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/sources/{name}/records",
             "/quality/sources/{name}/records/{job}",
             "/quality/sources/{name}/records/{job}/reveal",
+            "/quality/sources/{name}/seed",
             "/quality/sources/{name}/tables"
         ]
     );

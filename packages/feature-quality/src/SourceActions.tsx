@@ -7,6 +7,9 @@ import { SourceForm } from "./SourceForm";
 import { deleteRefusal } from "./sources";
 import { openMenu, type MenuItem } from "./TreeMenu";
 
+// The seed's dialog (decision 0110), loaded the first time it opens.
+const SeedDialog = lazy(() => import("./SeedDialog").then((m) => ({ default: m.SeedDialog })));
+
 // The campaigns' dialog, loaded the first time it opens.
 const CampaignsDialog = lazy(() =>
   import("./CampaignsDialog").then((m) => ({ default: m.CampaignsDialog })),
@@ -81,11 +84,13 @@ export const NewSource: Component<{
 /** The source asked to be edited or deleted from its menu, and what to do once changed. */
 const [editing, setEditing] = createSignal<{ source: SourceView; onChanged: () => void }>();
 const [deleting, setDeleting] = createSignal<{ source: SourceView; onChanged: () => void }>();
+/** The source whose seed is shown (decision 0110). */
+const [seeding, setSeeding] = createSignal<string>();
 
 /**
- * A source's menu in the tree (decision 0043): list its tables again, and,
- * for whoever manages sources, _Edit_ its form and _Delete_ it (refused
- * while a dataset reads it).
+ * A source's menu in the tree (decision 0043): its seed for whoever sees it
+ * (decision 0110), and, for whoever manages sources, list its tables
+ * again, _Edit_ its form and _Delete_ it (refused while a dataset reads it).
  */
 export function sourceMenu(
   source: SourceView,
@@ -93,11 +98,13 @@ export function sourceMenu(
   listAgain: () => void,
   onChanged: () => void,
 ): MenuItem[] {
-  if (!manages) return [];
+  const seed = { label: t("quality:seed.menu"), run: () => setSeeding(source.name) };
+  if (!manages) return [seed];
   return [
     { label: t("quality:explorer.listAgain"), run: listAgain },
     { label: t("quality:common.edit"), run: () => setEditing({ source, onChanged }) },
     { label: t("quality:common.delete"), run: () => setDeleting({ source, onChanged }) },
+    seed,
   ];
 }
 
@@ -169,6 +176,9 @@ export const SourceActionsHost: Component = () => {
         onCancel={() => setDeleting(undefined)}
         onConfirm={() => void remove()}
       />
+      <Show when={seeding()}>
+        {(name) => <SeedDialog source={name()} onClose={() => setSeeding(undefined)} />}
+      </Show>
     </>
   );
 };

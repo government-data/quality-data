@@ -53,7 +53,7 @@ export const ServerBranch: Component<{
           sourceMenu(props.source, props.manages, () => void again(), props.onChanged),
         )
       }
-      menuButton={props.manages}
+      menuButton
       label={
         <span>
           <span class="qd-tree-icon">
