@@ -638,7 +638,7 @@ impl Mapping {
     /// The JSON Schema of a mapping file, for editors.
     pub fn json_schema() -> schemars::Schema {
         let mut schema = schemars::schema_for!(Mapping);
-        schema.insert("title".into(), "Quality Data dataset mapping".into());
+        schema.insert("title".into(), "Government Data dataset mapping".into());
         schema
     }
 

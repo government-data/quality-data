@@ -45,7 +45,7 @@ export function diagnostics(
   env: { host: string; userAgent: string; now: Date; role?: string },
 ): string {
   return [
-    "Quality Data",
+    "Government Data",
     `web: ${describe(web)}`,
     `api: ${api ? describe(api) : "no answer"}`,
     `host: ${env.host}`,

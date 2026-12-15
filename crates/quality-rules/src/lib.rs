@@ -1,4 +1,4 @@
-//! The rule language of Quality Data (decisions 0019, 0033), one stage per
+//! The rule language of Government Data (decisions 0019, 0033), one stage per
 //! crate, gathered here:
 //!
 //! YAML → [`model`] (`quality-rules-model`) → [`tree`]

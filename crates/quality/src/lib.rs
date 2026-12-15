@@ -1,4 +1,4 @@
-//! The quality core of Quality Data (decisions 0020 onwards). It starts
+//! The quality core of Government Data (decisions 0020 onwards). It starts
 //! with what the rule language needs from a dataset: its mapping. The
 //! module's migrations, router and use cases (datasets, runs, queues) come
 //! with M2, through `contracts`.

@@ -1,5 +1,5 @@
 /**
- * Shared, framework-agnostic building blocks for the quality-data frontend.
+ * Shared, framework-agnostic building blocks for the government-data frontend.
  * Feature packages under `packages/` and apps under `apps/` consume these.
  */
 

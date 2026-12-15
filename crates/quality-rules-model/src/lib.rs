@@ -1,4 +1,4 @@
-//! The rules' YAML of Quality Data (decisions 0019, 0033): what a dataset
+//! The rules' YAML of Government Data (decisions 0019, 0033): what a dataset
 //! declares once and its rules, read with the place of every value. The
 //! first stage of the rule language; `quality-rules-tree` and
 //! `quality-rules-compile` build on it, and `quality-rules` gathers them.
@@ -57,7 +57,7 @@ pub fn parse(yaml: &str) -> Result<RulesFile, ParseError> {
 /// The JSON Schema of a rules file, for editors (completion and errors).
 pub fn json_schema() -> schemars::Schema {
     let mut schema = schemars::schema_for!(RulesFile);
-    schema.insert("title".into(), "Quality Data rules".into());
+    schema.insert("title".into(), "Government Data rules".into());
     schema
 }
 

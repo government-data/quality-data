@@ -1,6 +1,6 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "display": "quality-data base config",
+  "display": "government-data base config",
   "compilerOptions": {
     "target": "ES2022",
     "lib": ["ES2022"],
