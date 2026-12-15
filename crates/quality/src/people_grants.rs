@@ -17,7 +17,7 @@ use contracts::Grantees;
 use crate::advisor_grants::{
     advisors_only, personal_datasets, reading_all, records_grant, Advisors, Scopes,
 };
-use crate::job_grants::{is_name, Grant, Privilege, Rows, GOLD};
+use crate::job_grants::{gold_by_dataset, is_name, Grant, Privilege};
 use crate::layers::namespaces;
 use crate::rule_test::PERSONAL;
 
@@ -117,7 +117,8 @@ fn resource(dataset: &str) -> String {
 /// One grant per person who may view the results of at least one of
 /// `datasets`: `{subject: person-<account>, namespace: quality_gold,
 /// tables: [PEOPLE_GOLD], privileges: [SELECT], rows: {column: dataset,
-/// in: [...]}}`; then, for each of those datasets that has a silver table
+/// in: [...]}}` (gold's views with no `dataset` column in a grant of their
+/// own, unfiltered: [`crate::job_grants::GOLD_WITHOUT_DATASET`]); then, for each of those datasets that has a silver table
 /// (`silver` names them) and whose personal data the person may see, one
 /// `{subject, namespace: <dataset>_silver, tables: [*], privileges:
 /// [SELECT]}`. Silver's schema is the dataset's, so it needs no row
@@ -180,16 +181,7 @@ pub async fn people_grants(
         if scopes.reads_all(&g.account) {
             out.extend(reading_all(&subject, PEOPLE_GOLD, &values, advisors));
         } else {
-            out.push(Grant {
-                subject,
-                namespace: GOLD.into(),
-                tables: PEOPLE_GOLD.iter().map(|t| (*t).to_string()).collect(),
-                privileges: vec![Privilege::Select],
-                rows: Some(Rows {
-                    column: "dataset".into(),
-                    values,
-                }),
-            });
+            out.extend(gold_by_dataset(&subject, PEOPLE_GOLD, values));
         }
         out.extend(silvers);
     }
@@ -216,6 +208,7 @@ mod tests {
 
     use super::*;
     use crate::advisor_grants::RECORDS_GOLD;
+    use crate::job_grants::{GOLD, GOLD_WITHOUT_DATASET};
 
     /// Ana may view `ventas` and `pagos` and see every dataset's personal
     /// data; Bea may view every dataset and see none; Cy may see `ventas`'
@@ -275,7 +268,7 @@ mod tests {
             .collect();
         let gold: Vec<(String, Vec<String>)> = grants
             .iter()
-            .filter(|g| g.namespace == GOLD)
+            .filter(|g| g.namespace == GOLD && g.rows.is_some())
             .map(|g| (g.subject.clone(), g.rows.clone().unwrap().values))
             .collect();
         assert_eq!(
@@ -292,12 +285,24 @@ mod tests {
         assert!(!tables
             .iter()
             .any(|t| t.contains("entity") || t == "job_counts" || t == "*"));
+        let filtered: Vec<&str> = PEOPLE_GOLD
+            .iter()
+            .copied()
+            .filter(|t| !GOLD_WITHOUT_DATASET.contains(t))
+            .collect();
         let json = serde_json::to_value(&grants[0]).unwrap();
         assert_eq!(
             json,
             serde_json::json!({ "subject": "person-a1", "namespace": "quality_gold",
-                "tables": PEOPLE_GOLD, "privileges": ["SELECT"],
+                "tables": filtered, "privileges": ["SELECT"],
                 "rows": { "column": "dataset", "in": ["ventas", "pagos"] } })
+        );
+        // The offices' view has no `dataset`: its own grant, no filter (its
+        // rows come through the reader's filter on the tables under it).
+        assert_eq!(
+            serde_json::to_value(&grants[1]).unwrap(),
+            serde_json::json!({ "subject": "person-a1", "namespace": "quality_gold",
+                "tables": GOLD_WITHOUT_DATASET, "privileges": ["SELECT"] })
         );
     }
 
@@ -352,8 +357,8 @@ mod tests {
         let grants = people_grants(&ViewOnly, &names(&["ventas"]), &[], &Advisors::default())
             .await
             .unwrap();
-        assert_eq!(grants.len(), 2);
+        assert_eq!(grants.len(), 3);
         assert_eq!(grants[0].tables, RECORDS_GOLD);
-        assert_eq!(grants[1].namespace, GOLD);
+        assert!(grants[1..].iter().all(|g| g.namespace == GOLD));
     }
 }
