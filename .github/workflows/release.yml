@@ -9,7 +9,7 @@ name: Release
 # fixed by a new version.
 #
 # GitHub's OIDC token is exchanged for the module's role
-# (`quality-data-publish-quality`), which may push only to this module's
+# (`government-data-publish-quality`), which may push only to this module's
 # repository. A person sets the repository variables
 # AWS_PUBLISH_ROLE and AWS_REGION from quality-sdk's Terraform output.
 
@@ -55,7 +55,7 @@ jobs:
         image: [quality]
     env:
       VERSION: ${{ needs.version.outputs.version }}
-      REPOSITORY: quality-data/quality/${{ matrix.image }}
+      REPOSITORY: government-data/quality/${{ matrix.image }}
     steps:
       - name: AWS credentials from the module's role
         id: aws

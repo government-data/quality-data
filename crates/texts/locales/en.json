@@ -82,20 +82,20 @@
       "activation": {
         "button": "Activate my account",
         "expires": "The link expires in {{expiry}} and works only once. If it expires, ask whoever created the account to send it again, or use “Forgot your password?” on the sign-in screen.",
-        "intro": "{{greeting}}\n\nAn account was created for you in Quality Data with the email {{email}}. To activate it, open this link and choose your password:",
+        "intro": "{{greeting}}\n\nAn account was created for you in Government Data with the email {{email}}. To activate it, open this link and choose your password:",
         "notExpected": "If you were not expecting this email, ignore it: without a password nobody can sign in to the account.",
-        "subject": "Activate your Quality Data account",
+        "subject": "Activate your Government Data account",
         "title": "Activate your account"
       },
-      "commonAccount": "the Quality Data account",
+      "commonAccount": "the Government Data account",
       "deleted": {
-        "body": "{{greeting}}\n\nAn administrator deleted the account {{email}} in Quality Data: it can no longer be used to sign in and its sessions were closed.",
-        "mistake": "If you think this is a mistake, talk to an administrator of Quality Data.",
-        "subject": "Your Quality Data account was deleted",
+        "body": "{{greeting}}\n\nAn administrator deleted the account {{email}} in Government Data: it can no longer be used to sign in and its sessions were closed.",
+        "mistake": "If you think this is a mistake, talk to an administrator of Government Data.",
+        "subject": "Your Government Data account was deleted",
         "title": "Your account was deleted"
       },
       "directory": {
-        "body": "Hello,\n\nWe received a request to reset the password of the account {{email}} in Quality Data. This account signs in with the company directory (LDAP / Active Directory), so its password is changed there: ask your help desk or use your company's tool.\n\nIf you did not ask for this change, ignore this email.\n",
+        "body": "Hello,\n\nWe received a request to reset the password of the account {{email}} in Government Data. This account signs in with the company directory (LDAP / Active Directory), so its password is changed there: ask your help desk or use your company's tool.\n\nIf you did not ask for this change, ignore this email.\n",
         "title": "Your password is changed in the directory"
       },
       "greeting": "Hello,",
@@ -104,55 +104,55 @@
       "hours_other": "{{count}} hours",
       "label": "Your account",
       "linked": {
-        "body": "{{greeting}}\n\nAn external account was linked to the account {{email}} in Quality Data: from now on it can also be used to sign in.",
-        "notYou": "If it was not you, unlink it from your profile (Linked accounts) and tell an administrator of Quality Data.",
-        "subject": "{{provider}} was linked to your Quality Data account",
+        "body": "{{greeting}}\n\nAn external account was linked to the account {{email}} in Government Data: from now on it can also be used to sign in.",
+        "notYou": "If it was not you, unlink it from your profile (Linked accounts) and tell an administrator of Government Data.",
+        "subject": "{{provider}} was linked to your Government Data account",
         "title": "A new way to sign in to your account"
       },
       "locked": {
-        "body": "{{greeting}}\n\nThere were {{attempts}} attempts in a row to sign in to the account {{email}} in Quality Data with a wrong password, so it was locked for {{expiry}} to protect it. While it lasts, nobody can sign in, not even with the right password; afterwards, it can be tried again.",
-        "notYou": "If it was not you, someone is trying passwords on your account: tell an administrator of Quality Data and, if your password is easy to guess, change it.",
-        "subject": "Your Quality Data account was locked after failed attempts",
+        "body": "{{greeting}}\n\nThere were {{attempts}} attempts in a row to sign in to the account {{email}} in Government Data with a wrong password, so it was locked for {{expiry}} to protect it. While it lasts, nobody can sign in, not even with the right password; afterwards, it can be tried again.",
+        "notYou": "If it was not you, someone is trying passwords on your account: tell an administrator of Government Data and, if your password is easy to guess, change it.",
+        "subject": "Your Government Data account was locked after failed attempts",
         "title": "Your account was locked for a while"
       },
       "minutes_one": "1 minute",
       "minutes_other": "{{count}} minutes",
       "password": {
-        "body": "{{greeting}}\n\nThe password of the account {{email}} in Quality Data was changed with a reset link, and every open session of the account was signed out.",
-        "subject": "Your Quality Data password was changed",
+        "body": "{{greeting}}\n\nThe password of the account {{email}} in Government Data was changed with a reset link, and every open session of the account was signed out.",
+        "subject": "Your Government Data password was changed",
         "title": "Your password was changed"
       },
-      "passwordNotYou": "If it was not you, someone else has access to the account: reset the password with “Forgot your password?” and tell an administrator of Quality Data.",
+      "passwordNotYou": "If it was not you, someone else has access to the account: reset the password with “Forgot your password?” and tell an administrator of Government Data.",
       "provider": "Provider",
       "providerAccount": "Account at the provider",
       "reset": {
         "button": "Choose a new password",
         "expires": "The link expires in {{expiry}} and works only once. Changing the password signs the account out of every open session.",
-        "intro": "{{greeting}}\n\nWe received a request to reset the password of the account {{email}} in Quality Data. To choose a new one, open this link:",
+        "intro": "{{greeting}}\n\nWe received a request to reset the password of the account {{email}} in Government Data. To choose a new one, open this link:",
         "notYou": "If you did not ask for this change, ignore this email: your password stays the same.",
-        "subject": "Reset your Quality Data password",
+        "subject": "Reset your Government Data password",
         "title": "Reset your password"
       },
       "security": "Security",
       "unlinked": {
-        "body": "{{greeting}}\n\nThe account {{email}} in Quality Data can no longer be signed in to with {{provider}}.",
-        "notYou": "If it was not you, check the linked accounts in your profile and tell an administrator of Quality Data.",
-        "subject": "{{provider}} was unlinked from your Quality Data account",
+        "body": "{{greeting}}\n\nThe account {{email}} in Government Data can no longer be signed in to with {{provider}}.",
+        "notYou": "If it was not you, check the linked accounts in your profile and tell an administrator of Government Data.",
+        "subject": "{{provider}} was unlinked from your Government Data account",
         "title": "A way to sign in to your account was removed"
       },
       "welcome": {
-        "body": "{{greeting}}\n\nThe account {{email}} in Quality Data is now active with the password you chose. From now on you sign in with your email and that password.",
-        "subject": "Your Quality Data account is active",
+        "body": "{{greeting}}\n\nThe account {{email}} in Government Data is now active with the password you chose. From now on you sign in with your email and that password.",
+        "subject": "Your Government Data account is active",
         "title": "Your account is active"
       }
     },
     "mail": {
-      "brand": "Quality Data",
+      "brand": "Government Data",
       "buttonFallback": "If the button does not work, copy this link into your browser:",
       "contractEnd": "Contract end",
       "customer": "Customer",
       "details": "Details",
-      "footer": "Automatic message from Quality Data: do not reply to this email.",
+      "footer": "Automatic message from Government Data: do not reply to this email.",
       "installedVersion": "Installed version",
       "newVersion": "New version",
       "plan": "Plan",
@@ -177,8 +177,8 @@
       "slug": "Lowercase letters, numbers and hyphens",
       "starttlsForLdap": "StartTLS is for ldap://, not ldaps://",
       "testLabel": "Test",
-      "testMailBody": "If you get this message, Quality Data's outgoing mail is configured correctly.",
-      "testMailSubject": "Quality Data test email",
+      "testMailBody": "If you get this message, Government Data's outgoing mail is configured correctly.",
+      "testMailSubject": "Government Data test email",
       "unknownSection": "unknown section",
       "unknownTimezone": "Not a known time zone (an IANA name such as America/Bogota or UTC)"
     },
@@ -237,16 +237,16 @@
         "failedCritical": "The update failed and could not go back on its own. The server needs checking (orquestador logs api) and support must be notified. When it is resolved, run «orquestador-actualizador reconocer».",
         "installedAndReady": "The installation is on version {{installed}} and {{version}} is ready.",
         "label": "Update",
-        "newVersion": "A new version of Quality Data is available: {{version}}",
-        "notPrepared": "Version {{version}} of Quality Data could not be prepared",
+        "newVersion": "A new version of Government Data is available: {{version}}",
+        "notPrepared": "Version {{version}} of Government Data could not be prepared",
         "nothingTouched": "Nothing was touched: the installation stays as it was.",
         "restored": "Version {{version}} did not start: the backup was restored",
         "restoredDetail": "Neither the new version nor the previous one started on the updated database, so the backup taken right before starting was restored (with no runs in progress). Whatever was done in those minutes may be missing.",
-        "rolledBack": "Version {{version}} did not start: Quality Data stays on {{from}}",
+        "rolledBack": "Version {{version}} did not start: Government Data stays on {{from}}",
         "rolledBackDetail": "The new version did not respond, so it went back to the previous one on the same database. Nothing was lost and it will not retry by itself.",
         "succeeded": "The update finished successfully and everything is working again.",
-        "updatedTo": "Quality Data was updated to version {{version}}",
-        "urgentDidNotComeBack": "URGENT: Quality Data did not come back after updating",
+        "updatedTo": "Government Data was updated to version {{version}}",
+        "urgentDidNotComeBack": "URGENT: Government Data did not come back after updating",
         "whatsNew": "What's new"
       },
       "registry": {

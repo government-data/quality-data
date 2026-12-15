@@ -129,7 +129,7 @@ export function isRoleAllowed(userRole: string, allowedRoles?: string[]): boolea
 
 // ---------------------------------------------------------------------------
 // The advisors (decision 0098, ruling 7): their role gives the advisors'
-// dashboard only, no other page of Quality Data.
+// dashboard only, no other page of Government Data.
 // ---------------------------------------------------------------------------
 
 /** The actions that read the advisors' dashboard: own, an office's, every advisor. */

@@ -406,13 +406,13 @@ body {
 }
 
 /* An application of this installation or a module's page open inside
-   (AppFrame): Quality Data's top bar stays, with its avatar menu (the way to
+   (AppFrame): Government Data's top bar stays, with its avatar menu (the way to
    every other application and back), and the frame fills the rest. */
 .app-frame-open .topbar__toggle {
   display: none;
 }
 
-/* Nor Quality Data's side menu: the application has its own, and the way
+/* Nor Government Data's side menu: the application has its own, and the way
    back is in its header. */
 .app-frame-open .admin,
 .app-frame-open .admin.admin--nav-collapsed {
@@ -673,7 +673,7 @@ a.profile-menu__item {
   min-width: 0;
 }
 
-/* Quality Data's logo, among the applications (the way back from one). */
+/* Government Data's logo, among the applications (the way back from one). */
 .profile-menu__app-logo {
   display: block;
   width: 18px;
