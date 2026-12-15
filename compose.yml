@@ -2,9 +2,9 @@
 # update agent as the project `quality` on the master server:
 #
 #   docker compose --project-name quality \
-#     --project-directory /opt/quality-data/quality/current \
-#     --file /opt/quality-data/quality/current/compose.yml \
-#     --env-file /opt/quality-data/quality/.env up -d --no-build --wait
+#     --project-directory /opt/government-data/quality/current \
+#     --file /opt/government-data/quality/current/compose.yml \
+#     --env-file /opt/government-data/quality/.env up -d --no-build --wait
 #
 # Two services:
 #

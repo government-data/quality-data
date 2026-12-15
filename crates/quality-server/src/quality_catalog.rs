@@ -22,7 +22,7 @@ use texts::{text_in, Language};
 
 type Failure = Box<dyn std::error::Error>;
 
-const AUTHOR: &str = "Quality Data <catalog@quality-data.invalid>";
+const AUTHOR: &str = "Government Data <catalog@government-data.invalid>";
 
 pub(crate) async fn run() -> Result<(), Failure> {
     let lang = Language::from_system();

@@ -5,7 +5,7 @@
 # places that legitimately hold fake credentials: the integration tests and the
 # committed `.env.example`. A real secret anywhere else still fails the scan.
 
-title = "quality-data core secret scan"
+title = "government-data core secret scan"
 
 [extend]
 useDefault = true

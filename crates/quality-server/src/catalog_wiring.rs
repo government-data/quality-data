@@ -118,7 +118,7 @@ impl Drafts for DoltSnapshots {
             .import(
                 database,
                 &import,
-                "Quality Data map <map@quality-data.invalid>",
+                "Government Data map <map@government-data.invalid>",
             )
             .await
             .map(Some)

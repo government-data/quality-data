@@ -13,7 +13,7 @@ describe("a dataset's dashboard in BI", () => {
     );
   });
 
-  it("opens in Quality Data's frame of the BI module, so its top bar stays", () => {
+  it("opens in Government Data's frame of the BI module, so its top bar stays", () => {
     const path = qualityDashboard("loans", "bi-superset");
     expect(
       path.startsWith("/apps/bi-superset/superset/dashboard/qd-quality-es/?native_filters="),

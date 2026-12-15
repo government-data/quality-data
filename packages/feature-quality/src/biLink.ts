@@ -24,7 +24,7 @@ const encoded = (raw: string) =>
 
 /**
  * The quality dashboard with its dataset filter set to `dataset`: opened in
- * Quality Data's frame of the BI module (`/apps/<app>/…`, so the top bar
+ * Government Data's frame of the BI module (`/apps/<app>/…`, so the top bar
  * and its apps' menu stay), or its own path without the module's id.
  */
 export function qualityDashboard(dataset: string, app?: string): string {

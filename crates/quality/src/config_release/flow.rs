@@ -97,7 +97,7 @@ impl From<String> for FlowError {
 
 /// The catalog's author for what releases write.
 fn author(version: &str) -> String {
-    format!("Configuration {version} <configuration@quality-data.invalid>")
+    format!("Configuration {version} <configuration@government-data.invalid>")
 }
 
 /// The commit message of a release: version, tag, commit, repository.

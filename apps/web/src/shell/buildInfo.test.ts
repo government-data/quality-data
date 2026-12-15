@@ -47,7 +47,7 @@ describe("diagnostics", () => {
     );
     expect(text).toBe(
       [
-        "Quality Data",
+        "Government Data",
         "web: 1.0.3 (2b11a4c)",
         "api: 1.0.3",
         "host: quality.example.com",
