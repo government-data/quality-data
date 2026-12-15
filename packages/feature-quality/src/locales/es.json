@@ -1241,5 +1241,26 @@
       "revoked": "Esa delegación ya estaba revocada.",
       "offices": "Las oficinas no son válidas."
     }
+  },
+  "seed": {
+    "menu": "Semilla",
+    "title": "Semilla de {{name}}",
+    "hint": "Los pasos de la semilla del repositorio de configuración sembrados en el servidor de esta fuente, con su comando (seed/sow.py). Sembrar otra vez aplica solo los pasos que faltan; deshacer los revierte desde el más reciente. Ambos se hacen con el comando, que los registra aquí.",
+    "none": "No se ha sembrado ninguna semilla en esta fuente.",
+    "summary_one": "{{applied}} de {{count}} paso aplicado.",
+    "summary_other": "{{applied}} de {{count}} pasos aplicados.",
+    "applied": "Aplicado",
+    "undone": "Deshecho",
+    "events": "Todos los eventos",
+    "col": {
+      "step": "Paso",
+      "state": "Estado",
+      "event": "Evento",
+      "rows": "Filas",
+      "release": "Versión",
+      "when": "Cuándo",
+      "hash": "Contenido",
+      "by": "Cuenta"
+    }
   }
 }

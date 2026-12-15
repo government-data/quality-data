@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { appliedCount, shortHash, stateKey, totalRows } from "./seedHistory";
+import { type SeedStep } from "./seedApi";
+
+const step = (id: string, state: string): SeedStep => ({
+  step: id,
+  state,
+  hash: `sha256:${"ab".repeat(32)}`,
+  release: "v0.1.0",
+  rows: {},
+  recorded_by: "a1",
+  recorded_at: "2026-12-15T10:00:00Z",
+});
+
+describe("a source's seed", () => {
+  it("counts a step's rows across its tables", () => {
+    expect(totalRows({ "A.dbo.T": 20000, "A.dbo.U": 2000 })).toBe(22000);
+    expect(totalRows({})).toBe(0);
+  });
+
+  it("shortens a hash to its first digits", () => {
+    expect(shortHash(`sha256:${"0123456789ab".repeat(5)}abcd`)).toBe("0123456789ab");
+  });
+
+  it("counts the steps applied and names each state", () => {
+    expect(appliedCount([step("0001-base", "applied"), step("0002-day-b", "undone")])).toBe(1);
+    expect(stateKey("applied")).toBe("quality:seed.applied");
+    expect(stateKey("undone")).toBe("quality:seed.undone");
+  });
+});
