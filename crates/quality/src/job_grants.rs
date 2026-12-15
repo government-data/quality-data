@@ -104,6 +104,36 @@ fn grant(subject: &str, namespace: &str, tables: &[&str], privileges: &[Privileg
     }
 }
 
+/// Gold's views with no `dataset` column: `SECURITY INVOKER` views over
+/// gold's tables (`v_advisor_office` reads `v_chart_advisor_offices`), whose
+/// rows the reader's own filters on those tables already give. A row filter
+/// on `dataset` would fail every read of them ("Column 'dataset' cannot be
+/// resolved"), so [`gold_by_dataset`] grants them unfiltered.
+pub const GOLD_WITHOUT_DATASET: &[&str] = &["v_advisor_office"];
+
+/// `subject`'s `SELECT` on gold's `tables`, by `datasets`: one grant with
+/// the row filter on `dataset` for the tables that have the column, and one
+/// without a filter for those of [`GOLD_WITHOUT_DATASET`] among `tables`
+/// (each table named once).
+pub fn gold_by_dataset(subject: &str, tables: &[&str], datasets: Vec<String>) -> Vec<Grant> {
+    let (plain, filtered): (Vec<&str>, Vec<&str>) = tables
+        .iter()
+        .partition(|t| GOLD_WITHOUT_DATASET.contains(t));
+    let mut out = Vec::new();
+    if !filtered.is_empty() {
+        let mut g = grant(subject, GOLD, &filtered, &[Select]);
+        g.rows = Some(Rows {
+            column: "dataset".into(),
+            values: datasets,
+        });
+        out.push(g);
+    }
+    if !plain.is_empty() {
+        out.push(grant(subject, GOLD, &plain, &[Select]));
+    }
+    out
+}
+
 fn of_dataset(mut g: Grant, dataset: &str) -> Grant {
     g.rows = Some(Rows {
         column: "dataset".into(),
@@ -295,12 +325,7 @@ pub fn console_grants(runs: &[ConsoleRun], gold_tables: &[&str]) -> Vec<Grant> {
                 out.push(grant(&user, ns, &["*"], &[Select]));
             }
         }
-        let mut gold = grant(&user, GOLD, gold_tables, &[Select]);
-        gold.rows = Some(Rows {
-            column: "dataset".into(),
-            values: datasets,
-        });
-        out.push(gold);
+        out.extend(gold_by_dataset(&user, gold_tables, datasets));
     }
     out
 }
@@ -370,6 +395,31 @@ mod tests {
             })
         );
         assert_eq!(g[2].tables, ["run_summary"]);
+    }
+
+    #[test]
+    fn a_gold_view_without_dataset_is_granted_without_its_filter() {
+        let runs = [ConsoleRun {
+            target: "r1".into(),
+            datasets: vec!["loans".into()],
+        }];
+        let g = console_grants(&runs, &["run_summary", "v_advisor_office", "v_findings"]);
+        let gold: Vec<&Grant> = g.iter().filter(|g| g.namespace == GOLD).collect();
+        assert_eq!(gold.len(), 2);
+        assert_eq!(gold[0].tables, ["run_summary", "v_findings"]);
+        assert_eq!(
+            gold[0].rows,
+            Some(Rows {
+                column: "dataset".into(),
+                values: vec!["loans".into()]
+            })
+        );
+        assert_eq!(gold[1].tables, ["v_advisor_office"]);
+        assert_eq!(gold[1].rows, None);
+        // Only those tables asked: no view without dataset, one grant.
+        let only = gold_by_dataset("s", &["v_findings"], vec!["loans".into()]);
+        assert_eq!(only.len(), 1);
+        assert!(only[0].rows.is_some());
     }
 
     #[test]
