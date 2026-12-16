@@ -1247,7 +1247,7 @@
   "seed": {
     "menu": "Semilla",
     "title": "Semilla de {{name}}",
-    "hint": "Los pasos de la semilla del repositorio de configuración sembrados en el servidor de esta fuente, con su comando (seed/sow.py). Sembrar otra vez aplica solo los pasos que faltan; deshacer los revierte desde el más reciente. Ambos se hacen con el comando, que los registra aquí.",
+    "hint": "Los pasos de la semilla de la configuración aplicada sembrados en el servidor de esta fuente, con «sudo qd config seed --server SERVIDOR» en el servidor principal. Sembrar otra vez aplica solo los pasos que faltan; deshacer (--undo) los revierte desde el más reciente. Ambos se hacen con el comando, que los registra aquí.",
     "none": "No se ha sembrado ninguna semilla en esta fuente.",
     "summary_one": "{{applied}} de {{count}} paso aplicado.",
     "summary_other": "{{applied}} de {{count}} pasos aplicados.",
