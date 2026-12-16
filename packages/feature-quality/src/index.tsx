@@ -37,6 +37,13 @@ const RULES = ["quality:ViewRules"];
  */
 export const qualityFeature = defineFeature({
   id: "quality",
+  // The toasts every action's outcome is said in (Notify.tsx): without them
+  // mounted, _Run now_ and every save said nothing at all. Loaded as the
+  // pages are (the kit's UI is JSX, which this module's own tests leave out).
+  overlay: view(
+    () => import("@knime-orchestador/feature-kit/ui"),
+    (m) => m.Toaster,
+  ),
   get title() {
     return t("quality:nav.sources");
   },

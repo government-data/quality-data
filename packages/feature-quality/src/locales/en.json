@@ -174,7 +174,9 @@
       "queued": "Cut {{cut}} queued: extracted, then evaluated.",
       "replaced": "Cut {{cut}} replaced: extracted again.",
       "blocked": "The cut {{cut}} is there and was not replaced.",
-      "noSource": "It cannot run: this dataset is read from no source, its data was loaded into the lake."
+      "noSource": "It cannot run: this dataset is read from no source, its data was loaded into the lake.",
+      "view": "View cuts",
+      "replace": "Replace it"
     },
     "failedAt": {
       "prepare": "Failed preparing",
