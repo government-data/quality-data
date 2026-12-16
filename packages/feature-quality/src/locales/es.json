@@ -1253,6 +1253,7 @@
     "summary_other": "{{applied}} de {{count}} pasos aplicados.",
     "applied": "Aplicado",
     "undone": "Deshecho",
+    "agent": "El agente ({{machine}})",
     "events": "Todos los eventos",
     "col": {
       "step": "Paso",

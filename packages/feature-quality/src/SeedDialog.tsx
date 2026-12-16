@@ -4,7 +4,7 @@ import { Modal } from "@knime-orchestador/feature-kit/ui";
 import { seedApi, type SeedEvent, type SeedStep } from "./seedApi";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
-import { appliedCount, shortHash, stateKey, totalRows } from "./seedHistory";
+import { appliedCount, recordedBy, shortHash, stateKey, totalRows } from "./seedHistory";
 
 /**
  * A source's seed (decision 0110): the steps its configuration
@@ -97,10 +97,16 @@ const EventsTable: Component<{ events: SeedEvent[] }> = (props) => (
             <td>{t(stateKey(e.event))}</td>
             <td>{formatNumber(totalRows(e.rows))}</td>
             <td class="qd-mono">{shortHash(e.hash)}</td>
-            <td class="qd-mono">{e.recorded_by}</td>
+            <td title={e.recorded_by}>{byText(e.recorded_by)}</td>
           </tr>
         )}
       </For>
     </tbody>
   </table>
 );
+
+/** Who recorded an event: the agent on its machine, or an account. */
+function byText(by: string): string {
+  const who = recordedBy(by);
+  return "key" in who ? t(who.key, { machine: who.machine }) : who.name;
+}

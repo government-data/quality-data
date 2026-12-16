@@ -1253,6 +1253,7 @@
     "summary_other": "{{applied}} of {{count}} steps applied.",
     "applied": "Applied",
     "undone": "Undone",
+    "agent": "The agent ({{machine}})",
     "events": "Every event",
     "col": {
       "step": "Step",
