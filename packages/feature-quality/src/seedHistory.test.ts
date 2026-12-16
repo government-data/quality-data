@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appliedCount, shortHash, stateKey, totalRows } from "./seedHistory";
+import { appliedCount, recordedBy, shortHash, stateKey, totalRows } from "./seedHistory";
 import { type SeedStep } from "./seedApi";
 
 const step = (id: string, state: string): SeedStep => ({
@@ -26,5 +26,18 @@ describe("a source's seed", () => {
     expect(appliedCount([step("0001-base", "applied"), step("0002-day-b", "undone")])).toBe(1);
     expect(stateKey("applied")).toBe("quality:seed.applied");
     expect(stateKey("undone")).toBe("quality:seed.undone");
+  });
+});
+
+describe("recordedBy", () => {
+  it("names the agent and its machine", () => {
+    expect(recordedBy("updater/qd-master")).toEqual({
+      key: "quality:seed.agent",
+      machine: "qd-master",
+    });
+  });
+  it("shortens an account's id as the drafts do", () => {
+    expect(recordedBy("172e1820-cadb-4f7f-97b6-729797b6b02a")).toEqual({ name: "172e1820…" });
+    expect(recordedBy("ana@example.org")).toEqual({ name: "ana@example.org" });
   });
 });

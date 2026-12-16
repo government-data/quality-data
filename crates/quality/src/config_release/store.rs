@@ -219,6 +219,17 @@ impl ReleaseStore {
         .map(|_| ())
     }
 
+    /// Who decided, as said after the decision (the update agent's
+    /// machine and the operator who ran `qd config`).
+    pub async fn decided_by(&self, version: &str, by: &str) -> Result<(), sqlx::Error> {
+        sqlx::query("UPDATE quality.configuration_releases SET decided_by = $2 WHERE version = $1")
+            .bind(version)
+            .bind(by)
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+    }
+
     /// The conflicts still open on a draft.
     pub async fn set_conflicts(&self, version: &str, c: &[Conflict]) -> Result<(), sqlx::Error> {
         sqlx::query("UPDATE quality.configuration_releases SET conflicts = $2 WHERE version = $1")

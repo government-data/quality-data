@@ -12,6 +12,9 @@
 //! | `GET /updater/v1/configuration` | the releases and their states, the last compile check of `main` |
 //! | `PUT /updater/v1/configuration/{version}/dashboards` | what the dashboards' module imported |
 //!
+//! and the agent's decisions on a draft (`qd config approve|resolve|discard`),
+//! [`crate::configuration_decide`]'s.
+//!
 //! Each step is recorded in the core's audit chain under the agent's
 //! machine: versions, states, reason classes; never a file's text. No body
 //! is logged.
@@ -72,10 +75,15 @@ pub(crate) fn routes(
             put(dashboards),
         )
         .with_state(Releases {
+            catalog: catalog.clone(),
+            store: store.clone(),
+            core: core.clone(),
+        })
+        .merge(crate::configuration_decide::routes(
             catalog,
             store,
-            core,
-        })
+            Arc::new(crate::configuration_decide::CoreAudit(core)),
+        ))
         .layer(axum::middleware::from_fn(require_updater))
 }
 
