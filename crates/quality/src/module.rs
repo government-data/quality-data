@@ -203,6 +203,7 @@ impl Module for QualityModule {
             migration!("0005_campaign_withdrawn"),
             migration!("0006_campaign_progress_job"),
             migration!("0007_advisor_delegations"),
+            migration!("0008_source_seed_events"),
         ]
     }
 
@@ -266,6 +267,7 @@ impl Module for QualityModule {
             <crate::advisor_delegations::AdvisorDelegationsDoc as utoipa::OpenApi>::openapi(),
         );
         doc.merge(<campaigns_api::CampaignsDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::seed_history::SeedHistoryDoc as utoipa::OpenApi>::openapi());
         doc
     }
 
@@ -313,6 +315,7 @@ impl Module for QualityModule {
         };
         drafts.merge(tests).merge(match &self.sources {
             Some(s) => source_api::routes(s.pool.clone(), s.sealer.clone(), s.catalog.clone())
+                .merge(crate::seed_history::routes(s.pool.clone()))
                 .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(sla_api::routes(s.pool.clone(), s.catalog.clone()))

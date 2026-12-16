@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "quality",
-    "version": "1.4.0"
+    "version": "1.4.1"
   },
   "paths": {
     "/quality/advisor-delegations": {
@@ -3278,6 +3278,130 @@
         }
       }
     },
+    "/quality/sources/{name}/seed": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "The source's seed: its steps and the events, newest first.",
+        "operationId": "quality_source_seed",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The source's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "No such source and no seed recorded for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedRefusal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Records a step applied or undone on the source's server, audited.",
+        "operationId": "quality_record_seed",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The source's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeedRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded; the source's seed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedHistory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "No such source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Out of the steps' order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A field is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/quality/sources/{name}/tables": {
       "get": {
         "tags": [
@@ -6053,6 +6177,176 @@
           "error": {
             "type": "string",
             "description": "`fires`, `rerun`, `fields`, `cron`, `trigger`, `timezone`,\n`never_fires`, `kind`, `dataset` or `unknown_dataset`."
+          }
+        }
+      },
+      "SeedEvent": {
+        "type": "object",
+        "description": "One event: a step applied or undone.",
+        "required": [
+          "step",
+          "event",
+          "hash",
+          "release",
+          "rows",
+          "recorded_by",
+          "recorded_at"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "description": "`applied` or `undone`."
+          },
+          "hash": {
+            "type": "string",
+            "description": "`sha256:` and 64 hex digits: the step's content when it was recorded."
+          },
+          "recorded_at": {
+            "type": "string"
+          },
+          "recorded_by": {
+            "type": "string",
+            "description": "The account that recorded it."
+          },
+          "release": {
+            "type": "string",
+            "description": "The repository's release (version, tag or commit)."
+          },
+          "rows": {
+            "type": "object",
+            "description": "Rows written (applied) or removed (undone), by table.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "step": {
+            "type": "string",
+            "description": "The step's id, `NNNN-name`."
+          }
+        }
+      },
+      "SeedHistory": {
+        "type": "object",
+        "description": "A source's seed: its steps in their order and the events, newest first.",
+        "required": [
+          "source",
+          "steps",
+          "events"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeedEvent"
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeedStep"
+            }
+          }
+        }
+      },
+      "SeedRecord": {
+        "type": "object",
+        "description": "A step applied or undone, as the repository's command records it.",
+        "required": [
+          "step",
+          "hash",
+          "release",
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "type": "string",
+            "description": "`applied` or `undone`."
+          },
+          "hash": {
+            "type": "string",
+            "description": "`sha256:` and 64 lower-case hex digits."
+          },
+          "release": {
+            "type": "string",
+            "description": "The repository's release, 1 to 200 characters."
+          },
+          "rows": {
+            "type": "object",
+            "description": "Rows by table, at most 100 tables, none negative.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "step": {
+            "type": "string",
+            "description": "`NNNN-name`: four digits, then lower-case letters, digits and dashes."
+          }
+        }
+      },
+      "SeedRefusal": {
+        "type": "object",
+        "description": "Why a record is refused: `forbidden`, `not_found` (no such source),\n`step`, `hash`, `release`, `event`, `rows`, `already_applied`,\n`not_applied` or `out_of_order`.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "SeedStep": {
+        "type": "object",
+        "description": "A step as it stands: its newest event.",
+        "required": [
+          "step",
+          "state",
+          "hash",
+          "release",
+          "rows",
+          "recorded_by",
+          "recorded_at"
+        ],
+        "properties": {
+          "hash": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string"
+          },
+          "recorded_by": {
+            "type": "string"
+          },
+          "release": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "description": "`applied` or `undone`."
+          },
+          "step": {
+            "type": "string"
           }
         }
       },

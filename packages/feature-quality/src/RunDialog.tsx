@@ -8,16 +8,11 @@ import { LoadFailed } from "./Notify";
 import { AddSchedule, ScheduleItem } from "./ScheduleLeaves";
 import { RUN_PIPELINE } from "./ruleTest";
 import { runCut } from "./runCut";
+import { setShown, shown, type RunTab } from "./runDialogState";
 import { cutState } from "./schedules";
 import { Tabs } from "./Tabs";
 
-export type RunTab = "cuts" | "schedules";
-
-/** The dialog open: its dataset and tab. */
-const [shown, setShown] = createSignal<{ dataset: string; tab: RunTab }>();
-
-/** Opens a dataset's runs dialog on `tab` (from its menu in the tree). */
-export const openRun = (dataset: string, tab: RunTab) => setShown({ dataset, tab });
+export { openRun, type RunTab } from "./runDialogState";
 
 /**
  * _Run now_ at the head of a dataset's cuts, for whoever may run its

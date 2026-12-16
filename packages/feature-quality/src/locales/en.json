@@ -174,7 +174,9 @@
       "queued": "Cut {{cut}} queued: extracted, then evaluated.",
       "replaced": "Cut {{cut}} replaced: extracted again.",
       "blocked": "The cut {{cut}} is there and was not replaced.",
-      "noSource": "It cannot run: this dataset is read from no source, its data was loaded into the lake."
+      "noSource": "It cannot run: this dataset is read from no source, its data was loaded into the lake.",
+      "view": "View cuts",
+      "replace": "Replace it"
     },
     "failedAt": {
       "prepare": "Failed preparing",
@@ -1240,6 +1242,27 @@
       "exists": "That code is already delegated to that person.",
       "revoked": "That delegation was already revoked.",
       "offices": "The offices are not valid."
+    }
+  },
+  "seed": {
+    "menu": "Seed",
+    "title": "Seed of {{name}}",
+    "hint": "The steps of the configuration repository's seed sown into this source's server, by its command (seed/sow.py). Sowing again applies only the missing steps; undoing reverts them from the newest. Both are done with the command, which records them here.",
+    "none": "No seed has been sown into this source.",
+    "summary_one": "{{applied}} of {{count}} step applied.",
+    "summary_other": "{{applied}} of {{count}} steps applied.",
+    "applied": "Applied",
+    "undone": "Undone",
+    "events": "Every event",
+    "col": {
+      "step": "Step",
+      "state": "State",
+      "event": "Event",
+      "rows": "Rows",
+      "release": "Release",
+      "when": "When",
+      "hash": "Content",
+      "by": "Account"
     }
   }
 }
