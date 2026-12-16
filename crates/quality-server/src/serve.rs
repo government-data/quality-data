@@ -141,8 +141,8 @@ fn background(
 }
 
 /// Every route, with the bundles' keys, the metrics and the request's
-/// context; with the core, the job grants and the update agent's
-/// configuration releases.
+/// context; with the core, the job grants, the update agent's
+/// configuration releases and its seed's calls.
 fn app(
     modules: &contracts::ModuleRegistry,
     pool: PgPool,
@@ -160,6 +160,7 @@ fn app(
             .clone()
             .map(|d| d as Arc<dyn quality::catalog::Catalog>);
         app = app.merge(crate::grants_wiring::routes(core, main, &pool));
+        app = app.merge(crate::seed_api::routes(modules, pool.clone(), core.clone()));
         if let Some(d) = dolt {
             app = app.merge(crate::configuration_api::routes(
                 d,

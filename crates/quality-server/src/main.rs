@@ -33,6 +33,7 @@ mod quality;
 mod quality_catalog;
 mod routes;
 mod runners;
+mod seed_api;
 mod serve;
 
 /// The module's version, as its package is published (`version.txt`).
