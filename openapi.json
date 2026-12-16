@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "quality",
-    "version": "1.4.0"
+    "version": "1.4.1"
   },
   "paths": {
     "/quality/advisor-delegations": {
