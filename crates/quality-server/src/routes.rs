@@ -49,7 +49,9 @@ pub(crate) fn app(
     web: &Path,
     people: Option<People>,
 ) -> Router {
-    let site = ServeDir::new(web).fallback(ServeFile::new(web.join("index.html")));
+    let site = Router::new()
+        .fallback_service(ServeDir::new(web).fallback(ServeFile::new(web.join("index.html"))))
+        .layer(axum::middleware::from_fn(web_cache));
     let api = match people {
         Some(people) => modules
             .user_router()
@@ -69,6 +71,27 @@ pub(crate) fn app(
         )
         .nest(&format!("{ROUTE}/api"), api)
         .nest_service(ROUTE, site)
+}
+
+/// How long a browser keeps the web's files. A built file's name carries
+/// its content's hash (`assets/…`): kept a year, never asked again. Any
+/// other answer (the pages, that is `index.html`, which names those files)
+/// is asked again each time (`no-cache`, answered `304` when unchanged): a
+/// page reloaded after an update gets the new web, not the last one it
+/// kept by heuristic (no `Cache-Control` let browsers reuse it for hours).
+async fn web_cache(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let hashed = request.uri().path().contains("/assets/");
+    let mut response = next.run(request).await;
+    let value = if hashed && response.status().is_success() {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+    response.headers_mut().insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static(value),
+    );
+    response
 }
 
 fn unconfigured() -> Response {
@@ -140,11 +163,46 @@ mod tests {
     }
 
     fn web() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("quality-web-{}", std::process::id()));
+        // One folder per test: they run side by side and each removes its own.
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("quality-web-{}-{n}", std::process::id()));
         std::fs::create_dir_all(dir.join("assets")).unwrap();
         std::fs::write(dir.join("index.html"), "<html>quality</html>").unwrap();
         std::fs::write(dir.join("assets/app.js"), "app()").unwrap();
         dir
+    }
+
+    async fn cache_control(app: &Router, path: &str) -> Option<String> {
+        let r = app
+            .clone()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        r.headers()
+            .get(axum::http::header::CACHE_CONTROL)
+            .map(|v| v.to_str().unwrap().to_owned())
+    }
+
+    #[tokio::test]
+    async fn the_pages_are_asked_again_and_the_hashed_files_kept() {
+        let dir = web();
+        let app = app(&crate::modules::registry(), pool(), &dir, None);
+        // A page reloaded after an update takes the new web at once.
+        for page in ["/quality/", "/quality/index.html", "/quality/rules/loans"] {
+            assert_eq!(
+                cache_control(&app, page).await.as_deref(),
+                Some("no-cache"),
+                "{page}"
+            );
+        }
+        assert_eq!(
+            cache_control(&app, "/quality/assets/app.js")
+                .await
+                .as_deref(),
+            Some("public, max-age=31536000, immutable")
+        );
+        std::fs::remove_dir_all(dir).ok();
     }
 
     async fn get(app: &Router, path: &str) -> (StatusCode, String) {

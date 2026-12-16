@@ -14,5 +14,5 @@ export { Modal } from "./Modal";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { Leaving, Spiral } from "./Spiral";
 export { Status } from "./Status";
-export { dismiss, toast, Toaster, type ToastKind } from "./Toast";
+export { dismiss, toast, Toaster, type ToastAction, type ToastKind } from "./Toast";
 export { statusIcon, type Tone } from "./status";

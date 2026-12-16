@@ -462,6 +462,12 @@
   color: var(--color-muted);
 }
 
+/* What the toast offers next (toasts.ts' action), under its text. */
+.fk-toast__action {
+  justify-self: start;
+  margin-top: var(--space-1);
+}
+
 .fk-toast__close {
   border: 0;
   background: none;

@@ -1,14 +1,18 @@
 import { createEffect, on, Show, type Component } from "solid-js";
-import { toast } from "@knime-orchestador/feature-kit/ui";
+import { toast, type ToastAction } from "@knime-orchestador/feature-kit/ui";
 import { noCatalog } from "./apiCore";
 import { t } from "./i18n";
 
 /** An action's outcome as a toast: a success fades; an error, or a warning, stays until closed. */
-export const notify = (text: string, bad = false) =>
-  bad ? toast("error", text, undefined, null) : toast("success", text);
+export const notify = (text: string, bad = false, action?: ToastAction) =>
+  bad
+    ? toast("error", text, undefined, null, action)
+    : // With something to do next, long enough to do it.
+      toast("success", text, undefined, action ? 12000 : undefined, action);
 
 /** A refusal that is no error of the person's, as a warning that stays until closed. */
-export const warn = (text: string) => toast("warning", text, undefined, null);
+export const warn = (text: string, action?: ToastAction) =>
+  toast("warning", text, undefined, null, action);
 
 /** The installation has no catalog: said on the page, not as a failure. */
 export const NoCatalog: Component = () => (

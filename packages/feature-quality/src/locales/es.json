@@ -174,7 +174,9 @@
       "queued": "Corte {{cut}} en cola: se extrae y luego se evalúa.",
       "replaced": "Corte {{cut}} reemplazado: se extrae de nuevo.",
       "blocked": "El corte {{cut}} ya existe y no se reemplazó.",
-      "noSource": "No se puede ejecutar: este dataset no se lee de una fuente, sus datos se cargaron al lago."
+      "noSource": "No se puede ejecutar: este dataset no se lee de una fuente, sus datos se cargaron al lago.",
+      "view": "Ver cortes",
+      "replace": "Reemplazarlo"
     },
     "failedAt": {
       "prepare": "Falló al preparar",
