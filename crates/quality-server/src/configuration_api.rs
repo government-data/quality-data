@@ -53,7 +53,7 @@ struct Releases {
 
 /// The agent's machine, as its certificate names it.
 #[derive(Clone)]
-struct Updater(String);
+pub(crate) struct Updater(pub(crate) String);
 
 /// The routes, for the update agent's certificate alone.
 pub(crate) fn routes(
@@ -84,7 +84,7 @@ fn refused(status: StatusCode, error: &str) -> Response {
 }
 
 /// Only the update agent's certificate passes.
-async fn require_updater(mut request: Request, next: Next) -> Response {
+pub(crate) async fn require_updater(mut request: Request, next: Next) -> Response {
     match machine(request.headers()) {
         Some((role, name)) if role == UPDATER => {
             request.extensions_mut().insert(Updater(name));
