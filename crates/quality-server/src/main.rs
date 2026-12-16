@@ -17,6 +17,7 @@ mod catalog_wiring;
 mod config;
 mod config_release_wiring;
 mod configuration_api;
+mod configuration_decide;
 mod core;
 mod database;
 mod events_wiring;
