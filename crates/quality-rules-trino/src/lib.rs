@@ -101,7 +101,9 @@ pub use gold_scratch::{entity_icd, group_metrics};
 pub use gold_secrets::findings_key_insert;
 pub use gold_summary::{started_ms, summary, Summary};
 pub use gold_write::{delete_older, delete_run, flip, insert, older_rows, run_read, run_rows, Run};
-pub use icd::{measured, scratch_insert, IcdRule, Measured, FINDINGS_KEY, SCRATCH};
+pub use icd::{
+    key as entity_key, measured, scratch_insert, IcdRule, Measured, FINDINGS_KEY, SCRATCH,
+};
 pub use job_counts::{
     count_into, count_read, delete_run_counts, rule_test_counts, run_count_rows, run_counts,
     COUNT_COLUMN, JOB_COUNTS,
