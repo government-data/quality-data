@@ -136,6 +136,9 @@ tokio-rustls = { version = "0.26", default-features = false, features = [
     "tls12",
 ] }
 rand = "0.8"
+# Test-only: property tests of the access checks, the bundle's token
+# filling and the entity key against brute-force oracles.
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 # HTTP client for the OAuth token/userinfo calls. rustls (no OpenSSL), JSON
 # helpers on; the default reqwest features we do not need are dropped.
 reqwest = { version = "0.12", default-features = false, features = [

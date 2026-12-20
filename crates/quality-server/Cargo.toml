@@ -43,6 +43,7 @@ utoipa.workspace = true
 # The metrics port's tests: a client with a certificate of a test CA; the
 # routes' tests drive the router in process.
 [dev-dependencies]
+proptest.workspace = true
 testkit.workspace = true
 reqwest.workspace = true
 tower.workspace = true
