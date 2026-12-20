@@ -202,6 +202,7 @@ fn silver_grant(subject: &str, dataset: &str) -> Grant {
         tables: vec!["*".into()],
         privileges: vec![Privilege::Select],
         rows: None,
+        masked: Vec::new(),
     }
 }
 

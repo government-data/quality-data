@@ -36,7 +36,7 @@ pub struct ExtractInput<'a> {
 const KEY_RANGE: &str = "key_range";
 
 /// The most columns bronze's listing gives back.
-const MAX_COLUMNS: u64 = 4096;
+pub(crate) const MAX_COLUMNS: u64 = 4096;
 
 /// The extract's bundle: the run's earlier counts and its earlier load
 /// removed, the load inserted, then bronze's columns read back.

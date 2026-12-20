@@ -220,11 +220,9 @@ async fn the_people_s_grants_come_beside_the_job_users() {
     assert_eq!(body["error"], "iam_unavailable");
 }
 
-/// Ruling 84: an open console run's user reads its asker's datasets only.
-#[tokio::test]
-async fn an_open_console_run_gets_its_askers_datasets() {
+/// A migrated database whose `app` role owns what the grants' reads touch.
+async fn console_db() -> (testkit::TestDb, sqlx::PgPool) {
     use contracts::ModuleRegistry;
-    use quality::job_grants_api::routes_with_consoles;
     use quality::module::QualityModule;
     use quality_store::module_migrations::PgModuleMigrator;
 
@@ -245,6 +243,8 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.dataset_deletions OWNER TO app",
+        "ALTER TABLE quality.job_bundles OWNER TO app",
+        "ALTER TABLE quality.job_reports OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -253,6 +253,18 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .connect_with(options)
         .await
         .unwrap();
+    (db, app)
+}
+
+/// Ruling 84: an open console run's user reads its asker's datasets only;
+/// of one whose personal data its asker may not see (a run asked before
+/// that was recorded counts so), every source column masked (the ruling of
+/// 2026-12-20).
+#[tokio::test]
+async fn an_open_console_run_gets_its_askers_datasets() {
+    use quality::job_grants_api::routes_with_consoles;
+
+    let (_db, app) = console_db().await;
     for (id, state) in [
         ("0b9c6a1e-0000-4000-8000-000000000091", "queued"),
         ("0b9c6a1e-0000-4000-8000-000000000092", "done"),
@@ -267,6 +279,14 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .await
         .unwrap();
     }
+    sqlx::query(
+        "INSERT INTO quality.jobs (id, kind, state, parameters)
+         VALUES ('0b9c6a1e-0000-4000-8000-000000000093'::uuid, 'query', 'running',
+                 '{\"sql\": \"SELECT 1\", \"datasets\": [\"clients\"], \"personal\": [\"clients\"]}')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
     let router = routes_with_consoles(Arc::new(Main { fails: false }), Arc::new(Tokens), None, app);
     let req = Request::get(URI).header("authorization", "Bearer rules-merge");
     let res = router
@@ -278,12 +298,18 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .await
         .unwrap();
     let out: Value = serde_json::from_slice(&bytes).unwrap();
-    let console: Vec<&Value> = out["grants"]
+    let all: Vec<&Value> = out["grants"]
         .as_array()
         .unwrap()
         .iter()
         .filter(|g| g["subject"].as_str().unwrap().starts_with("job_console_"))
         .collect();
+    let (seeing, console): (Vec<&Value>, Vec<&Value>) = all
+        .into_iter()
+        .partition(|g| g["subject"] == "job_console_r0b9c6a1e000040008000000000000093");
+    // The asker who sees its personal data: nothing masked.
+    assert_eq!(seeing.len(), 4);
+    assert!(seeing.iter().all(|g| g.get("masked").is_none()));
     assert!(console
         .iter()
         .all(|g| g["subject"] == "job_console_r0b9c6a1e000040008000000000000091"));
@@ -300,6 +326,19 @@ async fn an_open_console_run_gets_its_askers_datasets() {
             "quality_gold"
         ]
     );
+    // No extract or derive has read the columns back: the mapping's.
+    assert_eq!(
+        console[0]["masked"],
+        serde_json::json!([{"column": "kind"}])
+    );
+    assert_eq!(
+        console[1]["masked"],
+        serde_json::json!([
+            {"column": "Kind", "type": "varchar"},
+            {"column": "_entity_key", "type": "varchar"}
+        ])
+    );
+    assert!(console[2].get("masked").is_none());
     assert_eq!(console[2]["rows"]["in"], serde_json::json!(["clients"]));
     // Gold's views with no `dataset` column: unfiltered, apart.
     assert_eq!(

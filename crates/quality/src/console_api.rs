@@ -6,7 +6,11 @@
 //! `quality:ViewPersonalData` on every dataset, allowed on all and denied on
 //! none (decision 0064): a read always answers them masked, and a reveal
 //! with a reason answers them whole (decision 0069, [`reveal`]); each
-//! statement run and each reveal is audited.
+//! statement run and each reveal is audited. The engine masks, too: of a
+//! dataset whose personal data the asker may not see, the run's Trino user
+//! reads every source column of bronze and silver masked, whatever the
+//! statement does with it (the ruling of 2026-12-20,
+//! [`crate::job_grants::console_grants`]).
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -24,6 +28,7 @@ use crate::console::{wrapped, ConsoleResult};
 use crate::personal_data;
 use crate::refusal::refuse;
 use crate::reveal::{self, Refusal, RevealIn, Shown};
+use crate::rule_test::PERSONAL;
 
 /// The job's kind.
 pub const KIND: &str = "query";
@@ -142,8 +147,15 @@ async fn ask(
         Ok(d) => d,
         Err(e) => return internal(e),
     };
+    // Of those, the ones whose personal data the asker sees whole: Trino
+    // masks every other's source columns (the ruling of 2026-12-20).
+    let personal: Vec<&String> = datasets
+        .iter()
+        .filter(|d| caller.can(PERSONAL, &format!("pipeline/{d}")))
+        .collect();
     // Waited for: before the scheduled work, and run once.
-    let parameters = json!({ "sql": ask.sql, "by": caller.account, "datasets": datasets });
+    let parameters = json!({ "sql": ask.sql, "by": caller.account, "datasets": datasets,
+        "personal": personal });
     let job: Result<Uuid, _> = sqlx::query_scalar(
         "INSERT INTO quality.jobs (kind, parameters, priority, max_attempts)
          VALUES ($1, $2, 10, 1) RETURNING id",

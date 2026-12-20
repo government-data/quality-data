@@ -119,6 +119,7 @@ fn grant(subject: &str, namespace: &str, tables: &[&str], rows: Option<Rows>) ->
         tables: tables.iter().map(|t| (*t).to_string()).collect(),
         privileges: vec![Privilege::Select],
         rows,
+        masked: Vec::new(),
     }
 }
 
