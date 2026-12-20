@@ -127,7 +127,7 @@ async fn delete_table(
     Path((namespace, table)): Path<(String, String)>,
     Json(body): Json<Confirm>,
 ) -> Response {
-    if !caller.can(MANAGE, "dataset/*") {
+    if !caller.can_every(MANAGE, "dataset") {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
     if body.confirm != format!("{namespace}.{table}") {
@@ -158,17 +158,32 @@ async fn delete_table(
 }
 
 /// Whether a dataset reads `namespace.table` (its bronze or its silver
-/// table).
+/// table), names compared as the lake keeps them (case ignored). A mapping
+/// that does not parse cannot say which table it reads: it counts as
+/// reading every table of its namespaces, so nothing it may read goes.
 fn read_by_dataset(
     mappings: &[crate::catalog::DatasetMapping],
     namespace: &str,
     table: &str,
 ) -> bool {
-    mappings.iter().any(|m| {
-        layers::namespaces(&m.dataset)
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let ours = |dataset: &str| {
+        layers::namespaces(dataset)
             .iter()
-            .any(|n| n == namespace)
-            && Mapping::parse(&m.yaml).is_ok_and(|x| x.source.value == table)
+            .any(|n| same(n, namespace))
+    };
+    mappings.iter().any(|m| match Mapping::parse(&m.yaml) {
+        Ok(x) => (ours(&m.dataset) || ours(&x.dataset.value)) && same(&x.source.value, table),
+        Err(_) => {
+            let reads = ours(&m.dataset);
+            if reads {
+                tracing::warn!(
+                    dataset = %m.dataset,
+                    "delete: the mapping does not parse: its tables are kept"
+                );
+            }
+            reads
+        }
     })
 }
 
@@ -186,7 +201,7 @@ async fn delete_namespace(
     Path(namespace): Path<String>,
     Json(body): Json<Confirm>,
 ) -> Response {
-    if !caller.can(MANAGE, "dataset/*") {
+    if !caller.can_every(MANAGE, "dataset") {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
     if body.confirm != namespace {
@@ -229,5 +244,37 @@ async fn delete_namespace(
     match audit(&caller, format!("lake/{namespace}")).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err((code, why)) => refuse(code, why),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::DatasetMapping;
+
+    fn mapping(dataset: &str, yaml: &str) -> DatasetMapping {
+        DatasetMapping {
+            dataset: dataset.into(),
+            yaml: yaml.into(),
+        }
+    }
+
+    const LOANS: &str =
+        "dataset: loans\nsource: Loans_2026\nkey: [Id]\nfields:\n  Id: { column: id, type: text }\n";
+
+    #[test]
+    fn a_table_read_under_another_case_is_read() {
+        let m = [mapping("loans", LOANS)];
+        assert!(read_by_dataset(&m, "loans_bronze", "loans_2026"));
+        assert!(read_by_dataset(&m, "LOANS_silver", "LOANS_2026"));
+        assert!(!read_by_dataset(&m, "loans_bronze", "other"));
+        assert!(!read_by_dataset(&m, "cards_bronze", "loans_2026"));
+    }
+
+    #[test]
+    fn a_mapping_that_does_not_parse_may_read_its_namespaces() {
+        let m = [mapping("loans", "dataset: loans\nfields: [")];
+        assert!(read_by_dataset(&m, "loans_bronze", "anything"));
+        assert!(!read_by_dataset(&m, "cards_bronze", "anything"));
     }
 }

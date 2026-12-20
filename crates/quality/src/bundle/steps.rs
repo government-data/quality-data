@@ -109,21 +109,38 @@ pub fn tokens(sql: &str) -> Option<Vec<&str>> {
 }
 
 /// `sql` with each token written as its value, as the job runner fills it;
-/// `None` for a token without a value the type takes.
+/// `None` for a token without a value the type takes. One pass from left
+/// to right: each token is written at its own place, and a value written
+/// is never read again (a text may hold `{{x}}`).
 pub fn fill(sql: &str, values: &[(&Placeholder, &str)]) -> Option<String> {
-    let mut out = sql.to_owned();
-    for name in tokens(sql)? {
+    tokens(sql)?;
+    let mut out = String::with_capacity(sql.len());
+    let mut rest = sql;
+    while let Some(at) = rest.find("{{") {
+        let after = &rest[at + 2..];
+        let end = after.find("}}")?;
+        let name = &after[..end];
         let (p, v) = values.iter().find(|(p, _)| p.name == name)?;
         if !p.ty.takes(v) {
             return None;
         }
-        let written = match p.ty {
-            PlaceholderType::Text => format!("'{}'", v.replace('\'', "''")),
-            PlaceholderType::Key => format!("X'{v}'"),
-            _ => (*v).to_owned(),
-        };
-        out = out.replacen(&format!("{{{{{name}}}}}"), &written, 1);
+        out.push_str(&rest[..at]);
+        match p.ty {
+            PlaceholderType::Text => {
+                out.push('\'');
+                out.push_str(&v.replace('\'', "''"));
+                out.push('\'');
+            }
+            PlaceholderType::Key => {
+                out.push_str("X'");
+                out.push_str(v);
+                out.push('\'');
+            }
+            _ => out.push_str(v),
+        }
+        rest = &after[end + 2..];
     }
+    out.push_str(rest);
     Some(out)
 }
 
@@ -300,6 +317,58 @@ mod tests {
         );
         for v in ["", "a\nb", &"9".repeat(65)] {
             assert_eq!(fill(sql, &[(&p, v)]), None, "{v:?}");
+        }
+    }
+
+    fn text(name: &str) -> Placeholder {
+        Placeholder {
+            name: name.into(),
+            ty: PlaceholderType::Text,
+            from: None,
+        }
+    }
+
+    #[test]
+    fn a_filled_value_is_never_read_again_as_a_token() {
+        let (a, b) = (text("a"), text("b"));
+        assert_eq!(
+            fill("SELECT {{a}}, {{b}}", &[(&a, "{{b}}"), (&b, "x")]).as_deref(),
+            Some("SELECT '{{b}}', 'x'")
+        );
+    }
+
+    /// A text value that may itself look like tokens.
+    fn value() -> impl proptest::strategy::Strategy<Value = String> {
+        use proptest::prelude::*;
+        let piece = prop_oneof![
+            Just("x"),
+            Just("{{a}}"),
+            Just("{{b}}"),
+            Just("'"),
+            Just("}")
+        ];
+        proptest::collection::vec(piece, 1..6).prop_map(|p| p.concat())
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn each_token_is_filled_once_at_its_own_place(
+            parts in proptest::collection::vec(("[a-z ,()]{0,6}", 0usize..2), 0..6),
+            tail in "[a-z ,()]{0,6}",
+            va in value(),
+            vb in value(),
+        ) {
+            let (a, b) = (text("a"), text("b"));
+            let quoted = |v: &str| format!("'{}'", v.replace('\'', "''"));
+            let (mut sql, mut want) = (String::new(), String::new());
+            for (lit, which) in &parts {
+                let (name, v) = if *which == 0 { ("a", &va) } else { ("b", &vb) };
+                sql.push_str(&format!("{lit}{{{{{name}}}}}"));
+                want.push_str(&format!("{lit}{}", quoted(v)));
+            }
+            sql.push_str(&tail);
+            want.push_str(&tail);
+            proptest::prop_assert_eq!(fill(&sql, &[(&a, &va), (&b, &vb)]), Some(want));
         }
     }
 }

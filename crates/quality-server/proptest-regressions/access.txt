@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc a05f5c7b5ef457da1b49dceb4f4ab8964b671e79e925bd162df993a47d68a714 # shrinks to st = [Statement { effect: Allow, actions: ["q:A"], resources: [""] }, Statement { effect: Deny, actions: ["q:*"], resources: ["**"] }]

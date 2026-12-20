@@ -56,6 +56,7 @@ prometheus-client.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+proptest.workspace = true
 # A stand-in key for the bundle's tests (src/bundle.rs).
 base64.workspace = true
 # The module's migrations applied on an ephemeral PostgreSQL (testkit).
