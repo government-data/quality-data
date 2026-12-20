@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use quality_rules_compile::{Compiled, FieldType, Schema};
-use quality_rules_model::{Position, Records, RulesFile, Text};
+use quality_rules_model::{Records, RulesFile, Text};
 use quality_rules_sql::{Engine, Tables};
 
 use super::{Code, Finding};
@@ -43,10 +43,14 @@ impl Expected {
 pub(crate) type Record = BTreeMap<String, Option<Text>>;
 
 /// One rule's examples that can run: its rows in order, each with what it
-/// declares and its place among those of its kind.
+/// declares and its place among those of its kind. Lint itself needs only
+/// the rule; where they are and their rows are for the DuckDB queries the
+/// tests build (feature `duckdb-examples`).
 pub(crate) struct RuleExamples<'a> {
     pub(crate) rule: &'a Compiled,
-    pub(crate) at: Position,
+    #[cfg(feature = "duckdb-examples")]
+    pub(crate) at: quality_rules_model::Position,
+    #[cfg(feature = "duckdb-examples")]
     pub(crate) rows: Vec<(&'a Record, Expected, usize)>,
 }
 
@@ -95,7 +99,13 @@ pub(crate) fn checked<'a>(
             continue;
         }
         match runnable(c, schema, &rows) {
-            Ok(()) => out.push(RuleExamples { rule: c, at, rows }),
+            Ok(()) => out.push(RuleExamples {
+                rule: c,
+                #[cfg(feature = "duckdb-examples")]
+                at,
+                #[cfg(feature = "duckdb-examples")]
+                rows,
+            }),
             Err(value) => findings.push(
                 Finding::new(Code::BadValue, Some(&c.id), Some(at))
                     .with("parameter", "examples")
