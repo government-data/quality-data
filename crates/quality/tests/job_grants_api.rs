@@ -220,14 +220,9 @@ async fn the_people_s_grants_come_beside_the_job_users() {
     assert_eq!(body["error"], "iam_unavailable");
 }
 
-/// Ruling 84: an open console run's user reads its asker's datasets only;
-/// of one whose personal data its asker may not see (a run asked before
-/// that was recorded counts so), every source column masked (the ruling of
-/// 2026-12-20).
-#[tokio::test]
-async fn an_open_console_run_gets_its_askers_datasets() {
+/// A migrated database whose `app` role owns what the grants' reads touch.
+async fn console_db() -> (testkit::TestDb, sqlx::PgPool) {
     use contracts::ModuleRegistry;
-    use quality::job_grants_api::routes_with_consoles;
     use quality::module::QualityModule;
     use quality_store::module_migrations::PgModuleMigrator;
 
@@ -258,6 +253,18 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .connect_with(options)
         .await
         .unwrap();
+    (db, app)
+}
+
+/// Ruling 84: an open console run's user reads its asker's datasets only;
+/// of one whose personal data its asker may not see (a run asked before
+/// that was recorded counts so), every source column masked (the ruling of
+/// 2026-12-20).
+#[tokio::test]
+async fn an_open_console_run_gets_its_askers_datasets() {
+    use quality::job_grants_api::routes_with_consoles;
+
+    let (_db, app) = console_db().await;
     for (id, state) in [
         ("0b9c6a1e-0000-4000-8000-000000000091", "queued"),
         ("0b9c6a1e-0000-4000-8000-000000000092", "done"),

@@ -37,7 +37,7 @@ pub struct DeriveInput<'a> {
 
 /// The statement reading silver's columns back, as
 /// [`quality::job_inputs::silver_columns`] finds it.
-pub const SILVER_COLUMNS: &str = quality::job_inputs::SILVER_COLUMNS;
+const SILVER_COLUMNS: &str = quality::job_inputs::SILVER_COLUMNS;
 
 /// The placeholder bronze's snapshot fills.
 const BRONZE_PIN: &str = "bronze_snapshot";
@@ -216,7 +216,8 @@ mod tests {
                 catalog_commit: None,
             };
             let b = derive(&job, &input).unwrap();
-            b.statements.last().unwrap().sql.clone()
+            let insert = b.statements.iter().find(|s| s.id == "silver").unwrap();
+            insert.sql.clone()
         };
         assert_ne!(digest("bigint"), digest("varchar(10)"));
     }
