@@ -6,10 +6,12 @@
 //! when the job starts. Silver's rows of the same cut and load are removed
 //! first, after a count through `job_counts`, so a derive can run again
 //! for a cut and leave one copy (ruling of 2026-12-01 on finding (2)).
+//! Silver's columns are read back last, as an extract reads bronze's: the
+//! console's column masks name every one (the ruling of 2026-12-20).
 
 use std::collections::BTreeMap;
 
-use quality::bundle::Bundle;
+use quality::bundle::{Bundle, Expect};
 use quality::layers::SilverDerivation;
 use quality::mapping::{same_name, Mapping};
 use quality_rules_trino as trino;
@@ -32,6 +34,10 @@ pub struct DeriveInput<'a> {
     /// gives them; a number listed as such drops a text's `.0` (0061).
     pub bronze_types: &'a BTreeMap<String, String>,
 }
+
+/// The statement reading silver's columns back, as
+/// [`quality::job_inputs::silver_columns`] finds it.
+pub const SILVER_COLUMNS: &str = quality::job_inputs::SILVER_COLUMNS;
 
 /// The placeholder bronze's snapshot fills.
 const BRONZE_PIN: &str = "bronze_snapshot";
@@ -81,6 +87,17 @@ pub fn derive(job: &Job<'_>, input: &DeriveInput<'_>) -> Result<Bundle, CompileE
         class,
     )?;
     steps.insert("silver".into(), insert);
+    steps.job_read(
+        SILVER_COLUMNS.into(),
+        trino::table_columns(&input.silver)?,
+        Expect::Rows {
+            columns: vec![
+                ("column_name".into(), "varchar".into()),
+                ("data_type".into(), "varchar".into()),
+            ],
+            max_rows: crate::extract::MAX_COLUMNS,
+        },
+    );
     Ok(job.bundle(steps))
 }
 
@@ -135,9 +152,13 @@ mod tests {
                 "earlier_silver_count",
                 "earlier_silver_rows",
                 "earlier_silver",
-                "silver"
+                "silver",
+                "silver_columns"
             ]
         );
+        let columns = &b.statements[7];
+        assert_eq!(columns.run_as, RunAs::Job);
+        assert!(columns.sql.contains("table_schema = 'loans_silver'"));
         let pin = &b.statements[2];
         assert_eq!(pin.run_as, RunAs::Report);
         assert!(pin.sql.contains("\"loans_bronze\".\"loans$refs\""));

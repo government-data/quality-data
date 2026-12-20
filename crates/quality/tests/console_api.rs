@@ -38,8 +38,9 @@ impl Sealer for Plain {
     }
 }
 
-/// May query the lake if `query`; sees personal data on `pipeline/*` if
-/// `personal`, except on `pipeline/credits` if `credits_denied`.
+/// May query the lake and view every dataset's results if `query`; sees
+/// personal data on `pipeline/*` if `personal`, except on
+/// `pipeline/credits` if `credits_denied`.
 struct Querier {
     query: bool,
     personal: bool,
@@ -49,6 +50,7 @@ impl Access for Querier {
     fn can(&self, action: &str, resource: &str) -> bool {
         match (action, resource.strip_prefix("pipeline/")) {
             ("quality:QueryData", _) => resource == "*" && self.query,
+            ("quality:ViewResults", Some(_)) => self.query,
             ("quality:ViewPersonalData", Some(d)) => {
                 self.personal && !(self.credits_denied && d == "credits")
             }
@@ -204,6 +206,53 @@ impl Fixture {
             .execute(&self.db.pool)
             .await
             .unwrap();
+    }
+}
+
+/// The run records the datasets its asker may view and, of them, those
+/// whose personal data the asker sees: Trino masks every other's source
+/// columns (the ruling of 2026-12-20).
+#[tokio::test]
+async fn a_run_records_the_datasets_whose_personal_data_its_asker_sees() {
+    let f = fixture().await;
+    for d in ["credits", "loans"] {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, state, due_at)
+             VALUES ($1, DATE '2026-11-01', 'done', now())",
+        )
+        .bind(d)
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    }
+    for (personal, credits_denied, seen) in [
+        (true, true, json!(["loans"])),
+        (true, false, json!(["credits", "loans"])),
+        (false, false, json!([])),
+    ] {
+        let may = Querier {
+            query: true,
+            personal,
+            credits_denied,
+        };
+        let (status, out) = f
+            .call(
+                ANA,
+                may,
+                "POST",
+                "/quality/console",
+                json!({ "sql": "SELECT 1" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{out}");
+        let parameters: Value =
+            sqlx::query_scalar("SELECT parameters FROM quality.jobs WHERE id = $1::uuid")
+                .bind(out["job"].as_str().unwrap())
+                .fetch_one(&f.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(parameters["datasets"], json!(["credits", "loans"]));
+        assert_eq!(parameters["personal"], seen);
     }
 }
 

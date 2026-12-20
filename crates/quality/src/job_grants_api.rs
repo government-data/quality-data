@@ -5,7 +5,7 @@
 //! and, with the platform's IAM, the people's grants beside them (decision
 //! 0089, step 5: [`crate::people_grants`]). Names and account ids only.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::{
@@ -23,7 +23,7 @@ use sqlx::PgPool;
 
 use crate::job_grants::{
     catalog_grants, console_grants, is_name, job_grants, lookup_grants, ConsoleRun, DatasetJobs,
-    Grant,
+    Grant, LayerColumns,
 };
 use crate::layers;
 use crate::machine_tokens::MachineTokens;
@@ -146,8 +146,13 @@ pub fn routes_with_consoles(
 /// running within their lease's hour, with the datasets their ask
 /// recorded.
 async fn open_runs(pool: &PgPool, kind: &str) -> Result<Vec<ConsoleRun>, sqlx::Error> {
-    let rows: Vec<(uuid::Uuid, Option<serde_json::Value>)> = sqlx::query_as(
-        "SELECT id, parameters->'datasets' FROM quality.jobs
+    type Row = (
+        uuid::Uuid,
+        Option<serde_json::Value>,
+        Option<serde_json::Value>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT id, parameters->'datasets', parameters->'personal' FROM quality.jobs
           WHERE kind = $1 AND state NOT IN ('done', 'failed')
             AND created_at > now() - interval '1 hour'",
     )
@@ -156,9 +161,14 @@ async fn open_runs(pool: &PgPool, kind: &str) -> Result<Vec<ConsoleRun>, sqlx::E
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, datasets)| ConsoleRun {
+        .map(|(id, datasets, personal)| ConsoleRun {
             target: format!("r{}", id.simple()),
             datasets: datasets
+                .and_then(|d| serde_json::from_value(d).ok())
+                .unwrap_or_default(),
+            // A run asked before the asker's personal datasets were
+            // recorded sees none whole.
+            personal: personal
                 .and_then(|d| serde_json::from_value(d).ok())
                 .unwrap_or_default(),
         })
@@ -193,6 +203,8 @@ async fn grants_of(
     // The datasets with a silver table (decision 0089's amendment).
     let mut silver = Vec::new();
     let mut owners = Owners::default();
+    // Each dataset's mapping, for its console masks' columns.
+    let mut mappings: BTreeMap<String, Mapping> = BTreeMap::new();
     for m in api.catalog.mappings().await.map_err(unavailable)? {
         let Ok(mut mapping) = Mapping::parse(&m.yaml) else {
             tracing::warn!(dataset = m.dataset, "job grants: a mapping does not parse");
@@ -234,6 +246,7 @@ async fn grants_of(
             };
             sources.extend(key);
         }
+        mappings.insert(m.dataset.clone(), mapping.clone());
         datasets.push(DatasetJobs {
             dataset: m.dataset,
             sources,
@@ -267,19 +280,64 @@ async fn grants_of(
         grants.extend(theirs);
     }
     if let Some(pool) = &api.consoles {
-        let read_at = chrono::Utc::now();
-        let failed = |e: sqlx::Error| {
-            tracing::error!("job grants: the open runs: {e}");
-            refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
-        };
-        let consoles = open_runs(pool, "query").await.map_err(failed)?;
-        grants.extend(console_grants(&consoles, PEOPLE_GOLD));
-        // Entity lookups (ruling 102), `entity_key` jobs.
-        let lookups = open_runs(pool, "entity_key").await.map_err(failed)?;
-        grants.extend(lookup_grants(&lookups));
-        crate::rules_freshness::served(read_at);
+        grants.extend(run_grants(pool, &mappings).await?);
     }
     Ok(Json(JobGrants { grants }))
+}
+
+/// The open console runs' and entity lookups' users' grants (rulings 84
+/// and 102), the console's masks with them.
+async fn run_grants(
+    pool: &PgPool,
+    mappings: &BTreeMap<String, Mapping>,
+) -> Result<Vec<Grant>, (StatusCode, Json<serde_json::Value>)> {
+    let read_at = chrono::Utc::now();
+    let failed = |e: sqlx::Error| {
+        tracing::error!("job grants: the open runs: {e}");
+        refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+    };
+    let consoles = open_runs(pool, "query").await.map_err(failed)?;
+    let columns = masked_columns(pool, &consoles, mappings)
+        .await
+        .map_err(|e| {
+            tracing::error!("job grants: the console's columns: {e}");
+            refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+        })?;
+    let mut grants = console_grants(&consoles, PEOPLE_GOLD, &columns);
+    // Entity lookups (ruling 102), `entity_key` jobs.
+    let lookups = open_runs(pool, "entity_key").await.map_err(failed)?;
+    grants.extend(lookup_grants(&lookups));
+    crate::rules_freshness::served(read_at);
+    Ok(grants)
+}
+
+/// The bronze and silver columns of every dataset an open console run reads
+/// without its asker seeing its personal data, to mask them (the ruling of
+/// 2026-12-20); only those, so that no run asks nothing. A dataset with no
+/// mapping on `main` is left out: its layers are not granted.
+async fn masked_columns(
+    pool: &PgPool,
+    runs: &[ConsoleRun],
+    mappings: &BTreeMap<String, Mapping>,
+) -> Result<BTreeMap<String, LayerColumns>, String> {
+    let wanted: BTreeSet<&String> = runs
+        .iter()
+        .flat_map(|r| r.datasets.iter().filter(|d| !r.personal.contains(d)))
+        .collect();
+    let mut out = BTreeMap::new();
+    for d in wanted {
+        let Some(mapping) = mappings.get(d) else {
+            continue;
+        };
+        let bronze = crate::job_inputs::bronze_columns(pool, d)
+            .await
+            .map_err(|e| format!("{e:?}"))?;
+        let silver = crate::job_inputs::silver_columns(pool, d)
+            .await
+            .map_err(|e| format!("{e:?}"))?;
+        out.insert(d.clone(), LayerColumns::of(mapping, &bronze, &silver));
+    }
+    Ok(out)
 }
 
 /// `mapping` with its owner field as its global rules link it (decision

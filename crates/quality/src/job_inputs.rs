@@ -610,13 +610,45 @@ pub async fn bronze_columns(
     Ok(report.as_ref().map(bronze_of_report).unwrap_or_default())
 }
 
+/// The statement of a `derive` that reads silver's columns back.
+pub const SILVER_COLUMNS: &str = "silver_columns";
+
+/// Silver's columns and types as `dataset`'s latest done derive read them
+/// back (its [`SILVER_COLUMNS`] statement): none before its first derive,
+/// or from a derive older than that statement. Silver keeps a column a
+/// field no longer writes, which only this names.
+pub async fn silver_columns(
+    pool: &PgPool,
+    dataset: &str,
+) -> Result<Vec<(String, String)>, FactsError> {
+    let report: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT r.report FROM quality.job_bundles b
+           JOIN quality.job_reports r ON r.run = b.run
+          WHERE b.kind = 'derive' AND r.state = 'done' AND b.dataset = $1
+          ORDER BY r.received_at DESC, b.run DESC LIMIT 1",
+    )
+    .bind(dataset)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| FactsError::Failed(e.to_string()))?;
+    Ok(report
+        .as_ref()
+        .map(|r| columns_of_report(r, SILVER_COLUMNS))
+        .unwrap_or_default())
+}
+
 /// The `bronze_columns` rows of an extract's report: `[name, type]` each.
 pub fn bronze_of_report(report: &serde_json::Value) -> Vec<(String, String)> {
+    columns_of_report(report, "bronze_columns")
+}
+
+/// The rows of a report's statement `id`: `[name, type]` each.
+fn columns_of_report(report: &serde_json::Value, id: &str) -> Vec<(String, String)> {
     report["statements"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|s| s["id"] == "bronze_columns")
+        .filter(|s| s["id"] == id)
         .flat_map(|s| s["rows"].as_array().cloned().unwrap_or_default())
         .filter_map(|row| {
             Some((
