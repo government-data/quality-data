@@ -51,7 +51,7 @@ pub enum TrinoUser {
     /// Reads its dataset's bronze and silver and writes the checked e-mail
     /// domains: a `domains` job (decision 0097).
     Domains,
-    /// Reads its dataset's bronze and silver table for the advisors'
+    /// Reads its dataset's bronze and silver table for the owners'
     /// directory: a `directory` job (decision 0098, ruling 8).
     Directory,
     /// `qd-admin`, owner of everything: only for a run of a pinned
@@ -88,9 +88,8 @@ const GOLD_TARGET: &str = "gold";
 /// Trino, each over its dataset.
 fn users_of(kind: &str) -> &'static [TrinoUser] {
     match kind {
-        "evaluate" | "backfill" | "rule_test" | "retract" | "slas" | "campaign_progress" => {
-            &[TrinoUser::Rules, TrinoUser::Report]
-        }
+        "evaluate" | "backfill" | "rule_test" | "retract" | "slas" | "campaign_progress"
+        | "dataset_dashboard" => &[TrinoUser::Rules, TrinoUser::Report],
         "prepare" | "maintain" => &[TrinoUser::Maint],
         "test_rule" => &[TrinoUser::Sample, TrinoUser::Report],
         "query" => &[TrinoUser::Console],

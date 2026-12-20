@@ -39,7 +39,9 @@ pub struct Rule {
     /// Whether campaigns follow it (decision 0105): `auto` (the default)
     /// while it has findings, `true` always, `false` never.
     pub campaign: Option<At<CampaignMark>>,
-    /// Only for `expression`: the others take it from the pattern.
+    /// Required for `expression`; on any other pattern it replaces the
+    /// pattern's own ([`Pattern::default_dimension`]): the dimension the
+    /// map form proposed the rule under (decision 0111).
     pub dimension: Option<At<Dimension>>,
     /// An empty value is skipped by every pattern but `required` and
     /// `empty`; `fail` counts it as a failure instead.
@@ -113,7 +115,7 @@ pub enum CampaignMark {
     Auto,
     /// Always.
     On,
-    /// Never: an advisor cannot fix what it finds.
+    /// Never: an owner cannot fix what it finds.
     Off,
 }
 
@@ -207,6 +209,24 @@ impl Pattern {
             Self::DomainResolves => "domain_resolves",
         }
     }
+
+    /// The dimension a rule of this pattern counts in when it names none;
+    /// `None` for `expression`, which must name one.
+    pub fn default_dimension(self) -> Option<Dimension> {
+        Some(match self {
+            Self::Required => Dimension::Completeness,
+            Self::Empty | Self::Sum | Self::Combination | Self::Implies | Self::Differs => {
+                Dimension::Consistency
+            }
+            Self::Placeholder | Self::Range => Dimension::Accuracy,
+            Self::Length | Self::Format | Self::Domain | Self::DomainResolves => {
+                Dimension::Validity
+            }
+            Self::Fresh => Dimension::Timeliness,
+            Self::Unique => Dimension::Uniqueness,
+            Self::Expression => return None,
+        })
+    }
 }
 
 /// Values given inline, a list of the dataset, or a reference's column.
@@ -234,6 +254,22 @@ pub enum NamedFormat {
     NotOnlySymbols,
     Capitalized,
     NormalizedSpaces,
+}
+
+impl NamedFormat {
+    /// Its name as the YAML writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Email => "email",
+            Self::MobileCo => "mobile_co",
+            Self::Divipola => "divipola",
+            Self::AddressCo => "address_co",
+            Self::PersonName => "person_name",
+            Self::NotOnlySymbols => "not_only_symbols",
+            Self::Capitalized => "capitalized",
+            Self::NormalizedSpaces => "normalized_spaces",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]

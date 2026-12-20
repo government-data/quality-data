@@ -105,13 +105,13 @@ mod tests {
         let m = Mapping::parse(
             "dataset: d\nsource: d\nfields:\n  \
              Income: { column: i, type: number, roles: [outlier_amount] }\n  \
-             Office: { column: o, type: text, roles: [dimension] }\n  \
+             Group: { column: o, type: text, roles: [dimension] }\n  \
              Type: { column: t, type: text, roles: [dimension] }\n",
         )
         .unwrap();
         let s = outlier_rows("t", &m).unwrap();
         assert_eq!(s.sql.matches(" UNION ALL ").count(), 1);
-        assert!(s.sql.starts_with("SELECT 'Income', 'Office', o.g"));
+        assert!(s.sql.starts_with("SELECT 'Income', 'Group', o.g"));
         assert!(s.sql.contains("SELECT 'Income', 'Type', o.g"));
         let m = Mapping::parse(
             "dataset: d\nsource: d\nfields:\n  \

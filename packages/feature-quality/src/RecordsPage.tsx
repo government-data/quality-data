@@ -143,17 +143,19 @@ const Controls: Component<{
         <For each={props.columns}>{(c) => <option value={c}>{c}</option>}</For>
       </select>
     </label>
-    <button
-      type="button"
-      class="fk-btn fk-btn--primary"
-      disabled={!ready(props.mode, props.order) || props.waiting}
-      onClick={() => props.onRead()}
-    >
-      {t("quality:records.read")}
-    </button>
     <Show when={props.mode === "last" && !props.order}>
       <small class="qd-hint">{t("quality:records.lastNeedsOrder")}</small>
     </Show>
+    <div class="qd-end">
+      <button
+        type="button"
+        class="fk-btn fk-btn--primary"
+        disabled={!ready(props.mode, props.order) || props.waiting}
+        onClick={() => props.onRead()}
+      >
+        {t("quality:records.read")}
+      </button>
+    </div>
   </div>
 );
 

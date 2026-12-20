@@ -21,7 +21,6 @@ use contracts::Grantees;
 
 use sqlx::PgPool;
 
-use crate::advisor_grants::{AdvisorDataset, Advisors};
 use crate::job_grants::{
     catalog_grants, console_grants, is_name, job_grants, lookup_grants, ConsoleRun, DatasetJobs,
     Grant,
@@ -29,6 +28,7 @@ use crate::job_grants::{
 use crate::layers;
 use crate::machine_tokens::MachineTokens;
 use crate::mapping::{FieldRole, Mapping};
+use crate::owner_grants::{OwnerDataset, Owners};
 use crate::people_grants::{people_grants, PEOPLE_GOLD};
 
 /// The audience the rules merge asks its machine token for.
@@ -72,6 +72,32 @@ async fn opened_catalogs(
         .filter(|k| !read.contains(k.as_str()))
         .collect();
     Ok(catalog_grants(&opened))
+}
+
+/// A dataset deleted for good keeps its job users until its gold rows are
+/// gone: the removal runs as its rules user (decision 0113).
+async fn with_pending(
+    pool: &PgPool,
+    datasets: &mut Vec<DatasetJobs>,
+) -> Result<(), (StatusCode, Json<serde_json::Value>)> {
+    let pending = crate::dataset_delete::gold_pending(pool)
+        .await
+        .map_err(|e| {
+            tracing::error!("job grants: the deleted datasets: {e}");
+            refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+        })?;
+    for dataset in pending {
+        if !datasets.iter().any(|d| d.dataset == dataset) {
+            datasets.push(DatasetJobs {
+                dataset,
+                sources: Vec::new(),
+                references: Vec::new(),
+                directory: false,
+                table: None,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// `GET /internal/quality/v1/job-grants`, the job users' grants only.
@@ -166,9 +192,9 @@ async fn grants_of(
     let mut datasets = Vec::new();
     // The datasets with a silver table (decision 0089's amendment).
     let mut silver = Vec::new();
-    let mut advisors = Advisors::default();
+    let mut owners = Owners::default();
     for m in api.catalog.mappings().await.map_err(unavailable)? {
-        let Ok(mapping) = Mapping::parse(&m.yaml) else {
+        let Ok(mut mapping) = Mapping::parse(&m.yaml) else {
             tracing::warn!(dataset = m.dataset, "job grants: a mapping does not parse");
             continue;
         };
@@ -177,6 +203,7 @@ async fn grants_of(
             .snapshot(&m.dataset)
             .await
             .map_err(unavailable)?;
+        linked_owner(&mut mapping, snapshot.as_ref());
         let references: BTreeSet<String> = snapshot
             .iter()
             .flat_map(|s| s.rules.iter())
@@ -187,8 +214,8 @@ async fn grants_of(
         if layers::silver(&mapping).is_some() {
             silver.push(m.dataset.clone());
         }
-        if let Some(d) = advisor_dataset(&m.dataset, &mapping) {
-            advisors.datasets.push(d);
+        if let Some(d) = owner_dataset(&m.dataset, &mapping) {
+            owners.datasets.push(d);
         }
         // A dataset reading another database of its source's server reads
         // that database's catalog, by its key (decision 0108).
@@ -211,9 +238,12 @@ async fn grants_of(
             dataset: m.dataset,
             sources,
             references: references.into_iter().collect(),
-            directory: crate::advisor_links::is_directory(&mapping),
+            directory: crate::owner_links::is_directory(&mapping),
             table: Some(mapping.source.value),
         });
+    }
+    if let Some(pool) = &api.consoles {
+        with_pending(pool, &mut datasets).await?;
     }
     let mut grants = job_grants(&datasets);
     // The databases opened and not read by any dataset yet, to list them.
@@ -223,12 +253,12 @@ async fn grants_of(
     if let Some(people) = &api.people {
         let names: Vec<String> = datasets.iter().map(|d| d.dataset.clone()).collect();
         if let Some(pool) = &api.consoles {
-            linked(pool, &mut advisors).await.map_err(|e| {
-                tracing::error!("job grants: the advisor links: {e}");
+            linked(pool, &mut owners).await.map_err(|e| {
+                tracing::error!("job grants: the owner links: {e}");
                 refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
             })?;
         }
-        let theirs = people_grants(people.as_ref(), &names, &silver, &advisors)
+        let theirs = people_grants(people.as_ref(), &names, &silver, &owners)
             .await
             .map_err(|e| {
                 tracing::error!("job grants: the people's: {e}");
@@ -252,10 +282,19 @@ async fn grants_of(
     Ok(Json(JobGrants { grants }))
 }
 
-/// A dataset with advisors' rows (decision 0098): a client dataset, with
-/// its silver table and advisor column when the rules merge can name them,
-/// or the advisors' own.
-fn advisor_dataset(dataset: &str, mapping: &Mapping) -> Option<AdvisorDataset> {
+/// `mapping` with its owner field as its global rules link it (decision
+/// 0112, ruling 10).
+fn linked_owner(mapping: &mut Mapping, snapshot: Option<&crate::catalog::CatalogSnapshot>) {
+    if let Some(s) = snapshot {
+        let files = s.rules.iter().map(|r| (r.file.as_str(), r.yaml.as_str()));
+        crate::owners_dashboard::apply(mapping, crate::owners_dashboard::global_rules(files));
+    }
+}
+
+/// A dataset with owners' rows (decision 0098): a client dataset, with
+/// its silver table and owner column when the rules merge can name them,
+/// or the owners' own.
+fn owner_dataset(dataset: &str, mapping: &Mapping) -> Option<OwnerDataset> {
     let has = |role: FieldRole| {
         mapping
             .fields
@@ -263,33 +302,33 @@ fn advisor_dataset(dataset: &str, mapping: &Mapping) -> Option<AdvisorDataset> {
             .find(|(_, f)| f.value.roles.contains(&role))
             .map(|(name, _)| name.to_lowercase())
     };
-    if let Some(column) = has(FieldRole::Advisor) {
+    if let Some(column) = mapping.owner_field().map(str::to_lowercase) {
         let silver = layers::silver(mapping)
             .map(|(_, table)| (table.to_lowercase(), column))
             .filter(|(t, c)| is_name(t) && is_name(c));
-        return Some(AdvisorDataset {
+        return Some(OwnerDataset {
             dataset: dataset.into(),
             silver,
         });
     }
-    (has(FieldRole::AdvisorOffice).is_some() || has(FieldRole::AdvisorEmail).is_some()).then(|| {
-        AdvisorDataset {
+    (has(FieldRole::OwnerGroup).is_some() || has(FieldRole::OwnerEmail).is_some()).then(|| {
+        OwnerDataset {
             dataset: dataset.into(),
             silver: None,
         }
     })
 }
 
-/// The people's advisor links, the supervisors' offices and the offices'
+/// The people's owner links, the supervisors' groups and the groups'
 /// codes, from the core's store.
-async fn linked(pool: &PgPool, advisors: &mut Advisors) -> Result<(), sqlx::Error> {
-    advisors.links = crate::advisor_links::links(pool)
+async fn linked(pool: &PgPool, owners: &mut Owners) -> Result<(), sqlx::Error> {
+    owners.links = crate::owner_links::links(pool)
         .await?
         .into_iter()
-        .filter_map(|(account, l)| Some((account, l.advisor?)))
+        .filter_map(|(account, l)| Some((account, l.owner?)))
         .collect();
-    advisors.offices = crate::advisor_links::supervised_offices(pool).await?;
-    advisors.office_codes = crate::advisor_links::codes_of_offices(pool).await?;
-    advisors.delegated = crate::advisor_delegations::live(pool).await?;
+    owners.groups = crate::owner_links::supervised_groups(pool).await?;
+    owners.group_codes = crate::owner_links::codes_of_groups(pool).await?;
+    owners.delegated = crate::owner_delegations::live(pool).await?;
     Ok(())
 }

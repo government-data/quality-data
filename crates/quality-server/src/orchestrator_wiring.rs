@@ -161,6 +161,14 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
                 }
                 Err(e) => tracing::warn!("queueing deleted campaigns' removals again: {e}"),
             }
+            match quality::dataset_delete::retry_gold(&pool).await {
+                Ok(jobs) => {
+                    for job in jobs {
+                        tracing::info!(%job, "a deleted dataset's removal from gold queued again");
+                    }
+                }
+                Err(e) => tracing::warn!("queueing deleted datasets' removals again: {e}"),
+            }
             match core.get("/v1/modules").await {
                 Ok(v) => {
                     if let Some(version) = due(&v["modules"]) {

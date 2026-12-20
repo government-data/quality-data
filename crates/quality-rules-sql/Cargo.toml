@@ -11,14 +11,21 @@ publish = false
 [lints]
 workspace = true
 
-# The neutral tree written as DuckDB's and Trino's SQL (decisions 0019,
-# point 3; 0033, point 6): fields quoted, values escaped, `:cut` bound. Pure.
+# The neutral tree written as Trino's SQL (decisions 0019, point 3; 0033,
+# point 6): fields quoted, values escaped, `:cut` bound. Pure. DuckDB's
+# dialect only for tests (`duckdb-dialect`): shipped builds write Trino.
 [dependencies]
 quality-rules-compile.workspace = true
 quality-rules-model.workspace = true
 quality-rules-tree.workspace = true
 
+[features]
+# The DuckDB dialect, for tests that run the rules on an embedded DuckDB.
+duckdb-dialect = []
+
 [dev-dependencies]
+# Its own tests write the DuckDB dialect too.
+quality-rules-sql = { workspace = true, features = ["duckdb-dialect"] }
 # Runs the compiled rules on an embedded DuckDB (2.0.0, as verified).
 duckdb.workspace = true
 # The contract tier A's own Trino client (tests/trino), when QD_TRINO_URL is set.

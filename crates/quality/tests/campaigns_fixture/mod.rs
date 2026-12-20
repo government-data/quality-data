@@ -1,5 +1,5 @@
 //! The campaigns' tests' fixture: an ephemeral PostgreSQL with the
-//! module's schema, a synthetic advisors' directory, fake accounts and
+//! module's schema, a synthetic owners' directory, fake accounts and
 //! mail, people by what they may do, and the audit they leave.
 
 #![allow(dead_code)]
@@ -28,7 +28,7 @@ pub(crate) const STEWARD: &str = "00000000-0000-0000-0000-0000000000f2";
 pub(crate) const NOBODY: &str = "00000000-0000-0000-0000-0000000000d3";
 /// Views the rules of `loans` only, none of `clients`.
 pub(crate) const OUTSIDER: &str = "00000000-0000-0000-0000-0000000000c4";
-/// The account advisor 5001 already has.
+/// The account owner 5001 already has.
 pub(crate) const HAS_ACCOUNT: &str = "00000000-0000-0000-0000-0000000000a1";
 
 /// The catalog: `clients` with a rule campaigns follow (`auto`, the
@@ -68,13 +68,13 @@ impl Catalog for Rules {
     }
 }
 
-/// A campaign over `clients` named `name`, every advisor, December 2026.
+/// A campaign over `clients` named `name`, every owner, December 2026.
 pub(crate) fn campaign(name: &str) -> Value {
     json!({
         "name": name,
         "datasets": ["clients"],
         "rules": {"kind": "marked", "dimensions": []},
-        "advisors": {"kind": "all"},
+        "owners": {"kind": "all"},
         "starts_on": "2026-12-01",
         "ends_on": "2026-12-31",
         "goal": {"kind": "close_percent", "target": 50},
@@ -115,7 +115,7 @@ impl AuditTrail for Log {
     }
 }
 
-/// Accounts by e-mail: advisor 5001's exists and is active; invited ones
+/// Accounts by e-mail: owner 5001's exists and is active; invited ones
 /// are pending, each activation link numbered.
 #[derive(Default)]
 pub(crate) struct FakeAccounts {
@@ -202,8 +202,8 @@ impl Fixture {
             .await
             .unwrap();
         for t in [
-            "advisors",
-            "person_advisors",
+            "owners",
+            "person_owners",
             "campaigns",
             "campaign_sends",
             "campaign_deliveries",
@@ -211,7 +211,7 @@ impl Fixture {
             "campaign_invitations",
             "run_summary",
             "jobs",
-            "advisor_delegations",
+            "owner_delegations",
             "platform",
         ] {
             sqlx::query(&format!("ALTER TABLE quality.{t} OWNER TO app"))
@@ -242,7 +242,7 @@ impl Fixture {
     }
 
     /// The directory: 5001 with an account, 5002 without, 5003 without an
-    /// e-mail, 5004 inactive; all of office 101.
+    /// e-mail, 5004 inactive; all of group 101.
     pub(crate) async fn directory(&self) {
         for (code, email, active) in [
             ("5001", Some("a5001@example.com"), true),
@@ -251,7 +251,7 @@ impl Fixture {
             ("5004", Some("a5004@example.com"), false),
         ] {
             sqlx::query(
-                "INSERT INTO quality.advisors (code, email, office, active, run) \
+                "INSERT INTO quality.owners (code, email, group_code, active, run) \
                  VALUES ($1, $2, '101', $3, 'r1')",
             )
             .bind(code)

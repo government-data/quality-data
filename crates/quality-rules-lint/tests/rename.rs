@@ -27,7 +27,7 @@ fn renames(pairs: &[(&str, &str)]) -> Renames {
 const RULES: &str = "\
 dataset: clients
 references:
-  advisors: { dataset: advisors, key: Code, where: \"State = 'ACTIVE'\" }
+  owners: { dataset: owners, key: Code, where: \"State = 'ACTIVE'\" }
 rules:
   # Kind is checked against Code.
   - id: R-01
@@ -47,7 +47,7 @@ rules:
     severity: minor
     cause: capture
     alert: Bad
-  - { id: R-03, check: expression, dimension: consistency, fails: \"NOT in_reference(Code, 'advisors.Code')\", severity: minor, cause: capture, alert: Code }
+  - { id: R-03, check: expression, dimension: consistency, fails: \"NOT in_reference(Code, 'owners.Code')\", severity: minor, cause: capture, alert: Code }
 ";
 
 #[test]
@@ -55,7 +55,7 @@ fn a_field_is_renamed_where_it_is_one_and_nowhere_else() {
     let files = vec![("clients.yaml".to_string(), RULES.to_string())];
     let own = renames(&[("Code", "CODIGO"), ("Kind", "TIPO")]);
     let others = BTreeMap::from([(
-        "advisors".to_string(),
+        "owners".to_string(),
         renames(&[("Code", "CodEscala"), ("State", "Estado")]),
     )]);
     let out = rename_fields(
@@ -70,7 +70,7 @@ fn a_field_is_renamed_where_it_is_one_and_nowhere_else() {
         "\
 dataset: clients
 references:
-  advisors: { dataset: advisors, key: CodEscala, where: \"Estado = 'ACTIVE'\" }
+  owners: { dataset: owners, key: CodEscala, where: \"Estado = 'ACTIVE'\" }
 rules:
   # Kind is checked against Code.
   - id: R-01
@@ -90,7 +90,7 @@ rules:
     severity: minor
     cause: capture
     alert: Bad
-  - { id: R-03, check: expression, dimension: consistency, fails: \"NOT in_reference(CODIGO, 'advisors.CodEscala')\", severity: minor, cause: capture, alert: Code }
+  - { id: R-03, check: expression, dimension: consistency, fails: \"NOT in_reference(CODIGO, 'owners.CodEscala')\", severity: minor, cause: capture, alert: Code }
 "
     );
 }

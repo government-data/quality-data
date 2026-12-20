@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { emptyFile, fieldFile, freeId, GLOBAL_FILE, withNewRule } from "./newRule";
+import type { FindingOut, RuleView } from "./api";
+import {
+  emptyFile,
+  fieldFile,
+  freeId,
+  GLOBAL_FILE,
+  proposedAlert,
+  withAlert,
+  withNewRule,
+  yamlText,
+} from "./newRule";
 
 describe("withNewRule", () => {
   it("adds the rule at the end of the rules list, before what follows it", () => {
@@ -57,5 +67,42 @@ describe("emptyFile", () => {
       expect(skeleton).toContain(`\n${section}: {}\n`);
     }
     expect(emptyFile("loans", "Id.yaml")).toBe("dataset: loans\nrules: []\n");
+  });
+});
+
+describe("alerts", () => {
+  it("writes the proposed alert into a new rule, plain when YAML reads it the same", () => {
+    expect(withNewRule("dataset: d\nrules: []\n", "Area", "Campo vacío").yaml).toBe(
+      "dataset: d\nrules:\n  - id: Area-01\n    field: Area\n    check: required\n" +
+        "    campaign: auto\n    alert: Campo vacío\n",
+    );
+    expect(yamlText("Patrimonio ≠ activo − pasivo")).toBe("Patrimonio ≠ activo − pasivo");
+    expect(yamlText("Nota: revisar")).toBe('"Nota: revisar"');
+    expect(yamlText("yes")).toBe('"yes"');
+    expect(yamlText("3 dígitos")).toBe('"3 dígitos"');
+  });
+
+  it("adds the alert at the end of a rule, or fills an empty one", () => {
+    const yaml =
+      "rules:\n  - id: A-01\n    field: A\n    check: required\n    campaign: auto\n\n" +
+      '  - id: B-01\n    field: B\n    check: format\n    alert: ""\n    named: email\n';
+    expect(withAlert(yaml, "A-01", "Campo vacío")).toBe(
+      "rules:\n  - id: A-01\n    field: A\n    check: required\n    campaign: auto\n" +
+        "    alert: Campo vacío\n\n" +
+        '  - id: B-01\n    field: B\n    check: format\n    alert: ""\n    named: email\n',
+    );
+    expect(withAlert(yaml, "B-01", "Formato errado")).toContain(
+      "    check: format\n    alert: Formato errado\n    named: email\n",
+    );
+    expect(withAlert(yaml, "C-01", "x")).toBeUndefined();
+  });
+
+  it("proposes the alert of the rule's check, for QR021 only", () => {
+    const f = { code: "QR021", severity: "warning", rule: "R-01", message: "" } as FindingOut;
+    const rules = [{ id: "R-01.Email", pattern: "format" }] as RuleView[];
+    const alerts = { format: "Formato errado" };
+    expect(proposedAlert(f, rules, alerts)).toEqual({ rule: "R-01", alert: "Formato errado" });
+    expect(proposedAlert({ ...f, code: "QR020" }, rules, alerts)).toBeUndefined();
+    expect(proposedAlert(f, rules, undefined)).toBeUndefined();
   });
 });

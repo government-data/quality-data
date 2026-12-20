@@ -1,5 +1,5 @@
 use super::*;
-use crate::campaigns::{AdvisorScope, RuleScope, Schedule};
+use crate::campaigns::{OwnerScope, RuleScope, Schedule};
 
 fn campaign(goal: Goal) -> Campaign {
     Campaign {
@@ -7,7 +7,7 @@ fn campaign(goal: Goal) -> Campaign {
         name: "Cierre de año".into(),
         datasets: vec!["clients".into()],
         rules: RuleScope::Marked { dimensions: vec![] },
-        advisors: AdvisorScope::All,
+        owners: OwnerScope::All,
         starts_on: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
         ends_on: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
         goal,
@@ -26,8 +26,16 @@ fn numbers() -> Numbers {
     }
 }
 
+/// An entity's words: Confiar's advisors and clients (decision 0112).
+fn words() -> crate::mapping::Words {
+    let mut w = crate::mapping::OwnerLabels::default().filled().es;
+    w.owner = Some("asesor".into());
+    w.records = Some("clientes".into());
+    w
+}
+
 #[test]
-fn the_progress_digest_carries_the_goal_dates_and_the_advisors_numbers() {
+fn the_progress_digest_carries_the_goal_dates_and_the_owners_numbers() {
     let c = campaign(Goal::ClosePercent { target: 50.0 });
     let link = Link::Dashboard("https://qd.example.com/d".into());
     let d = digest(
@@ -36,6 +44,7 @@ fn the_progress_digest_carries_the_goal_dates_and_the_advisors_numbers() {
         "a@example.com",
         Some(numbers()),
         link,
+        &words(),
     );
     assert_eq!(d.subject, "Su avance en la campaña «Cierre de año»");
     assert!(d.paragraphs[0].contains("del 01/12/2026 al 31/12/2026"));
@@ -56,7 +65,7 @@ fn the_progress_digest_carries_the_goal_dates_and_the_advisors_numbers() {
 fn a_pending_account_gets_its_activation_and_no_numbers_says_so() {
     let c = campaign(Goal::ScoreAtLeast { target: 95.0 });
     let link = Link::Activation("https://qd.example.com/activate#t".into());
-    let d = digest(&c, Occasion::Start, "a@example.com", None, link);
+    let d = digest(&c, Occasion::Start, "a@example.com", None, link, &words());
     assert_eq!(d.subject, "Comienza la campaña «Cierre de año»");
     assert!(d.facts.is_empty());
     assert!(d.paragraphs[1].contains("Aún no hay un corte evaluado"));
@@ -78,7 +87,7 @@ fn a_pending_account_gets_its_activation_and_no_numbers_says_so() {
 #[test]
 fn the_dashboard_link_filters_the_campaign_by_its_name() {
     let path = dashboard_path("Año 'uno'!");
-    assert!(path.starts_with("/bi/superset/dashboard/qd-advisor-es/?native_filters="));
+    assert!(path.starts_with("/bi/superset/dashboard/qd-owners-es/?native_filters="));
     let query = path.split_once('=').unwrap().1;
     assert!(query
         .bytes()
@@ -112,6 +121,7 @@ fn a_delegates_copy_says_whose_numbers_until_when_and_opens_the_dashboard() {
         "a@example.com",
         Some(numbers()),
         Link::Activation("https://qd.example.com/activate?x".into()),
+        &words(),
     );
     let until = NaiveDate::from_ymd_opt(2026, 12, 20).unwrap();
     let copy = delegate_copy(
@@ -120,17 +130,18 @@ fn a_delegates_copy_says_whose_numbers_until_when_and_opens_the_dashboard() {
         "5001",
         until,
         "https://qd.example.com/d".into(),
+        &words(),
     );
     assert_eq!(copy.to, "b@example.com");
     assert_eq!(copy.subject, d.subject);
-    assert_eq!(copy.facts, d.facts, "the advisor's numbers");
+    assert_eq!(copy.facts, d.facts, "the owner's numbers");
     assert_eq!(copy.paragraphs[0], d.paragraphs[0]);
     assert!(copy.paragraphs[1].contains("el asesor 5001 le delegó"));
     assert!(copy.paragraphs[1].contains("hasta el 20/12/2026"));
     let activation = tr("quality.campaign.activation", &[]);
     assert!(
         !copy.paragraphs.contains(&activation),
-        "not the advisor's activation"
+        "not the owner's activation"
     );
     assert_eq!(
         copy.button,

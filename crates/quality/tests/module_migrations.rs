@@ -30,7 +30,12 @@ async fn the_module_schema_is_created_once() {
             "quality::0005_campaign_withdrawn",
             "quality::0006_campaign_progress_job",
             "quality::0007_advisor_delegations",
-            "quality::0008_source_seed_events"
+            "quality::0008_source_seed_events",
+            "quality::0009_owners",
+            "quality::0010_map_form",
+            "quality::0011_map_discards",
+            "quality::0012_dataset_deletions",
+            "quality::0013_jobs_without_engine"
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -109,7 +114,12 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0005_campaign_withdrawn",
             "quality::0006_campaign_progress_job",
             "quality::0007_advisor_delegations",
-            "quality::0008_source_seed_events"
+            "quality::0008_source_seed_events",
+            "quality::0009_owners",
+            "quality::0010_map_form",
+            "quality::0011_map_discards",
+            "quality::0012_dataset_deletions",
+            "quality::0013_jobs_without_engine"
         ]
     );
 }

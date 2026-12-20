@@ -226,7 +226,7 @@ mod tests {
         );
         let entry = AuditEntry {
             action: "admin:ManageUsers",
-            resource: "person/a2/advisor".into(),
+            resource: "person/a2/owner".into(),
             change: Change::Changed,
         };
         assert!(caller.audit(entry).await.is_err());

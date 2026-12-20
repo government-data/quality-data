@@ -26,7 +26,7 @@ impl MachineTokens for Tokens {
     }
 }
 
-/// `clients` reads source `core` and references `advisors`; `advisors`
+/// `clients` reads source `core` and references `owners`; `owners`
 /// has no source; `broken`'s mapping does not parse.
 struct Main {
     fails: bool,
@@ -38,7 +38,7 @@ impl Catalog for Main {
         let rules = match dataset {
             "clients" => vec![RulesSource {
                 file: "clients.yaml".into(),
-                yaml: "dataset: clients\nreferences:\n  advisors: { dataset: advisors, key: Code }\n\
+                yaml: "dataset: clients\nreferences:\n  owners: { dataset: owners, key: Code }\n\
                        rules:\n  - id: R-01\n    field: Kind\n    check: required\n    severity: major\n"
                     .into(),
             }],
@@ -67,8 +67,8 @@ impl Catalog for Main {
                  fields:\n  Kind: { column: kind, type: text }\n",
             ),
             m(
-                "advisors",
-                "dataset: advisors\nsource: advisors\nfields:\n  Code: { column: code, type: text }\n",
+                "owners",
+                "dataset: owners\nsource: owners\nfields:\n  Code: { column: code, type: text }\n",
             ),
             m("broken", "dataset: [\n"),
         ])
@@ -118,18 +118,16 @@ async fn the_rules_merge_gets_the_grants_filled_from_main() {
     assert_eq!(status, StatusCode::OK);
     let s = subjects(&body);
     for want in [
-        "job_rules_clients advisors_silver",
+        "job_rules_clients owners_silver",
         "job_extract_clients src_core.*",
         "job_source_core src_core.*",
-        "job_rules_advisors advisors_silver",
+        "job_rules_owners owners_silver",
         "job_maint_gold quality_gold",
     ] {
         assert!(s.iter().any(|x| x == want), "{want} not in {s:?}");
     }
     assert!(s.iter().all(|x| !x.contains("broken")), "{s:?}");
-    assert!(s
-        .iter()
-        .all(|x| !x.starts_with("job_extract_advisors src_")));
+    assert!(s.iter().all(|x| !x.starts_with("job_extract_owners src_")));
 }
 
 #[tokio::test]
@@ -195,16 +193,16 @@ async fn the_people_s_grants_come_beside_the_job_users() {
     assert_eq!(
         person,
         [
-            // No client dataset with an advisor here: no advisor's record.
+            // No client dataset with an owner here: no owner's record.
             &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
-            "tables": quality::advisor_grants::RECORDS_GOLD, "privileges": ["SELECT"],
+            "tables": quality::owner_grants::RECORDS_GOLD, "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": [] } }),
             &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
             "tables": quality::people_grants::PEOPLE_GOLD.iter()
                 .filter(|t| !quality::job_grants::GOLD_WITHOUT_DATASET.contains(t))
                 .collect::<Vec<_>>(), "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": ["clients"] } }),
-            // The offices' view has no `dataset`: unfiltered (SECURITY
+            // The groups' view has no `dataset`: unfiltered (SECURITY
             // INVOKER, its rows those of the filtered tables under it).
             &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
             "tables": quality::job_grants::GOLD_WITHOUT_DATASET, "privileges": ["SELECT"] }),
@@ -246,6 +244,7 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.dataset_deletions OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }

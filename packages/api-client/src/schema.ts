@@ -4,59 +4,7 @@
  */
 
 export interface paths {
-    "/quality/advisor-delegations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The delegations, newest first. */
-        get: operations["quality_advisor_delegations"];
-        put?: never;
-        /** Delegates an advisor's code to a person until a day, audited. */
-        post: operations["quality_delegate_advisor"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/quality/advisor-delegations/{id}/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Revokes a delegation, audited. */
-        post: operations["quality_revoke_delegation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/quality/advisor-offices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The offices of the advisors' directory, to assign. */
-        get: operations["quality_advisor_offices"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/quality/advisor-people": {
+    "/quality/campaign-owners": {
         parameters: {
             query?: never;
             header?: never;
@@ -64,32 +12,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every person with their link, offices and live delegations, and the
-         *     advisors' directory.
-         */
-        get: operations["quality_advisor_people"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/quality/campaign-advisors": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The advisors' directory (the last evaluated cut of the advisors'
-         *     dataset, decision 0098) to choose a campaign's office or advisors from:
-         *     offices with their active advisors, and every code with its office and
+         * The owners' directory (the last evaluated cut of the owners'
+         *     dataset, decision 0098) to choose a campaign's group or owners from:
+         *     groups with their active owners, and every code with its group and
          *     state. For whoever edits some dataset's rules.
          */
-        get: operations["quality_campaign_advisors"];
+        get: operations["quality_campaign_owners"];
         put?: never;
         post?: never;
         delete?: never;
@@ -124,7 +52,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * A campaign with its notifications' counts and the advisors it does
+         * A campaign with its notifications' counts and the owners it does
          *     not notify.
          */
         get: operations["quality_campaign"];
@@ -177,7 +105,7 @@ export interface paths {
         put?: never;
         /**
          * A draft approved by a steward, audited; then each targeted active
-         *     advisor without an account is invited (each invitation audited). Refused
+         *     owner without an account is invited (each invitation audited). Refused
          *     without outgoing mail: a campaign notifies by e-mail.
          */
         post: operations["quality_approve_campaign"];
@@ -298,7 +226,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Deletes a dataset whole. */
+        /** Deletes a mapped table, keeping its metadata or not. */
         delete: operations["quality_delete_dataset"];
         options?: never;
         head?: never;
@@ -334,6 +262,40 @@ export interface paths {
         put?: never;
         /** Marks `dataset`'s opened cut of `cut` and its jobs failed (`cancelled`). */
         post: operations["quality_cancel_cut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/datasets/{dataset}/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Registers the dataset's own dashboard, or not. */
+        put: operations["quality_set_dashboard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/datasets/{dataset}/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The dataset's newest deletion: kept to map again, or being removed. */
+        get: operations["quality_dataset_deletion"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -429,6 +391,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/datasets/{dataset}/map-form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The mapped dataset as the form shows it. */
+        get: operations["quality_map_form"];
+        put?: never;
+        /** Saves one change set on the mapped dataset. */
+        post: operations["quality_map_form_save"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/datasets/{dataset}/owners-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A table's link to the owners' dashboard. */
+        get: operations["quality_read_owners_dashboard"];
+        /**
+         * Links the table to the owners' dashboard, or takes the link out
+         *     (`null`), on a new draft of its global rules.
+         */
+        put: operations["quality_change_owners_dashboard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/datasets/{dataset}/queues/slas": {
         parameters: {
             query?: never;
@@ -441,6 +442,40 @@ export interface paths {
         /** Replaces a dataset's SLAs, audited, and queues its `slas` job. */
         put: operations["quality_set_queue_slas"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/datasets/{dataset}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A table's references and the tables reading it. */
+        get: operations["quality_read_relations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/datasets/{dataset}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Writes back what a `keep` deletion kept and opens a first cut. */
+        post: operations["quality_restore_dataset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -696,29 +731,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/quality/people/{account}/advisor": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A person's advisor link and supervised offices. */
-        get: operations["quality_person_advisor"];
-        /** Overrides a person's advisor link, audited. */
-        put: operations["quality_set_person_advisor"];
-        post?: never;
-        /**
-         * Removes an administrator's override: the person is linked by e-mail
-         *     again, audited.
-         */
-        delete: operations["quality_unset_person_advisor"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/quality/people/{account}/offices": {
+    "/quality/maps/{job}/discard": {
         parameters: {
             query?: never;
             header?: never;
@@ -726,8 +739,191 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Replaces the offices a person supervises, audited. */
-        put: operations["quality_set_person_offices"];
+        put?: never;
+        /** Puts aside the map `job`: its proposal or its failure. */
+        post: operations["quality_map_discard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/maps/{job}/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the form proposes for the sampled map `job`. */
+        post: operations["quality_map_proposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/maps/{job}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publishes the sampled map `job` with the person's choices. */
+        post: operations["quality_map_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/owner-delegations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The delegations, newest first. */
+        get: operations["quality_owner_delegations"];
+        put?: never;
+        /** Delegates an owner's code to a person until a day, audited. */
+        post: operations["quality_delegate_owner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/owner-delegations/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revokes a delegation, audited. */
+        post: operations["quality_revoke_delegation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/owner-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The groups of the owners' directory, to assign. */
+        get: operations["quality_owner_groups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/owner-people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every person with their link, groups and live delegations, and the
+         *     owners' directory.
+         */
+        get: operations["quality_owner_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The owners' directory and the entity's words for owners, groups and
+         *     records; the defaults without a directory or when the catalog does not
+         *     answer.
+         */
+        get: operations["quality_owners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/people/{account}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replaces the groups a person supervises, audited. */
+        put: operations["quality_set_person_groups"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/people/{account}/owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A person's owner link and supervised groups. */
+        get: operations["quality_person_owner"];
+        /** Overrides a person's owner link, audited. */
+        put: operations["quality_set_person_owner"];
+        post?: never;
+        /**
+         * Removes an administrator's override: the person is linked by e-mail
+         *     again, audited.
+         */
+        delete: operations["quality_unset_person_owner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/rules/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The alert proposed for a rule by its check, in the rules' language. */
+        get: operations["quality_rule_alerts"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -950,7 +1146,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The maps of the source's tables still open. */
+        get: operations["quality_open_maps"];
         put?: never;
         /** Queues the map of a source's table. */
         post: operations["quality_map_table"];
@@ -1062,65 +1259,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description An administrator's override: an advisor code, or none to link to none. */
-        AdvisorBody: {
-            advisor?: string | null;
-        };
-        /** @description An advisor of the directory. */
-        AdvisorEntry: {
-            active?: boolean | null;
-            code: string;
-            /** @description The people linked to it. */
-            linked: string[];
-            office?: string | null;
-        };
-        /** @description A person's advisor link and the offices they supervise. */
-        AdvisorLinkOut: {
-            /** @description The advisor code; none when unlinked. */
-            advisor?: string | null;
-            /** @description The offices an office supervisor reads, by name. */
-            offices: string[];
+        /**
+         * @description A dimension the person may add to a column beyond the proposal, with
+         *     the cell and validations it brings; or why it cannot be added there.
+         */
+        AddableOut: {
+            dimension: string;
+            /** @description Validity's kind (`document`, `date`…): one option per kind. */
+            kind?: string | null;
             /**
-             * @description `email` (matched with the advisors' directory), `admin` (an
-             *     administrator's override) or `none`.
+             * @description Not addable to one field: `pair` (accuracy), `expression`
+             *     (consistency), `no_date` (timeliness without an update date),
+             *     `no_kind` (validity, no kind fits the type).
              */
-            source: string;
+            unavailable?: string | null;
+            validations: components["schemas"]["ValidationOut"][];
         };
-        /** @description Every person and the directory. */
-        AdvisorPeople: {
-            advisors: components["schemas"]["AdvisorEntry"][];
-            people: components["schemas"]["AdvisorPerson"][];
-        };
-        /** @description A person as the administrators' page shows them. */
-        AdvisorPerson: {
-            account: string;
-            /** @description The advisor code; none when unlinked. */
-            advisor?: string | null;
-            /** @description The codes delegated to them now. */
-            delegated: string[];
-            email: string;
-            offices: string[];
-            /** @description `email`, `admin` or `none`. */
-            source: string;
-        };
-        /** @description Which advisors it targets: all, those of one office, or a list of codes. */
-        AdvisorScope: {
-            /** @enum {string} */
-            kind: "all";
-        } | {
-            /** @enum {string} */
-            kind: "office";
-            office: string;
-        } | {
-            advisors: string[];
-            /** @enum {string} */
-            kind: "list";
+        /** @description The alerts proposed by check. */
+        AlertsOut: {
+            /** @description By check as the YAML writes it (`required`, `format`, …). */
+            checks: {
+                [key: string]: string;
+            };
+            /** @description The language they are written in: the rules' (`es`). */
+            language: string;
         };
         /** @description What approving a draft would do. */
         ApprovalOut: {
-            /** @description The advisors it targets. */
-            advisors: number;
             not_notified: components["schemas"]["NotNotified"][];
+            /** @description The owners it targets. */
+            owners: number;
             /**
              * @description Those it can notify: through their linked person, or at their
              *     directory e-mail.
@@ -1133,25 +1301,25 @@ export interface components {
              */
             rules: number;
             /**
-             * @description The accounts it would invite: reachable advisors nobody is linked
+             * @description The accounts it would invite: reachable owners nobody is linked
              *     to whose directory e-mail has no account.
              */
             to_invite: number;
         };
         /** @description A campaign as it is drafted. */
         Campaign: {
-            advisors: components["schemas"]["AdvisorScope"];
             datasets: string[];
             /** Format: date */
             ends_on: string;
             goal: components["schemas"]["Goal"];
-            /** @description Its name, as the advisors' e-mails and the dashboards' filter say it. */
+            /** @description Its name, as the owners' e-mails and the dashboards' filter say it. */
             name: string;
             /**
              * @description Its name in English, shown instead to whoever reads in English; none:
              *     the name.
              */
             name_en?: string | null;
+            owners: components["schemas"]["OwnerScope"];
             rules: components["schemas"]["RuleScope"];
             schedule: components["schemas"]["Schedule"];
             /** Format: date */
@@ -1180,15 +1348,13 @@ export interface components {
          * @description Why a request is refused: `forbidden`, `not_found`, `not_draft`,
          *     `not_approved`, `name_taken`, `mail_unavailable`, or the field at fault
          *     (`reason` withdrawing one) (`name`,
-         *     `datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).
+         *     `datasets`, `rules`, `owners`, `ends_on`, `goal`, `schedule`).
          */
         CampaignRefusal: {
             error: string;
         };
         /** @description A campaign with its notifications. */
         CampaignView: {
-            /** @description The advisors targeted now. */
-            advisors: number;
             campaign: components["schemas"]["CampaignOut"];
             deliveries: components["schemas"]["Deliveries"];
             /**
@@ -1197,6 +1363,8 @@ export interface components {
              */
             invited: number;
             not_notified: components["schemas"]["NotNotified"][];
+            /** @description The owners targeted now. */
+            owners: number;
             /**
              * Format: int64
              * @description How many times it notified (its start, digests, cuts, reminder).
@@ -1214,6 +1382,84 @@ export interface components {
             jobs: number;
             /** @description `failed`, as it now is. */
             state: string;
+        };
+        /** @description A field's cell in a dimension's measure. */
+        CellOut: {
+            dimension: string;
+            /** @description Validity's kind (`document`, `email`…), when it is validity. */
+            kind?: string | null;
+        };
+        /** @description One change of the form. */
+        ChangeIn: {
+            column: string;
+            description?: string | null;
+            measures?: string[];
+            negatives?: boolean;
+            /** @enum {string} */
+            op: "add_field";
+            roles?: string[];
+            validations?: string[];
+            /** @description Validity's kind, when validity is added and several are offered. */
+            validity_kind?: string | null;
+        } | {
+            field: string;
+            /** @enum {string} */
+            op: "describe";
+            text?: string | null;
+        } | {
+            field: string;
+            /** @enum {string} */
+            op: "set_roles";
+            roles: string[];
+        } | {
+            field: string;
+            /** @enum {string} */
+            op: "set_type";
+            silver: string;
+        } | {
+            field: string;
+            on: boolean;
+            /** @enum {string} */
+            op: "set_negatives";
+        } | {
+            field: string;
+            /** @enum {string} */
+            op: "remove_field";
+        } | {
+            fields: string[];
+            /** @enum {string} */
+            op: "set_key";
+        } | {
+            /** @enum {string} */
+            op: "set_dashboard";
+            shown: boolean;
+        } | {
+            field: string;
+            id: string;
+            /** @enum {string} */
+            op: "add_rule";
+        } | {
+            file: string;
+            id: string;
+            /** @enum {string} */
+            op: "remove_rule";
+        } | {
+            file: string;
+            id: string;
+            /** @enum {string} */
+            op: "set_severity";
+            severity: string;
+        } | {
+            dimension: string;
+            field: string;
+            kind?: string | null;
+            /** @enum {string} */
+            op: "add_cell";
+        } | {
+            dimension: string;
+            field: string;
+            /** @enum {string} */
+            op: "remove_cell";
         };
         /** @description What changed from `from` to `to`. */
         ChangesOut: {
@@ -1246,6 +1492,21 @@ export interface components {
             findings: components["schemas"]["FindingOut"][];
             rules: components["schemas"]["RuleView"][];
         };
+        /** @description `POST /quality/maps/{job}/publish`'s body. */
+        Choices: {
+            /** @description Keep accuracy's pairs and timeliness as proposed. */
+            accuracy?: boolean;
+            columns: components["schemas"]["ColumnChoice"][];
+            /** @description Register the dataset's own dashboard (default on). */
+            dashboard?: boolean;
+            /** @description The key's columns. */
+            key?: string[];
+            /** @description The amount columns that allow negatives. */
+            negatives?: string[];
+            /** @description The field linked to the owners' dashboard, if any. */
+            owners_field?: string | null;
+            timeliness?: boolean;
+        };
         /** @description A column of the table. */
         ColumnBody: {
             /** @description The column, as the source names it. */
@@ -1255,6 +1516,48 @@ export interface components {
              *     field's type in silver follows from it.
              */
             type: string;
+        };
+        /** @description One column's choices. A column the body leaves out is not mapped. */
+        ColumnChoice: {
+            column: string;
+            description?: string | null;
+            /**
+             * @description The dimensions whose cell it keeps: the proposed ones kept and any
+             *     the column offers as addable (accuracy and timeliness as the table
+             *     proposed them, per column).
+             */
+            measures?: string[];
+            /** @description The roles kept checked, by name. */
+            roles?: string[];
+            /** @description A kept validation's severity, when changed. */
+            severities?: {
+                [key: string]: string;
+            };
+            /** @description The validations kept, by id. */
+            validations?: string[];
+            /** @description Validity's kind, when validity is added and the column offers several. */
+            validity_kind?: string | null;
+        };
+        /** @description One column as the form shows it. */
+        ColumnOut: {
+            /** @description Every dimension that may be added, from the catalog. */
+            addable: components["schemas"]["AddableOut"][];
+            /** @description The class the engine read (`document`, `amount`, `owner_code`…). */
+            class: string;
+            column: string;
+            expires: boolean;
+            field: string;
+            in_key: boolean;
+            key_candidate: boolean;
+            measures: components["schemas"]["CellOut"][];
+            negatives: boolean;
+            /** @description An amount: the form offers "Admite negativos". */
+            negatives_option: boolean;
+            roles: components["schemas"]["RoleOut"][];
+            semantic?: string | null;
+            /** @description `text`, `number`, `date`, `boolean`. */
+            silver: string;
+            validations: components["schemas"]["ValidationOut"][];
         };
         /** @description The name of what is deleted, typed again. */
         Confirm: {
@@ -1339,6 +1642,10 @@ export interface components {
             /** @description `extracting`, `evaluating`, `done` or `failed`. */
             state: string;
         };
+        /** @description The dashboard switch. */
+        DashboardBody: {
+            shown: boolean;
+        };
         /** @description A database of a source's server, as the explorer shows it. */
         DatabaseView: {
             name: string;
@@ -1408,6 +1715,8 @@ export interface components {
              *     when it reads the whole table.
              */
             window_days?: number | null;
+            /** @description The mapped date field its window is on, with `window_days`. */
+            window_field?: string | null;
         };
         /**
          * @description A source a configuration release declares and no one has saved yet
@@ -1424,12 +1733,12 @@ export interface components {
         };
         /** @description A delegation. */
         Delegation: {
-            advisor: string;
             created_at: string;
             created_by: string;
             /** @description The delegate's account. */
             delegate: string;
             id: string;
+            owner: string;
             reason: string;
             revoked_at?: string | null;
             revoked_by?: string | null;
@@ -1440,17 +1749,17 @@ export interface components {
         };
         /** @description A delegation to make. */
         DelegationBody: {
-            advisor: string;
             /** @description The delegate's account. */
             delegate: string;
+            owner: string;
             /** @description Why, 1 to 500 characters. */
             reason: string;
             /** @description Its last day, `YYYY-MM-DD`: today at the earliest, a year at most. */
             until: string;
         };
         /**
-         * @description Why it is refused: `forbidden`, `not_found`, `advisor` (not in the
-         *     directory), `delegate` (no such person, or the advisor itself), `until`,
+         * @description Why it is refused: `forbidden`, `not_found`, `owner` (not in the
+         *     directory), `delegate` (no such person, or the owner itself), `until`,
          *     `reason`, `exists` (that code is delegated to that person already) or
          *     `revoked`.
          */
@@ -1460,6 +1769,33 @@ export interface components {
         /** @description The delegations, newest first. */
         DelegationsOut: {
             delegations: components["schemas"]["Delegation"][];
+        };
+        /** @description How to delete, and the dataset's name typed again (needed for `all`). */
+        DeleteDataset: {
+            confirm?: string;
+            mode?: null | components["schemas"]["DeleteMode"];
+        };
+        /**
+         * @description How a dataset is deleted.
+         * @enum {string}
+         */
+        DeleteMode: "keep" | "all";
+        /** @description A dataset's newest deletion, as the explorer shows it. */
+        DeletionOut: {
+            dataset: string;
+            /** Format: date-time */
+            deleted_at: string;
+            deleted_by?: string | null;
+            /** @description The kept mapping's fields, for a `kept` one. */
+            fields: number;
+            mode: components["schemas"]["DeleteMode"];
+            /** @description The kept rules files, for a `kept` one. */
+            rules_files: string[];
+            /**
+             * @description `kept` (a restore may write it back), `restored`, `removing` (its
+             *     gold rows not gone yet), `removed`, or `failed` (every try failed).
+             */
+            state: string;
         };
         /** @description The notifications' count by state, every send together. */
         Deliveries: {
@@ -1492,19 +1828,19 @@ export interface components {
             field: string;
             reads: string[];
         };
-        /** @description The directory to choose a campaign's advisors from. */
+        /** @description The directory to choose a campaign's owners from. */
         Directory: {
-            advisors: components["schemas"]["DirectoryAdvisor"][];
-            offices: components["schemas"]["Office"][];
+            groups: components["schemas"]["Group"][];
+            owners: components["schemas"]["DirectoryOwner"][];
         };
         /**
-         * @description An advisor of the directory as a campaign chooses it: its code, office
+         * @description An owner of the directory as a campaign chooses it: its code, group
          *     and whether it is active. Never its e-mail.
          */
-        DirectoryAdvisor: {
+        DirectoryOwner: {
             active: boolean;
             code: string;
-            office?: string | null;
+            group?: string | null;
         };
         /** @description One commit of a draft. */
         DraftCommit: {
@@ -1591,6 +1927,25 @@ export interface components {
         };
         /** @enum {string} */
         FieldKindOut: "text" | "port" | "flag" | "secret";
+        /** @description A mapped field. */
+        FieldOut: {
+            /** @description Every dimension that may be added, from the catalog. */
+            addable: components["schemas"]["AddableOut"][];
+            column: string;
+            description?: string | null;
+            expires: boolean;
+            field: string;
+            in_key: boolean;
+            /** @description The dimensions whose measure lists it. */
+            measures: string[];
+            negatives: boolean;
+            negatives_option: boolean;
+            roles: string[];
+            rules: components["schemas"]["RuleOut"][];
+            semantic?: string | null;
+            silver: string;
+            suggestions: components["schemas"]["SuggestionsOut"];
+        };
         /** @description A field's value in a record read; `null` where empty. */
         FieldValue: {
             field: string;
@@ -1631,7 +1986,7 @@ export interface components {
             severity: string;
         };
         /**
-         * @description What a campaign aims at, per advisor: close `target` % of the findings
+         * @description What a campaign aims at, per owner: close `target` % of the findings
          *     open at its start, or reach a score of at least `target`.
          */
         Goal: {
@@ -1645,13 +2000,36 @@ export interface components {
             /** Format: double */
             target: number;
         };
+        /** @description What is governed for one dataset, as the form shows it. */
+        GovernedHere: {
+            /** @description Whether its measures are written by a script, and which. */
+            measures: boolean;
+            measures_by?: string | null;
+            /** @description The roles its scripts write, and which script. */
+            roles: string[];
+            roles_by?: string | null;
+        };
+        /** @description A group of the owners' directory and how many active owners it has. */
+        Group: {
+            group: string;
+            /** Format: int64 */
+            owners: number;
+        };
+        /** @description The groups a person supervises, every one. */
+        GroupsBody: {
+            groups: string[];
+        };
+        /** @description The groups the owners' directory knows. */
+        GroupsOut: {
+            groups: string[];
+        };
         /** @description The datasets whose mapping on the catalog's `main` reads the source. */
         InUse: {
             datasets: string[];
         };
         /**
-         * @description Why a change is refused: `forbidden`, `not_found`, `advisor` or
-         *     `offices`.
+         * @description Why a change is refused: `forbidden`, `not_found`, `owner` or
+         *     `groups`.
          */
         LinkRefusal: {
             error: string;
@@ -1712,10 +2090,21 @@ export interface components {
              *     (`rowversion`, an increasing integer), instead of `field`.
              */
             version?: string | null;
+            window?: null | components["schemas"]["LoadWindow"];
         };
         /** @description `main`'s commit with the new load. */
         LoadOut: {
             commit: string;
+        };
+        /** @description A date window: a mapped date field and the days before each cut. */
+        LoadWindow: {
+            /**
+             * Format: int32
+             * @description 1 to 3660.
+             */
+            days: number;
+            /** @description A mapped field of type date (a source date or timestamp). */
+            field: string;
         };
         /**
          * @description A change on `main` to one file: the commit that made it, and the file
@@ -1738,6 +2127,22 @@ export interface components {
             /** @description `table` or `schema.table`, as the source names it. */
             table: string;
         };
+        /** @description The form for a mapped dataset. */
+        MapFormOut: {
+            /** @description `main`'s commit the form read: a save names it (`expected`). */
+            commit: string;
+            dashboard: boolean;
+            dashboard_title: string;
+            dataset: string;
+            fields: components["schemas"]["FieldOut"][];
+            governed: components["schemas"]["GovernedHere"];
+            key: string[];
+            may: components["schemas"]["MayOut"];
+            table?: string | null;
+            /** @description The dataset has a done cut: bronze keeps its types. */
+            type_locked: boolean;
+            unmapped: components["schemas"]["UnmappedOut"][];
+        };
         /** @description The map job queued, and the dataset it makes. */
         MapOut: {
             dataset: string;
@@ -1749,8 +2154,22 @@ export interface components {
             dataset: string;
             /** @description What the job said when it failed (the worker's words, no value). */
             error?: string | null;
+            /**
+             * @description The sample is profiled and waits for the form (decision 0111): the
+             *     person publishes it with `POST /quality/maps/{job}/publish`.
+             */
+            sampled: boolean;
             /** @description The map job's state: `queued`, `running`, `done` or `failed`. */
             state: string;
+        };
+        /** @description What the caller may change. */
+        MayOut: {
+            /** @description Rules and measures straight on `main` (`quality:ApproveRules`). */
+            approve: boolean;
+            /** @description Validations and severities, as a draft (`quality:EditRules`). */
+            edit_rules: boolean;
+            /** @description The mapping and the dashboard (`quality:ManageDatasets`). */
+            manage: boolean;
         };
         /** @description A rules file of `main`, edited: the draft it starts. */
         NewDraftBody: {
@@ -1758,28 +2177,243 @@ export interface components {
             yaml: string;
         };
         /**
-         * @description An advisor the campaign cannot notify, and why: `no_email`,
+         * @description An owner the campaign cannot notify, and why: `no_email`,
          *     `inactive`, `unknown` (a code the directory does not know) or
          *     `shared_email` (its directory e-mail is also another code's, and nobody
          *     is linked to it).
          */
         NotNotified: {
-            advisor: string;
+            owner: string;
             reason: string;
         };
-        /** @description An office of the advisors' directory and how many active advisors it has. */
-        Office: {
-            /** Format: int64 */
-            advisors: number;
-            office: string;
+        /** @description A map of a source's table still open. */
+        OpenMap: {
+            /** @description Another database of the source's server (decision 0108); none: its own. */
+            database?: string | null;
+            /** @description The dataset it is to become. */
+            dataset: string;
+            /** @description What the job said when it failed (the worker's words, no value). */
+            error?: string | null;
+            job: string;
+            /** @description The caller may review, retry or discard it (`quality:ManageDatasets`). */
+            manages: boolean;
+            name: string;
+            /** @description The table's schema (empty when the map named none) and its name. */
+            schema: string;
+            /**
+             * Format: date-time
+             * @description When it was asked for.
+             */
+            since: string;
+            /**
+             * @description `queued`, `mapping` (profiling), `sampled` (a proposal waits for
+             *     review) or `failed`.
+             */
+            stage: string;
+            /** @description The table as the map named it. */
+            table: string;
         };
-        /** @description The offices a person supervises, every one. */
-        OfficesBody: {
-            offices: string[];
+        /** @description An administrator's override: an owner code, or none to link to none. */
+        OwnerBody: {
+            owner?: string | null;
         };
-        /** @description The offices the advisors' directory knows. */
-        OfficesOut: {
-            offices: string[];
+        /** @description An owner of the directory. */
+        OwnerEntry: {
+            active?: boolean | null;
+            code: string;
+            group?: string | null;
+            /** @description The people linked to it. */
+            linked: string[];
+        };
+        /** @description The words of each language. */
+        OwnerLabels: {
+            en?: components["schemas"]["Words"];
+            es?: components["schemas"]["Words"];
+        };
+        /** @description A person's owner link and the groups they supervise. */
+        OwnerLinkOut: {
+            /** @description The groups a group supervisor reads, by name. */
+            groups: string[];
+            /** @description The owner code; none when unlinked. */
+            owner?: string | null;
+            /**
+             * @description `email` (matched with the owners' directory), `admin` (an
+             *     administrator's override) or `none`.
+             */
+            source: string;
+        };
+        /** @description Every person and the directory. */
+        OwnerPeople: {
+            owners: components["schemas"]["OwnerEntry"][];
+            people: components["schemas"]["OwnerPerson"][];
+        };
+        /** @description A person as the administrators' page shows them. */
+        OwnerPerson: {
+            account: string;
+            /** @description The codes delegated to them now. */
+            delegated: string[];
+            email: string;
+            groups: string[];
+            /** @description The owner code; none when unlinked. */
+            owner?: string | null;
+            /** @description `email`, `admin` or `none`. */
+            source: string;
+        };
+        /** @description Which owners it targets: all, those of one group, or a list of codes. */
+        OwnerScope: {
+            /** @enum {string} */
+            kind: "all";
+        } | {
+            group: string;
+            /** @enum {string} */
+            kind: "group";
+        } | {
+            codes: string[];
+            /** @enum {string} */
+            kind: "list";
+        };
+        /**
+         * @description The link asked: the directory (the installation's) and the table's text
+         *     field holding the owner code. `null` takes the link out.
+         */
+        OwnersDashboardBody: {
+            directory: string;
+            field: string;
+            /**
+             * @description Which of the global rules' references to the directory the link
+             *     names, when they have several; none: the first (or a new one).
+             */
+            reference?: string | null;
+        };
+        /** @description The table's link, the directory and what may be linked. */
+        OwnersDashboardOut: {
+            /**
+             * @description Whether the table's properties offer the link at all: it is linked,
+             *     or its global rules read the directory by its key with no `where`
+             *     (`references`). Not on the directory itself, nor on a table whose
+             *     rules do not read the directory.
+             */
+            available: boolean;
+            directory?: null | components["schemas"]["OwnersDirectoryOut"];
+            /** @description The table's text fields, which may hold the owner code. */
+            fields: string[];
+            /** @description The table is the directory itself (it is not linked to itself). */
+            is_directory: boolean;
+            joined?: null | components["schemas"]["OwnersJoinOut"];
+            /**
+             * @description Per reference of `references`, the field the rules join to it alone
+             *     (as `joined`, one reference at a time): what choosing it proposes.
+             */
+            joins: components["schemas"]["OwnersJoinOut"][];
+            link?: null | components["schemas"]["OwnersLinkOut"];
+            matched?: null | components["schemas"]["OwnersMatchOut"];
+            /**
+             * @description What does not hold against the directory (`owner_without_directory`,
+             *     `owners_dashboard_not_directory`, `owners_dashboard_key`,
+             *     `owners_dashboard_self`, `owner_role_and_dashboard`): approving a
+             *     draft with them is refused.
+             */
+            problems: string[];
+            /**
+             * @description The global rules' references reading the directory whole by its key:
+             *     the ones a link may name.
+             */
+            references: string[];
+        };
+        /** @description The owners' directory: its dataset and key. */
+        OwnersDirectoryOut: {
+            dataset: string;
+            key: string;
+        };
+        /** @description The field the rules join to the directory, and the rule that says it. */
+        OwnersJoinOut: {
+            field: string;
+            reference: string;
+            rule: string;
+        };
+        /** @description The link as declared. */
+        OwnersLinkOut: {
+            directory?: string | null;
+            field: string;
+            key?: string | null;
+            /** @description Said by the mapping's old `owner` role (read for one version). */
+            legacy: boolean;
+            /** @description The global rules' reference to the directory; none for the old role. */
+            reference?: string | null;
+        };
+        /** @description The share of a cut's records with a known owner. */
+        OwnersMatchOut: {
+            /** @description `YYYY-MM-DD`. */
+            cut: string;
+            /**
+             * Format: double
+             * @description 0 to 100.
+             */
+            percent: number;
+        };
+        /** @description The owners' directory of `main` and its words. */
+        OwnersOut: {
+            /** @description The directory's dataset; none when no mapping declares one. */
+            directory?: string | null;
+            /** @description Every word in each language, the defaults filled. */
+            labels: components["schemas"]["OwnerLabels"];
+        };
+        /** @description Accuracy's pair. */
+        PairOut: {
+            expenses: string;
+            income: string;
+        };
+        /** @description The choices so far that change what is proposed. */
+        ProposalBody: {
+            /** @description The key's columns; left out: the engine's candidates. */
+            key?: string[] | null;
+            /** @description The amount columns that allow negatives. */
+            negatives?: string[];
+        };
+        /** @description The whole proposal. */
+        ProposalOut: {
+            accuracy: components["schemas"]["PairOut"][];
+            columns: components["schemas"]["ColumnOut"][];
+            /** @description "Quality · <Tabla>": the dashboard the switch registers. */
+            dashboard_title: string;
+            /** @description The key's fields. */
+            key: string[];
+            owners?: null | components["schemas"]["ProposedOwnersOut"];
+            timeliness?: null | components["schemas"]["TimelinessOut"];
+        };
+        /**
+         * @description The owners' dashboard control (decision 0112): offered only when the
+         *     installation has an owners' directory.
+         */
+        ProposedOwnersOut: {
+            /** @description The fields that may be linked (codes, as text). */
+            candidates: string[];
+            /** @description The directory's dataset. */
+            directory: string;
+            /** @description The field proposed, when one matched the directory's key. */
+            proposed?: string | null;
+        };
+        /** @description What a publish did. */
+        PublishOut: {
+            dataset: string;
+            /** @description The draft's id, when the rules wait for approval. */
+            draft?: string | null;
+            /** @description The fields written and the validations proposed. */
+            fields: number;
+            /** @description `live`: rules and measures on `main`; `draft`: on the draft `draft`. */
+            rules: string;
+            validations: number;
+        };
+        /** @description Another table's reference to this one. */
+        ReaderOut: {
+            /** @description The table reading this one. */
+            dataset: string;
+            /** @description Its fields joined to this table's key; empty: not derivable. */
+            fields: string[];
+            key: string;
+            /** @description Its reference's name, this table's key and `where`. */
+            reference: string;
+            where?: string | null;
         };
         /**
          * @description What is asked of a source's table: page `page` (from 0) of [`PAGE`]
@@ -1844,6 +2478,48 @@ export interface components {
         Refusals: {
             errors: components["schemas"]["Refusal"][];
         };
+        /** @description A reference of the table's global rules. */
+        RelationOut: {
+            /** @description The other table and its key. */
+            dataset: string;
+            /** @description The other table is in the catalog. */
+            exists: boolean;
+            /**
+             * @description The table's fields the rules join to it by its key; empty: no rule
+             *     says which (not derivable).
+             */
+            fields: string[];
+            key: string;
+            /** @description Its name in the global rules. */
+            name: string;
+            /** @description The rules that say it. */
+            rules: string[];
+            /** @description The caller may open the other table's properties. */
+            visible: boolean;
+            /** @description Its `where`, as written; none: every record of the other table. */
+            where?: string | null;
+        };
+        /** @description What the table reads and what reads it. */
+        RelationsOut: {
+            /**
+             * Format: int32
+             * @description Tables reading this one the caller may not view.
+             */
+            hidden_readers: number;
+            /**
+             * @description The other tables' references to this one the caller may view, by
+             *     table and reference.
+             */
+            readers: components["schemas"]["ReaderOut"][];
+            /** @description The global rules' references, by name. */
+            references: components["schemas"]["RelationOut"][];
+        };
+        /** @description What a restore wrote back. */
+        RestoredOut: {
+            dataset: string;
+            fields: number;
+            rules_files: number;
+        };
         /**
          * @description Why values are revealed: a purpose's key and, for a ticket or case, a
          *     reference (required with `other`).
@@ -1856,6 +2532,23 @@ export interface components {
              *     `-_/#.`, the first a letter or digit, at least one letter.
              */
             reference?: string | null;
+        };
+        /** @description A role offered for a field. */
+        RoleOut: {
+            /** @description Proposed checked; unchecked: offered only. */
+            checked: boolean;
+            role: string;
+        };
+        /** @description A rule of the dataset that names the field. */
+        RuleOut: {
+            alert?: string | null;
+            check?: string | null;
+            dimension?: string | null;
+            file: string;
+            /** @description Written by a map (`origin: { process: map }`). */
+            from_map: boolean;
+            id: string;
+            severity?: string | null;
         };
         /**
          * @description Which rules a campaign follows: its datasets' rules marked
@@ -1952,6 +2645,23 @@ export interface components {
             extract_job?: string | null;
             /** @description `queued` (a new cut), `replaced` or `blocked`. */
             outcome: string;
+        };
+        /** @description `POST /quality/datasets/{d}/map-form`'s body. */
+        SaveBody: {
+            changes: components["schemas"]["ChangeIn"][];
+            /** @description `main`'s commit the form read. */
+            expected: string;
+        };
+        /** @description What a save did. */
+        SaveOut: {
+            /** @description `main`'s commit after it, when it wrote there. */
+            commit?: string | null;
+            /** @description The dashboard switch, when it changed. */
+            dashboard?: boolean | null;
+            /** @description The draft's id, when rules or measures wait for approval. */
+            draft?: string | null;
+            mapping_changed: boolean;
+            rules_changed: string[];
         };
         /** @description The draft saved on. */
         SavedOut: {
@@ -2189,6 +2899,12 @@ export interface components {
             /** @description When the current secrets were written (RFC 3339). */
             secrets_set_at: string;
         };
+        /** @description What the defaults would add to a field, offered unchecked. */
+        SuggestionsOut: {
+            measures: components["schemas"]["CellOut"][];
+            roles: string[];
+            validations: components["schemas"]["ValidationOut"][];
+        };
         /** @description A table no dataset reads: a source's, or the lake's (no source). */
         TableBody: {
             source?: string | null;
@@ -2257,6 +2973,19 @@ export interface components {
         TidyBody: {
             yaml: string;
         };
+        /** @description Timeliness as proposed. */
+        TimelinessOut: {
+            date: string;
+            /** Format: int32 */
+            default_days: number;
+            fields: string[];
+            /**
+             * Format: int32
+             * @description A record with no days of its own is late once its update date is
+             *     older than this: `default_days` plus the rule's grace.
+             */
+            late_after_days: number;
+        };
         /** @description What keeps a draft's rules from compiling: names and a class only. */
         UncompiledOut: {
             file: string;
@@ -2267,6 +2996,26 @@ export interface components {
             /** @description `unknown_list`, `missing_parameter`, `reference_has_no_mapping`, … */
             reason: string;
             rule?: string | null;
+        };
+        /** @description A column of the table no field reads, with its defaults. */
+        UnmappedOut: {
+            declared_type: string;
+            proposal: components["schemas"]["ColumnOut"];
+        };
+        /** @description A basic validation. */
+        ValidationOut: {
+            /** @description The alert the rule carries. */
+            alert: string;
+            /** @description The rule's pattern (`required`, `format`, `range`, `unique`). */
+            check: string;
+            /** @description Its parameters as the rule writes them (`named: email`, `min: 0`). */
+            detail?: string | null;
+            dimension: string;
+            /** @description `MAP-<Field>-<check>`. */
+            id: string;
+            /** @description What it checks, in the request's language ("Formato de documento"). */
+            label: string;
+            severity: string;
         };
         /**
          * @description Why values were revealed: one of a fixed list (decision 0069, point 6).
@@ -2279,6 +3028,15 @@ export interface components {
             /** @description Said to whoever reads the campaign later; 1 to 500 characters. */
             reason: string;
         };
+        /** @description The six words: an owner, owners, a group, groups, a record, records. */
+        Words: {
+            group?: string | null;
+            groups?: string | null;
+            owner?: string | null;
+            owners?: string | null;
+            record?: string | null;
+            records?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -2288,200 +3046,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    quality_advisor_delegations: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DelegationsOut"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    quality_delegate_advisor: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DelegationBody"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DelegationsOut"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DelegationRefusal"];
-                };
-            };
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DelegationRefusal"];
-                };
-            };
-        };
-    };
-    quality_revoke_delegation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DelegationsOut"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DelegationRefusal"];
-                };
-            };
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DelegationRefusal"];
-                };
-            };
-        };
-    };
-    quality_advisor_offices: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["OfficesOut"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    quality_advisor_people: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdvisorPeople"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    quality_campaign_advisors: {
+    quality_campaign_owners: {
         parameters: {
             query?: never;
             header?: never;
@@ -3137,16 +3702,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Confirm"];
+                "application/json": components["schemas"]["DeleteDataset"];
             };
         };
         responses: {
-            /** @description Deleted */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DeletionOut"];
+                };
             };
             401: {
                 headers: {
@@ -3154,27 +3720,28 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Needs ManageDatasets and ApproveRules on it */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No such dataset on `main` */
+            /** @description No such dataset on `main` (nor kept, for `all`) */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `running`: one of its cuts is extracting or evaluating */
+            /** @description `running`, `referenced` or `campaign_active` (`names`: who) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `confirm`: not its name */
+            /** @description `confirm`: not its name (`all`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3346,6 +3913,101 @@ export interface operations {
             };
             /** @description `cut_invalid`: not a `YYYY-MM-DD` date */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_set_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DashboardBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_dataset_deletion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletionOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Never deleted */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3630,7 +4292,226 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field, a window); `no_source`: the mapping reads no table; `mapping`: it does not read */
+            /** @description `strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field); `needs_window`: `incremental` with no window given nor in the mapping; `window_field`: the window's field is not a mapped date; `window_days`: not 1 to 3660; `no_source`: the mapping reads no table; `mapping`: it does not read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_map_form: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MapFormOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_map_form_save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `forbidden`, or `rules_use_field` (`detail` lists the rules) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `stale`, `governed`, `type_locked` or `field_in_use` (`detail` names why) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `unknown_name`, `write` or `lint` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_read_owners_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnersDashboardOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `mapping`: it does not read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_change_owners_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        /** @description The link, or `null` to take it out */
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["OwnersDashboardBody"];
+            };
+        };
+        responses: {
+            /** @description The draft of the global rules, to approve */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3742,6 +4623,104 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SlaRefusal"];
                 };
+            };
+        };
+    };
+    quality_read_relations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RelationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_restore_dataset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestoredOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_kept`: its newest deletion kept nothing to restore */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `dataset_exists`: it is on `main` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4495,12 +5474,258 @@ export interface operations {
             };
         };
     };
-    quality_person_advisor: {
+    quality_map_discard: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                account: string;
+                /** @description The map job */
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discarded: no longer shown, never published */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not manage its dataset */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such map */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_open`: in course, published or discarded already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_map_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposalOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_sampled`: no sample kept for that map */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `published`: the map was published */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_map_publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Choices"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_sampled` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `published` or `dataset_exists` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_owner_delegations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_delegate_owner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DelegationBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+        };
+    };
+    quality_revoke_delegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
             };
             cookie?: never;
         };
@@ -4511,7 +5736,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdvisorLinkOut"];
+                    "application/json": components["schemas"]["DelegationsOut"];
                 };
             };
             401: {
@@ -4531,12 +5756,107 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LinkRefusal"];
+                    "application/json": components["schemas"]["DelegationRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegationRefusal"];
                 };
             };
         };
     };
-    quality_set_person_advisor: {
+    quality_owner_groups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_owner_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerPeople"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_owners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnersOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_set_person_groups: {
         parameters: {
             query?: never;
             header?: never;
@@ -4547,7 +5867,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AdvisorBody"];
+                "application/json": components["schemas"]["GroupsBody"];
             };
         };
         responses: {
@@ -4556,7 +5876,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdvisorLinkOut"];
+                    "application/json": components["schemas"]["OwnerLinkOut"];
                 };
             };
             401: {
@@ -4589,7 +5909,7 @@ export interface operations {
             };
         };
     };
-    quality_unset_person_advisor: {
+    quality_person_owner: {
         parameters: {
             query?: never;
             header?: never;
@@ -4605,7 +5925,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdvisorLinkOut"];
+                    "application/json": components["schemas"]["OwnerLinkOut"];
                 };
             };
             401: {
@@ -4630,7 +5950,7 @@ export interface operations {
             };
         };
     };
-    quality_set_person_offices: {
+    quality_set_person_owner: {
         parameters: {
             query?: never;
             header?: never;
@@ -4641,7 +5961,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OfficesBody"];
+                "application/json": components["schemas"]["OwnerBody"];
             };
         };
         responses: {
@@ -4650,7 +5970,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdvisorLinkOut"];
+                    "application/json": components["schemas"]["OwnerLinkOut"];
                 };
             };
             401: {
@@ -4680,6 +6000,85 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LinkRefusal"];
                 };
+            };
+        };
+    };
+    quality_unset_person_owner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerLinkOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRefusal"];
+                };
+            };
+        };
+    };
+    quality_rule_alerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertsOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The entity's catalog could not be read */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5361,6 +6760,43 @@ export interface operations {
             };
             /** @description No such source */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_open_maps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The newest open map of each table */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenMap"][];
+                };
+            };
+            /** @description No valid session */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description May not view this source */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

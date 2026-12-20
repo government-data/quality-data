@@ -7,8 +7,6 @@ use axum::Router;
 use contracts::{Drain, Migration, Module};
 use sqlx::PgPool;
 
-use crate::advisor_links::Linker;
-use crate::advisor_links_api;
 use crate::bundle_api::{self, BundleServices};
 use crate::campaigns_api::{self, CampaignServices};
 use crate::catalog::Catalog;
@@ -30,6 +28,8 @@ use crate::lake::TableCatalog;
 use crate::lake_tables;
 use crate::load_api;
 use crate::map_api;
+use crate::owner_links::Linker;
+use crate::owner_links_api;
 use crate::proposal::Patterns;
 use crate::records_api;
 use crate::rule_test;
@@ -55,13 +55,15 @@ pub struct QualityModule {
     sources: Option<SourceServices>,
     patterns: Patterns,
     drafts: Option<Arc<dyn DraftCatalog>>,
+    /// Where the map form publishes a new dataset on `main` (decision 0111).
+    map_drafts: Option<Arc<dyn crate::job_map::Drafts>>,
     bundles: Option<(PgPool, BundleServices)>,
     run_tokens: Option<(PgPool, RunTokenServices)>,
     run_sources: Option<(PgPool, RunSourceServices)>,
     run_reports: Option<(PgPool, RunReportServices)>,
     /// An entity's configuration releases (decision 0096).
     releases: Option<(Arc<dyn ReleaseCatalog>, ReleaseStore)>,
-    /// People's advisor links (decision 0098).
+    /// People's owner links (decision 0098).
     links: Option<Arc<Linker>>,
     /// Campaigns (decision 0098, point 8).
     campaigns: Option<CampaignServices>,
@@ -117,7 +119,7 @@ impl QualityModule {
         self
     }
 
-    /// With the advisor links' routes for administrators (decision 0098).
+    /// With the owner links' routes for administrators (decision 0098).
     #[must_use]
     pub fn with_links(mut self, links: Arc<Linker>) -> Self {
         self.links = Some(links);
@@ -169,6 +171,13 @@ impl QualityModule {
         self
     }
 
+    /// With where the map form publishes new datasets (decision 0111).
+    #[must_use]
+    pub fn with_map_drafts(mut self, drafts: Arc<dyn crate::job_map::Drafts>) -> Self {
+        self.map_drafts = Some(drafts);
+        self
+    }
+
     /// With the drafts' routes for people, over the catalog.
     #[must_use]
     pub fn with_drafts(mut self, drafts: Arc<dyn DraftCatalog>) -> Self {
@@ -204,6 +213,11 @@ impl Module for QualityModule {
             migration!("0006_campaign_progress_job"),
             migration!("0007_advisor_delegations"),
             migration!("0008_source_seed_events"),
+            migration!("0009_owners"),
+            migration!("0010_map_form"),
+            migration!("0011_map_discards"),
+            migration!("0012_dataset_deletions"),
+            migration!("0013_jobs_without_engine"),
         ]
     }
 
@@ -247,6 +261,7 @@ impl Module for QualityModule {
         doc.merge(<dataset_api::DatasetDoc as utoipa::OpenApi>::openapi());
         doc.merge(<schedule_api::ScheduleDoc as utoipa::OpenApi>::openapi());
         doc.merge(<map_api::MapDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::map_open::MapOpenDoc as utoipa::OpenApi>::openapi());
         doc.merge(<tables_api::TablesDoc as utoipa::OpenApi>::openapi());
         doc.merge(<lake_tables::LakeTablesDoc as utoipa::OpenApi>::openapi());
         doc.merge(<draft_api::DraftDoc as utoipa::OpenApi>::openapi());
@@ -256,18 +271,22 @@ impl Module for QualityModule {
         doc.merge(<split_api::SplitDoc as utoipa::OpenApi>::openapi());
         doc.merge(<field_api::FieldDoc as utoipa::OpenApi>::openapi());
         doc.merge(<load_api::LoadDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::owners_dashboard_api::OwnersDashboardDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::relations_api::RelationsDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::rule_alerts::RuleAlertsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<draft_history::HistoryDoc as utoipa::OpenApi>::openapi());
         doc.merge(<rule_test::TestDoc as utoipa::OpenApi>::openapi());
         doc.merge(<records_api::RecordsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<console_api::ConsoleDoc as utoipa::OpenApi>::openapi());
         doc.merge(<delete_api::DeleteDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::dataset_delete_api::DatasetDeleteDoc as utoipa::OpenApi>::openapi());
         doc.merge(<sla_api::SlaDoc as utoipa::OpenApi>::openapi());
-        doc.merge(<advisor_links_api::AdvisorLinksDoc as utoipa::OpenApi>::openapi());
-        doc.merge(
-            <crate::advisor_delegations::AdvisorDelegationsDoc as utoipa::OpenApi>::openapi(),
-        );
+        doc.merge(<owner_links_api::OwnerLinksDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::owner_labels::OwnerLabelsDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::owner_delegations::OwnerDelegationsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<campaigns_api::CampaignsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::seed_history::SeedHistoryDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::map_form::api::MapFormDoc as utoipa::OpenApi>::openapi());
         doc
     }
 
@@ -278,6 +297,7 @@ impl Module for QualityModule {
             Some(d) => d.clone(),
             None => Arc::new(Unconfigured),
         };
+        let drafts_catalog = d.clone();
         let drafts = draft_api::routes(d.clone(), self.sources.as_ref().map(|s| s.pool.clone()))
             .merge(rules_api::routes(d.clone()))
             .merge(edit_api::routes(d.clone()))
@@ -285,28 +305,46 @@ impl Module for QualityModule {
             .merge(split_api::routes(d.clone()))
             .merge(field_api::routes(d.clone()))
             .merge(load_api::routes(d.clone()))
+            .merge(crate::owners_dashboard_api::routes(
+                d.clone(),
+                self.sources.as_ref().map(|s| s.pool.clone()),
+            ))
+            .merge(crate::relations_api::routes(d.clone()))
+            .merge(crate::rule_alerts::routes(
+                self.sources.as_ref().map(|s| s.pool.clone()),
+            ))
             .merge(draft_history::routes(d.clone()));
         // A rule's test reads the catalog (to lint) and queues a job;
         // deleting reaches the catalog, PostgreSQL and the lake (0055).
         let tests = match &self.sources {
-            Some(s) => rule_test::routes(s.pool.clone(), d.clone()).merge(delete_api::routes(
-                s.pool.clone(),
-                d,
-                s.catalog.clone(),
-                self.tables.clone(),
-            )),
+            Some(s) => rule_test::routes(s.pool.clone(), d.clone())
+                .merge(delete_api::routes(
+                    s.pool.clone(),
+                    s.catalog.clone(),
+                    self.tables.clone(),
+                ))
+                .merge(crate::dataset_delete_api::routes(
+                    s.pool.clone(),
+                    d,
+                    s.catalog.clone(),
+                    self.tables.clone(),
+                    self.map_drafts.clone(),
+                )),
             None => Router::new(),
         };
         let drafts = match &self.releases {
-            Some((catalog, store)) => {
-                drafts.merge(config_release_api::routes(catalog.clone(), store.clone()))
-            }
+            Some((catalog, store)) => drafts
+                .merge(config_release_api::routes(catalog.clone(), store.clone()))
+                .merge(crate::config_export_api::routes(
+                    catalog.clone(),
+                    store.clone(),
+                )),
             None => drafts,
         };
         let drafts = match &self.links {
             Some(links) => drafts
-                .merge(advisor_links_api::routes(links.clone()))
-                .merge(crate::advisor_delegations::routes(links.clone())),
+                .merge(owner_links_api::routes(links.clone()))
+                .merge(crate::owner_delegations::routes(links.clone())),
             None => drafts,
         };
         let drafts = match &self.campaigns {
@@ -319,11 +357,19 @@ impl Module for QualityModule {
                 .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(sla_api::routes(s.pool.clone(), s.catalog.clone()))
+                .merge(crate::owner_labels::routes(s.catalog.clone()))
                 .merge(schedule_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(map_api::routes(
                     s.pool.clone(),
                     self.patterns.clone(),
                     s.catalog.clone(),
+                ))
+                .merge(crate::map_open::routes(s.pool.clone()))
+                .merge(crate::map_form::api::routes(
+                    s.pool.clone(),
+                    drafts_catalog.clone(),
+                    self.map_drafts.clone(),
+                    self.patterns.clone(),
                 ))
                 .merge(tables_api::routes(s.pool.clone()))
                 .merge(records_api::routes(s.pool.clone(), s.catalog.clone()))

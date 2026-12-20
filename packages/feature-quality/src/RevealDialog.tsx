@@ -126,44 +126,47 @@ export const RevealBar: Component<{
                   purpose: t(`quality:reveal.purposes.${r().purpose}`),
                 })}
                 {r().reference ? `, ${r().reference}` : ""}
-              </span>{" "}
-              <button type="button" class="fk-btn fk-btn--sm" onClick={() => setAsking(true)}>
-                {t("quality:reveal.change")}
-              </button>{" "}
-              <button
-                type="button"
-                class="fk-btn fk-btn--sm"
-                onClick={() => {
-                  forget(props.scope);
-                  props.onMask();
-                }}
-              >
-                {t("quality:reveal.mask")}
-              </button>
+              </span>
+              <span class="qd-end">
+                <button type="button" class="fk-btn fk-btn--sm" onClick={() => setAsking(true)}>
+                  {t("quality:reveal.change")}
+                </button>
+                <button
+                  type="button"
+                  class="fk-btn fk-btn--sm"
+                  onClick={() => {
+                    forget(props.scope);
+                    props.onMask();
+                  }}
+                >
+                  {t("quality:reveal.mask")}
+                </button>
+              </span>
             </>
           )}
         </Match>
         <Match when={state() === "ask" || state() === "retry"}>
-          <span class="qd-hint">{t("quality:reveal.masked")}</span>{" "}
-          <button
-            type="button"
-            class="fk-btn fk-btn--sm"
-            disabled={props.busy}
-            onClick={() => setAsking(true)}
-          >
-            {state() === "retry" ? t("quality:reveal.change") : t("quality:reveal.show")}
-          </button>
-          <Show when={state() === "retry"}>
-            {" "}
+          <span class="qd-hint">{t("quality:reveal.masked")}</span>
+          <span class="qd-end">
             <button
               type="button"
               class="fk-btn fk-btn--sm"
               disabled={props.busy}
-              onClick={() => forget(props.scope)}
+              onClick={() => setAsking(true)}
             >
-              {t("quality:reveal.forget")}
+              {state() === "retry" ? t("quality:reveal.change") : t("quality:reveal.show")}
             </button>
-          </Show>
+            <Show when={state() === "retry"}>
+              <button
+                type="button"
+                class="fk-btn fk-btn--sm"
+                disabled={props.busy}
+                onClick={() => forget(props.scope)}
+              >
+                {t("quality:reveal.forget")}
+              </button>
+            </Show>
+          </span>
         </Match>
       </Switch>
       <Show when={props.refused}>

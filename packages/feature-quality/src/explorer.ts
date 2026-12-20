@@ -467,3 +467,33 @@ export function otherDatabases(
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/** How many tables a schema shows before _Show more_ (a database may have thousands). */
+export const TABLES_SHOWN = 100;
+
+/**
+ * Whether the tree shows a table: with no filter, every table (a source's
+ * unmapped ones too, dimmed, to be mapped); with one, those whose schema,
+ * name or a column it keeps, or that a kept dataset reads.
+ */
+export function tableVisible(at: {
+  query: string;
+  /** The filter keeps `schema.table` by its names. */
+  kept: boolean;
+  /** A dataset that reads it is kept by the filter. */
+  datasetKept: boolean;
+}): boolean {
+  return !at.query.trim() || at.kept || at.datasetKept;
+}
+
+/**
+ * The tables a schema shows: with no filter, the first `limit` (mapped ones
+ * first, then by name as listed); with one, every one kept (a filter
+ * narrows them already).
+ */
+export function shownTables(tables: TableNode[], query: string, limit: number): TableNode[] {
+  if (query.trim() || tables.length <= limit) return tables;
+  const mapped = tables.filter((t) => t.datasets.length > 0);
+  const rest = tables.filter((t) => t.datasets.length === 0);
+  return [...mapped, ...rest].slice(0, Math.max(limit, mapped.length));
+}

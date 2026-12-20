@@ -7,7 +7,7 @@ source: clients
 key: [Doc]
 fields:
   Doc: { column: doc, type: text }
-  Advisor: { column: advisor, type: text, roles: [dimension, advisor] }
+  Owner: { column: owner, type: text, roles: [dimension, owner] }
 ";
 
 fn scope() -> CampaignScope {
@@ -18,7 +18,7 @@ fn scope() -> CampaignScope {
         target: 50.0,
         starts_on: "2026-12-01".into(),
         rules: vec!["R-1".into(), "R-2".into()],
-        advisors: Some(vec!["5001".into()]),
+        owners: Some(vec!["5001".into()]),
     }
 }
 
@@ -32,7 +32,7 @@ fn run(cut: &Cut) -> Run<'_> {
 }
 
 #[test]
-fn a_campaign_counts_its_rules_findings_from_its_start_per_advisor() {
+fn a_campaign_counts_its_rules_findings_from_its_start_per_owner() {
     let cut = Cut::parse("2026-12-31").unwrap();
     let r = run(&cut);
     let m = Mapping::parse(CLIENTS).unwrap();
@@ -49,16 +49,16 @@ fn a_campaign_counts_its_rules_findings_from_its_start_per_advisor() {
     );
     assert!(sql.contains("WHERE cut <= DATE '2026-12-01'"), "{sql}");
     assert!(sql.contains("(SELECT min(cut) FROM k)"));
-    // Only its rules, its advisors, and the advisor's dimension.
+    // Only its rules, its owners, and the owner's dimension.
     assert_eq!(sql.matches("f.rule IN ('R-1', 'R-2')").count(), 2);
-    assert!(sql.contains("WHERE a.advisor IN ('5001')"));
-    assert!(sql.contains("g.dimension = 'Advisor'"));
-    assert!(sql.contains("SELECT 'c1', 'Diciembre', a.advisor, 'close_percent', DOUBLE '50'"));
-    assert!(sql.contains("\"chart_advisor_score\" WHERE dataset = 'clients'"));
+    assert!(sql.contains("WHERE a.owner IN ('5001')"));
+    assert!(sql.contains("g.dimension = 'Owner'"));
+    assert!(sql.contains("SELECT 'c1', 'Diciembre', a.owner, 'close_percent', DOUBLE '50'"));
+    assert!(sql.contains("\"chart_owner_score\" WHERE dataset = 'clients'"));
 }
 
 #[test]
-fn no_advisor_field_or_no_advisor_no_rows_and_no_rule_counts_none() {
+fn no_owner_field_or_no_owner_no_rows_and_no_rule_counts_none() {
     let cut = Cut::parse("2026-12-31").unwrap();
     let r = run(&cut);
     let now = run_findings(&r).unwrap();
@@ -71,14 +71,14 @@ fn no_advisor_field_or_no_advisor_no_rows_and_no_rule_counts_none() {
         .is_none());
     let m = Mapping::parse(CLIENTS).unwrap();
     let nobody = CampaignScope {
-        advisors: Some(vec![]),
+        owners: Some(vec![]),
         ..scope()
     };
     assert!(campaign_progress(&r, &m, &nobody, now.relations())
         .unwrap()
         .is_none());
     let everyone = CampaignScope {
-        advisors: None,
+        owners: None,
         rules: vec![],
         ..scope()
     };
@@ -90,5 +90,5 @@ fn no_advisor_field_or_no_advisor_no_rows_and_no_rule_counts_none() {
     assert_eq!(sql.matches("WHERE false").count(), 1, "the start's");
     assert!(sql.contains("WHERE f.dataset = 'clients' AND false"));
     let read = campaign_progress_read(&r).unwrap().sql;
-    assert!(read.starts_with("SELECT campaign, advisor, clients, icd, open_at_start"));
+    assert!(read.starts_with("SELECT campaign, owner, clients, icd, open_at_start"));
 }

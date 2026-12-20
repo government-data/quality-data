@@ -8,9 +8,23 @@ import type { Columns } from "./ColumnsPicker";
 import { ResultTab, type TestReveal } from "./ResultTab";
 import type { TestState } from "./ruleTest";
 
-/** A finding, with the line it is on; a click goes there. */
-const FindingRow: Component<{ f: FindingOut; onGo: (line: number) => void }> = (props) => (
-  <li>
+/** A finding's quick fix: what it writes, and doing it. */
+export interface Fix {
+  alert: string;
+  apply: () => void;
+}
+
+/**
+ * A finding, with the line it is on; a click goes there. A rule with no
+ * alert (`QR021`) offers the one its check proposes, written into the
+ * editor only: saved as anything typed is.
+ */
+const FindingRow: Component<{
+  f: FindingOut;
+  onGo: (line: number) => void;
+  fix?: (f: FindingOut) => Fix | undefined;
+}> = (props) => (
+  <li class="qd-finding-row">
     <button
       type="button"
       class="qd-finding"
@@ -27,6 +41,18 @@ const FindingRow: Component<{ f: FindingOut; onGo: (line: number) => void }> = (
         {(line) => <span class="qd-code">{t("quality:editor.line", { line: line() })}</span>}
       </Show>
     </button>
+    <Show when={props.fix?.(props.f)}>
+      {(fix) => (
+        <button
+          type="button"
+          class="qd-link qd-finding-fix"
+          title={t("quality:editor.addAlertTitle", { alert: fix().alert })}
+          onClick={() => fix().apply()}
+        >
+          {t("quality:editor.addAlert")}
+        </button>
+      )}
+    </Show>
   </li>
 );
 
@@ -34,10 +60,13 @@ const Findings: Component<{
   findings: FindingOut[];
   empty: string;
   onGo: (line: number) => void;
+  fix?: (f: FindingOut) => Fix | undefined;
 }> = (props) => (
   <Show when={props.findings.length > 0} fallback={<p class="qd-hint">{props.empty}</p>}>
     <ul class="qd-findings">
-      <For each={props.findings}>{(f) => <FindingRow f={f} onGo={props.onGo} />}</For>
+      <For each={props.findings}>
+        {(f) => <FindingRow f={f} onGo={props.onGo} fix={props.fix} />}
+      </For>
     </ul>
   </Show>
 );
@@ -108,6 +137,8 @@ export const ReadPanel: Component<{
   /** Its height in pixels, set by the bar above it. */
   height: number;
   onGo: (line: number) => void;
+  /** A finding's quick fix, if it has one. */
+  fix?: (f: FindingOut) => Fix | undefined;
   /** A tested rule chosen in _Result_. */
   onRule: (rule: string) => void;
   /** The fields a test shows too. */
@@ -175,6 +206,7 @@ export const ReadPanel: Component<{
                   findings={problems()}
                   empty={t("quality:drafts.noErrors")}
                   onGo={props.onGo}
+                  fix={props.fix}
                 />
               </Match>
               <Match when={tab() === "style"}>

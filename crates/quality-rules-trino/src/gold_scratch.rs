@@ -79,7 +79,7 @@ source: loans
 fields:
   Doc: { column: doc, type: text, roles: [entity] }
   Type: { column: kind, type: text, roles: [dimension] }
-  Office: { column: office, type: text, roles: [dimension] }
+  Group: { column: group, type: text, roles: [dimension] }
   Phone: { column: phone, type: text }
 ";
 
@@ -90,7 +90,7 @@ fields:
         assert_eq!(s.sql.matches("UNION ALL").count(), 1);
         assert!(s
             .sql
-            .starts_with("SELECT 'Office', COALESCE(g.grp, ''), g.n"));
+            .starts_with("SELECT 'Group', COALESCE(g.grp, ''), g.n"));
         assert!(s.sql.contains("SELECT 'Type', COALESCE(g.grp, '')"));
         assert!(s.sql.contains("GROUP BY element_at(g, 2)"));
         assert!(s

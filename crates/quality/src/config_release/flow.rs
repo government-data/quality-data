@@ -37,6 +37,19 @@ pub trait ReleaseCatalog: Send + Sync {
         reference: &str,
         dataset: &str,
     ) -> Result<Option<(String, Vec<(String, String)>)>, String>;
+    /// A dataset's mapping and rules at a commit (an applied release's
+    /// `upstream_commit`); by default as `files_at` reads a reference.
+    async fn files_at_commit(
+        &self,
+        commit: &str,
+        dataset: &str,
+    ) -> Result<Option<(String, Vec<(String, String)>)>, String> {
+        self.files_at(commit, dataset).await
+    }
+    /// The commit a branch is at; `None` if there is no such branch.
+    async fn commit_of(&self, _reference: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     async fn write_upstream(
         &self,
         s: &Submission,
@@ -177,9 +190,15 @@ pub async fn receive(
         );
     }
     store.declare(version, &declared).await?;
+    store.documents(version, &s.documents).await?;
     if existing.is_none() {
         store.insert(s, "pending_approval", None).await?;
     }
+    let base = if on_main.is_empty() {
+        Default::default()
+    } else {
+        super::exported::before(catalog, s).await?
+    };
     let upstream = catalog
         .write_upstream(s, &author(version), &message(s))
         .await?;
@@ -208,9 +227,11 @@ pub async fn receive(
         for older in store.supersede_others(version).await? {
             catalog.discard(&older).await?;
         }
-        let (_, conflicts) = catalog
+        let (_, mut conflicts) = catalog
             .release_draft(version, &author(version), &message(s))
             .await?;
+        let notes = super::exported::notes(catalog, store, s, &base, &conflicts).await?;
+        conflicts.extend(notes);
         store
             .landed(version, "pending_approval", &upstream, None, &conflicts)
             .await?;
@@ -320,7 +341,7 @@ pub async fn approve(
     account: &str,
 ) -> Result<String, FlowError> {
     let r = pending(store, version).await?;
-    if !r.conflicts.is_empty() {
+    if r.conflicts.iter().any(|c| !c.exported) {
         return Err(FlowError::Refused("conflicts_open"));
     }
     let draft = format!("config/release-{version}");
@@ -348,6 +369,7 @@ pub async fn approve(
         datasets,
         sources: Vec::new(),
         extras: Extras::default(),
+        documents: Vec::new(),
     };
     if let Err(refusal) = check_compiles(&s, &catalog.mappings().await?) {
         return Err(FlowError::Unavailable(format!(

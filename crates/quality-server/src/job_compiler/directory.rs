@@ -1,5 +1,5 @@
 //! A `directory` compiled for Trino (decision 0098, ruling 8): the
-//! advisors' directory read for the core by a step of its own, with the
+//! owners' directory read for the core by a step of its own, with the
 //! same facts an evaluate reads (the catalog's `main`, the cut's accepted
 //! load).
 

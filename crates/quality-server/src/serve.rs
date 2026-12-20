@@ -45,9 +45,9 @@ pub(crate) async fn serve() -> Result<(), Failure> {
         .map(|d| d as Arc<dyn quality::catalog::Catalog>);
     let core = core()?;
     let people = core.clone().map(People::new);
-    let links = core.as_ref().map(|c| crate::advisors::linker(c, &pool));
+    let links = core.as_ref().map(|c| crate::owners::linker(c, &pool));
     let accounts = core.clone().zip(links.clone()).map(|(c, l)| {
-        crate::advisors::CoreAccounts::new(c, l) as Arc<dyn quality::campaigns::accounts::Accounts>
+        crate::owners::CoreAccounts::new(c, l) as Arc<dyn quality::campaigns::accounts::Accounts>
     });
     let people = people.map(|p| p.with_links(links.clone()));
     let outside = crate::modules::Outside {
@@ -117,9 +117,11 @@ fn background(
     crate::runners::spawn_callers(core.clone(), outside.callers.clone());
     crate::platform_sync::spawn(core.clone(), pool.clone());
     crate::platform_sync::spawn_lake_pause(core.clone());
+    let labels = quality::owner_labels::Labels::new(catalog.clone());
+    crate::platform_sync::spawn_labels(core.clone(), labels.clone());
     crate::orchestrator_wiring::spawn(core, pool, catalog);
     if let Some(accounts) = &outside.accounts {
-        crate::advisors::spawn_notifier(core, pool, accounts.clone());
+        crate::owners::spawn_notifier(core, pool, accounts.clone(), labels);
     }
     crate::events_wiring::spawn(
         core.clone(),
@@ -131,7 +133,17 @@ fn background(
                     let links = links.clone();
                     tokio::spawn(async move {
                         if let Err(e) = links.forget(&account, None).await {
-                            tracing::warn!("advisor link of a deleted account: {e}");
+                            tracing::warn!("owner link of a deleted account: {e}");
+                        }
+                    });
+                }) as Arc<dyn Fn(String) + Send + Sync>
+            }),
+            changed: outside.links.clone().map(|links| {
+                Arc::new(move |account: String| {
+                    let links = links.clone();
+                    tokio::spawn(async move {
+                        if let Err(e) = links.relink(&account).await {
+                            tracing::warn!("owner link of a new or changed account: {e}");
                         }
                     });
                 }) as Arc<dyn Fn(String) + Send + Sync>
@@ -173,6 +185,7 @@ fn app(
         metrics,
         http_kit::metrics::track,
     ))
+    .layer(axum::middleware::from_fn(crate::language::per_request))
     .layer(axum::middleware::from_fn(
         http_kit::telemetry::request_context,
     ))

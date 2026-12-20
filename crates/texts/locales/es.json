@@ -282,18 +282,22 @@
       "qr007": "El valor {{value}} de {{parameter}} no corresponde al tipo del campo",
       "qr008": "Todavía no se compila: {{what}}",
       "qr009": "Otra regla ya usa el id {{id}}",
-      "qr010": "La expresión regular usa {{construct}}, que RE2 o RE2J no tienen: fallaría o no significaría lo mismo en DuckDB y en Trino",
+      "qr010": "La expresión regular usa {{construct}}, que Trino (RE2J) no admite o lee distinto que Java: la regla fallaría al correr o no significaría lo que dice",
       "qr011": "El ejemplo {{index}} debía {{expected}}, pero al probarlo da: {{got}}",
       "qr012": "{{name}} no es una regla con nombre de las reglas globales de la tabla",
       "qr013": "{{name}} ({{kind}}) ya está declarado en las reglas globales de la tabla: quítalo de aquí o cámbiale el nombre",
       "qr014": "Las reglas globales no tienen reglas propias: cada regla va en el archivo de su campo",
       "qr015": "{{name}} ya se mide en esta dimensión: cada campo se mide una vez por dimensión",
       "qr016": "Las medidas de las dimensiones (measures) solo van en las reglas globales de la tabla (reglas_globales.yaml)",
+      "qr017": "El tablero de los responsables (owners_dashboard) solo va en las reglas globales de la tabla (reglas_globales.yaml)",
+      "qr018": "owners_dashboard.reference nombra {{name}}, que no está entre las referencias (references) del archivo",
+      "qr019": "owners_dashboard.field: {{field}} no es un campo de texto de la tabla",
       "qr020": "Hace la misma verificación que {{other}}: cada fallo contaría dos veces",
       "qr021": "La regla no tiene alerta: quien corrige el registro no sabrá qué hacer",
       "qr022": "{{field}} ya tiene required, que cuenta los marcadores como vacíos",
       "qr023": "La condición nunca se cumple: la regla no aplicaría a ningún registro",
       "qr024": "{{field}} está mapeado como número: un patrón de texto leería 1234.0; mapea el código como texto",
+      "qr025": "La referencia {{name}} tiene un where: el tablero de los responsables enlaza el directorio entero y no lo lee",
       "qr100": "El archivo tiene {{rules}} reglas y {{lines}} líneas: divídelo por grupo de campos (hasta 30 reglas o 300 líneas)",
       "qr101": "El borrador cambia {{count}} reglas: divídelo (hasta 25)",
       "qr103": "La lista {{name}} tiene {{count}} valores: conviértela en una tabla del catálogo",
@@ -446,10 +450,11 @@
         "window": "from.window necesita un campo mapeado de tipo fecha y de 1 a 3660 días",
         "load": "from.load: incremental necesita from.window, su mismo campo y un solape de 0 a 31 días; upsert necesita la clave (key) y, o un campo fecha con un solape de 0 a 31 días, o una columna version (rowversion o entero creciente) sin solape; cdc necesita la clave y no lleva campo, version ni solape; solo incremental lleva corrections; snapshot y replace no llevan más opciones",
         "oneField": "El rol {{role}} lo tiene un solo campo; {{field}} es un segundo",
-        "roleType": "El campo {{field}} no puede tener el rol {{role}}: la fecha de actualización es una fecha, el monto de atípicos y las variables de deriva son números, el campo de activos y el código, la oficina o el correo del asesor son texto",
+        "roleType": "El campo {{field}} no puede tener el rol {{role}}: la fecha de actualización es una fecha, el monto de atípicos y las variables de deriva son números, el campo de activos y el código, el grupo o el correo del responsable son texto",
         "activeValues": "El campo {{field}} lista active_values solo si tiene el rol active, y el rol active los necesita, ninguno en blanco",
-        "advisorDimension": "El campo {{field}} tiene el rol advisor, así que también debe tener el rol dimension",
-        "advisorKey": "El campo {{field}} tiene la oficina o el correo del asesor, así que la llave del conjunto debe ser un solo campo, el código del asesor",
+        "ownerDimension": "El campo {{field}} tiene el rol owner, así que también debe tener el rol dimension",
+        "ownerKey": "El campo {{field}} tiene el grupo o el correo del responsable, así que la llave del conjunto debe ser un solo campo, el código del responsable",
+        "owners": "La sección del directorio de responsables no es válida en {{field}}: la llave debe ser un solo campo, el código del responsable, y cada etiqueta una palabra de 1 a 40 caracteres sin marcas",
         "noColumn": "La fuente {{source}} no tiene la columna {{column}}"
       },
       "catalog": {
@@ -462,15 +467,6 @@
       "tidied": "{{file}}: ordenado",
       "untidy": "{{file}}: sin ordenar",
       "untidyFiles": "Hay archivos sin ordenar: quality-server quality rules tidy ARCHIVO..."
-    },
-    "proposal": {
-      "alerts": {
-        "required": "Campo vacío",
-        "unique": "Valor repetido",
-        "email": "Correo con formato inválido",
-        "mobile": "Celular con formato inválido",
-        "document": "Documento con formato inválido"
-      }
     },
     "campaign": {
       "badge": "Campaña de calidad",
@@ -501,21 +497,21 @@
         "green": "verde"
       },
       "scoreValue": "{{score}} ({{band}})",
-      "noScore": "sin clientes activos medidos",
+      "noScore": "sin registros activos medidos",
       "progress": {
         "closePercent": "{{share}} % cerrado de una meta de {{target}} %",
         "scoreAtLeast": "puntaje {{score}} de una meta de {{target}}"
       },
       "met": "meta cumplida",
       "notMet": "meta aún no cumplida",
-      "delegateCopy": "Recibe esta copia porque el asesor {{advisor}} le delegó la corrección de sus novedades hasta el {{until}}. Las cifras son las de ese asesor.",
+      "delegateCopy": "Recibe esta copia porque el {{ownerWord}} {{owner}} le delegó la corrección de sus novedades hasta el {{until}}. Las cifras son las de ese {{ownerWord}}.",
       "noNumbers": "Aún no hay un corte evaluado en la campaña: sus números llegarán con el próximo.",
       "activation": "Ya tiene una cuenta para ver su tablero: con el botón elige su contraseña (o entra con la cuenta de su organización) y llega a su tablero. El enlace vence en 72 horas; el próximo correo de la campaña trae uno nuevo.",
       "button": {
         "dashboard": "Ver mi tablero",
         "activate": "Activar mi cuenta y ver mi tablero"
       },
-      "footer": "Este correo solo trae sus totales, nunca datos de sus clientes: los encuentra en su tablero al iniciar sesión."
+      "footer": "Este correo solo trae sus totales, nunca datos de sus {{records}}: los encuentra en su tablero al iniciar sesión."
     }
   },
   "machines": {

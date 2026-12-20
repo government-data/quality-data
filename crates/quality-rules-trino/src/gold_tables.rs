@@ -277,12 +277,12 @@ pub const DETAILS: &[GoldTable] = &[
     c::PSI_BY_DECILE,
     c::REMEDIATION_QUEUES,
     c::EMAIL_DOMAINS,
-    // The advisors' charts (decision 0098, point 3): per advisor of a
-    // client dataset, and the advisors' offices from the advisors' own.
+    // The owners' charts (decision 0098, point 3): per owner of a
+    // client dataset, and the owners' groups from the owners' own.
     GoldTable {
-        name: "chart_advisor_score",
+        name: "chart_owner_score",
         columns: &[
-            ("advisor", TEXT),
+            ("owner", TEXT),
             ("clients", BIGINT),
             ("failures", BIGINT),
             ("icd", DOUBLE),
@@ -297,9 +297,9 @@ pub const DETAILS: &[GoldTable] = &[
         ],
     },
     GoldTable {
-        name: "chart_advisor_fields",
+        name: "chart_owner_fields",
         columns: &[
-            ("advisor", TEXT),
+            ("owner", TEXT),
             ("field", TEXT),
             ("rule", TEXT),
             ("dimension", TEXT),
@@ -312,9 +312,9 @@ pub const DETAILS: &[GoldTable] = &[
         ],
     },
     GoldTable {
-        name: "chart_advisor_timeline",
+        name: "chart_owner_timeline",
         columns: &[
-            ("advisor", TEXT),
+            ("owner", TEXT),
             ("for_cut", "DATE"),
             ("clients", BIGINT),
             ("icd", DOUBLE),
@@ -325,17 +325,24 @@ pub const DETAILS: &[GoldTable] = &[
         ],
     },
     GoldTable {
-        name: "chart_advisor_offices",
-        columns: &[("advisor", TEXT), ("office", TEXT)],
+        name: "chart_owner_groups",
+        columns: &[("owner", TEXT), ("group_code", TEXT), ("name", TEXT)],
+    },
+    // The entity's words for its owners, groups and records, per language
+    // (decision 0112, point 3), written by the evaluate of the owners'
+    // directory: the owners' dashboard names them so.
+    GoldTable {
+        name: "owner_labels",
+        columns: &[("locale", TEXT), ("word", TEXT), ("value", TEXT)],
     },
     // Each client record failing a rule, with who the client is and its
     // fields' values (decision 0098, the rulings of 2026-12-08): personal
-    // data, read only by the record's advisor and whoever may see the
+    // data, read only by the record's owner and whoever may see the
     // dataset's personal data; the newest cut only.
     GoldTable {
-        name: "chart_advisor_records",
+        name: "chart_owner_records",
         columns: &[
-            ("advisor", TEXT),
+            ("owner", TEXT),
             ("record", TEXT),
             ("document_type", TEXT),
             ("document_number", TEXT),
@@ -349,13 +356,13 @@ pub const DETAILS: &[GoldTable] = &[
             ("field_values", "MAP(VARCHAR, VARCHAR)"),
         ],
     },
-    // Each campaign's progress per advisor (decision 0098, point 8).
+    // Each campaign's progress per owner (decision 0098, point 8).
     GoldTable {
         name: "chart_campaign_progress",
         columns: &[
             ("campaign", TEXT),
             ("campaign_name", TEXT),
-            ("advisor", TEXT),
+            ("owner", TEXT),
             ("goal", TEXT),
             ("target", DOUBLE),
             ("baseline_cut", "DATE"),

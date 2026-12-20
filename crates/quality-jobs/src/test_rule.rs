@@ -167,9 +167,9 @@ mod tests {
         let (rules, _) = compile(&quality_rules::parse(yaml).unwrap(), &schema);
         let mut tables = Tables::new();
         tables.insert(
-            "advisors".into(),
+            "owners".into(),
             quality_rules::sql::Table {
-                path: vec!["lake".into(), "advisors_silver".into(), "advisors".into()],
+                path: vec!["lake".into(), "owners_silver".into(), "owners".into()],
                 filter: None,
                 pinned: None,
             },
@@ -180,8 +180,8 @@ mod tests {
             table: t.into(),
         };
         let refs = [ReferencePin {
-            name: "advisors",
-            silver: silver("advisors_silver", "advisors"),
+            name: "owners",
+            silver: silver("owners_silver", "owners"),
             load: Some("l-1"),
             across: None,
         }];

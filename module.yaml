@@ -70,7 +70,8 @@ oidc:
     audiences: [core, orchestrator]
 
 # The core's events it reads (quality-sdk decision 0017): its jobs' state
-# from the orchestrator's, the core's IAM changes and deleted accounts.
+# from the orchestrator's, the core's IAM changes, deleted accounts and
+# accounts created or whose e-mail changed (linked to their owner at once).
 consumes:
   events:
     - topic: orchestrator.run.started
@@ -80,6 +81,8 @@ consumes:
     - topic: core.iam.changed
       version: 1
     - topic: core.account.deleted
+      version: 1
+    - topic: core.account.changed
       version: 1
 
 # What the update agent waits for before an update: the module's work in
@@ -134,6 +137,12 @@ secrets:
 # resources of that kind (`source/core`, `pipeline/loans`); without one, on
 # the installation as a whole.
 permissions:
+  # The words the texts below name between braces: the defaults, which the
+  # entity's owners' directory replaces (decision 0112: quality hands the
+  # core its labels, `PUT /v1/labels`).
+  labels:
+    en: { owner: owner, owners: owners, group: group, groups: groups, record: record, records: records }
+    es: { owner: responsable, owners: responsables, group: grupo, groups: grupos, record: registro, records: registros }
   actions:
     - name: quality:ViewSources
       resource: source
@@ -219,27 +228,22 @@ permissions:
       description:
         en: "Query the lake with SQL"
         es: "Consultar el lago con SQL"
-    - name: quality:ManageSubscriptions
-      resource: pipeline
+    - name: quality:ViewOwnRecords
       description:
-        en: "Manage notifications"
-        es: "Administrar notificaciones"
-    - name: quality:ViewOwnAdvisor
+        en: "View one's own quality as {{owner}}"
+        es: "Ver su propia calidad como {{owner}}"
+    - name: quality:ViewGroupOwners
       description:
-        en: "View one's own advisor quality"
-        es: "Ver su propia calidad como asesor"
-    - name: quality:ViewOfficeAdvisors
+        en: "View the {{owners}} of one's {{groups}}"
+        es: "Ver los {{owners}} de sus {{groups}}"
+    - name: quality:ViewAllOwners
       description:
-        en: "View the advisors of one's offices"
-        es: "Ver los asesores de sus oficinas"
-    - name: quality:ViewAllAdvisors
+        en: "View every {{owner}}"
+        es: "Ver a todos los {{owners}}"
+    - name: quality:LinkOwners
       description:
-        en: "View every advisor"
-        es: "Ver todos los asesores"
-    - name: quality:LinkAdvisors
-      description:
-        en: "Link people to advisor codes and offices"
-        es: "Vincular personas a códigos de asesor y oficinas"
+        en: "Link people to {{owner}} codes and {{groups}}"
+        es: "Vincular personas a códigos de {{owner}} y {{groups}}"
   policies:
     - name: quality:Admin
       description:
@@ -263,15 +267,14 @@ permissions:
         - quality:ExportResults
         - quality:ViewPersonalData
         - quality:QueryData
-        - quality:ManageSubscriptions
-        - quality:ViewOwnAdvisor
-        - quality:ViewOfficeAdvisors
-        - quality:ViewAllAdvisors
-        - quality:LinkAdvisors
+        - quality:ViewOwnRecords
+        - quality:ViewGroupOwners
+        - quality:ViewAllOwners
+        - quality:LinkOwners
     - name: quality:Steward
       description:
-        en: "Whoever owns the rules and pipelines: every quality action except seeing personal data."
-        es: "Para quien es dueño de reglas y pipelines: todas las acciones de calidad menos ver datos personales."
+        en: "Data steward: whoever owns the rules and pipelines; every quality action except seeing personal data."
+        es: "Custodio de datos: quien es dueño de reglas y pipelines; todas las acciones de calidad menos ver datos personales."
       actions:
         - quality:ViewSources
         - quality:ManageSources
@@ -289,7 +292,6 @@ permissions:
         - quality:ViewResults
         - quality:ExportResults
         - quality:QueryData
-        - quality:ManageSubscriptions
     - name: quality:Analyst
       description:
         en: "Whoever investigates findings: sees everything, personal data included, runs pipelines and exports results."
@@ -323,24 +325,24 @@ permissions:
         - quality:ViewRules
         - quality:ViewPipelines
         - quality:ViewResults
-        - quality:ViewOwnAdvisor
-        - quality:ViewOfficeAdvisors
-        - quality:ViewAllAdvisors
-    - name: quality:Advisor
+        - quality:ViewOwnRecords
+        - quality:ViewGroupOwners
+        - quality:ViewAllOwners
+    - name: quality:Owner
       description:
-        en: "An advisor: their own quality, in the advisors' dashboard only."
-        es: "Un asesor: su propia calidad, solo en el tablero de asesores."
+        en: "{{Owner}}: their own quality, in the {{owners}}' dashboard only."
+        es: "{{Owner}}: su propia calidad, solo en el tablero de {{owners}}."
       actions:
-        - quality:ViewOwnAdvisor
-    - name: quality:OfficeSupervisor
+        - quality:ViewOwnRecords
+    - name: quality:GroupSupervisor
       description:
-        en: "Supervises the advisors of the offices an administrator assigns them, in the advisors' dashboard."
-        es: "Supervisa a los asesores de las oficinas que un administrador le asigna, en el tablero de asesores."
+        en: "Supervises the {{owners}} of the {{groups}} an administrator assigns them, in the {{owners}}' dashboard."
+        es: "Supervisa a los {{owners}} de los {{groups}} que un administrador le asigna, en el tablero de {{owners}}."
       actions:
-        - quality:ViewOfficeAdvisors
+        - quality:ViewGroupOwners
     - name: quality:Supervisor
       description:
-        en: "Supervises every advisor, in the advisors' dashboard."
-        es: "Supervisa a todos los asesores, en el tablero de asesores."
+        en: "Supervises every {{owner}}, in the {{owners}}' dashboard."
+        es: "Supervisa a todos los {{owners}}, en el tablero de {{owners}}."
       actions:
-        - quality:ViewAllAdvisors
+        - quality:ViewAllOwners

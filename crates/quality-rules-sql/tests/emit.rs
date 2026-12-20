@@ -116,28 +116,28 @@ fn a_reference_reads_the_table_the_platform_resolved() {
         function: Function::InReference,
         args: vec![
             Expr::Field("CodigoAsesor".into()),
-            Expr::Literal(Literal::Text("advisors.Codigo".into())),
+            Expr::Literal(Literal::Text("owners.Codigo".into())),
         ],
     };
     let mut tables = Tables::new();
     assert_eq!(
         expr(&e, Engine::Trino, &tables),
-        Err(Error::UnknownReference("advisors.Codigo".into()))
+        Err(Error::UnknownReference("owners.Codigo".into()))
     );
     tables.insert(
-        "advisors".into(),
+        "owners".into(),
         Table {
-            path: vec!["lake".into(), "advisors_silver".into(), "advisors".into()],
+            path: vec!["lake".into(), "owners_silver".into(), "owners".into()],
             filter: None,
             pinned: None,
         },
     );
     assert_eq!(
         expr(&e, Engine::Trino, &tables).unwrap().text,
-        "(\"CodigoAsesor\" IN (SELECT \"Codigo\" FROM \"lake\".\"advisors_silver\".\"advisors\" WHERE \"Codigo\" IS NOT NULL))"
+        "(\"CodigoAsesor\" IN (SELECT \"Codigo\" FROM \"lake\".\"owners_silver\".\"owners\" WHERE \"Codigo\" IS NOT NULL))"
     );
     // Pinned by the core (ruling 61): the relation is read, not the path.
-    tables.get_mut("advisors").unwrap().pinned =
+    tables.get_mut("owners").unwrap().pinned =
         Some("(SELECT * FROM a FOR VERSION AS OF 7) p".into());
     assert_eq!(
         expr(&e, Engine::Trino, &tables).unwrap().text,

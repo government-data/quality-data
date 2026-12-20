@@ -98,7 +98,13 @@ impl std::fmt::Display for StoreError {
     }
 }
 
-const COLUMNS: &str = "id, name, name_en, datasets, rules, advisors, starts_on, ends_on, goal, \
+/// `owners`, or, on a row an earlier version wrote, its `advisors` in the
+/// new shape (decision 0112's expand: both columns until the contract).
+const COLUMNS: &str = "id, name, name_en, datasets, rules, \
+     COALESCE(owners, CASE advisors->>'kind' \
+       WHEN 'office' THEN jsonb_build_object('kind', 'group', 'group', advisors->'office') \
+       WHEN 'list' THEN jsonb_build_object('kind', 'list', 'codes', advisors->'advisors') \
+       ELSE advisors END) AS owners, starts_on, ends_on, goal, \
      schedule, state, created_by, created_at, updated_by, updated_at, approved_by, approved_at, \
      withdrawn_by, withdrawn_at, withdrawn_reason";
 
@@ -109,7 +115,7 @@ struct Row {
     name_en: Option<String>,
     datasets: Vec<String>,
     rules: Value,
-    advisors: Value,
+    owners: Value,
     starts_on: NaiveDate,
     ends_on: NaiveDate,
     goal: Value,
@@ -138,7 +144,7 @@ fn decode(r: Row) -> Result<Stored, sqlx::Error> {
             name_en: r.name_en,
             datasets: r.datasets,
             rules: json(r.rules)?,
-            advisors: json(r.advisors)?,
+            owners: json(r.owners)?,
             starts_on: r.starts_on,
             ends_on: r.ends_on,
             goal: json(r.goal)?,
@@ -215,21 +221,22 @@ pub async fn create(
 ) -> Result<Uuid, StoreError> {
     let id = Uuid::new_v4();
     sqlx::query(
-        "INSERT INTO quality.campaigns (id, name, datasets, rules, advisors, starts_on, ends_on, \
-         goal, schedule, created_by, updated_by, name_en) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10, $11)",
+        "INSERT INTO quality.campaigns (id, name, datasets, rules, owners, advisors, starts_on, \
+         ends_on, goal, schedule, created_by, updated_by, name_en) \
+         VALUES ($1, $2, $3, $4, $5, $12, $6, $7, $8, $9, $10, $10, $11)",
     )
     .bind(id)
     .bind(&c.name)
     .bind(&c.datasets)
     .bind(to_json(&c.rules))
-    .bind(to_json(&c.advisors))
+    .bind(to_json(&c.owners))
     .bind(c.starts_on)
     .bind(c.ends_on)
     .bind(to_json(&c.goal))
     .bind(to_json(&c.schedule))
     .bind(by)
     .bind(&c.name_en)
+    .bind(c.owners.old_shape())
     .execute(&mut **tx)
     .await?;
     Ok(id)
@@ -258,21 +265,22 @@ pub async fn update(
 ) -> Result<(), StoreError> {
     draft(tx, id).await?;
     sqlx::query(
-        "UPDATE quality.campaigns SET name = $2, datasets = $3, rules = $4, advisors = $5, \
-         starts_on = $6, ends_on = $7, goal = $8, schedule = $9, updated_by = $10, \
+        "UPDATE quality.campaigns SET name = $2, datasets = $3, rules = $4, owners = $5, \
+         advisors = $12, starts_on = $6, ends_on = $7, goal = $8, schedule = $9, updated_by = $10, \
          name_en = $11, updated_at = now() WHERE id = $1",
     )
     .bind(id)
     .bind(&c.name)
     .bind(&c.datasets)
     .bind(to_json(&c.rules))
-    .bind(to_json(&c.advisors))
+    .bind(to_json(&c.owners))
     .bind(c.starts_on)
     .bind(c.ends_on)
     .bind(to_json(&c.goal))
     .bind(to_json(&c.schedule))
     .bind(by)
     .bind(&c.name_en)
+    .bind(c.owners.old_shape())
     .execute(&mut **tx)
     .await?;
     Ok(())

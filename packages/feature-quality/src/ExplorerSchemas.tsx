@@ -1,13 +1,23 @@
-import { For, Show, type Component, type JSX } from "solid-js";
+import { createSignal, For, Show, type Component, type JSX } from "solid-js";
 import type { DatasetOut } from "./api";
-import { filterSchemas, matches, readsWhat, type SchemaNode, type TableNode } from "./explorer";
+import {
+  filterSchemas,
+  matches,
+  readsWhat,
+  shownTables,
+  tableVisible,
+  TABLES_SHOWN,
+  type SchemaNode,
+  type TableNode,
+} from "./explorer";
 import { Branch } from "./Branch";
 import { schemaMenu } from "./Console";
 import { deleteMenu } from "./DeleteDialog";
-import { openMenu } from "./TreeMenu";
+import { openMenu, type MenuItem } from "./TreeMenu";
 import { DatasetBranch } from "./DatasetBranch";
 import { ExplorerTable } from "./ExplorerTable";
 import { SourcesNavIcon } from "./NavIcon";
+import { t } from "./i18n";
 
 /** Whether a dataset is kept by the filter: by its name, what it reads or a field. */
 export const datasetShown = (d: DatasetOut, query: string) =>
@@ -28,17 +38,21 @@ export const Schemas: Component<{
   datasets: DatasetOut[];
   query: string;
   pipelines: boolean;
+  /** A source's schema's menu: _Map tables_ for whoever may map; none, no menu. */
+  mapsIn?: (schema: string) => MenuItem[];
   onMap?: (table: string) => void;
 }> = (props) => {
   const byName = (name: string) => props.datasets.find((d) => d.name === name);
-  // A source's table no dataset reads shows only when the filter asks for
-  // it (to map it); the tree is the datasets'.
+  // Every table shows with no filter, a source's unmapped ones dimmed
+  // (their mark), to be mapped; a filter keeps those it names.
   const tableShown = (schema: string, table: TableNode) =>
-    (props.shown.has(`${schema}.${table.name}`) &&
-      (!props.source || table.datasets.length > 0 || !!props.query.trim())) ||
-    table.datasets.some((n) => {
-      const d = byName(n);
-      return !!d && !!props.query.trim() && datasetShown(d, props.query);
+    tableVisible({
+      query: props.query,
+      kept: props.shown.has(`${schema}.${table.name}`),
+      datasetKept: table.datasets.some((n) => {
+        const d = byName(n);
+        return !!d && datasetShown(d, props.query);
+      }),
     });
   return (
     <For each={props.schemas}>
@@ -49,47 +63,76 @@ export const Schemas: Component<{
           class="qd-tree-schema"
           open={!!props.query.trim()}
           onMenu={(e) =>
-            !props.source &&
-            openMenu(e, [
-              ...schemaMenu(schema.name, schema.tables),
-              ...deleteMenu({ namespace: schema.name, tables: schema.tables.length }),
-            ])
+            openMenu(
+              e,
+              props.source
+                ? (props.mapsIn?.(schema.name) ?? [])
+                : [
+                    ...schemaMenu(schema.name, schema.tables),
+                    ...deleteMenu({ namespace: schema.name, tables: schema.tables.length }),
+                  ],
+            )
           }
+          menuButton={!!props.source && !!props.mapsIn?.(schema.name).length}
           label={<span class="qd-mono">{schema.name || "—"}</span>}
         >
-          {() => (
-            <For each={schema.tables}>
-              {(table) => (
-                <Show
-                  when={table.datasets.length && props.source}
-                  fallback={
-                    <ExplorerTable
-                      table={table}
-                      source={props.source}
-                      database={props.database}
-                      hidden={!tableShown(schema.name, table)}
-                      datasets={props.datasets}
-                      onMap={props.onMap}
-                    />
-                  }
-                >
-                  <For each={table.datasets}>
-                    {(name) => (
-                      <Show when={byName(name)}>
-                        {(d) => (
-                          <Show
-                            when={datasetShown(d(), props.query) || tableShown(schema.name, table)}
-                          >
-                            <DatasetBranch dataset={d()} pipelines={props.pipelines} inPlace />
+          {() => {
+            // A schema of many tables shows them a page at a time.
+            const [limit, setLimit] = createSignal(TABLES_SHOWN);
+            const tables = () => shownTables(schema.tables, props.query, limit());
+            const left = () => schema.tables.length - tables().length;
+            return (
+              <>
+                <For each={tables()}>
+                  {(table) => (
+                    <Show
+                      when={table.datasets.length && props.source}
+                      fallback={
+                        <ExplorerTable
+                          table={table}
+                          source={props.source}
+                          database={props.database}
+                          hidden={!tableShown(schema.name, table)}
+                          datasets={props.datasets}
+                          onMap={props.onMap}
+                        />
+                      }
+                    >
+                      <For each={table.datasets}>
+                        {(name) => (
+                          <Show when={byName(name)}>
+                            {(d) => (
+                              <Show
+                                when={
+                                  datasetShown(d(), props.query) || tableShown(schema.name, table)
+                                }
+                              >
+                                <DatasetBranch dataset={d()} pipelines={props.pipelines} inPlace />
+                              </Show>
+                            )}
                           </Show>
                         )}
-                      </Show>
-                    )}
-                  </For>
+                      </For>
+                    </Show>
+                  )}
+                </For>
+                <Show when={left() > 0}>
+                  <li class="qd-tree-note">
+                    <button
+                      type="button"
+                      class="qd-link"
+                      onClick={() => setLimit((n) => n + TABLES_SHOWN)}
+                    >
+                      {t("quality:explorer.showMore", {
+                        count: Math.min(left(), TABLES_SHOWN),
+                        left: left(),
+                      })}
+                    </button>
+                  </li>
                 </Show>
-              )}
-            </For>
-          )}
+              </>
+            );
+          }}
         </Branch>
       )}
     </For>
@@ -109,6 +152,8 @@ export const keptBy = (schemas: SchemaNode[], query: string) =>
 export const InDatabase: Component<{
   id: string;
   database?: string;
+  /** Its menu (_Map tables_); empty: none. */
+  menu?: MenuItem[];
   children: () => JSX.Element;
 }> = (props) => (
   <Show when={props.database} fallback={props.children()}>
@@ -117,6 +162,8 @@ export const InDatabase: Component<{
         id={`${props.id}/+database`}
         class="qd-tree-schema"
         open
+        onMenu={(e) => openMenu(e, props.menu ?? [])}
+        menuButton={!!props.menu?.length}
         label={
           <span>
             <span class="qd-tree-icon">

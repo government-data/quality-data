@@ -24,8 +24,8 @@ pub const INSTALL: &str = "install";
 /// only bundle with a domains read and its outcome's placeholder.
 pub const DOMAINS: &str = "domains";
 
-/// The kind that reads the advisors' directory for the core (decision
-/// 0098, ruling 8): a step of its own before the advisors' dataset's
+/// The kind that reads the owners' directory for the core (decision
+/// 0098, ruling 8): a step of its own before the owners' dataset's
 /// evaluate, its values reads as its own user, `job_directory_<dataset>`.
 pub const DIRECTORY: &str = "directory";
 

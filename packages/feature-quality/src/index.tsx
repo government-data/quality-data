@@ -2,6 +2,7 @@ import { createResource, createRoot, lazy, type Component, type Resource } from 
 import { defineFeature, onSignOut } from "@knime-orchestador/feature-kit";
 import { may, me, type Me } from "./api";
 import { t } from "./i18n";
+import { loadOwnerLabels } from "./ownerLabels";
 import { forgetAll } from "./reveal";
 
 // A view's reasons kept in the tab end with the session (decision 0069, point 5).
@@ -13,7 +14,12 @@ const view = <M,>(load: () => Promise<M>, pick: (m: M) => Component) =>
 // What the person may do, read the first time the sidebar asks (not on the
 // sign-in page) and owned by a root of its own; the API checks again.
 let actions: Resource<Me> | undefined;
-const who = () => (actions ??= createRoot(() => createResource(me)[0]))();
+const who = () =>
+  (actions ??= createRoot(() => {
+    // The entity's words for owners, with what the person may do.
+    void loadOwnerLabels();
+    return createResource(me)[0];
+  }))();
 
 /** A page for whoever holds one of `need`; the others see a refusal (the API refuses them too). */
 const only = <M,>(need: string[], load: () => Promise<M>, pick: (m: M) => Component) =>
@@ -32,17 +38,18 @@ const RULES = ["quality:ViewRules"];
  * Quality: the sources (0036), the cuts and schedules (0035), the rules
  * (0019) and the drafts (0021, 0038), reached from the explorer, its panel
  * in the sidebar (0043), with no entries of its own. Each page shows only to
- * whoever holds its action (an advisor, decision 0098, none of them), and
+ * whoever holds its action (an owner, decision 0098, none of them), and
  * the API checks again.
  */
 export const qualityFeature = defineFeature({
   id: "quality",
   // The toasts every action's outcome is said in (Notify.tsx): without them
-  // mounted, _Run now_ and every save said nothing at all. Loaded as the
-  // pages are (the kit's UI is JSX, which this module's own tests leave out).
+  // mounted, _Run now_ and every save said nothing at all; and the map form
+  // (decision 0111). Loaded as the pages are (the kit's UI is JSX, which
+  // this module's own tests leave out).
   overlay: view(
-    () => import("@knime-orchestador/feature-kit/ui"),
-    (m) => m.Toaster,
+    () => import("./Overlay"),
+    (m) => m.Overlay,
   ),
   get title() {
     return t("quality:nav.sources");

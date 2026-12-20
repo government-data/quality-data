@@ -77,7 +77,7 @@ impl Report {
 pub struct EntityIcdRow(pub String, pub Option<f64>, pub Option<String>);
 
 /// A group of a dimension in a cut: a value of a field holding the
-/// `dimension` role (an office, an advisor), none when empty.
+/// `dimension` role (a group, an owner), none when empty.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GroupMetrics {
     pub dimension: String,

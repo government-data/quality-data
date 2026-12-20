@@ -3,7 +3,9 @@
 //! 6): fields are quoted, values are escaped literals checked for their
 //! type, `:cut` is a bound parameter or a checked `DATE` literal
 //! ([`Cut`], decision 0090, ruling 52), and every function is fixed SQL per
-//! engine. The same tree gives DuckDB and Trino; tests run both.
+//! engine. Shipped builds write Trino only; the DuckDB dialect (feature
+//! `duckdb-dialect`) exists for the tests, which run the same tree on an
+//! embedded DuckDB and compare it with Trino.
 
 mod cut;
 pub mod distribution;
@@ -22,6 +24,8 @@ pub use shape::ShapeKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
+    /// Tests only: the rules run on an embedded DuckDB.
+    #[cfg(feature = "duckdb-dialect")]
     DuckDb,
     Trino,
 }

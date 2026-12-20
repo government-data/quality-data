@@ -64,7 +64,7 @@ pub struct DatasetJobs {
     /// Its bronze and silver table (the mapping's `source`), whose `$refs`
     /// its report user reads to pin the job (ruling 39).
     pub table: Option<String>,
-    /// It is the advisors' directory (decision 0098, ruling 8): its
+    /// It is the owners' directory (decision 0098, ruling 8): its
     /// `directory` step's user reads its table for the core.
     pub directory: bool,
 }
@@ -105,11 +105,11 @@ fn grant(subject: &str, namespace: &str, tables: &[&str], privileges: &[Privileg
 }
 
 /// Gold's views with no `dataset` column: `SECURITY INVOKER` views over
-/// gold's tables (`v_advisor_office` reads `v_chart_advisor_offices`), whose
+/// gold's tables (`v_owner_group` reads `v_chart_owner_groups`), whose
 /// rows the reader's own filters on those tables already give. A row filter
 /// on `dataset` would fail every read of them ("Column 'dataset' cannot be
 /// resolved"), so [`gold_by_dataset`] grants them unfiltered.
-pub const GOLD_WITHOUT_DATASET: &[&str] = &["v_advisor_office"];
+pub const GOLD_WITHOUT_DATASET: &[&str] = &["v_owner_group"];
 
 /// `subject`'s `SELECT` on gold's `tables`, by `datasets`: one grant with
 /// the row filter on `dataset` for the tables that have the column, and one
@@ -259,7 +259,7 @@ fn dataset_grants(
         name,
     ));
     domains_grants(out, name, &layers);
-    // The advisors' directory step's own user (decision 0098, ruling 8):
+    // The owners' directory step's own user (decision 0098, ruling 8):
     // its table in both layers (silver, or the bronze typed in its place).
     if let Some(t) = d.table.as_deref().filter(|t| d.directory && is_name(t)) {
         let directory = format!("job_directory_{name}");
@@ -403,7 +403,7 @@ mod tests {
             target: "r1".into(),
             datasets: vec!["loans".into()],
         }];
-        let g = console_grants(&runs, &["run_summary", "v_advisor_office", "v_findings"]);
+        let g = console_grants(&runs, &["run_summary", "v_owner_group", "v_findings"]);
         let gold: Vec<&Grant> = g.iter().filter(|g| g.namespace == GOLD).collect();
         assert_eq!(gold.len(), 2);
         assert_eq!(gold[0].tables, ["run_summary", "v_findings"]);
@@ -414,7 +414,7 @@ mod tests {
                 values: vec!["loans".into()]
             })
         );
-        assert_eq!(gold[1].tables, ["v_advisor_office"]);
+        assert_eq!(gold[1].tables, ["v_owner_group"]);
         assert_eq!(gold[1].rows, None);
         // Only those tables asked: no view without dataset, one grant.
         let only = gold_by_dataset("s", &["v_findings"], vec!["loans".into()]);
@@ -427,7 +427,7 @@ mod tests {
         let g = job_grants(&[DatasetJobs {
             dataset: "clients".into(),
             sources: vec![],
-            references: vec!["advisors".into()],
+            references: vec!["owners".into()],
             table: None,
             directory: false,
         }]);
@@ -442,7 +442,7 @@ mod tests {
             [
                 "clients_bronze",
                 "clients_silver",
-                "advisors_silver",
+                "owners_silver",
                 "quality_ref"
             ]
         );

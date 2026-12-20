@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn the_outliers_take_the_shared_medians_and_double_constants() {
-        let o = outliers("t", "Income", "Office").unwrap().sql;
+        let o = outliers("t", "Income", "Group").unwrap().sql;
         assert!(o.contains(&medians("v")));
         assert!(o.contains("CASE WHEN s.med < DOUBLE '0.1' THEN DOUBLE '0.1' ELSE s.med END"));
         assert!(o.contains("z < DOUBLE '-3.5'") && o.contains("z > DOUBLE '3.5'"));

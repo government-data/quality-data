@@ -84,8 +84,8 @@ export const Info: Component<{
 }> = (props) => (
   <A
     class="qd-tree-info"
-    title={t("quality:explorer.props.open")}
-    aria-label={t("quality:explorer.props.open")}
+    title={t("quality:explorer.props.openOf", { table: props.column ?? props.table.name })}
+    aria-label={t("quality:explorer.props.openOf", { table: props.column ?? props.table.name })}
     href={propertiesPath({
       source: props.source,
       database: props.database,

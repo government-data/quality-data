@@ -81,6 +81,18 @@
   font: inherit;
 }
 
+/* Buttons always go at the end of their row, on the right (the user's rule):
+   in a flex row this group takes the free space before it; alone, it is a
+   right-aligned line of its own. */
+.qd-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
 .qd-actions {
   display: flex;
   gap: var(--space-2);
@@ -127,7 +139,7 @@
 }
 
 .qd-run {
-  justify-content: flex-start;
+  justify-content: flex-end;
 }
 
 .qd-card-head,
@@ -164,51 +176,157 @@
   font-size: 0.75rem;
 }
 
-/* A dataset's properties: origin, ETL and lake side by side (decision 0108). */
+.qd-pill--warning {
+  border-color: var(--status-warning);
+  color: var(--status-warning);
+}
+
+.qd-pill--error {
+  border-color: var(--status-critical);
+  color: var(--status-critical);
+}
+
+/* A table's open map in the explorer (decision 0111): needs review, or failed. */
+.qd-map-state {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-end: 0.3em;
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: -0.15em;
+  cursor: pointer;
+}
+
+.qd-map-state .qd-lint-icon {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.qd-map-state:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* A dataset's properties (decision 0108): its title with the table's actions,
+   always in sight, then one tab per part (origin, load, owners' dashboard, lake). */
 .qd-props {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-  gap: var(--space-4);
   margin-bottom: var(--space-4);
 }
 
-.qd-props h3 {
-  margin: 0 0 var(--space-2);
-  font-size: 0.85rem;
-  color: var(--color-muted);
-  text-transform: uppercase;
+.qd-dataset-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
-.qd-props dl {
+.qd-dataset-head h2 {
   margin: 0;
 }
 
-.qd-prop {
-  display: grid;
-  grid-template-columns: 8rem 1fr;
-  gap: var(--space-2);
-  padding: 2px 0;
+.qd-props-panel {
+  max-width: 48rem;
+  padding: var(--space-1) 0 var(--space-3);
 }
 
-.qd-prop dt {
+.qd-props-panel:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* A panel's properties as a table (the columns table's style): the name
+   muted in a fixed first column, the value and its row's action beside it. */
+.qd-props-table {
+  width: 100%;
+  margin-bottom: var(--space-2);
+}
+
+.qd-props-table th[scope="row"] {
+  width: 12rem;
   color: var(--color-muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  vertical-align: middle;
 }
 
-.qd-prop dd {
-  margin: 0;
-  min-width: 0;
+.qd-props-table tr:last-child th[scope="row"],
+.qd-props-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.qd-props-table td {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
-/* A long name (a table's full name, a lake table) wraps inside its column,
-   after a dot first, instead of running over the next one. */
-.qd-props > section,
-.qd-prop dd .qd-mono {
-  min-width: 0;
+/* A value written here (the owners' field): the app's form control, not the browser's. */
+.qd-props-table select,
+.qd-props-table input:not([type="checkbox"]):not([type="radio"]) {
+  min-width: 14rem;
+  padding: 0.375rem var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
 }
 
-.qd-prop dd .qd-mono {
+.qd-props-table select:focus-visible,
+.qd-props-table input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.qd-props-table select:disabled,
+.qd-props-table input:disabled {
+  opacity: 0.5;
+}
+
+.qd-props-table td .fk-btn {
+  margin-left: var(--space-2);
+}
+
+/* A long name (a table's full name, a lake table) wraps inside its cell,
+   after a dot first. */
+.qd-props-panel,
+.qd-props-table td .qd-mono {
+  min-width: 0;
   white-space: normal;
+}
+
+/* A table's relations: each join on one line (this side → the other
+   table's key), its notes (where, rules, not derivable) below it. */
+.qd-props-sub {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The other table's name, linked, in the join's own type. */
+.qd-join .qd-link {
+  font: inherit;
+}
+
+.qd-join-arrow {
+  margin: 0 var(--space-1);
+  color: var(--color-muted);
+}
+
+.qd-join-note {
+  display: block;
+  margin-top: 0.125rem;
+}
+
+.qd-mark.qd-join-note {
+  display: inline-block;
+  margin-left: 0;
 }
 
 /* A server's source name beside its host (decision 0108). */
@@ -501,6 +619,20 @@
   cursor: default;
 }
 
+/* A finding with a quick fix beside it (QR021's suggested alert). */
+.qd-finding-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.qd-finding-fix {
+  flex: none;
+  padding-right: var(--space-2);
+  font-size: inherit;
+  white-space: nowrap;
+}
+
 .qd-finding__message {
   flex: 1;
   min-width: 0;
@@ -630,6 +762,46 @@
 
 .qd-table-list .qd-hint {
   padding: var(--space-2) var(--space-3);
+}
+
+/* _Map tables_: a row per table, ticked to map; the dataset it becomes under it. */
+.qd-map-tables__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  cursor: pointer;
+}
+
+.qd-map-tables__row:has(input:disabled) {
+  cursor: default;
+}
+
+.qd-map-tables__row > small:first-of-type {
+  margin-left: auto;
+}
+
+.qd-table-list .qd-map-tables__row button {
+  display: inline;
+  width: auto;
+  padding: 0;
+}
+
+.qd-map-tables__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-2) calc(var(--space-3) + 1.5rem);
+}
+
+.qd-map-tables__name input {
+  flex: 1 1 12rem;
+}
+
+.qd-map-tables__name .qd-error {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 /* A listing on its way: each step fades in as the last one goes. */
@@ -1383,6 +1555,13 @@ button.qd-tree-add {
   list-style: none;
 }
 
+.qd-history-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
 /* The editor's history (decision 0050): a button, its ⎇ and its name. */
 .qd-history-button {
   display: inline-flex;
@@ -1941,23 +2120,62 @@ button.qd-tree-add {
   line-height: 1.35;
   white-space: normal;
 }
-/* A campaign's advisors, ticked from the directory. */
-.qd-advisor-picker {
+/* Tip: a short help drawn over the page on hover or focus (dimensions' chips). */
+.qd-tipped {
+  display: inline-flex;
+}
+.qd-tooltip {
+  position: fixed;
+  z-index: 10000;
+  max-width: 18rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-text, #101828);
+  color: var(--color-surface, #fff);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+  pointer-events: none;
+}
+/* A tip in parts: a bold title, then each part on its own line. */
+.qd-tooltip__parts {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.qd-tooltip__title {
+  font-weight: 600;
+}
+.qd-tooltip[hidden] {
+  display: none;
+}
+/* A chip only shown (the mapping's table, read): the chip's look, no box to tick. */
+.qd-chip--static {
+  cursor: help;
+}
+.qd-chip--static:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* A campaign's owners, ticked from the directory. */
+.qd-owner-picker {
   grid-column: 1 / -1;
   display: grid;
   gap: 0.5rem;
   min-width: 0;
 }
-.qd-advisor-picker__bar {
+.qd-owner-picker__bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 0.75rem;
 }
-.qd-advisor-picker__bar input {
+.qd-owner-picker__bar input {
   flex: 1 1 14rem;
 }
-.qd-advisor-picker__list {
+.qd-owner-picker__list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: 0.25rem 1rem;
@@ -1967,7 +2185,7 @@ button.qd-tree-add {
   border: 1px solid var(--color-border, #d0d5dd);
   border-radius: var(--radius-md, 8px);
 }
-.qd-advisor-picker__inactive {
+.qd-owner-picker__inactive {
   opacity: 0.6;
 }
 /* A select whose list is drawn over the page (Dropdown), not cut by a dialog. */
@@ -2068,4 +2286,544 @@ summary:hover > .qd-tree-more,
 .qd-tree-more:hover {
   opacity: 1;
   background: rgba(127, 127, 127, 0.2);
+}
+
+/* A table's link to the owners' dashboard, in its properties (0112). */
+.qd-owners-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+}
+
+/* The map form (decision 0111): a new table's rows, a mapped dataset's table and its side panel.
+   Both fill the wide dialog: the table's switches on top, the columns' table scrolls under its
+   own header, the action bar stays at the bottom. */
+.qd-map-form,
+.qd-map-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+.qd-map-form > *,
+.qd-map-editor > * {
+  margin: 0;
+}
+.qd-map-form > .qd-hint {
+  max-width: 72rem;
+}
+.qd-map-form input[type="checkbox"],
+.qd-map-editor input[type="checkbox"] {
+  accent-color: var(--color-accent);
+}
+.qd-map-form .fk-btn--small,
+.qd-map-editor .fk-btn--small {
+  padding: 0.25rem 0.55rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.qd-map-form select,
+.qd-map-editor select,
+.qd-input-small {
+  padding: 0.25rem var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.8125rem;
+}
+.qd-map-form .qd-field select,
+.qd-map-editor .qd-field select,
+.qd-map-editor .qd-field input {
+  padding: 0.375rem var(--space-2);
+}
+.qd-map-form select:focus-visible,
+.qd-map-editor select:focus-visible,
+.qd-input-small:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+.qd-map-form select:disabled,
+.qd-map-editor select:disabled,
+.qd-input-small:disabled {
+  opacity: 0.5;
+}
+
+/* The table's switches: a quiet band above the columns. */
+.qd-form-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-8);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+.qd-form-options > .qd-check {
+  min-height: 2rem;
+  max-width: 36rem;
+}
+/* A switch's hint under its words, aligned with them. */
+.qd-map-form .qd-check,
+.qd-map-editor .qd-check {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.qd-map-form .qd-check > .qd-hint,
+.qd-map-editor .qd-check > .qd-hint {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: calc(13px + var(--space-2));
+  font-size: 0.8125rem;
+}
+.qd-form-options > .qd-field {
+  min-width: 16rem;
+  max-width: 26rem;
+}
+.qd-form-options > .qd-field > span {
+  font-weight: 500;
+}
+
+/* The columns: one scrolling box, its header kept in view. */
+.qd-map-fields {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.qd-map-table {
+  font-size: 0.875rem;
+}
+.qd-map-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 0;
+  background: var(--color-surface);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+  white-space: nowrap;
+}
+.qd-map-table td {
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  vertical-align: top;
+  white-space: normal;
+}
+.qd-map-table tbody tr:hover > td {
+  background: var(--color-bg);
+}
+/* A mapped field's options stay in view while the table scrolls sideways. */
+.qd-map-editor .qd-map-table tr > :last-child {
+  position: sticky;
+  right: 0;
+  background: var(--color-surface);
+  box-shadow: inset 1px 0 0 var(--color-border);
+}
+.qd-map-editor .qd-map-table td:last-child > .qd-row-options {
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: 19rem;
+}
+.qd-map-editor .qd-map-table th:last-child {
+  z-index: 2;
+  box-shadow:
+    inset 1px 0 0 var(--color-border),
+    inset 0 -1px 0 var(--color-border);
+}
+.qd-map-editor .qd-map-table tbody tr:hover > td:last-child {
+  background: var(--color-bg);
+}
+/* Long column names break rather than widen the table. */
+.qd-map-table .qd-mono {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.qd-map-table td > .qd-hint {
+  display: block;
+  margin: 0;
+  font-size: 0.75rem;
+}
+.qd-map-col--map,
+.qd-map-col--key {
+  width: 1%;
+}
+.qd-map-table th.qd-map-col--map,
+.qd-map-table th.qd-map-col--key,
+.qd-map-table td:has(> input[type="checkbox"]:only-child) {
+  text-align: center;
+}
+.qd-map-col--column {
+  min-width: 13rem;
+}
+.qd-map-editor .qd-map-col--field,
+.qd-map-editor .qd-map-col--column {
+  min-width: 8rem;
+}
+.qd-map-col--type {
+  min-width: 6rem;
+}
+.qd-map-col--roles {
+  min-width: 8rem;
+}
+.qd-map-col--dimensions {
+  min-width: 11rem;
+}
+.qd-map-form .qd-map-col--validations {
+  min-width: 20rem;
+}
+/* A column left out of the map: its row fades, its switch does not. */
+.qd-map-form tr.qd-muted {
+  opacity: 1;
+}
+.qd-map-form tr.qd-muted > td:not(:first-child) {
+  opacity: 0.5;
+}
+/* A mapped field's buttons on one line: the table scrolls sideways when the panel is open. */
+.qd-row-options {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+/* The rules' count as a button the height of a line of text. */
+.qd-map-editor .qd-rules-count {
+  min-width: 2.25rem;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.qd-muted {
+  opacity: 0.55;
+}
+.qd-input-small {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 22rem;
+  margin-top: var(--space-1);
+}
+.qd-input-small::placeholder {
+  color: var(--color-muted);
+}
+.qd-check-small {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  margin-top: var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+/* Roles and dimensions: chips that tick on and off ("+" off, "✓" on). */
+.qd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.qd-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.125rem var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.qd-chip::before {
+  content: "+";
+  width: 0.7em;
+  font-weight: 700;
+  text-align: center;
+}
+.qd-chip input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.qd-chip--on {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.qd-chip--on::before {
+  content: "✓";
+}
+.qd-chip:hover:not(:has(input:disabled)) {
+  border-color: var(--color-accent);
+}
+.qd-chip:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.qd-chip:has(input:disabled) {
+  cursor: default;
+}
+/* «+ Dimensión»: a native select drawn as a dashed chip (keyboard as any select). */
+.qd-chips select.qd-chip-add {
+  max-width: 11rem;
+  padding: 0.125rem var(--space-2);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.qd-chips select.qd-chip-add:hover,
+.qd-chips select.qd-chip-add:focus-visible {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.qd-chips select.qd-chip-add:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.qd-dim-hint {
+  flex-basis: 100%;
+  font-size: 0.6875rem;
+}
+
+/* A column's validations: kept or not on the left, the severity on the right. */
+.qd-validation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: var(--space-2);
+  max-width: 30rem;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+.qd-validation + .qd-validation {
+  margin-top: var(--space-1);
+}
+.qd-validation label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+.qd-validation label input {
+  flex: none;
+  margin: 0.2rem 0 0;
+}
+.qd-validation select {
+  width: 100%;
+  font-size: 0.75rem;
+}
+
+/* The action bar: what will be written on the left, the buttons on the right. */
+.qd-map-form > .qd-actions,
+.qd-map-editor > .qd-actions {
+  align-items: center;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.qd-map-form > .qd-actions > .qd-hint,
+.qd-map-editor > .qd-actions > .qd-hint {
+  margin: 0 auto 0 0;
+}
+
+.qd-map-editor-body {
+  display: flex;
+  flex: 1;
+  gap: var(--space-4);
+  align-items: stretch;
+  min-height: 14rem;
+}
+.qd-side-panel {
+  box-sizing: border-box;
+  width: 24rem;
+  flex: none;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  overflow: auto;
+  font-size: 0.875rem;
+}
+.qd-side-panel > * + * {
+  margin-top: var(--space-2);
+}
+.qd-side-panel > .qd-field + .qd-field,
+.qd-side-panel > .qd-field + .qd-check {
+  margin-top: var(--space-3);
+}
+.qd-side-panel h4 {
+  margin: var(--space-4) 0 0;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.qd-side-panel header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  align-items: baseline;
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+.qd-side-panel header button {
+  margin-left: auto;
+}
+.qd-rules-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qd-rules-list li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.qd-rules-list li > select {
+  margin-left: auto;
+}
+.qd-badge {
+  display: inline-block;
+  padding: 0.1rem var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.qd-actions-inline {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* "Cambios por exportar" beside a mapped dataset's form (decision 0111). */
+.qd-export {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+.qd-export h3 {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+.qd-plain-list {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+/* «Añadir regla» (decision 0111): a field's way to its first rule, or one more. */
+.qd-rule-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: 0.35rem;
+  vertical-align: middle;
+}
+a.qd-rule-add {
+  color: var(--color-primary, currentColor);
+  text-decoration: none;
+  font-size: 0.85em;
+}
+a.qd-rule-add:hover span {
+  text-decoration: underline;
+}
+.qd-row-options > .qd-rule-add {
+  margin-left: 0;
+}
+
+/* A column's rules in a table's properties: its rules (or «sin reglas») from
+   the cell's left edge, as the header, and the add-rule icons in a slot at
+   the cell's right, the same place on every row. */
+.qd-rules-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.qd-rules-cell__list {
+  min-width: 0;
+  white-space: normal;
+}
+
+.qd-rules-cell__list > .qd-mark:first-child {
+  margin-left: 0;
+}
+
+.qd-rules-cell__add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.qd-rules-cell__add > .qd-rule-add {
+  margin-left: 0;
+}
+
+/* «Propiedades» beside «Historial»: icon and words, as that button. */
+.qd-props-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  text-decoration: none;
+}
+
+/* Deleting a mapped table (decision 0113): its two ways, and the kept
+   metadata offered back above the map form. */
+.qd-delete-mode {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--fk-border, #d0d4da);
+  border-radius: 6px;
+  margin-bottom: 0.5rem;
+  cursor: pointer;
+}
+.qd-delete-mode--chosen {
+  border-color: var(--fk-accent, #2f6fde);
+}
+.qd-delete-mode input {
+  margin-top: 0.25rem;
+}
+.qd-delete-what {
+  display: block;
+  margin-top: 0.25rem;
+}
+.qd-delete-removing::before {
+  content: "⏳ ";
+}
+.qd-kept-notice {
+  border: 1px solid var(--fk-accent, #2f6fde);
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+.qd-kept-notice p {
+  margin: 0.25rem 0 0.5rem;
 }

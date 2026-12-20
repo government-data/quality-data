@@ -1,7 +1,7 @@
 //! Queuing a campaign's notifications (decision 0098, rulings 5 and 6):
 //! each occasion due (its start, a digest, the reminder, or a cut
 //! evaluated while it runs) is queued once by its key, with one delivery
-//! per targeted advisor: queued for those it can reach, `not_notified`
+//! per targeted owner: queued for those it can reach, `not_notified`
 //! with why for the others, so none is skipped silently.
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
@@ -24,7 +24,7 @@ pub async fn queue(
     key: &str,
     at: DateTime<Utc>,
 ) -> Result<bool, sqlx::Error> {
-    let all = targets(pool, &c.campaign.advisors).await?;
+    let all = targets(pool, &c.campaign.owners).await?;
     let mut tx = pool.begin().await?;
     let new = sqlx::query(
         "INSERT INTO quality.campaign_sends (campaign, key, occasion) VALUES ($1, $2, $3) \
@@ -46,12 +46,12 @@ pub async fn queue(
             Err(why) => ("not_notified", Some(why.as_str())),
         };
         sqlx::query(
-            "INSERT INTO quality.campaign_deliveries (campaign, key, advisor, state, reason, \
-             next_try) VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO quality.campaign_deliveries (campaign, key, owner, advisor, state, \
+             reason, next_try) VALUES ($1, $2, $3, $3, $4, $5, $6)",
         )
         .bind(c.id)
         .bind(key)
-        .bind(&t.advisor)
+        .bind(&t.owner)
         .bind(state)
         .bind(reason)
         .bind(at)

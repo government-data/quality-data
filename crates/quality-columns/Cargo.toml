@@ -1,0 +1,21 @@
+[package]
+name = "quality-columns"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# What a source column is, for the map form (decision 0111, layer b): its
+# name, declared type and sample's aggregates in, its class out. Pure: no
+# IO, no YAML, no catalog; the proposal engine reads the class against the
+# catalog of dimensions.
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]

@@ -1,6 +1,6 @@
 //! Whether a record is active (decision 0058, point 2), as the scratch
 //! insert, the measures over the active records (decision 0104) and the
-//! advisors' directory read it: the `active` field's value, trimmed and in
+//! owners' directory read it: the `active` field's value, trimmed and in
 //! upper case, among its `active_values`; written for Trino from the rule
 //! language's tree.
 

@@ -11,6 +11,7 @@ mod directory;
 mod domains;
 mod loads;
 mod maintain;
+mod retract;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -26,7 +27,7 @@ use quality::manifest::ManifestStore;
 use quality::mapping::Mapping;
 use quality_jobs::{
     AtSnapshots, CompileError, EvaluateInput, ExtractInput, Job, MapInput, PrepareInput,
-    RecordsInput, ReferencePin, RetractInput, SlasInput, TestRuleInput,
+    RecordsInput, ReferencePin, SlasInput, TestRuleInput,
 };
 use quality_rules_trino::{Sla, TablePath};
 use quality_store::PgPool;
@@ -154,12 +155,7 @@ impl JobCompiler for TrinoJobs {
             return Err(CompileRefused("gold_not_installed"));
         }
         match job.kind.as_str() {
-            "retract" => {
-                if j.cut.is_some() {
-                    j.run_seq = Some(next_run_seq(&self.pool).await.map_err(database)?);
-                }
-                quality_jobs::retract(&j, &RetractInput).map_err(refused)
-            }
+            "retract" => self.retract(j).await,
             "slas" => {
                 let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
                 // Its queues chart rows win over the cut's earlier writes.
@@ -179,6 +175,14 @@ impl JobCompiler for TrinoJobs {
                 quality_jobs::slas(&j, &SlasInput { slas }).map_err(refused)
             }
             quality::campaigns::progress::JOB_KIND => self.campaign_progress(j, job).await,
+            quality::map_form::dashboard::JOB_KIND => {
+                let catalog = self.catalog.as_deref();
+                let w =
+                    quality::map_form::dashboard::compiled(&self.pool, catalog, j.run, j.dataset)
+                        .await
+                        .map_err(CompileRefused)?;
+                quality_jobs::dataset_dashboard(&j, w.shown, &w.title).map_err(refused)
+            }
             "evaluate" => self.evaluate(j, job).await,
             "backfill" => self.backfill(j, job).await,
             "prepare" => self.prepare(j).await,
@@ -274,6 +278,7 @@ impl TrinoJobs {
             schema,
             table,
             columns: &r.columns,
+            binary: &r.binary,
             order: r.ask.order.as_deref().map(|o| (o, r.ask.descending)),
             page: r.ask.page,
         };
@@ -349,6 +354,7 @@ impl TrinoJobs {
             columns: &columns,
             sample: m.sample,
             patterns: &patterns,
+            owner_keys: &m.owner_keys,
         };
         quality_jobs::map(&j, &input).map_err(refused)
     }

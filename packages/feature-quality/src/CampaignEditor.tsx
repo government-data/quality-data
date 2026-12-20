@@ -48,14 +48,14 @@ const scopeText = (c: Campaign) => {
   const rules = dims.length
     ? dims.map((d) => t(`quality:campaigns.dimension.${d}`)).join(", ")
     : t("quality:campaigns.allDimensions");
-  const a = c.advisors;
-  const advisors =
+  const a = c.owners;
+  const owners =
     a.kind === "all"
-      ? t("quality:campaigns.advisorKinds.all")
-      : a.kind === "office"
-        ? `${t("quality:campaigns.office")}: ${a.office}`
-        : t("quality:campaigns.listCount", { count: a.advisors.length });
-  return [`${t("quality:campaigns.rulesFollowed")}: ${rules}`, advisors];
+      ? t("quality:campaigns.ownerKinds.all")
+      : a.kind === "group"
+        ? `${t("quality:campaigns.group")}: ${a.group}`
+        : t("quality:campaigns.listCount", { count: a.codes.length });
+  return [`${t("quality:campaigns.rulesFollowed")}: ${rules}`, owners];
 };
 
 /** A state's chip tone: approved runs, withdrawn stopped, a draft waits. */
@@ -87,7 +87,7 @@ const Summary: Component<{ c: CampaignOut }> = (props) => (
   </div>
 );
 
-/** The notifications' counts and the advisors not notified, with why. */
+/** The notifications' counts and the owners not notified, with why. */
 const Deliveries: Component<{ v: CampaignView }> = (props) => (
   <div class="qd-campaign-summary">
     <p>
@@ -102,7 +102,7 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
     <p class="qd-hint">
       {t("quality:campaigns.summary", {
         sends: props.v.sends,
-        advisors: props.v.advisors,
+        inScope: props.v.owners,
         invited: props.v.invited,
       })}
     </p>
@@ -112,8 +112,7 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
         <For each={props.v.not_notified}>
           {(n) => (
             <li>
-              <span class="qd-mono">{n.advisor}</span> —{" "}
-              {t(`quality:campaigns.reasons.${n.reason}`)}
+              <span class="qd-mono">{n.owner}</span> — {t(`quality:campaigns.reasons.${n.reason}`)}
             </li>
           )}
         </For>
@@ -126,7 +125,7 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
 const approvalText = (a: ApprovalOut) =>
   t("quality:campaigns.approvalText", {
     rules: a.rules,
-    advisors: a.advisors,
+    total: a.owners,
     reachable: a.reachable,
     invite: a.to_invite,
     missing: a.not_notified.length,
@@ -326,7 +325,7 @@ const busyWhile = (setBusy: (b: boolean) => void) => async (run: () => Promise<v
  * A campaign in the campaigns' dialog (decision 0098, rulings 5 to 7), by tabs:
  * a new one has its scope and schedule; a stored one also its summary and
  * its notifications. A draft is changed, deleted or approved here (a
- * steward approves after reading how many advisors it notifies and
+ * steward approves after reading how many owners it notifies and
  * accounts it invites); an approved one only reads, and whoever approves
  * may withdraw it, with a reason. The API checks again and audits it.
  */

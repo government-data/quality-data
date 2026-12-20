@@ -11,8 +11,8 @@ const TABLE = /^[A-Za-z0-9_$#]{1,128}(\.[A-Za-z0-9_$#]{1,128}){0,2}$/;
 
 /**
  * Asking for a map of a source's table (decisions 0038 and 0053), picked from its
- * listing (0042) or typed: a sample is profiled, the dataset is published
- * with the mapping and rules it suggests, and its first cut collected; a toast says when it is ready.
+ * listing (0042) or typed: a sample is profiled and a toast offers the map
+ * form (decision 0111), where the proposal is reviewed and published.
  */
 export const MapDialog: Component<{ source: string; table?: string; onClose: () => void }> = (
   props,
@@ -30,8 +30,8 @@ export const MapDialog: Component<{ source: string; table?: string; onClose: () 
     setRefused(undefined);
     try {
       const out = await sourcesApi.map(props.source, table(), dataset());
-      toast("info", t("quality:sources.map.queued", { dataset: out.dataset }), undefined, null);
-      watchMap(out.job, out.dataset, props.source, table());
+      const queued = t("quality:sources.map.queued", { dataset: out.dataset });
+      watchMap(out.job, out.dataset, props.source, table(), toast("info", queued, undefined, null));
       props.onClose();
     } catch (err) {
       const exists = err instanceof QualityError && err.status === 409;

@@ -35,9 +35,10 @@ export function dismiss(id: number) {
 }
 
 /**
- * Shows a toast. `ms`: how long it stays (5 s by default; errors, 9 s);
- * `null` keeps it until the person closes it. `action`: a button on it,
- * which closes the toast and runs.
+ * Shows a toast; its id, for `dismiss` once what it says is over.
+ * `ms`: how long it stays (5 s by default; errors, 9 s); `null` keeps it
+ * until the person closes it (or it is dismissed). `action`: a button on
+ * it, which closes the toast and runs.
  */
 export function toast(
   kind: ToastKind,
@@ -45,12 +46,14 @@ export function toast(
   body?: string,
   ms?: number | null,
   action?: ToastAction,
-) {
+): number {
   // The same one in sight already: once is enough.
-  if (toasts().some((x) => x.kind === kind && x.title === title && x.body === body)) return;
+  const same = toasts().find((x) => x.kind === kind && x.title === title && x.body === body);
+  if (same) return same.id;
   const id = nextId++;
   setToasts((all) => [...all, { id, kind, title, body, action }].slice(-MAX_VISIBLE));
   if (ms !== null) setTimeout(() => dismiss(id), ms ?? (kind === "error" ? 9000 : 5000));
+  return id;
 }
 
 /** Runs a toast's action: the toast goes, then what it offered happens. */

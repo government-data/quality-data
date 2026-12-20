@@ -31,6 +31,40 @@ pub(crate) const ADDED_COLUMNS: &[(&str, &str)] = &[
     ("chart_sfc_view", "passing"),
     ("chart_sfc_view", "indicator"),
     ("chart_sfc_view", "band"),
+    ("chart_owner_groups", "name"),
+];
+
+/// Tables renamed in place (decision 0112, ruling 4: the advisors became
+/// owners), before the tables are made: once renamed the old name is gone,
+/// so it can run twice. Never dropped: the history stays.
+pub(crate) const RENAMED_TABLES: &[(&str, &str)] = &[
+    ("chart_advisor_score", "chart_owner_score"),
+    ("chart_advisor_fields", "chart_owner_fields"),
+    ("chart_advisor_timeline", "chart_owner_timeline"),
+    ("chart_advisor_offices", "chart_owner_groups"),
+    ("chart_advisor_records", "chart_owner_records"),
+];
+
+/// Columns renamed in place, on the tables' new names (decision 0112).
+pub(crate) const RENAMED_COLUMNS: &[(&str, &str, &str)] = &[
+    ("chart_owner_score", "advisor", "owner"),
+    ("chart_owner_fields", "advisor", "owner"),
+    ("chart_owner_timeline", "advisor", "owner"),
+    ("chart_owner_groups", "advisor", "owner"),
+    ("chart_owner_groups", "office", "group_code"),
+    ("chart_owner_records", "advisor", "owner"),
+    ("chart_campaign_progress", "advisor", "owner"),
+];
+
+/// Views of an earlier version no table backs any more (decision 0112,
+/// ruling 4): the only `DROP` the install says, by name, never a table.
+pub(crate) const RETIRED_VIEWS: &[&str] = &[
+    "v_chart_advisor_score",
+    "v_chart_advisor_fields",
+    "v_chart_advisor_timeline",
+    "v_chart_advisor_offices",
+    "v_chart_advisor_records",
+    "v_advisor_office",
 ];
 
 /// The schema gold's tables live in, in the lake catalog.
@@ -65,8 +99,23 @@ pub fn install() -> Vec<Statement> {
         plain(format!("CREATE SCHEMA IF NOT EXISTS {GOLD}")),
         plain("CREATE SCHEMA IF NOT EXISTS \"lake\".\"quality_scratch\"".into()),
         plain("CREATE SCHEMA IF NOT EXISTS \"lake\".\"quality_secrets\"".into()),
-        plain(create(&RUN_SUMMARY, "'dataset'")),
     ];
+    out.extend(
+        RETIRED_VIEWS
+            .iter()
+            .map(|v| plain(format!("DROP VIEW IF EXISTS {GOLD}.\"{v}\""))),
+    );
+    out.extend(RENAMED_TABLES.iter().map(|(old, new)| {
+        plain(format!(
+            "ALTER TABLE IF EXISTS {GOLD}.\"{old}\" RENAME TO {GOLD}.\"{new}\""
+        ))
+    }));
+    out.extend(RENAMED_COLUMNS.iter().map(|(table, old, new)| {
+        plain(format!(
+            "ALTER TABLE IF EXISTS {GOLD}.\"{table}\" RENAME COLUMN IF EXISTS \"{old}\" TO \"{new}\""
+        ))
+    }));
+    out.push(plain(create(&RUN_SUMMARY, "'dataset'")));
     out.extend(
         DETAILS
             .iter()
@@ -97,7 +146,8 @@ pub fn install() -> Vec<Statement> {
     }
     out.extend(crate::gold_views::current_views());
     out.extend(crate::gold_views::entity_views());
-    out.push(crate::gold_views::advisor_office_view());
+    out.push(crate::gold_views::owner_group_view());
+    out.extend(crate::gold_dashboards::install());
     out.push(crate::job_counts::create());
     out.push(plain(format!(
         "CREATE TABLE IF NOT EXISTS {} (job_id VARCHAR, dataset VARCHAR, k VARCHAR, \
@@ -145,8 +195,10 @@ mod tests {
         assert!(sql
             .iter()
             .any(|s| s.contains("\"job_counts\" (dataset VARCHAR, run VARCHAR")));
-        let views: Vec<&&str> = sql.iter().filter(|s| s.contains("VIEW")).collect();
-        assert_eq!(views.len(), 2 + DETAILS.len() + 3 + 1);
+        let views: Vec<&&str> = (sql.iter())
+            .filter(|s| s.contains("VIEW") && !s.starts_with("DROP"))
+            .collect();
+        assert_eq!(views.len(), 2 + DETAILS.len() + 3 + 1 + 1);
         let (definer, views): (Vec<&&str>, Vec<&&str>) = views
             .into_iter()
             .partition(|v| v.contains("SECURITY DEFINER"));
@@ -162,8 +214,48 @@ mod tests {
         assert!(sql.iter().any(|s| s.ends_with(
             "\"chart_conformity_by_rule\" ADD COLUMN IF NOT EXISTS \"rule_text\" VARCHAR"
         )));
-        assert!(sql
+        assert!(sql.iter().all(|s| !s.contains("MERGE")));
+        // The only DROP: a retired view, by name, if it exists.
+        let drops: Vec<&&str> = sql.iter().filter(|s| s.contains("DROP")).collect();
+        assert_eq!(drops.len(), RETIRED_VIEWS.len());
+        for (d, v) in drops.iter().zip(RETIRED_VIEWS) {
+            assert_eq!(
+                **d,
+                format!("DROP VIEW IF EXISTS \"lake\".\"quality_gold\".\"{v}\"")
+            );
+        }
+        assert!(!sql.iter().any(|s| s.contains("DROP TABLE")));
+    }
+
+    #[test]
+    fn the_advisors_tables_are_renamed_before_any_is_made() {
+        let all = install();
+        let sql: Vec<&str> = all.iter().map(|s| s.sql.as_str()).collect();
+        let first_create = sql
             .iter()
-            .all(|s| !s.contains("DROP") && !s.contains("MERGE")));
+            .position(|s| s.starts_with("CREATE TABLE"))
+            .unwrap();
+        let renamed = sql
+            .iter()
+            .position(|s| {
+                *s == "ALTER TABLE IF EXISTS \"lake\".\"quality_gold\".\"chart_advisor_offices\" \
+                       RENAME TO \"lake\".\"quality_gold\".\"chart_owner_groups\""
+            })
+            .unwrap();
+        let column = sql
+            .iter()
+            .position(|s| {
+                *s == "ALTER TABLE IF EXISTS \"lake\".\"quality_gold\".\"chart_owner_groups\" \
+                       RENAME COLUMN IF EXISTS \"office\" TO \"group_code\""
+            })
+            .unwrap();
+        assert!(renamed < column && column < first_create);
+        for (_, new) in RENAMED_TABLES {
+            assert!(DETAILS.iter().any(|t| t.name == *new), "{new} is a table");
+        }
+        for (table, _, new) in RENAMED_COLUMNS {
+            let t = DETAILS.iter().find(|t| t.name == *table).unwrap();
+            assert!(t.columns.iter().any(|(n, _)| n == new), "{table}.{new}");
+        }
     }
 }

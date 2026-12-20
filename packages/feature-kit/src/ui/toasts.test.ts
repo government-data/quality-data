@@ -21,4 +21,11 @@ describe("toast", () => {
     act(x);
     expect(toasts()).toHaveLength(0);
   });
+
+  it("gives its id, the same one's when it is in sight, so what it says may be closed", () => {
+    const id = toast("info", "Profiling", undefined, null);
+    expect(toast("info", "Profiling", undefined, null)).toBe(id);
+    dismiss(id);
+    expect(toasts()).toHaveLength(0);
+  });
 });

@@ -282,18 +282,22 @@
       "qr007": "The value {{value}} of {{parameter}} does not fit the field's type",
       "qr008": "Not compiled yet: {{what}}",
       "qr009": "Another rule already uses the id {{id}}",
-      "qr010": "The regular expression uses {{construct}}, which RE2 or RE2J lacks: it would fail or not mean the same on DuckDB and Trino",
+      "qr010": "The regular expression uses {{construct}}, which Trino (RE2J) refuses or reads otherwise than Java: the rule would fail when it runs or not mean what it says",
       "qr011": "Example {{index}} should {{expected}}, but it gives: {{got}}",
       "qr012": "{{name}} is not a named rule of the table's global rules",
       "qr013": "{{name}} ({{kind}}) is already declared by the table's global rules: take it away from here or rename it",
       "qr014": "The global rules have no rules of their own: each rule goes in its field's file",
       "qr015": "{{name}} is already measured in this dimension: each field is measured once per dimension",
       "qr016": "The dimensions' measures (measures) go only in the table's global rules (reglas_globales.yaml)",
+      "qr017": "The owners' dashboard (owners_dashboard) goes only in the table's global rules (reglas_globales.yaml)",
+      "qr018": "owners_dashboard.reference names {{name}}, which is not among the file's references",
+      "qr019": "owners_dashboard.field: {{field}} is not a text field of the table",
       "qr020": "It checks the same as {{other}}: each failure would count twice",
       "qr021": "The rule has no alert: whoever fixes the record will not know what to do",
       "qr022": "{{field}} already has required, which counts fillers as empty",
       "qr023": "The condition never holds: the rule would apply to no record",
       "qr024": "{{field}} is mapped as a number: a text pattern would read 1234.0; map the code as text",
+      "qr025": "The reference {{name}} has a where: the owners' dashboard links the whole directory and does not read it",
       "qr100": "The file has {{rules}} rules and {{lines}} lines: split it by field group (up to 30 rules or 300 lines)",
       "qr101": "The draft changes {{count}} rules: split it (up to 25)",
       "qr103": "The list {{name}} has {{count}} values: make it a catalog table",
@@ -446,10 +450,11 @@
         "window": "from.window needs a mapped field of type date and from 1 to 3660 days",
         "load": "from.load: incremental needs from.window, its same field and an overlap of 0 to 31 days; upsert needs the key and either a date field with an overlap of 0 to 31 days or a version column (rowversion or an increasing integer) with none; cdc needs the key and takes no field, version nor overlap; only incremental takes corrections; snapshot and replace take no other option",
         "oneField": "The role {{role}} is held by one field only; {{field}} is a second",
-        "roleType": "The field {{field}} cannot hold the role {{role}}: an updated date is a date, an outlier amount or a drift variable a number, an active field and an advisor's code, office or e-mail text",
+        "roleType": "The field {{field}} cannot hold the role {{role}}: an updated date is a date, an outlier amount or a drift variable a number, an active field and an owner's code, group or e-mail text",
         "activeValues": "The field {{field}} lists active_values only if it holds the role active, and the role active needs them, none blank",
-        "advisorDimension": "The field {{field}} holds the role advisor, so it must also hold the role dimension",
-        "advisorKey": "The field {{field}} holds an advisor's office or e-mail, so the dataset's key must be one field, the advisor code",
+        "ownerDimension": "The field {{field}} holds the role owner, so it must also hold the role dimension",
+        "ownerKey": "The field {{field}} holds an owner's group or e-mail, so the dataset's key must be one field, the owner code",
+        "owners": "The owners' directory section is not valid at {{field}}: the key must be one field, the owner code, and each label a word of 1 to 40 characters without markup",
         "noColumn": "The source {{source}} has no column {{column}}"
       },
       "catalog": {
@@ -462,15 +467,6 @@
       "tidied": "{{file}}: tidied",
       "untidy": "{{file}}: not tidy",
       "untidyFiles": "Some files are not tidy: quality-server quality rules tidy FILE..."
-    },
-    "proposal": {
-      "alerts": {
-        "required": "Empty field",
-        "unique": "Repeated value",
-        "email": "Email with an invalid format",
-        "mobile": "Mobile number with an invalid format",
-        "document": "Document number with an invalid format"
-      }
     },
     "campaign": {
       "badge": "Quality campaign",
@@ -501,21 +497,21 @@
         "green": "green"
       },
       "scoreValue": "{{score}} ({{band}})",
-      "noScore": "no active clients measured",
+      "noScore": "no active records measured",
       "progress": {
         "closePercent": "{{share}} % closed of a goal of {{target}} %",
         "scoreAtLeast": "score {{score}} of a goal of {{target}}"
       },
       "met": "goal met",
       "notMet": "goal not met yet",
-      "delegateCopy": "You get this copy because advisor {{advisor}} delegated the correction of their findings to you until {{until}}. The numbers are that advisor's.",
+      "delegateCopy": "You get this copy because {{ownerWord}} {{owner}} delegated the correction of their findings to you until {{until}}. The numbers are that {{ownerWord}}'s.",
       "noNumbers": "No cut has been evaluated in the campaign yet: your numbers come with the next one.",
       "activation": "You now have an account to see your dashboard: the button lets you choose your password (or sign in with your organisation's account) and takes you to your dashboard. The link expires in 72 hours; the campaign's next e-mail brings a new one.",
       "button": {
         "dashboard": "See my dashboard",
         "activate": "Activate my account and see my dashboard"
       },
-      "footer": "This e-mail carries only your totals, never your clients' data: you find them in your dashboard after signing in."
+      "footer": "This e-mail carries only your totals, never the data of your {{records}}: you find them in your dashboard after signing in."
     }
   },
   "machines": {

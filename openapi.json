@@ -5,206 +5,13 @@
     "version": "1.4.3"
   },
   "paths": {
-    "/quality/advisor-delegations": {
-      "get": {
-        "tags": [
-          "advisors"
-        ],
-        "summary": "The delegations, newest first.",
-        "operationId": "quality_advisor_delegations",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DelegationsOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "advisors"
-        ],
-        "summary": "Delegates an advisor's code to a person until a day, audited.",
-        "operationId": "quality_delegate_advisor",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DelegationBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DelegationsOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DelegationRefusal"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DelegationRefusal"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/quality/advisor-delegations/{id}/revoke": {
-      "post": {
-        "tags": [
-          "advisors"
-        ],
-        "summary": "Revokes a delegation, audited.",
-        "operationId": "quality_revoke_delegation",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DelegationsOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DelegationRefusal"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DelegationRefusal"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/quality/advisor-offices": {
-      "get": {
-        "tags": [
-          "advisors"
-        ],
-        "summary": "The offices of the advisors' directory, to assign.",
-        "operationId": "quality_advisor_offices",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OfficesOut"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/quality/advisor-people": {
-      "get": {
-        "tags": [
-          "advisors"
-        ],
-        "summary": "Every person with their link, offices and live delegations, and the\nadvisors' directory.",
-        "operationId": "quality_advisor_people",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvisorPeople"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": ""
-          },
-          "403": {
-            "description": ""
-          }
-        }
-      }
-    },
-    "/quality/campaign-advisors": {
+    "/quality/campaign-owners": {
       "get": {
         "tags": [
           "campaigns"
         ],
-        "summary": "The advisors' directory (the last evaluated cut of the advisors'\ndataset, decision 0098) to choose a campaign's office or advisors from:\noffices with their active advisors, and every code with its office and\nstate. For whoever edits some dataset's rules.",
-        "operationId": "quality_campaign_advisors",
+        "summary": "The owners' directory (the last evaluated cut of the owners'\ndataset, decision 0098) to choose a campaign's group or owners from:\ngroups with their active owners, and every code with its group and\nstate. For whoever edits some dataset's rules.",
+        "operationId": "quality_campaign_owners",
         "responses": {
           "200": {
             "description": "",
@@ -312,7 +119,7 @@
         "tags": [
           "campaigns"
         ],
-        "summary": "A campaign with its notifications' counts and the advisors it does\nnot notify.",
+        "summary": "A campaign with its notifications' counts and the owners it does\nnot notify.",
         "operationId": "quality_campaign",
         "parameters": [
           {
@@ -529,7 +336,7 @@
         "tags": [
           "campaigns"
         ],
-        "summary": "A draft approved by a steward, audited; then each targeted active\nadvisor without an account is invited (each invitation audited). Refused\nwithout outgoing mail: a campaign notifies by e-mail.",
+        "summary": "A draft approved by a steward, audited; then each targeted active\nowner without an account is invited (each invitation audited). Refused\nwithout outgoing mail: a campaign notifies by e-mail.",
         "operationId": "quality_approve_campaign",
         "parameters": [
           {
@@ -875,7 +682,7 @@
         "tags": [
           "cuts"
         ],
-        "summary": "Deletes a dataset whole.",
+        "summary": "Deletes a mapped table, keeping its metadata or not.",
         "operationId": "quality_delete_dataset",
         "parameters": [
           {
@@ -891,30 +698,37 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Confirm"
+                "$ref": "#/components/schemas/DeleteDataset"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Deleted"
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionOut"
+                }
+              }
+            }
           },
           "401": {
             "description": ""
           },
           "403": {
-            "description": ""
+            "description": "Needs ManageDatasets and ApproveRules on it"
           },
           "404": {
-            "description": "No such dataset on `main`"
+            "description": "No such dataset on `main` (nor kept, for `all`)"
           },
           "409": {
-            "description": "`running`: one of its cuts is extracting or evaluating"
+            "description": "`running`, `referenced` or `campaign_active` (`names`: who)"
           },
           "422": {
-            "description": "`confirm`: not its name"
+            "description": "`confirm`: not its name (`all`)"
           },
           "503": {
             "description": ""
@@ -1079,6 +893,102 @@
           },
           "422": {
             "description": "`cut_invalid`: not a `YYYY-MM-DD` date"
+          }
+        }
+      }
+    },
+    "/quality/datasets/{dataset}/dashboard": {
+      "put": {
+        "tags": [
+          "map-form"
+        ],
+        "summary": "Registers the dataset's own dashboard, or not.",
+        "operationId": "quality_set_dashboard",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/datasets/{dataset}/deletion": {
+      "get": {
+        "tags": [
+          "cuts"
+        ],
+        "summary": "The dataset's newest deletion: kept to map again, or being removed.",
+        "operationId": "quality_dataset_deletion",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "Never deleted"
+          },
+          "503": {
+            "description": ""
           }
         }
       }
@@ -1368,7 +1278,214 @@
             "description": "No such dataset"
           },
           "422": {
-            "description": "`strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field, a window); `no_source`: the mapping reads no table; `mapping`: it does not read"
+            "description": "`strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field); `needs_window`: `incremental` with no window given nor in the mapping; `window_field`: the window's field is not a mapped date; `window_days`: not 1 to 3660; `no_source`: the mapping reads no table; `mapping`: it does not read"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/datasets/{dataset}/map-form": {
+      "get": {
+        "tags": [
+          "map-form"
+        ],
+        "summary": "The mapped dataset as the form shows it.",
+        "operationId": "quality_map_form",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapFormOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "map-form"
+        ],
+        "summary": "Saves one change set on the mapped dataset.",
+        "operationId": "quality_map_form_save",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "`forbidden`, or `rules_use_field` (`detail` lists the rules)"
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "`stale`, `governed`, `type_locked` or `field_in_use` (`detail` names why)"
+          },
+          "422": {
+            "description": "`unknown_name`, `write` or `lint`"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/datasets/{dataset}/owners-dashboard": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "A table's link to the owners' dashboard.",
+        "operationId": "quality_read_owners_dashboard",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnersDashboardOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "422": {
+            "description": "`mapping`: it does not read"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "Links the table to the owners' dashboard, or takes the link out\n(`null`), on a new draft of its global rules.",
+        "operationId": "quality_change_owners_dashboard",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The link, or `null` to take it out",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OwnersDashboardBody"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The draft of the global rules, to approve",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "422": {
+            "description": "`no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings`"
           },
           "503": {
             "description": ""
@@ -1484,6 +1601,95 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/quality/datasets/{dataset}/relations": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "A table's references and the tables reading it.",
+        "operationId": "quality_read_relations",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/datasets/{dataset}/restore": {
+      "post": {
+        "tags": [
+          "cuts"
+        ],
+        "summary": "Writes back what a `keep` deletion kept and opens a first cut.",
+        "operationId": "quality_restore_dataset",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoredOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "`not_kept`: its newest deletion kept nothing to restore"
+          },
+          "409": {
+            "description": "`dataset_exists`: it is on `main`"
+          },
+          "503": {
+            "description": ""
           }
         }
       }
@@ -2208,13 +2414,446 @@
         }
       }
     },
-    "/quality/people/{account}/advisor": {
+    "/quality/maps/{job}/discard": {
+      "post": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "Puts aside the map `job`: its proposal or its failure.",
+        "operationId": "quality_map_discard",
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "description": "The map job",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Discarded: no longer shown, never published"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "May not manage its dataset"
+          },
+          "404": {
+            "description": "No such map"
+          },
+          "409": {
+            "description": "`not_open`: in course, published or discarded already"
+          }
+        }
+      }
+    },
+    "/quality/maps/{job}/proposal": {
+      "post": {
+        "tags": [
+          "map-form"
+        ],
+        "summary": "What the form proposes for the sampled map `job`.",
+        "operationId": "quality_map_proposal",
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "`not_sampled`: no sample kept for that map"
+          },
+          "409": {
+            "description": "`published`: the map was published"
+          }
+        }
+      }
+    },
+    "/quality/maps/{job}/publish": {
+      "post": {
+        "tags": [
+          "map-form"
+        ],
+        "summary": "Publishes the sampled map `job` with the person's choices.",
+        "operationId": "quality_map_publish",
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Choices"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "`not_sampled`"
+          },
+          "409": {
+            "description": "`published` or `dataset_exists`"
+          },
+          "422": {
+            "description": "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/owner-delegations": {
       "get": {
         "tags": [
-          "advisors"
+          "owners"
         ],
-        "summary": "A person's advisor link and supervised offices.",
-        "operationId": "quality_person_advisor",
+        "summary": "The delegations, newest first.",
+        "operationId": "quality_owner_delegations",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "owners"
+        ],
+        "summary": "Delegates an owner's code to a person until a day, audited.",
+        "operationId": "quality_delegate_owner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelegationBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/owner-delegations/{id}/revoke": {
+      "post": {
+        "tags": [
+          "owners"
+        ],
+        "summary": "Revokes a delegation, audited.",
+        "operationId": "quality_revoke_delegation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationRefusal"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelegationRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/owner-groups": {
+      "get": {
+        "tags": [
+          "owners"
+        ],
+        "summary": "The groups of the owners' directory, to assign.",
+        "operationId": "quality_owner_groups",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupsOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/owner-people": {
+      "get": {
+        "tags": [
+          "owners"
+        ],
+        "summary": "Every person with their link, groups and live delegations, and the\nowners' directory.",
+        "operationId": "quality_owner_people",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerPeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/owners": {
+      "get": {
+        "tags": [
+          "owners"
+        ],
+        "summary": "The owners' directory and the entity's words for owners, groups and\nrecords; the defaults without a directory or when the catalog does not\nanswer.",
+        "operationId": "quality_owners",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnersOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/people/{account}/groups": {
+      "put": {
+        "tags": [
+          "owners"
+        ],
+        "summary": "Replaces the groups a person supervises, audited.",
+        "operationId": "quality_set_person_groups",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerLinkOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/people/{account}/owner": {
+      "get": {
+        "tags": [
+          "owners"
+        ],
+        "summary": "A person's owner link and supervised groups.",
+        "operationId": "quality_person_owner",
         "parameters": [
           {
             "name": "account",
@@ -2231,7 +2870,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdvisorLinkOut"
+                  "$ref": "#/components/schemas/OwnerLinkOut"
                 }
               }
             }
@@ -2256,10 +2895,10 @@
       },
       "put": {
         "tags": [
-          "advisors"
+          "owners"
         ],
-        "summary": "Overrides a person's advisor link, audited.",
-        "operationId": "quality_set_person_advisor",
+        "summary": "Overrides a person's owner link, audited.",
+        "operationId": "quality_set_person_owner",
         "parameters": [
           {
             "name": "account",
@@ -2274,7 +2913,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/AdvisorBody"
+                "$ref": "#/components/schemas/OwnerBody"
               }
             }
           },
@@ -2286,7 +2925,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdvisorLinkOut"
+                  "$ref": "#/components/schemas/OwnerLinkOut"
                 }
               }
             }
@@ -2321,10 +2960,10 @@
       },
       "delete": {
         "tags": [
-          "advisors"
+          "owners"
         ],
         "summary": "Removes an administrator's override: the person is linked by e-mail\nagain, audited.",
-        "operationId": "quality_unset_person_advisor",
+        "operationId": "quality_unset_person_owner",
         "parameters": [
           {
             "name": "account",
@@ -2341,7 +2980,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdvisorLinkOut"
+                  "$ref": "#/components/schemas/OwnerLinkOut"
                 }
               }
             }
@@ -2365,40 +3004,20 @@
         }
       }
     },
-    "/quality/people/{account}/offices": {
-      "put": {
+    "/quality/rules/alerts": {
+      "get": {
         "tags": [
-          "advisors"
+          "rules"
         ],
-        "summary": "Replaces the offices a person supervises, audited.",
-        "operationId": "quality_set_person_offices",
-        "parameters": [
-          {
-            "name": "account",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OfficesBody"
-              }
-            }
-          },
-          "required": true
-        },
+        "summary": "The alert proposed for a rule by its check, in the rules' language.",
+        "operationId": "quality_rule_alerts",
         "responses": {
           "200": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdvisorLinkOut"
+                  "$ref": "#/components/schemas/AlertsOut"
                 }
               }
             }
@@ -2409,25 +3028,8 @@
           "403": {
             "description": ""
           },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkRefusal"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LinkRefusal"
-                }
-              }
-            }
+          "503": {
+            "description": "The entity's catalog could not be read"
           }
         }
       }
@@ -3048,6 +3650,45 @@
       }
     },
     "/quality/sources/{name}/maps": {
+      "get": {
+        "tags": [
+          "maps"
+        ],
+        "summary": "The maps of the source's tables still open.",
+        "operationId": "quality_open_maps",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The source's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The newest open map of each table",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OpenMap"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "May not view this source"
+          }
+        }
+      },
       "post": {
         "tags": [
           "maps"
@@ -3506,222 +4147,84 @@
   },
   "components": {
     "schemas": {
-      "AdvisorBody": {
+      "AddableOut": {
         "type": "object",
-        "description": "An administrator's override: an advisor code, or none to link to none.",
-        "properties": {
-          "advisor": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "AdvisorEntry": {
-        "type": "object",
-        "description": "An advisor of the directory.",
+        "description": "A dimension the person may add to a column beyond the proposal, with\nthe cell and validations it brings; or why it cannot be added there.",
         "required": [
-          "code",
-          "linked"
+          "dimension",
+          "validations"
         ],
         "properties": {
-          "active": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          "code": {
+          "dimension": {
             "type": "string"
           },
-          "linked": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The people linked to it."
-          },
-          "office": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
-      "AdvisorLinkOut": {
-        "type": "object",
-        "description": "A person's advisor link and the offices they supervise.",
-        "required": [
-          "source",
-          "offices"
-        ],
-        "properties": {
-          "advisor": {
+          "kind": {
             "type": [
               "string",
               "null"
             ],
-            "description": "The advisor code; none when unlinked."
+            "description": "Validity's kind (`document`, `date`…): one option per kind."
           },
-          "offices": {
+          "unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Not addable to one field: `pair` (accuracy), `expression`\n(consistency), `no_date` (timeliness without an update date),\n`no_kind` (validity, no kind fits the type)."
+          },
+          "validations": {
             "type": "array",
             "items": {
+              "$ref": "#/components/schemas/ValidationOut"
+            }
+          }
+        }
+      },
+      "AlertsOut": {
+        "type": "object",
+        "description": "The alerts proposed by check.",
+        "required": [
+          "language",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "type": "object",
+            "description": "By check as the YAML writes it (`required`, `format`, …).",
+            "additionalProperties": {
               "type": "string"
             },
-            "description": "The offices an office supervisor reads, by name."
+            "propertyNames": {
+              "type": "string"
+            }
           },
-          "source": {
+          "language": {
             "type": "string",
-            "description": "`email` (matched with the advisors' directory), `admin` (an\nadministrator's override) or `none`."
+            "description": "The language they are written in: the rules' (`es`)."
           }
         }
-      },
-      "AdvisorPeople": {
-        "type": "object",
-        "description": "Every person and the directory.",
-        "required": [
-          "people",
-          "advisors"
-        ],
-        "properties": {
-          "advisors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdvisorEntry"
-            }
-          },
-          "people": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdvisorPerson"
-            }
-          }
-        }
-      },
-      "AdvisorPerson": {
-        "type": "object",
-        "description": "A person as the administrators' page shows them.",
-        "required": [
-          "account",
-          "email",
-          "source",
-          "offices",
-          "delegated"
-        ],
-        "properties": {
-          "account": {
-            "type": "string"
-          },
-          "advisor": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The advisor code; none when unlinked."
-          },
-          "delegated": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The codes delegated to them now."
-          },
-          "email": {
-            "type": "string"
-          },
-          "offices": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "source": {
-            "type": "string",
-            "description": "`email`, `admin` or `none`."
-          }
-        }
-      },
-      "AdvisorScope": {
-        "oneOf": [
-          {
-            "type": "object",
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "all"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "office",
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "office"
-                ]
-              },
-              "office": {
-                "type": "string"
-              }
-            }
-          },
-          {
-            "type": "object",
-            "required": [
-              "advisors",
-              "kind"
-            ],
-            "properties": {
-              "advisors": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "list"
-                ]
-              }
-            }
-          }
-        ],
-        "description": "Which advisors it targets: all, those of one office, or a list of codes."
       },
       "ApprovalOut": {
         "type": "object",
         "description": "What approving a draft would do.",
         "required": [
-          "advisors",
+          "owners",
           "reachable",
           "not_notified",
           "to_invite",
           "rules"
         ],
         "properties": {
-          "advisors": {
-            "type": "integer",
-            "description": "The advisors it targets.",
-            "minimum": 0
-          },
           "not_notified": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/NotNotified"
             }
+          },
+          "owners": {
+            "type": "integer",
+            "description": "The owners it targets.",
+            "minimum": 0
           },
           "reachable": {
             "type": "integer",
@@ -3735,7 +4238,7 @@
           },
           "to_invite": {
             "type": "integer",
-            "description": "The accounts it would invite: reachable advisors nobody is linked\nto whose directory e-mail has no account.",
+            "description": "The accounts it would invite: reachable owners nobody is linked\nto whose directory e-mail has no account.",
             "minimum": 0
           }
         }
@@ -3747,16 +4250,13 @@
           "name",
           "datasets",
           "rules",
-          "advisors",
+          "owners",
           "starts_on",
           "ends_on",
           "goal",
           "schedule"
         ],
         "properties": {
-          "advisors": {
-            "$ref": "#/components/schemas/AdvisorScope"
-          },
           "datasets": {
             "type": "array",
             "items": {
@@ -3772,7 +4272,7 @@
           },
           "name": {
             "type": "string",
-            "description": "Its name, as the advisors' e-mails and the dashboards' filter say it."
+            "description": "Its name, as the owners' e-mails and the dashboards' filter say it."
           },
           "name_en": {
             "type": [
@@ -3780,6 +4280,9 @@
               "null"
             ],
             "description": "Its name in English, shown instead to whoever reads in English; none:\nthe name."
+          },
+          "owners": {
+            "$ref": "#/components/schemas/OwnerScope"
           },
           "rules": {
             "$ref": "#/components/schemas/RuleScope"
@@ -3880,7 +4383,7 @@
       },
       "CampaignRefusal": {
         "type": "object",
-        "description": "Why a request is refused: `forbidden`, `not_found`, `not_draft`,\n`not_approved`, `name_taken`, `mail_unavailable`, or the field at fault\n(`reason` withdrawing one) (`name`,\n`datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).",
+        "description": "Why a request is refused: `forbidden`, `not_found`, `not_draft`,\n`not_approved`, `name_taken`, `mail_unavailable`, or the field at fault\n(`reason` withdrawing one) (`name`,\n`datasets`, `rules`, `owners`, `ends_on`, `goal`, `schedule`).",
         "required": [
           "error"
         ],
@@ -3897,16 +4400,11 @@
           "campaign",
           "deliveries",
           "sends",
-          "advisors",
+          "owners",
           "not_notified",
           "invited"
         ],
         "properties": {
-          "advisors": {
-            "type": "integer",
-            "description": "The advisors targeted now.",
-            "minimum": 0
-          },
           "campaign": {
             "$ref": "#/components/schemas/CampaignOut"
           },
@@ -3923,6 +4421,11 @@
             "items": {
               "$ref": "#/components/schemas/NotNotified"
             }
+          },
+          "owners": {
+            "type": "integer",
+            "description": "The owners targeted now.",
+            "minimum": 0
           },
           "sends": {
             "type": "integer",
@@ -3955,6 +4458,355 @@
             "description": "`failed`, as it now is."
           }
         }
+      },
+      "CellOut": {
+        "type": "object",
+        "description": "A field's cell in a dimension's measure.",
+        "required": [
+          "dimension"
+        ],
+        "properties": {
+          "dimension": {
+            "type": "string"
+          },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Validity's kind (`document`, `email`…), when it is validity."
+          }
+        }
+      },
+      "ChangeIn": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "An unmapped column mapped, with what was kept of its defaults.",
+            "required": [
+              "column",
+              "op"
+            ],
+            "properties": {
+              "column": {
+                "type": "string"
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "measures": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "negatives": {
+                "type": "boolean"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add_field"
+                ]
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "validations": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "validity_kind": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Validity's kind, when validity is added and several are offered."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "describe"
+                ]
+              },
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "roles",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set_roles"
+                ]
+              },
+              "roles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "silver",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set_type"
+                ]
+              },
+              "silver": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "on",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set_negatives"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "remove_field"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "fields",
+              "op"
+            ],
+            "properties": {
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set_key"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "shown",
+              "op"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set_dashboard"
+                ]
+              },
+              "shown": {
+                "type": "boolean"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A suggested validation of the field, by id.",
+            "required": [
+              "field",
+              "id",
+              "op"
+            ],
+            "properties": {
+              "field": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add_rule"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "file",
+              "id",
+              "op"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "remove_rule"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "file",
+              "id",
+              "severity",
+              "op"
+            ],
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set_severity"
+                ]
+              },
+              "severity": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A cell proposed or addable (decision 0111, the person's choice of\ndimensions), validity with its kind when several are offered.",
+            "required": [
+              "field",
+              "dimension",
+              "op"
+            ],
+            "properties": {
+              "dimension": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add_cell"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "field",
+              "dimension",
+              "op"
+            ],
+            "properties": {
+              "dimension": {
+                "type": "string"
+              },
+              "field": {
+                "type": "string"
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "remove_cell"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One change of the form."
       },
       "ChangesOut": {
         "type": "object",
@@ -4039,6 +4891,54 @@
           }
         }
       },
+      "Choices": {
+        "type": "object",
+        "description": "`POST /quality/maps/{job}/publish`'s body.",
+        "required": [
+          "columns"
+        ],
+        "properties": {
+          "accuracy": {
+            "type": "boolean",
+            "description": "Keep accuracy's pairs and timeliness as proposed."
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnChoice"
+            }
+          },
+          "dashboard": {
+            "type": "boolean",
+            "description": "Register the dataset's own dashboard (default on)."
+          },
+          "key": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The key's columns."
+          },
+          "negatives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The amount columns that allow negatives."
+          },
+          "owners_field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The field linked to the owners' dashboard, if any."
+          },
+          "timeliness": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "ColumnBody": {
         "type": "object",
         "description": "A column of the table.",
@@ -4054,6 +4954,145 @@
           "type": {
             "type": "string",
             "description": "Its type in the source (`VARCHAR`, `INTEGER`, `DATE`…): the\nfield's type in silver follows from it."
+          }
+        }
+      },
+      "ColumnChoice": {
+        "type": "object",
+        "description": "One column's choices. A column the body leaves out is not mapped.",
+        "required": [
+          "column"
+        ],
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The dimensions whose cell it keeps: the proposed ones kept and any\nthe column offers as addable (accuracy and timeliness as the table\nproposed them, per column)."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles kept checked, by name."
+          },
+          "severities": {
+            "type": "object",
+            "description": "A kept validation's severity, when changed.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "validations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The validations kept, by id."
+          },
+          "validity_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Validity's kind, when validity is added and the column offers several."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ColumnOut": {
+        "type": "object",
+        "description": "One column as the form shows it.",
+        "required": [
+          "column",
+          "field",
+          "class",
+          "silver",
+          "expires",
+          "key_candidate",
+          "in_key",
+          "negatives_option",
+          "negatives",
+          "roles",
+          "measures",
+          "validations",
+          "addable"
+        ],
+        "properties": {
+          "addable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddableOut"
+            },
+            "description": "Every dimension that may be added, from the catalog."
+          },
+          "class": {
+            "type": "string",
+            "description": "The class the engine read (`document`, `amount`, `owner_code`…)."
+          },
+          "column": {
+            "type": "string"
+          },
+          "expires": {
+            "type": "boolean"
+          },
+          "field": {
+            "type": "string"
+          },
+          "in_key": {
+            "type": "boolean"
+          },
+          "key_candidate": {
+            "type": "boolean"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CellOut"
+            }
+          },
+          "negatives": {
+            "type": "boolean"
+          },
+          "negatives_option": {
+            "type": "boolean",
+            "description": "An amount: the form offers \"Admite negativos\"."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoleOut"
+            }
+          },
+          "semantic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "silver": {
+            "type": "string",
+            "description": "`text`, `number`, `date`, `boolean`."
+          },
+          "validations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationOut"
+            }
           }
         }
       },
@@ -4261,6 +5300,19 @@
           }
         }
       },
+      "DashboardBody": {
+        "type": "object",
+        "description": "The dashboard switch.",
+        "required": [
+          "shown"
+        ],
+        "properties": {
+          "shown": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "DatabaseView": {
         "type": "object",
         "description": "A database of a source's server, as the explorer shows it.",
@@ -4429,6 +5481,13 @@
             "format": "int32",
             "description": "The days before each cut its extraction reads (decision 0100); none\nwhen it reads the whole table.",
             "minimum": 0
+          },
+          "window_field": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The mapped date field its window is on, with `window_days`."
           }
         }
       },
@@ -4468,7 +5527,7 @@
         "description": "A delegation.",
         "required": [
           "id",
-          "advisor",
+          "owner",
           "delegate",
           "until",
           "reason",
@@ -4477,9 +5536,6 @@
           "state"
         ],
         "properties": {
-          "advisor": {
-            "type": "string"
-          },
           "created_at": {
             "type": "string"
           },
@@ -4491,6 +5547,9 @@
             "description": "The delegate's account."
           },
           "id": {
+            "type": "string"
+          },
+          "owner": {
             "type": "string"
           },
           "reason": {
@@ -4522,18 +5581,18 @@
         "type": "object",
         "description": "A delegation to make.",
         "required": [
-          "advisor",
+          "owner",
           "delegate",
           "until",
           "reason"
         ],
         "properties": {
-          "advisor": {
-            "type": "string"
-          },
           "delegate": {
             "type": "string",
             "description": "The delegate's account."
+          },
+          "owner": {
+            "type": "string"
           },
           "reason": {
             "type": "string",
@@ -4547,7 +5606,7 @@
       },
       "DelegationRefusal": {
         "type": "object",
-        "description": "Why it is refused: `forbidden`, `not_found`, `advisor` (not in the\ndirectory), `delegate` (no such person, or the advisor itself), `until`,\n`reason`, `exists` (that code is delegated to that person already) or\n`revoked`.",
+        "description": "Why it is refused: `forbidden`, `not_found`, `owner` (not in the\ndirectory), `delegate` (no such person, or the owner itself), `until`,\n`reason`, `exists` (that code is delegated to that person already) or\n`revoked`.",
         "required": [
           "error"
         ],
@@ -4569,6 +5628,80 @@
             "items": {
               "$ref": "#/components/schemas/Delegation"
             }
+          }
+        }
+      },
+      "DeleteDataset": {
+        "type": "object",
+        "description": "How to delete, and the dataset's name typed again (needed for `all`).",
+        "properties": {
+          "confirm": {
+            "type": "string"
+          },
+          "mode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeleteMode",
+                "description": "`keep` or `all`; `all` when absent."
+              }
+            ]
+          }
+        }
+      },
+      "DeleteMode": {
+        "type": "string",
+        "description": "How a dataset is deleted.",
+        "enum": [
+          "keep",
+          "all"
+        ]
+      },
+      "DeletionOut": {
+        "type": "object",
+        "description": "A dataset's newest deletion, as the explorer shows it.",
+        "required": [
+          "dataset",
+          "mode",
+          "deleted_at",
+          "state",
+          "rules_files",
+          "fields"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "deleted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deleted_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fields": {
+            "type": "integer",
+            "description": "The kept mapping's fields, for a `kept` one.",
+            "minimum": 0
+          },
+          "mode": {
+            "$ref": "#/components/schemas/DeleteMode"
+          },
+          "rules_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kept rules files, for a `kept` one."
+          },
+          "state": {
+            "type": "string",
+            "description": "`kept` (a restore may write it back), `restored`, `removing` (its\ngold rows not gone yet), `removed`, or `failed` (every try failed)."
           }
         }
       },
@@ -4657,29 +5790,29 @@
       },
       "Directory": {
         "type": "object",
-        "description": "The directory to choose a campaign's advisors from.",
+        "description": "The directory to choose a campaign's owners from.",
         "required": [
-          "offices",
-          "advisors"
+          "groups",
+          "owners"
         ],
         "properties": {
-          "advisors": {
+          "groups": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/DirectoryAdvisor"
+              "$ref": "#/components/schemas/Group"
             }
           },
-          "offices": {
+          "owners": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Office"
+              "$ref": "#/components/schemas/DirectoryOwner"
             }
           }
         }
       },
-      "DirectoryAdvisor": {
+      "DirectoryOwner": {
         "type": "object",
-        "description": "An advisor of the directory as a campaign chooses it: its code, office\nand whether it is active. Never its e-mail.",
+        "description": "An owner of the directory as a campaign chooses it: its code, group\nand whether it is active. Never its e-mail.",
         "required": [
           "code",
           "active"
@@ -4691,7 +5824,7 @@
           "code": {
             "type": "string"
           },
-          "office": {
+          "group": {
             "type": [
               "string",
               "null"
@@ -4955,6 +6088,88 @@
           "secret"
         ]
       },
+      "FieldOut": {
+        "type": "object",
+        "description": "A mapped field.",
+        "required": [
+          "field",
+          "column",
+          "silver",
+          "in_key",
+          "expires",
+          "negatives",
+          "negatives_option",
+          "roles",
+          "measures",
+          "rules",
+          "suggestions",
+          "addable"
+        ],
+        "properties": {
+          "addable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddableOut"
+            },
+            "description": "Every dimension that may be added, from the catalog."
+          },
+          "column": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires": {
+            "type": "boolean"
+          },
+          "field": {
+            "type": "string"
+          },
+          "in_key": {
+            "type": "boolean"
+          },
+          "measures": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The dimensions whose measure lists it."
+          },
+          "negatives": {
+            "type": "boolean"
+          },
+          "negatives_option": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleOut"
+            }
+          },
+          "semantic": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "silver": {
+            "type": "string"
+          },
+          "suggestions": {
+            "$ref": "#/components/schemas/SuggestionsOut"
+          }
+        }
+      },
       "FieldValue": {
         "type": "object",
         "description": "A field's value in a record read; `null` where empty.",
@@ -5140,7 +6355,87 @@
             }
           }
         ],
-        "description": "What a campaign aims at, per advisor: close `target` % of the findings\nopen at its start, or reach a score of at least `target`."
+        "description": "What a campaign aims at, per owner: close `target` % of the findings\nopen at its start, or reach a score of at least `target`."
+      },
+      "GovernedHere": {
+        "type": "object",
+        "description": "What is governed for one dataset, as the form shows it.",
+        "required": [
+          "roles",
+          "measures"
+        ],
+        "properties": {
+          "measures": {
+            "type": "boolean",
+            "description": "Whether its measures are written by a script, and which."
+          },
+          "measures_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles its scripts write, and which script."
+          },
+          "roles_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Group": {
+        "type": "object",
+        "description": "A group of the owners' directory and how many active owners it has.",
+        "required": [
+          "group",
+          "owners"
+        ],
+        "properties": {
+          "group": {
+            "type": "string"
+          },
+          "owners": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "GroupsBody": {
+        "type": "object",
+        "description": "The groups a person supervises, every one.",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "GroupsOut": {
+        "type": "object",
+        "description": "The groups the owners' directory knows.",
+        "required": [
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "InUse": {
         "type": "object",
@@ -5159,7 +6454,7 @@
       },
       "LinkRefusal": {
         "type": "object",
-        "description": "Why a change is refused: `forbidden`, `not_found`, `advisor` or\n`offices`.",
+        "description": "Why a change is refused: `forbidden`, `not_found`, `owner` or\n`groups`.",
         "required": [
           "error"
         ],
@@ -5303,6 +6598,17 @@
               "null"
             ],
             "description": "`upsert`: the source column the source moves forward on each change\n(`rowversion`, an increasing integer), instead of `field`."
+          },
+          "window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LoadWindow",
+                "description": "The date window each cut reads and evaluates (`from.window`,\ndecision 0100), which an `incremental` load needs: set when given,\nelse the mapping's own is kept."
+              }
+            ]
           }
         }
       },
@@ -5315,6 +6621,26 @@
         "properties": {
           "commit": {
             "type": "string"
+          }
+        }
+      },
+      "LoadWindow": {
+        "type": "object",
+        "description": "A date window: a mapped date field and the days before each cut.",
+        "required": [
+          "field",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 3660.",
+            "minimum": 0
+          },
+          "field": {
+            "type": "string",
+            "description": "A mapped field of type date (a source date or timestamp)."
           }
         }
       },
@@ -5369,6 +6695,71 @@
           }
         }
       },
+      "MapFormOut": {
+        "type": "object",
+        "description": "The form for a mapped dataset.",
+        "required": [
+          "dataset",
+          "commit",
+          "dashboard",
+          "dashboard_title",
+          "key",
+          "type_locked",
+          "fields",
+          "unmapped",
+          "governed",
+          "may"
+        ],
+        "properties": {
+          "commit": {
+            "type": "string",
+            "description": "`main`'s commit the form read: a save names it (`expected`)."
+          },
+          "dashboard": {
+            "type": "boolean"
+          },
+          "dashboard_title": {
+            "type": "string"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldOut"
+            }
+          },
+          "governed": {
+            "$ref": "#/components/schemas/GovernedHere"
+          },
+          "key": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "may": {
+            "$ref": "#/components/schemas/MayOut"
+          },
+          "table": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type_locked": {
+            "type": "boolean",
+            "description": "The dataset has a done cut: bronze keeps its types."
+          },
+          "unmapped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmappedOut"
+            }
+          }
+        }
+      },
       "MapOut": {
         "type": "object",
         "description": "The map job queued, and the dataset it makes.",
@@ -5390,7 +6781,8 @@
         "description": "How far a map went: its job, then the dataset's first cut.",
         "required": [
           "dataset",
-          "state"
+          "state",
+          "sampled"
         ],
         "properties": {
           "cut": {
@@ -5400,7 +6792,7 @@
               },
               {
                 "$ref": "#/components/schemas/CutOut",
-                "description": "Once mapped, the dataset's latest cut."
+                "description": "Once published, the dataset's latest cut."
               }
             ]
           },
@@ -5414,9 +6806,36 @@
             ],
             "description": "What the job said when it failed (the worker's words, no value)."
           },
+          "sampled": {
+            "type": "boolean",
+            "description": "The sample is profiled and waits for the form (decision 0111): the\nperson publishes it with `POST /quality/maps/{job}/publish`."
+          },
           "state": {
             "type": "string",
             "description": "The map job's state: `queued`, `running`, `done` or `failed`."
+          }
+        }
+      },
+      "MayOut": {
+        "type": "object",
+        "description": "What the caller may change.",
+        "required": [
+          "manage",
+          "edit_rules",
+          "approve"
+        ],
+        "properties": {
+          "approve": {
+            "type": "boolean",
+            "description": "Rules and measures straight on `main` (`quality:ApproveRules`)."
+          },
+          "edit_rules": {
+            "type": "boolean",
+            "description": "Validations and severities, as a draft (`quality:EditRules`)."
+          },
+          "manage": {
+            "type": "boolean",
+            "description": "The mapping and the dashboard (`quality:ManageDatasets`)."
           }
         }
       },
@@ -5438,13 +6857,13 @@
       },
       "NotNotified": {
         "type": "object",
-        "description": "An advisor the campaign cannot notify, and why: `no_email`,\n`inactive`, `unknown` (a code the directory does not know) or\n`shared_email` (its directory e-mail is also another code's, and nobody\nis linked to it).",
+        "description": "An owner the campaign cannot notify, and why: `no_email`,\n`inactive`, `unknown` (a code the directory does not know) or\n`shared_email` (its directory e-mail is also another code's, and nobody\nis linked to it).",
         "required": [
-          "advisor",
+          "owner",
           "reason"
         ],
         "properties": {
-          "advisor": {
+          "owner": {
             "type": "string"
           },
           "reason": {
@@ -5452,50 +6871,694 @@
           }
         }
       },
-      "Office": {
+      "OpenMap": {
         "type": "object",
-        "description": "An office of the advisors' directory and how many active advisors it has.",
+        "description": "A map of a source's table still open.",
         "required": [
-          "office",
-          "advisors"
+          "job",
+          "dataset",
+          "table",
+          "schema",
+          "name",
+          "stage",
+          "since",
+          "manages"
         ],
         "properties": {
-          "advisors": {
-            "type": "integer",
-            "format": "int64"
+          "database": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Another database of the source's server (decision 0108); none: its own."
           },
-          "office": {
+          "dataset": {
+            "type": "string",
+            "description": "The dataset it is to become."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the job said when it failed (the worker's words, no value)."
+          },
+          "job": {
+            "type": "string"
+          },
+          "manages": {
+            "type": "boolean",
+            "description": "The caller may review, retry or discard it (`quality:ManageDatasets`)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "string",
+            "description": "The table's schema (empty when the map named none) and its name."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it was asked for."
+          },
+          "stage": {
+            "type": "string",
+            "description": "`queued`, `mapping` (profiling), `sampled` (a proposal waits for\nreview) or `failed`."
+          },
+          "table": {
+            "type": "string",
+            "description": "The table as the map named it."
+          }
+        }
+      },
+      "OwnerBody": {
+        "type": "object",
+        "description": "An administrator's override: an owner code, or none to link to none.",
+        "properties": {
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "OwnerEntry": {
+        "type": "object",
+        "description": "An owner of the directory.",
+        "required": [
+          "code",
+          "linked"
+        ],
+        "properties": {
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The people linked to it."
+          }
+        }
+      },
+      "OwnerLabels": {
+        "type": "object",
+        "description": "The words of each language.",
+        "properties": {
+          "en": {
+            "$ref": "#/components/schemas/Words"
+          },
+          "es": {
+            "$ref": "#/components/schemas/Words"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnerLinkOut": {
+        "type": "object",
+        "description": "A person's owner link and the groups they supervise.",
+        "required": [
+          "source",
+          "groups"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The groups a group supervisor reads, by name."
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owner code; none when unlinked."
+          },
+          "source": {
+            "type": "string",
+            "description": "`email` (matched with the owners' directory), `admin` (an\nadministrator's override) or `none`."
+          }
+        }
+      },
+      "OwnerPeople": {
+        "type": "object",
+        "description": "Every person and the directory.",
+        "required": [
+          "people",
+          "owners"
+        ],
+        "properties": {
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerEntry"
+            }
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerPerson"
+            }
+          }
+        }
+      },
+      "OwnerPerson": {
+        "type": "object",
+        "description": "A person as the administrators' page shows them.",
+        "required": [
+          "account",
+          "email",
+          "source",
+          "groups",
+          "delegated"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "delegated": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The codes delegated to them now."
+          },
+          "email": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owner code; none when unlinked."
+          },
+          "source": {
+            "type": "string",
+            "description": "`email`, `admin` or `none`."
+          }
+        }
+      },
+      "OwnerScope": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "group",
+              "kind"
+            ],
+            "properties": {
+              "group": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "group"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "codes",
+              "kind"
+            ],
+            "properties": {
+              "codes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "list"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Which owners it targets: all, those of one group, or a list of codes."
+      },
+      "OwnersDashboardBody": {
+        "type": "object",
+        "description": "The link asked: the directory (the installation's) and the table's text\nfield holding the owner code. `null` takes the link out.",
+        "required": [
+          "directory",
+          "field"
+        ],
+        "properties": {
+          "directory": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which of the global rules' references to the directory the link\nnames, when they have several; none: the first (or a new one)."
+          }
+        }
+      },
+      "OwnersDashboardOut": {
+        "type": "object",
+        "description": "The table's link, the directory and what may be linked.",
+        "required": [
+          "available",
+          "references",
+          "joins",
+          "is_directory",
+          "fields",
+          "problems"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether the table's properties offer the link at all: it is linked,\nor its global rules read the directory by its key with no `where`\n(`references`). Not on the directory itself, nor on a table whose\nrules do not read the directory."
+          },
+          "directory": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OwnersDirectoryOut",
+                "description": "The installation's owners' directory; none when no mapping declares\none (nothing can be linked)."
+              }
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The table's text fields, which may hold the owner code."
+          },
+          "is_directory": {
+            "type": "boolean",
+            "description": "The table is the directory itself (it is not linked to itself)."
+          },
+          "joined": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OwnersJoinOut",
+                "description": "The field the table's rules already join to the directory (a\n`domain` rule against one of `references`), proposed with that rule;\nnone when no rule says it."
+              }
+            ]
+          },
+          "joins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnersJoinOut"
+            },
+            "description": "Per reference of `references`, the field the rules join to it alone\n(as `joined`, one reference at a time): what choosing it proposes."
+          },
+          "link": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OwnersLinkOut",
+                "description": "The link on `main`; none when the table is not linked."
+              }
+            ]
+          },
+          "matched": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OwnersMatchOut",
+                "description": "The newest evaluated cut's records whose owner the directory knows;\nnone before an evaluated cut of the linked field."
+              }
+            ]
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What does not hold against the directory (`owner_without_directory`,\n`owners_dashboard_not_directory`, `owners_dashboard_key`,\n`owners_dashboard_self`, `owner_role_and_dashboard`): approving a\ndraft with them is refused."
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The global rules' references reading the directory whole by its key:\nthe ones a link may name."
+          }
+        }
+      },
+      "OwnersDirectoryOut": {
+        "type": "object",
+        "description": "The owners' directory: its dataset and key.",
+        "required": [
+          "dataset",
+          "key"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "key": {
             "type": "string"
           }
         }
       },
-      "OfficesBody": {
+      "OwnersJoinOut": {
         "type": "object",
-        "description": "The offices a person supervises, every one.",
+        "description": "The field the rules join to the directory, and the rule that says it.",
         "required": [
-          "offices"
+          "field",
+          "reference",
+          "rule"
         ],
         "properties": {
-          "offices": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "field": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
           }
         }
       },
-      "OfficesOut": {
+      "OwnersLinkOut": {
         "type": "object",
-        "description": "The offices the advisors' directory knows.",
+        "description": "The link as declared.",
         "required": [
-          "offices"
+          "field",
+          "legacy"
         ],
         "properties": {
-          "offices": {
+          "directory": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field": {
+            "type": "string"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legacy": {
+            "type": "boolean",
+            "description": "Said by the mapping's old `owner` role (read for one version)."
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The global rules' reference to the directory; none for the old role."
+          }
+        }
+      },
+      "OwnersMatchOut": {
+        "type": "object",
+        "description": "The share of a cut's records with a known owner.",
+        "required": [
+          "cut",
+          "percent"
+        ],
+        "properties": {
+          "cut": {
+            "type": "string",
+            "description": "`YYYY-MM-DD`."
+          },
+          "percent": {
+            "type": "number",
+            "format": "double",
+            "description": "0 to 100."
+          }
+        }
+      },
+      "OwnersOut": {
+        "type": "object",
+        "description": "The owners' directory of `main` and its words.",
+        "required": [
+          "labels"
+        ],
+        "properties": {
+          "directory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The directory's dataset; none when no mapping declares one."
+          },
+          "labels": {
+            "$ref": "#/components/schemas/OwnerLabels",
+            "description": "Every word in each language, the defaults filled."
+          }
+        }
+      },
+      "PairOut": {
+        "type": "object",
+        "description": "Accuracy's pair.",
+        "required": [
+          "income",
+          "expenses"
+        ],
+        "properties": {
+          "expenses": {
+            "type": "string"
+          },
+          "income": {
+            "type": "string"
+          }
+        }
+      },
+      "ProposalBody": {
+        "type": "object",
+        "description": "The choices so far that change what is proposed.",
+        "properties": {
+          "key": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The key's columns; left out: the engine's candidates."
+          },
+          "negatives": {
             "type": "array",
             "items": {
               "type": "string"
+            },
+            "description": "The amount columns that allow negatives."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ProposalOut": {
+        "type": "object",
+        "description": "The whole proposal.",
+        "required": [
+          "columns",
+          "key",
+          "accuracy",
+          "dashboard_title"
+        ],
+        "properties": {
+          "accuracy": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PairOut"
             }
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ColumnOut"
+            }
+          },
+          "dashboard_title": {
+            "type": "string",
+            "description": "\"Quality · <Tabla>\": the dashboard the switch registers."
+          },
+          "key": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The key's fields."
+          },
+          "owners": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposedOwnersOut"
+              }
+            ]
+          },
+          "timeliness": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimelinessOut"
+              }
+            ]
+          }
+        }
+      },
+      "ProposedOwnersOut": {
+        "type": "object",
+        "description": "The owners' dashboard control (decision 0112): offered only when the\ninstallation has an owners' directory.",
+        "required": [
+          "directory",
+          "candidates"
+        ],
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields that may be linked (codes, as text)."
+          },
+          "directory": {
+            "type": "string",
+            "description": "The directory's dataset."
+          },
+          "proposed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The field proposed, when one matched the directory's key."
+          }
+        }
+      },
+      "PublishOut": {
+        "type": "object",
+        "description": "What a publish did.",
+        "required": [
+          "dataset",
+          "rules",
+          "fields",
+          "validations"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "draft": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The draft's id, when the rules wait for approval."
+          },
+          "fields": {
+            "type": "integer",
+            "description": "The fields written and the validations proposed.",
+            "minimum": 0
+          },
+          "rules": {
+            "type": "string",
+            "description": "`live`: rules and measures on `main`; `draft`: on the draft `draft`."
+          },
+          "validations": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "ReaderOut": {
+        "type": "object",
+        "description": "Another table's reference to this one.",
+        "required": [
+          "dataset",
+          "reference",
+          "key",
+          "fields"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The table reading this one."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its fields joined to this table's key; empty: not derivable."
+          },
+          "key": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string",
+            "description": "Its reference's name, this table's key and `where`."
+          },
+          "where": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -5657,6 +7720,114 @@
           }
         }
       },
+      "RelationOut": {
+        "type": "object",
+        "description": "A reference of the table's global rules.",
+        "required": [
+          "name",
+          "dataset",
+          "key",
+          "fields",
+          "rules",
+          "exists",
+          "visible"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "description": "The other table and its key."
+          },
+          "exists": {
+            "type": "boolean",
+            "description": "The other table is in the catalog."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The table's fields the rules join to it by its key; empty: no rule\nsays which (not derivable)."
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the global rules."
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The rules that say it."
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "The caller may open the other table's properties."
+          },
+          "where": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its `where`, as written; none: every record of the other table."
+          }
+        }
+      },
+      "RelationsOut": {
+        "type": "object",
+        "description": "What the table reads and what reads it.",
+        "required": [
+          "references",
+          "readers",
+          "hidden_readers"
+        ],
+        "properties": {
+          "hidden_readers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Tables reading this one the caller may not view.",
+            "minimum": 0
+          },
+          "readers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReaderOut"
+            },
+            "description": "The other tables' references to this one the caller may view, by\ntable and reference."
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelationOut"
+            },
+            "description": "The global rules' references, by name."
+          }
+        }
+      },
+      "RestoredOut": {
+        "type": "object",
+        "description": "What a restore wrote back.",
+        "required": [
+          "dataset",
+          "rules_files",
+          "fields"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "rules_files": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "RevealIn": {
         "type": "object",
         "description": "Why values are revealed: a purpose's key and, for a ticket or case, a\nreference (required with `other`).",
@@ -5671,6 +7842,68 @@
               "null"
             ],
             "description": "At most 32 ASCII characters (`INC-2041`): letters, digits and\n`-_/#.`, the first a letter or digit, at least one letter."
+          }
+        }
+      },
+      "RoleOut": {
+        "type": "object",
+        "description": "A role offered for a field.",
+        "required": [
+          "role",
+          "checked"
+        ],
+        "properties": {
+          "checked": {
+            "type": "boolean",
+            "description": "Proposed checked; unchecked: offered only."
+          },
+          "role": {
+            "type": "string"
+          }
+        }
+      },
+      "RuleOut": {
+        "type": "object",
+        "description": "A rule of the dataset that names the field.",
+        "required": [
+          "id",
+          "file",
+          "from_map"
+        ],
+        "properties": {
+          "alert": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "check": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dimension": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file": {
+            "type": "string"
+          },
+          "from_map": {
+            "type": "boolean",
+            "description": "Written by a map (`origin: { process: map }`)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -5952,6 +8185,67 @@
           "outcome": {
             "type": "string",
             "description": "`queued` (a new cut), `replaced` or `blocked`."
+          }
+        }
+      },
+      "SaveBody": {
+        "type": "object",
+        "description": "`POST /quality/datasets/{d}/map-form`'s body.",
+        "required": [
+          "expected",
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeIn"
+            }
+          },
+          "expected": {
+            "type": "string",
+            "description": "`main`'s commit the form read."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveOut": {
+        "type": "object",
+        "description": "What a save did.",
+        "required": [
+          "mapping_changed",
+          "rules_changed"
+        ],
+        "properties": {
+          "commit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`main`'s commit after it, when it wrote there."
+          },
+          "dashboard": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The dashboard switch, when it changed."
+          },
+          "draft": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The draft's id, when rules or measures wait for approval."
+          },
+          "mapping_changed": {
+            "type": "boolean"
+          },
+          "rules_changed": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -6556,6 +8850,35 @@
           }
         }
       },
+      "SuggestionsOut": {
+        "type": "object",
+        "description": "What the defaults would add to a field, offered unchecked.",
+        "required": [
+          "roles",
+          "measures",
+          "validations"
+        ],
+        "properties": {
+          "measures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CellOut"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "validations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ValidationOut"
+            }
+          }
+        }
+      },
       "TableBody": {
         "type": "object",
         "description": "A table no dataset reads: a source's, or the lake's (no source).",
@@ -6716,6 +9039,38 @@
           }
         }
       },
+      "TimelinessOut": {
+        "type": "object",
+        "description": "Timeliness as proposed.",
+        "required": [
+          "date",
+          "fields",
+          "default_days",
+          "late_after_days"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "default_days": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "late_after_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A record with no days of its own is late once its update date is\nolder than this: `default_days` plus the rule's grace.",
+            "minimum": 0
+          }
+        }
+      },
       "UncompiledOut": {
         "type": "object",
         "description": "What keeps a draft's rules from compiling: names and a class only.",
@@ -6754,6 +9109,65 @@
           }
         }
       },
+      "UnmappedOut": {
+        "type": "object",
+        "description": "A column of the table no field reads, with its defaults.",
+        "required": [
+          "declared_type",
+          "proposal"
+        ],
+        "properties": {
+          "declared_type": {
+            "type": "string"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/ColumnOut"
+          }
+        }
+      },
+      "ValidationOut": {
+        "type": "object",
+        "description": "A basic validation.",
+        "required": [
+          "id",
+          "dimension",
+          "check",
+          "label",
+          "alert",
+          "severity"
+        ],
+        "properties": {
+          "alert": {
+            "type": "string",
+            "description": "The alert the rule carries."
+          },
+          "check": {
+            "type": "string",
+            "description": "The rule's pattern (`required`, `format`, `range`, `unique`)."
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its parameters as the rule writes them (`named: email`, `min: 0`)."
+          },
+          "dimension": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "`MAP-<Field>-<check>`."
+          },
+          "label": {
+            "type": "string",
+            "description": "What it checks, in the request's language (\"Formato de documento\")."
+          },
+          "severity": {
+            "type": "string"
+          }
+        }
+      },
       "ViewPurpose": {
         "type": "string",
         "description": "Why values were revealed: one of a fixed list (decision 0069, point 6).\nThe keys are stable: one is never renamed, and the list only grows.",
@@ -6778,6 +9192,49 @@
             "description": "Said to whoever reads the campaign later; 1 to 500 characters."
           }
         }
+      },
+      "Words": {
+        "type": "object",
+        "description": "The six words: an owner, owners, a group, groups, a record, records.",
+        "properties": {
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groups": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owner": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owners": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "records": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       }
     }
   },
@@ -6811,12 +9268,16 @@
       "description": "A dataset's remediation queues and their SLAs"
     },
     {
-      "name": "advisors",
-      "description": "A person's advisor link and supervised offices"
+      "name": "owners",
+      "description": "A person's owner link and supervised groups"
     },
     {
       "name": "campaigns",
-      "description": "Campaigns that notify advisors of their quality"
+      "description": "Campaigns that notify owners of their quality"
+    },
+    {
+      "name": "map-form",
+      "description": "The map form: a table's defaults, proposed and accepted"
     }
   ]
 }

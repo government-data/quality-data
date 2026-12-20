@@ -113,13 +113,30 @@ export type ScheduleOut = components["schemas"]["ScheduleOut"];
 export type MapProgress = components["schemas"]["MapProgress"];
 export type ConsoleOut = components["schemas"]["ConsoleOut"];
 
-/** Deleting a dataset or a lake table, its name typed again (decision 0055). */
+export type DeletionOut = components["schemas"]["DeletionOut"];
+export type DeleteMode = components["schemas"]["DeleteMode"];
+
+/**
+ * Deleting a dataset, keeping its metadata or for good (decision 0113), or
+ * a lake table, its name typed again (decision 0055).
+ */
 export const deleteApi = {
-  dataset: (dataset: string, confirm: string) =>
+  dataset: (dataset: string, mode: DeleteMode, confirm: string) =>
     done(
       api.DELETE("/quality/datasets/{dataset}", {
         params: { path: { dataset } },
-        body: { confirm },
+        body: { mode, confirm },
+        headers: csrf(),
+      }),
+    ),
+  /** Its newest deletion: kept to map again, or being removed. */
+  deletion: (dataset: string) =>
+    done(api.GET("/quality/datasets/{dataset}/deletion", { params: { path: { dataset } } })),
+  /** What a deletion kept, written back. */
+  restore: (dataset: string) =>
+    done(
+      api.POST("/quality/datasets/{dataset}/restore", {
+        params: { path: { dataset } },
         headers: csrf(),
       }),
     ),
@@ -221,6 +238,7 @@ export type RulesOut = components["schemas"]["RulesOut"];
 export type RuleView = components["schemas"]["RuleView"];
 export type FindingOut = components["schemas"]["FindingOut"];
 export type CheckOut = components["schemas"]["CheckOut"];
+export type AlertsOut = components["schemas"]["AlertsOut"];
 export type TestOut = components["schemas"]["TestOut"];
 export type RuleTested = components["schemas"]["RuleTested"];
 export type TestedRecord = components["schemas"]["TestedRecord"];
@@ -249,6 +267,11 @@ export const rulesApi = {
   /** A test's state and, when done, its counts and records. */
   readTest: (job: string) =>
     done(api.GET("/quality/rules/tests/{job}", { params: { path: { job } } })),
+  /**
+   * The alert proposed for a rule by its check (lint `QR021`), in the
+   * rules' language: the catalog of dimensions' (decision 0111).
+   */
+  alerts: () => done(api.GET("/quality/rules/alerts")),
   /** The JSON Schema of a rules file, for completion. */
   schema: () => done(api.GET("/quality/rules/schema")) as Promise<Record<string, unknown>>,
 };

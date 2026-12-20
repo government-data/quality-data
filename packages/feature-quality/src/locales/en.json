@@ -78,13 +78,13 @@
     "map": {
       "action": "Map a table",
       "title": "Map a table of {{name}}",
-      "body": "A sample of the table is profiled, the dataset is published with its mapping and suggested rules, and its data starts being collected. You will be told when it is ready.",
+      "body": "A sample of the table is profiled and its mapping is proposed from the installation's defaults. You will be told when the proposal is ready: you review it, publish it and its data starts being collected.",
       "table": "Table",
       "tableHint": "table or schema.table, as the source names it",
       "dataset": "Dataset",
       "datasetHint": "Lowercase, digits and _; starting with a letter.",
-      "submit": "Map and collect",
-      "queued": "Mapping {{dataset}}: you will be told when it is ready.",
+      "submit": "Profile and propose",
+      "queued": "Profiling {{dataset}}: you will be told when the proposal is ready.",
       "refused": "Check the table, the dataset or the sample.",
       "ready": "{{dataset}} is ready: {{records}} records evaluated.",
       "exists": "There is a dataset with that name already.",
@@ -435,6 +435,8 @@
     "warning": "Warning",
     "tidy": "Tidy",
     "tidyHint": "Removes needless quotes and spaces, leaves one blank line between rules and folds long expressions. It reads the same; Ctrl+Z undoes it.",
+    "addAlert": "Add suggested alert",
+    "addAlertTitle": "Writes «alert: {{alert}}» on the rule, the alert its check proposes. It is saved with the file.",
     "tidyStuck": "Nothing to tidy: the file does not read for another reason. Fix the error marked and try again.",
     "tabs": {
       "problems": "Problems",
@@ -514,7 +516,8 @@
     "otherFile": "This draft is another column's: open the file from main to start this one's.",
     "deploy": "Deploy",
     "deployed": "Deployed to main: the rules are under their field now.",
-    "stale": "The file changed on main since you opened it: open it again."
+    "stale": "The file changed on main since you opened it: open it again.",
+    "backToMap": "Back to the mapping of {{dataset}}"
   },
   "help": {
     "keys": {
@@ -535,7 +538,7 @@
         "severity": "How serious a failure is; by default, the pattern's.",
         "cause": "Why a record fails: at capture, or in a system that moves the data.",
         "alert": "What the person who fixes the record reads.",
-        "campaign": "Whether campaigns follow it: auto (the default) while it has findings, true always, false never (the advisor cannot fix what it finds).",
+        "campaign": "Whether campaigns follow it: auto (the default) while it has findings, true always, false never (the {{owner}} cannot fix what it finds).",
         "dimension": "Only for expression: the other patterns bring their own.",
         "examples": "Records the rule must fail, pass and skip; lint runs them.",
         "fails": "In expression: the rule fails where this holds.",
@@ -659,6 +662,7 @@
     "filter": "Filter by schema, table or column",
     "lake": "Lake",
     "map": "Map this table",
+    "showMore": "Show {{count}} more ({{left}} left)",
     "mark": {
       "unread": "not read",
       "gone": "gone",
@@ -687,7 +691,7 @@
       "fails": "✗ {{n}} fail"
     },
     "props": {
-      "open": "See its properties",
+      "open": "Properties",
       "column": "Column",
       "type": "Type",
       "field": "Field",
@@ -703,7 +707,7 @@
       "server": "Server",
       "table": "Table",
       "columns": "Columns",
-      "etl": "ETL",
+      "loadTab": "Load & schedule",
       "schedule": "Schedule",
       "window": "Window",
       "days": "{{days}} days before each cut",
@@ -723,7 +727,8 @@
       },
       "lastRun": "Last run",
       "noRun": "No cuts yet",
-      "lake": "Lake"
+      "lake": "Lake",
+      "openOf": "Properties of {{table}}"
     },
     "review": "Review in Drafts",
     "removeSchedule": "Remove the schedule {{what}}",
@@ -770,6 +775,35 @@
       "taken": "The column {{column}} would make a field whose name another column uses",
       "mapping": "The mapping does not read or has no block fields:",
       "dataset_taken": "A dataset of that name reads another table already"
+    }
+  },
+  "mapOpen": {
+    "sampled": "Proposal ready: needs review ({{dataset}})",
+    "failed": "Profiling {{dataset}} failed: {{reason}}",
+    "failedBare": "Profiling {{dataset}} failed",
+    "review": "Review proposal",
+    "reviewShort": "Review",
+    "retry": "Retry",
+    "discard": "Discard",
+    "discardProposal": "Discard proposal",
+    "discarded": "The proposal for {{dataset}} was discarded.",
+    "discardedFailure": "The failed map of {{dataset}} was discarded.",
+    "discardRefused": "{{dataset}} could not be discarded: it was published, is in course or was discarded already.",
+    "needsReview": "needs review",
+    "failedPill": "failed"
+  },
+  "mapTables": {
+    "action": "Map tables",
+    "title": "Map tables of {{where}}",
+    "body": "Tick the tables not mapped yet and the dataset each one becomes. A sample of each table is profiled, one after another, and you are told when its proposal is ready to review in the form and publish.",
+    "mappedAs": "mapped → {{dataset}}",
+    "inCourse": "under way",
+    "datasetOf": "Dataset of {{table}}",
+    "submit": "Profile and propose ({{count}})",
+    "name": {
+      "invalid": "Lowercase letters, digits and _; starts with a letter.",
+      "taken": "A dataset with that name exists.",
+      "twice": "Another ticked table uses the same name."
     }
   },
   "records": {
@@ -906,7 +940,6 @@
   "delete": {
     "action": "Delete",
     "title": "Delete",
-    "dataset": "The whole dataset is deleted: its mapping and rules leave main (the catalog's history keeps them), its schedules, cuts and results are deleted, and its lake table with its data. The source's table is not touched and can be mapped again.",
     "table": "The lake table is deleted with all its data.",
     "undone": "It cannot be undone.",
     "type": "To confirm, type",
@@ -918,10 +951,49 @@
       "confirm": "Not deleted: the name typed is not {{name}}.",
       "forbidden": "You may not delete {{name}}.",
       "not_found": "{{name}} is no longer there.",
-      "other": "{{name}} could not be deleted. Try again."
+      "other": "{{name}} could not be deleted. Try again.",
+      "referenced": "{{name}} was not deleted: the rules of {{names}} read it (references). Remove that reference first.",
+      "campaign_active": "{{name}} was not deleted: the approved campaign {{names}} covers it. Withdraw it first.",
+      "not_kept": "{{name}} has no kept metadata.",
+      "dataset_exists": "{{name}} is already mapped."
     },
     "namespace_one": "The lake folder is deleted with its table and all its data.",
-    "namespace_other": "The lake folder is deleted with its {{count}} tables and all their data."
+    "namespace_other": "The lake folder is deleted with its {{count}} tables and all their data.",
+    "datasetAction": "Delete table",
+    "datasetTitle": "Delete the table {{name}}",
+    "choose": "Choose what happens to its mapping, rules and data. The source's table is not touched.",
+    "mode": {
+      "keep": {
+        "title": "Keep metadata",
+        "why": "to map it again",
+        "goes": "Its mapping leaves main and it is no longer collected: its schedules are switched off and no new cuts open.",
+        "stays": "Its rules, the fields' descriptions, its dimensions and measures, the cut history and its lake data are kept. Mapping the same table again under the same name offers to restore them."
+      },
+      "all": {
+        "title": "Delete everything",
+        "why": "to delete it permanently",
+        "goes": "Its mapping, rules, schedules, cuts and results, its lake data (bronze, silver and gold) and its own dashboard are deleted.",
+        "stays": "Only the catalog's history keeps the deleted files."
+      }
+    },
+    "confirmMode": {
+      "keep": "Delete, keeping metadata",
+      "all": "Delete everything"
+    },
+    "doneMode": {
+      "keep": "{{name}} deleted; its metadata is kept to map it again.",
+      "all": "{{name}} deleted."
+    },
+    "removing": "Deleting {{name}}: its gold data is being removed…",
+    "removingHint": "You may close this window: it goes on in the background and is retried if it fails.",
+    "removed": "{{name}} is completely deleted.",
+    "removeFailed": "{{name}}'s gold data could not be removed after several tries. Check the runs' logs.",
+    "kept": {
+      "title": "Metadata kept",
+      "body": "{{name}} was deleted keeping its metadata: {{rules}} rules files and {{fields}} fields. You can restore it as it was, with its mapping and rules, instead of this proposal.",
+      "restore": "Restore with its metadata",
+      "restored": "{{name}} restored with its mapping and rules; today's cut opens unless it already has one."
+    }
   },
   "slas": {
     "title": "Remediation SLAs",
@@ -981,7 +1053,7 @@
   },
   "campaigns": {
     "title": "Campaigns",
-    "subtitle": "Campaigns that tell advisors their quality and their progress: a draft until a rules steward approves it.",
+    "subtitle": "Campaigns that tell {{owners}} their quality and their progress: a draft until a rules steward approves it.",
     "new": "New campaign",
     "edit": "Edit",
     "delete": "Delete draft",
@@ -1011,16 +1083,16 @@
       "timeliness": "Timeliness",
       "uniqueness": "Uniqueness"
     },
-    "advisorKind": "Advisors",
-    "advisorKinds": {
-      "all": "Every advisor",
-      "office": "Those of an office",
-      "list": "A list of advisors"
+    "ownerKind": "{{Owners}}",
+    "ownerKinds": {
+      "all": "{{Owners}}: all",
+      "group": "Those of a {{group}}",
+      "list": "A list of {{owners}}"
     },
-    "office": "Office",
-    "advisors": "Advisor codes",
-    "listCount_one": "{{count}} advisor",
-    "listCount_other": "{{count}} advisors",
+    "group": "{{Group}}",
+    "owners": "{{Owner}} codes",
+    "listCount_one": "{{count}} {{owner}}",
+    "listCount_other": "{{count}} {{owners}}",
     "startsOn": "Start",
     "endsOn": "End",
     "goals": {
@@ -1061,7 +1133,7 @@
     "whenTitle": "Schedule",
     "saved": "Draft saved.",
     "approved": "Campaign approved: its e-mails go out on its schedule.",
-    "approvalText": "It will follow {{rules}} rules of its datasets. It will e-mail {{reachable}} of {{advisors}} advisors and invite {{invite}} new accounts (with the Advisor role); {{missing}} advisors will not be notified (no e-mail, inactive or unknown). An approved campaign does not change.",
+    "approvalText": "It will follow {{rules}} rules of its datasets. It will e-mail {{reachable}} of {{total}} {{owners}} and invite {{invite}} new accounts (with the {{Owner}} role); {{missing}} {{owners}} will not be notified (no e-mail, inactive or unknown). An approved campaign does not change.",
     "approvedBy": "Approved on {{at}}.",
     "deliveries": "Notifications",
     "back": "Back to the list",
@@ -1079,18 +1151,18 @@
       "failed": "Failed",
       "not_notified": "Not notified"
     },
-    "summary": "{{sends}} sends scheduled · {{advisors}} advisors in the campaign · {{invited}} accounts invited",
-    "notNotified": "Advisors not notified",
+    "summary": "{{sends}} sends scheduled · {{inScope}} {{owners}} in the campaign · {{invited}} accounts invited",
+    "notNotified": "{{Owners}} not notified",
     "reasons": {
-      "no_email": "no e-mail in the advisors' directory",
+      "no_email": "no e-mail in the {{owners}}' directory",
       "inactive": "inactive",
       "unknown": "the directory does not know the code",
-      "shared_email": "its e-mail in the directory is also another code's: nobody is linked to it; correct the e-mail in the advisors' directory"
+      "shared_email": "its e-mail in the directory is also another code's: nobody is linked to it; correct the e-mail in the {{owners}}' directory"
     },
     "problem": {
       "name": "Type a name.",
       "datasets": "Choose at least one dataset.",
-      "advisors": "Choose which advisors it targets.",
+      "owners": "Choose which {{owners}} it targets.",
       "dates": "The end must be the start or after, and at most a year.",
       "goal": "The goal goes from 0 to 100.",
       "weeks": "Every 1 to 12 weeks.",
@@ -1106,7 +1178,7 @@
       "name": "The name is not valid.",
       "datasets": "The datasets are not valid.",
       "rules": "The rules are not valid.",
-      "advisors": "The advisors are not valid.",
+      "owners": "The {{owners}} are not valid.",
       "ends_on": "The dates are not valid.",
       "goal": "The goal is not valid.",
       "schedule": "The schedule is not valid.",
@@ -1117,18 +1189,18 @@
       "reason": "Write the reason (up to 500 characters).",
       "not_withdrawn": "Withdraw the campaign before deleting it."
     },
-    "advisorFilter": "Filter by code or office",
-    "advisorsChosen_one": "{{count}} chosen",
-    "advisorsChosen_other": "{{count}} chosen",
+    "ownerFilter": "Filter by code or {{group}}",
+    "ownersChosen_one": "{{count}} chosen",
+    "ownersChosen_other": "{{count}} chosen",
     "chooseShown": "Choose the {{count}} shown",
     "chooseNone": "Remove all",
-    "officeOf": "office {{office}}",
+    "groupOf": "{{group}} {{code}}",
     "inactive": "inactive",
-    "moreAdvisors": "And {{count}} more: filter to see them.",
-    "noAdvisors": "No advisor matches.",
-    "chooseOffice": "Choose an office",
-    "officeOption_one": "{{office}} ({{count}} active advisor)",
-    "officeOption_other": "{{office}} ({{count}} active advisors)",
+    "moreOwners": "And {{count}} more: filter to see them.",
+    "noOwners": "No {{owner}} matches.",
+    "chooseGroup": "Choose a {{group}}",
+    "groupOption_one": "{{name}} ({{count}} active)",
+    "groupOption_other": "{{name}} ({{count}} active)",
     "nameEn": "Name in English",
     "nameEnHint": "Optional: without it, the name shows",
     "withdraw": "Withdraw campaign",
@@ -1159,7 +1231,10 @@
       "upsert": "Each cut reads the rows changed since the last one and keeps each key's newest. Needs the dataset's key and a date or version the source moves on each change. It does not see deletions.",
       "cdc": "Each cut reads the changes the source itself recorded (inserts, corrections and deletions) and applies them by key."
     },
-    "needsWindow": "An incremental load needs a date window in the mapping.",
+    "window": "Window: date field",
+    "windowDays": "Window's days",
+    "windowHint": "Each cut reads and evaluates the records whose date falls in these days before the cut; an incremental load brings only the new days within the window. Older ones leave the cut. 1 to 3660 days.",
+    "windowNoDates": "An incremental load needs a date field (date or timestamp) in the mapping for its window.",
     "by": "Advances by",
     "byDate": "a date field",
     "byVersion": "a version column",
@@ -1188,16 +1263,19 @@
       "strategy": "There is no such strategy.",
       "load": "The mapping does not take that load: check the key, the date field or the window.",
       "no_source": "The dataset does not read a source table.",
-      "mapping": "The dataset's mapping cannot be read."
+      "mapping": "The dataset's mapping cannot be read.",
+      "needs_window": "An incremental load needs a window: choose the date field and the days.",
+      "window_field": "The window's field must be a date field of the mapping.",
+      "window_days": "The window's days go from 1 to 3660."
     }
   },
-  "advisorPeople": {
-    "title": "Advisors",
-    "peopleTitle": "People and their advisor code",
-    "peopleHint": "Each person is linked to their code by the advisors' directory e-mail. When that e-mail is not enough (several codes share it), link them here by hand: a manual link stays even when the directory changes.",
+  "ownerPeople": {
+    "title": "{{Owners}}",
+    "peopleTitle": "People and their {{owner}} code",
+    "peopleHint": "Each person is linked to their code by the {{owners}}' directory e-mail. When that e-mail is not enough (several codes share it), link them here by hand: a manual link stays even when the directory changes.",
     "search": "Search by e-mail or code",
     "person": "Person",
-    "code": "Advisor code",
+    "code": "{{Owner}} code",
     "source": "Link",
     "sources": {
       "email": "By e-mail",
@@ -1210,7 +1288,7 @@
     "linked": "Link saved.",
     "unlinked": "Manual link removed: linked by e-mail again.",
     "delegationsTitle": "Delegations",
-    "delegationsHint": "An advisor may delegate the correction of their findings to another person until a date. Meanwhile that person sees that code's data in their dashboard and gets a copy of the advisor's campaign e-mails. They must be an advisor or an office supervisor.",
+    "delegationsHint": "Whoever holds a {{owner}} code may delegate the correction of their findings to another person until a date. Meanwhile that person sees that code's data in their dashboard and gets a copy of its campaign e-mails. They must have the {{Owner}} role or the {{group}} supervisor's.",
     "delegate": "Delegate",
     "choose": "Choose a person",
     "until": "Until",
@@ -1227,21 +1305,21 @@
     "revoked": "Delegation revoked.",
     "noDelegations": "No delegations.",
     "problem": {
-      "advisor": "Type a code of the advisors' directory.",
+      "owner": "Type a code of the {{owners}}' directory.",
       "delegate": "Choose another person: not the one who holds that code.",
       "until": "The date goes from today to a year.",
       "reason": "Write the reason (up to 500 characters)."
     },
     "refusal": {
-      "forbidden": "You may not manage advisors.",
+      "forbidden": "You may not manage {{owners}}.",
       "not_found": "That person or delegation no longer exists.",
-      "advisor": "That code is not in the advisors' directory.",
+      "owner": "That code is not in the {{owners}}' directory.",
       "delegate": "Choose another person: not the one who holds that code.",
       "until": "The date goes from today to a year.",
       "reason": "Write the reason (up to 500 characters).",
       "exists": "That code is already delegated to that person.",
       "revoked": "That delegation was already revoked.",
-      "offices": "The offices are not valid."
+      "groups": "The {{groups}} are not valid."
     }
   },
   "seed": {
@@ -1265,5 +1343,260 @@
       "hash": "Content",
       "by": "Account"
     }
+  },
+  "relations": {
+    "title": "Relations",
+    "reads": "Reads",
+    "readBy": "Read by",
+    "joinsTo": "joins",
+    "reference": "reference",
+    "where": "only where",
+    "rules": "said by rules {{rules}}",
+    "notDerivable": "field not derivable: no rule joins a field by this reference's key",
+    "missing": "that table is not in the catalog",
+    "ownersLink": "{{owners}} dashboard link",
+    "hidden_one": "And {{count}} table you may not view.",
+    "hidden_other": "And {{count}} tables you may not view.",
+    "explain": "Relations come from the global rules' references (references:); each join's field, from the rules that use the reference by its key."
+  },
+  "ownersDashboard": {
+    "title": "{{Owners}} dashboard",
+    "linked": "Linked",
+    "state": "State",
+    "matchedLabel": "Match",
+    "reference": "Reference",
+    "chooseReference": "Choose the reference…",
+    "chooseField": "Choose the field…",
+    "joinedWhy": "Proposed: rule {{rule}} already checks this field against {{reference}}.",
+    "unlinked": "Not linked",
+    "matched": "{{percent}} of the {{records}} of cut {{cut}} have an {{owner}} in the directory",
+    "legacy": "said by the mapping's owner role (older version): take it out of the mapping to change it here",
+    "explain": "Each {{owner}} sees their {{records}} with errors, gets the campaigns and is in the {{owners}} dashboard.",
+    "noDirectory": "No {{owners}} directory is declared.",
+    "isDirectory": "This table is the {{owners}} directory.",
+    "join": "Join",
+    "field": "Field",
+    "unlink": "Unlink",
+    "save": "Save",
+    "open": "Open dashboard",
+    "applied": "Link saved in the global rules and approved.",
+    "drafted": "Link saved as a draft of the global rules: whoever approves rules approves it.",
+    "refused": {
+      "no_directory": "No {{owners}} directory is declared.",
+      "directory": "That is not the installation's {{owners}} directory.",
+      "self": "The directory is not linked to itself.",
+      "field": "The field is not a text field of the table.",
+      "owner_role": "The mapping still marks the owner role: take it out of the mapping first.",
+      "globals": "The table's global rules cannot be read: fix them first.",
+      "references": "The global rules' references are on one line: write them one per line.",
+      "reference": "That reference does not read the {{owners}} directory by its key.",
+      "lint": "The global rules with the link do not pass the check."
+    },
+    "problem": {
+      "owner_without_directory": "The link has no {{owners}} directory: it will not be approved so.",
+      "owners_dashboard_not_directory": "The link's reference does not read the {{owners}} directory.",
+      "owners_dashboard_key": "The link's reference does not read the directory by its key.",
+      "owners_dashboard_self": "The directory is not linked to itself.",
+      "owner_role_and_dashboard": "The mapping marks the owner role and the global rules the link: take the role out."
+    }
+  },
+  "mapForm": {
+    "sampled": "The proposal for {{dataset}} is ready: review it and publish it.",
+    "review": "Review proposal",
+    "titleNew": "Map {{table}} as {{dataset}}",
+    "titleEdit": "Mapping of {{dataset}}",
+    "loading": "Loading…",
+    "loadError": "The form could not be loaded.",
+    "intro": "Each column comes with what the installation's defaults propose: type, key, roles, dimensions and validations. Untick what you don't want; nothing is written until you publish.",
+    "introEdit": "The fields as the mapping has them. «Edit» lets you change them; nothing is written until you save.",
+    "measuresGoverned": "This dataset's dimensions are set by the entity's configuration.",
+    "dimensionHelp": {
+      "completeness": {
+        "definition": "The value is present when it must be.",
+        "example": "every customer has an e-mail."
+      },
+      "validity": {
+        "definition": "The value has the right form and an allowed value.",
+        "example": "the e-mail has an @ and a domain; the region is in its list."
+      },
+      "uniqueness": {
+        "definition": "The value appears once.",
+        "example": "one customer per identity document."
+      },
+      "timeliness": {
+        "definition": "The value is recent enough.",
+        "example": "the record was updated within 24 months of the cut."
+      },
+      "accuracy": {
+        "definition": "The value is believable as a picture of reality.",
+        "example": "a birth date is not in the future; no \"N/A\" as a name."
+      },
+      "consistency": {
+        "definition": "The value does not contradict other fields.",
+        "example": "a closed account has a closing date."
+      }
+    },
+    "exampleLead": "E.g.:",
+    "dashboard": "Register the dashboard «{{title}}»",
+    "dashboardHint": "A copy of the «Calidad de los datos» dashboard fixed on this dataset.",
+    "owners": "{{Owners}}' dashboard",
+    "ownersHint": "The field whose value is the {{owner}}'s code in the directory {{directory}}.",
+    "ownersNone": "Not linked",
+    "accuracy": "Accuracy: compare income and expenses ({{pairs}})",
+    "timeliness": "Timeliness by {{date}}: up to date if updated within the last {{days}} days",
+    "col": {
+      "map": "Map",
+      "column": "Column",
+      "field": "Field",
+      "type": "Type",
+      "key": "Key",
+      "roles": "Roles",
+      "dimensions": "Dimensions",
+      "validations": "Validations",
+      "state": "State",
+      "options": "Options"
+    },
+    "description": "Description",
+    "negatives": "Allows negatives",
+    "keyChanged": "The key changed: the proposal is made again with it.",
+    "keyWarning": "Findings, bands and the {{owners}}' records are keyed by it: comparisons with earlier cuts restart at the next cut.",
+    "publish": "Publish",
+    "publishing": "Publishing…",
+    "summary": "{{fields}} fields, {{validations}} validations",
+    "published": {
+      "live": "{{dataset}} published with its rules; its first cut started.",
+      "draft": "{{dataset}} published; its rules wait in a draft for whoever approves rules. Its first cut started."
+    },
+    "edit": "Edit",
+    "readOnly": "Read-only",
+    "addColumn": "Add column",
+    "noUnmapped": "Every column of the table is mapped.",
+    "viewEdit": "View / edit configuration",
+    "removeField": "Remove field",
+    "restoreField": "Keep it",
+    "discard": "Discard the field's changes",
+    "close": "Close",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "changes_one": "{{count}} change",
+    "changes_other": "{{count}} changes",
+    "liveOrDraft": {
+      "live": "Rules apply at once.",
+      "draft": "Rules will wait in a draft for whoever approves rules."
+    },
+    "saved": {
+      "live": "Changes saved in {{dataset}}.",
+      "draft": "Mapping saved; the rules are in draft {{draft}}."
+    },
+    "badge": {
+      "new": "New field",
+      "removed": "Leaves the mapping",
+      "edited": "Edited"
+    },
+    "governed": "Set by the entity's configuration",
+    "typeLocked": "The type does not change after the first cut: bronze keeps the types it started with. To change it, remove the field and map the column under another name.",
+    "suggestions": "Suggestions",
+    "suggestionsHint": "What the defaults propose and the field lacks. Nothing is added unless ticked.",
+    "rules": "The field's validations",
+    "noRules": "The field has no validations.",
+    "removeRule": "Remove",
+    "fromMap": "from the map",
+    "dashboardSaved": "Dashboard {{state}}.",
+    "dashboardOn": "registered",
+    "dashboardOff": "taken out",
+    "editConnection": "Edit connection",
+    "editConnectionHint": "The server and credentials of the source {{source}}. They change for every dataset that reads it, not only this one.",
+    "dimension": {
+      "completeness": "Completeness",
+      "consistency": "Consistency",
+      "accuracy": "Accuracy",
+      "validity": "Validity",
+      "timeliness": "Timeliness",
+      "uniqueness": "Uniqueness"
+    },
+    "kind": {
+      "document": "document",
+      "name": "name",
+      "phone": "phone",
+      "email": "e-mail",
+      "date": "date",
+      "financial": "number"
+    },
+    "addDimension": {
+      "label": "+ Dimension",
+      "hint": "Add another dimension of the catalog to this column, with its validations",
+      "noCompleteness": "No completeness: every column is usually measured at least by completeness.",
+      "why": {
+        "pair": "measured by pairs of income and expenses",
+        "expression": "a sum that must match: a hand rule",
+        "no_date": "the table has no update date",
+        "no_kind": "no kind of value fits this type"
+      }
+    },
+    "severity": {
+      "blocking": "Blocking",
+      "major": "Major",
+      "minor": "Minor"
+    },
+    "silver": {
+      "text": "Text",
+      "number": "Number",
+      "date": "Date",
+      "boolean": "Yes/No"
+    },
+    "refused": {
+      "not_sampled": "No sample is kept for that map.",
+      "published": "That map was published already.",
+      "dataset_exists": "A dataset of that name exists.",
+      "no_column": "A column is not in the table: {{detail}}",
+      "unknown_name": "A name is not known: {{detail}}",
+      "no_validation": "A validation is not offered for that column: {{detail}}",
+      "no_column_mapped": "Tick at least one column.",
+      "owners_link": "The link to the {{owners}}' dashboard could not be written: {{detail}}",
+      "no_owners_directory": "No {{owners}}' directory is declared.",
+      "write": "The files could not be written: {{detail}}",
+      "lint": "The rules do not pass the check: {{detail}}",
+      "stale": "The dataset changed since you opened the form: open it again.",
+      "governed": "Set by the entity's configuration: {{detail}}",
+      "type_locked": "The type no longer changes: the dataset has a done cut.",
+      "field_in_use": "The field is used by: {{detail}}",
+      "rules_use_field": "Removing the field also removes rules naming it ({{detail}}): that is for whoever approves rules.",
+      "forbidden": "You may not do that.",
+      "nothing_to_export": "Those datasets have no changes to export.",
+      "other": "It could not be saved."
+    },
+    "editMapping": "Edit mapping",
+    "editMappingHint": "The table's fields, key, roles, dimensions, validations and dashboard.",
+    "export": {
+      "title": "Changes to export",
+      "hint": "This dataset came from the entity's configuration {{release}} and changed here since. Export the changes to take them to its repository: a .zip with the files, changes.patch (git apply from the repository's root) and export.json.",
+      "pending": "Exported ({{at}}), not in the configuration yet: the next release keeps the installation's version.",
+      "one": "Export to the configuration",
+      "all": "Export all ({{count}})",
+      "done_one": "The export of {{count}} dataset was downloaded.",
+      "done_other": "The export of {{count}} datasets was downloaded.",
+      "change": {
+        "added": "new",
+        "changed": "changed",
+        "removed": "removed"
+      }
+    },
+    "editRules": "Edit rules",
+    "rulesOpen_one": "{{count}} rule of the field: open its editor",
+    "rulesOpen_other": "{{count}} rules of the field: open their editor",
+    "rulesFirst": "The field has no rules: open the editor to write the first one",
+    "rulesView": "Open the field's rules (read-only)",
+    "rulesBlocked": "Save or discard the mapping's changes first",
+    "colHint": {
+      "dimensions": "Dimensions measured on the field (measures in reglas_globales.yaml): they give the quality matrix's percentage and flag no records to correct.",
+      "validations": "Rules naming the field, in its own file or another: each flags the records that fail. Click the number to open the field's rules editor.",
+      "state": "An unsaved change in this mapping, or a draft of the field's rules waiting for approval."
+    },
+    "state": {
+      "draft": "Draft to approve",
+      "draftHint": "A draft of {{file}} waits for approval by whoever approves rules."
+    },
+    "addRule": "Add rule",
+    "addRuleHint": "Open the editor on the field's file with a new rule, unsaved"
   }
 }

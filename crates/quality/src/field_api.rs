@@ -99,11 +99,16 @@ fn added(
     yaml: Option<String>,
     body: &FieldsBody,
 ) -> Result<(String, Vec<String>, bool), Refusal> {
+    // Bytes (a `rowversion`) are no field: no silver type reads them.
     let columns: Vec<(&str, &str)> = body
         .columns
         .iter()
+        .filter(|c| !crate::map_run::is_binary(&c.kind))
         .map(|c| (c.column.as_str(), c.kind.as_str()))
         .collect();
+    if columns.is_empty() {
+        return Err(refusal(StatusCode::UNPROCESSABLE_ENTITY, "columns"));
+    }
     let refused = |(why, column): (NotAdded, String)| match why {
         NotAdded::Taken => (
             StatusCode::CONFLICT,

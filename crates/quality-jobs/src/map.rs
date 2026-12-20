@@ -23,6 +23,9 @@ pub struct MapInput<'a> {
     pub columns: &'a [String],
     pub sample: u64,
     pub patterns: &'a [&'a str],
+    /// The owners' directory keys each column's values are counted
+    /// against (decision 0112); empty: none.
+    pub owner_keys: &'a [String],
 }
 
 /// The profile's bundle: one row of `bigint`s named as
@@ -45,11 +48,20 @@ pub fn map(job: &Job<'_>, input: &MapInput<'_>) -> Result<Bundle, CompileError> 
         for p in 0..input.patterns.len() {
             columns.push(count(trino::profile_column(i, &format!("pattern_{p}"))));
         }
+        if !input.owner_keys.is_empty() {
+            columns.push(count(trino::profile_column(i, "owner_keys")));
+        }
     }
     let mut steps = Steps::default();
     steps.job_read(
         PROFILE.into(),
-        trino::source_profile(&table, input.columns, input.sample, input.patterns)?,
+        trino::source_profile(
+            &table,
+            input.columns,
+            input.sample,
+            input.patterns,
+            input.owner_keys,
+        )?,
         Expect::Values {
             columns,
             max_rows: 1,
@@ -83,6 +95,7 @@ mod tests {
             columns: &columns,
             sample: 10_000,
             patterns: &["a", "b"],
+            owner_keys: &[],
         };
         let b = map(&job, &input).unwrap();
         assert!(b.well_formed());

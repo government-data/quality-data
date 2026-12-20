@@ -108,9 +108,9 @@ async fn the_tries_run_out_and_a_live_campaign_is_left_alone() {
 
     let live = Uuid::new_v4();
     sqlx::query(
-        "INSERT INTO quality.campaigns (id, name, datasets, rules, advisors, starts_on, ends_on,
-                goal, schedule, created_by, updated_by)
-         VALUES ($1, 'Viva', ARRAY['clients'], '[]', '\"all\"', current_date, current_date,
+        "INSERT INTO quality.campaigns (id, name, datasets, rules, owners, advisors, starts_on,
+                ends_on, goal, schedule, created_by, updated_by)
+         VALUES ($1, 'Viva', ARRAY['clients'], '[]', '\"all\"', '\"all\"', current_date, current_date,
                  '{}', '{}', 'a', 'a')",
     )
     .bind(live)

@@ -10,7 +10,6 @@
 use std::sync::Arc;
 
 use contracts::{MigrationReport, ModuleRegistry};
-use quality::advisor_links::Linker;
 use quality::bundle::BundleSigner;
 use quality::bundle_api::BundleServices;
 use quality::campaigns::accounts::Accounts;
@@ -20,6 +19,7 @@ use quality::machine_tokens::MachineTokens;
 use quality::manifest::ManifestStore;
 use quality::module::QualityModule;
 use quality::orchestrator_callers::{OrchestratorOnly, Provider};
+use quality::owner_links::Linker;
 use quality::proposal::Patterns;
 use quality::run_report_api::RunReportServices;
 use quality::run_source_api::RunSourceServices;
@@ -45,7 +45,7 @@ pub(crate) struct Outside {
     pub(crate) core: Option<Arc<Core>>,
     pub(crate) bundle_key: Option<Arc<BundleKey>>,
     pub(crate) callers: Provider,
-    /// The advisor links and a campaign's accounts, over the core's.
+    /// The owner links and a campaign's accounts, over the core's.
     pub(crate) links: Option<Arc<Linker>>,
     pub(crate) accounts: Option<Arc<dyn Accounts>>,
 }
@@ -88,6 +88,7 @@ pub(crate) fn serving(
     let quality = match dolt.clone() {
         Some(d) => quality
             .with_drafts(d.clone() as Arc<dyn quality::draft_api::DraftCatalog>)
+            .with_map_drafts(d.clone() as Arc<dyn quality::job_map::Drafts>)
             .with_releases(
                 d as Arc<dyn quality::config_release::flow::ReleaseCatalog>,
                 quality::config_release::ReleaseStore::new(pool.clone()),
@@ -124,8 +125,6 @@ pub(crate) fn serving(
     let reports = RunReportServices {
         tokens: tokens.clone(),
         signer,
-        drafts: dolt.clone().map(|d| d as Arc<dyn quality::job_map::Drafts>),
-        proposal_alerts: Some(crate::catalog_wiring::proposal_alerts(texts::Language::Es)),
         catalog: catalog.clone(),
         sealer: Some(sealer.clone()),
         log: Some(log.clone()),

@@ -1,0 +1,21 @@
+[package]
+name = "quality-proposal"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The map form's proposal engine (decision 0111, layer c): the columns'
+# classes and the catalog of dimensions in, per column the proposed field,
+# roles, measure cells and basic validations out. Pure: no IO, no HTTP, no
+# YAML; the writer turns an accepted proposal into files.
+[dependencies]
+quality-columns.workspace = true
+quality-dimensions.workspace = true
+quality-rules-model.workspace = true

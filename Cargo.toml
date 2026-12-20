@@ -46,6 +46,13 @@ quality-rules-compile = { path = "crates/quality-rules-compile" }
 quality-rules-sql = { path = "crates/quality-rules-sql" }
 quality-rules-lint = { path = "crates/quality-rules-lint" }
 quality-rules-explain = { path = "crates/quality-rules-explain" }
+# The map form (decision 0111): quality-columns (classes of column) →
+# quality-dimensions (the catalog per dimension) → quality-proposal (the
+# engine, pure) → quality-map-writer (the only place that knows the files).
+quality-columns = { path = "crates/quality-columns" }
+quality-dimensions = { path = "crates/quality-dimensions" }
+quality-proposal = { path = "crates/quality-proposal" }
+quality-map-writer = { path = "crates/quality-map-writer" }
 # Datasets, rules, cuts, campaigns (decision 0020 and on).
 quality = { path = "crates/quality" }
 # The module's own storage: its PostgreSQL, the catalog on Dolt, sealing.

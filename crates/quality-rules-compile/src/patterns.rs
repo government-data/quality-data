@@ -160,22 +160,13 @@ pub(super) fn binary(op: BinaryOp, left: Expr, right: Expr) -> Expr {
     }
 }
 
+/// The rule's own dimension when it names one (decision 0111), else its
+/// pattern's; an `expression` must name one.
 fn dimension(rule: &Rule) -> Option<Dimension> {
-    Some(match rule.check().value {
-        Pattern::Required => Dimension::Completeness,
-        Pattern::Empty
-        | Pattern::Sum
-        | Pattern::Combination
-        | Pattern::Implies
-        | Pattern::Differs => Dimension::Consistency,
-        Pattern::Placeholder | Pattern::Range => Dimension::Accuracy,
-        Pattern::Length | Pattern::Format | Pattern::Domain | Pattern::DomainResolves => {
-            Dimension::Validity
-        }
-        Pattern::Fresh => Dimension::Timeliness,
-        Pattern::Unique => Dimension::Uniqueness,
-        Pattern::Expression => rule.dimension.as_ref()?.value,
-    })
+    rule.dimension
+        .as_ref()
+        .map(|d| d.value)
+        .or_else(|| rule.check().value.default_dimension())
 }
 
 fn default_severity(pattern: Pattern) -> Severity {
