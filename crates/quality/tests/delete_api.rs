@@ -184,6 +184,9 @@ impl Access for Manager {
     fn can_some(&self, action: &str) -> bool {
         self.can(action, "dataset/loans") || self.can(action, "catalog/loans")
     }
+    fn can_every(&self, action: &str, kind: &str) -> bool {
+        self.all && action == "quality:ManageDatasets" && kind == "dataset"
+    }
 }
 
 #[derive(Default)]
