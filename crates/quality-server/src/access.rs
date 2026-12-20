@@ -63,43 +63,78 @@ impl Held {
         allowed
     }
 
-    /// Whether `action` is allowed on some resource: an allow speaks of it
-    /// and no deny covers every resource.
+    /// Whether `action` is allowed on some resource: some resource an allow
+    /// names is reached by no deny (an explicit deny wins).
     pub(crate) fn can_some(&self, action: &str) -> bool {
         if self.everything {
             return true;
         }
-        let denied_everywhere = self.statements.iter().any(|s| {
-            s.effect == Effect::Deny && s.speaks_of(action) && s.resources.iter().any(|r| r == "*")
-        });
-        !denied_everywhere
-            && self
-                .statements
-                .iter()
-                .any(|s| s.effect == Effect::Allow && s.speaks_of(action))
+        let fresh = self.fresh();
+        let denies: Vec<&String> = self.resources(action, Effect::Deny).collect();
+        // An allow's `*`s written as a character no pattern holds: if a
+        // deny matches that name it matches every name the allow does.
+        self.resources(action, Effect::Allow).any(|r| {
+            let name = r.replace('*', &fresh.to_string());
+            !denies.iter().any(|d| glob(d, &name))
+        })
     }
 
     /// Whether `action` is allowed on every resource of `kind`, those to
-    /// come included: allowed on all (`*` or `<kind>/*`) and denied on none
-    /// of them (decision 0064).
+    /// come included: allowed on all and denied on none of them (decision
+    /// 0064). Any deny that may reach a resource of the kind (`*`,
+    /// `<kind>/x`, `pipe*`, `*/prod`) refuses it.
     pub(crate) fn can_every(&self, action: &str, kind: &str) -> bool {
         if self.everything {
             return true;
         }
-        let all_of_kind = |r: &str| r == "*" || r == format!("{kind}/*");
         let prefix = format!("{kind}/");
-        let mut all = false;
-        for s in self.statements.iter().filter(|s| s.speaks_of(action)) {
-            for r in &s.resources {
-                match s.effect {
-                    Effect::Deny if all_of_kind(r) || r.starts_with(&prefix) => return false,
-                    Effect::Allow if all_of_kind(r) => all = true,
-                    _ => {}
-                }
-            }
-        }
-        all
+        // An allow matching `<kind>/` and a character no pattern holds
+        // matches every name of the kind.
+        let any = format!("{prefix}{}", self.fresh());
+        let all = self.resources(action, Effect::Allow).any(|r| glob(r, &any));
+        all && !self
+            .resources(action, Effect::Deny)
+            .any(|r| may_start(r, &prefix))
     }
+
+    /// The resource patterns of the statements of `effect` that speak of
+    /// `action`.
+    fn resources<'a>(
+        &'a self,
+        action: &'a str,
+        effect: Effect,
+    ) -> impl Iterator<Item = &'a String> {
+        self.statements
+            .iter()
+            .filter(move |s| s.effect == effect && s.speaks_of(action))
+            .flat_map(|s| s.resources.iter())
+    }
+
+    /// A character none of the statements' patterns holds.
+    fn fresh(&self) -> char {
+        let used = |c: char| {
+            self.statements
+                .iter()
+                .flat_map(|s| s.actions.iter().chain(s.resources.iter()))
+                .any(|p| p.contains(c))
+        };
+        ('\u{E000}'..='\u{F8FF}')
+            .find(|c| !used(*c))
+            .unwrap_or('\u{10FFFD}')
+    }
+}
+
+/// Whether `pattern` matches some text that starts with `prefix`.
+fn may_start(pattern: &str, prefix: &str) -> bool {
+    let mut p = pattern.chars();
+    for c in prefix.chars() {
+        match p.next() {
+            Some('*') => return true,
+            Some(x) if x == c => {}
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// Whether `text` matches `pattern`, where `*` stands for any run of
@@ -165,5 +200,130 @@ mod tests {
         assert!(!glob("quality:View*", "quality:EditRules"));
         assert!(glob("a*b*c", "aXXbYYc"));
         assert!(!glob("exact", "exactly"));
+    }
+
+    #[test]
+    fn a_deny_that_may_reach_a_resource_of_the_kind_refuses_every() {
+        let allow_all = json!({ "effect": "Allow", "actions": ["quality:*"], "resources": ["*"] });
+        for deny in ["pipe*", "*/prod", "pipeline/pr*d", "p*e/x", "*e/*"] {
+            let h = held(json!([
+                allow_all,
+                { "effect": "Deny", "actions": ["quality:ViewPersonalData"], "resources": [deny] },
+            ]));
+            assert!(
+                !h.can_every("quality:ViewPersonalData", "pipeline"),
+                "deny {deny} reaches some pipeline"
+            );
+        }
+        for deny in ["source/*", "pipelines/*", "x*"] {
+            let h = held(json!([
+                allow_all,
+                { "effect": "Deny", "actions": ["quality:ViewPersonalData"], "resources": [deny] },
+            ]));
+            assert!(
+                h.can_every("quality:ViewPersonalData", "pipeline"),
+                "deny {deny} reaches no pipeline"
+            );
+        }
+        let narrow = held(json!([
+            { "effect": "Allow", "actions": ["quality:*"], "resources": ["source/a"] },
+            { "effect": "Deny", "actions": ["quality:*"], "resources": ["source/*"] },
+        ]));
+        assert!(
+            !narrow.can_some("quality:ViewSources"),
+            "denied wherever allowed"
+        );
+        // `*` as a resource is a name, not every resource: a deny of one
+        // dataset does not reach it, so "every dataset" asks `can_every`.
+        let one_denied = held(json!([
+            allow_all,
+            { "effect": "Deny", "actions": ["quality:ManageDatasets"], "resources": ["dataset/prod"] },
+        ]));
+        assert!(one_denied.can("quality:ManageDatasets", "dataset/*"));
+        assert!(!one_denied.can_every("quality:ManageDatasets", "dataset"));
+    }
+
+    mod oracle {
+        use super::*;
+        use proptest::prelude::*;
+
+        /// `pattern` matches `text`, by plain recursion.
+        fn matches(p: &[char], t: &[char]) -> bool {
+            match p.split_first() {
+                None => t.is_empty(),
+                Some(('*', rest)) => (0..=t.len()).any(|k| matches(rest, &t[k..])),
+                Some((c, rest)) => t.first() == Some(c) && matches(rest, &t[1..]),
+            }
+        }
+        fn m(p: &str, t: &str) -> bool {
+            let (p, t): (Vec<char>, Vec<char>) = (p.chars().collect(), t.chars().collect());
+            matches(&p, &t)
+        }
+
+        /// Every string of up to `len` characters of `a`, `b`, `/` and
+        /// `x` (a character no pattern holds).
+        fn strings(len: usize) -> Vec<String> {
+            let mut out = vec![String::new()];
+            let mut last = vec![String::new()];
+            for _ in 0..len {
+                last = last
+                    .iter()
+                    .flat_map(|s| ['a', 'b', '/', 'x'].map(|c| format!("{s}{c}")))
+                    .collect();
+                out.extend(last.iter().cloned());
+            }
+            out
+        }
+
+        fn can(st: &[Statement], action: &str, resource: &str) -> bool {
+            let speaks = |s: &&Statement| s.actions.iter().any(|a| m(a, action));
+            let hits = |s: &&Statement| s.resources.iter().any(|r| m(r, resource));
+            let on = |e: Effect| st.iter().filter(speaks).filter(hits).any(|s| s.effect == e);
+            on(Effect::Allow) && !on(Effect::Deny)
+        }
+
+        fn pattern() -> impl Strategy<Value = String> {
+            proptest::collection::vec(
+                prop_oneof![Just('a'), Just('b'), Just('/'), Just('*')],
+                0..=5,
+            )
+            .prop_map(|c| c.into_iter().collect())
+        }
+        fn statement() -> impl Strategy<Value = Statement> {
+            (
+                any::<bool>(),
+                prop_oneof![Just("q:A"), Just("q:B"), Just("q:*"), Just("*")],
+                proptest::collection::vec(pattern(), 1..=2),
+            )
+                .prop_map(|(allow, action, resources)| Statement {
+                    effect: if allow { Effect::Allow } else { Effect::Deny },
+                    actions: vec![action.to_string()],
+                    resources,
+                })
+        }
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(400))]
+
+            #[test]
+            fn glob_is_the_plain_match(p in pattern(), t in "[ab/x]{0,6}") {
+                prop_assert_eq!(glob(&p, &t), m(&p, &t));
+            }
+
+            #[test]
+            fn the_checks_agree_with_brute_force(
+                st in proptest::collection::vec(statement(), 0..=3),
+            ) {
+                let h = Held { everything: false, statements: st.clone() };
+                let all = strings(6);
+                for r in &all {
+                    prop_assert_eq!(h.can("q:A", r), can(&st, "q:A", r), "can on {}", r);
+                }
+                let some = all.iter().any(|r| can(&st, "q:A", r));
+                prop_assert_eq!(h.can_some("q:A"), some, "can_some");
+                let every = all.iter().all(|s| can(&st, "q:A", &format!("a/{s}")));
+                prop_assert_eq!(h.can_every("q:A", "a"), every, "can_every");
+            }
+        }
     }
 }

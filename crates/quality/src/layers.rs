@@ -21,7 +21,8 @@ pub const DERIVATION_VERSION: u32 = 1;
 
 /// How the entity's key is normalized, as every engine writes it.
 const KEY_RULE: &str = "document: digits only, leading zeros trimmed; \
-                        other: spaces trimmed, upper case; empty is NULL; joined by |";
+                        other: spaces trimmed, upper case; empty is NULL; joined by |; \
+                        a part holding | escapes every part (\\ as \\\\, | as \\p), joined by \\s";
 
 /// What a field's source column is, as far as silver's typing tells them
 /// apart: a number read as text drops its `.0`.
