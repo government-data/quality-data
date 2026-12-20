@@ -8,7 +8,10 @@
 //!   whose chain already ended) and applied to its jobs at once; applying
 //!   one twice changes nothing.
 //! - `core.iam.changed` (v1): what each person holds is read again.
-//! - `core.account.deleted` (v1): the account's advisor link and offices go.
+//! - `core.account.deleted` (v1): the account's owner link and groups go.
+//! - `core.account.changed` (v1, decision 0112): an account created (an
+//!   invitation included) or whose e-mail changed is linked to its owner
+//!   by e-mail at once, not at the owners' directory's next cut.
 //!
 //! The cursor is confirmed once a batch is handled; a batch that fails is
 //! read again. `data` is never logged.
@@ -28,6 +31,8 @@ use crate::core::Core;
 const IAM_CHANGED: &str = "core.iam.changed";
 /// The core's topic for an account deleted.
 pub(crate) const ACCOUNT_DELETED: &str = "core.account.deleted";
+/// The core's topic for an account created or whose e-mail changed.
+pub(crate) const ACCOUNT_CHANGED: &str = "core.account.changed";
 
 /// What is done with a topic's events.
 #[derive(Clone)]
@@ -35,6 +40,8 @@ pub(crate) struct Handlers {
     pub(crate) pool: PgPool,
     pub(crate) people: Option<crate::people::People>,
     pub(crate) deleted: Option<Arc<dyn Fn(String) + Send + Sync>>,
+    /// An account created or whose e-mail changed (its owner link again).
+    pub(crate) changed: Option<Arc<dyn Fn(String) + Send + Sync>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -64,7 +71,13 @@ pub(crate) fn spawn(core: Arc<Core>, handlers: Handlers) {
             Err(e) => tracing::warn!("settling the opened cuts whose chain ended: {e}"),
         }
     });
-    for topic in [RUN_STARTED, CHAIN_FINISHED, IAM_CHANGED, ACCOUNT_DELETED] {
+    for topic in [
+        RUN_STARTED,
+        CHAIN_FINISHED,
+        IAM_CHANGED,
+        ACCOUNT_DELETED,
+        ACCOUNT_CHANGED,
+    ] {
         let (core, handlers) = (core.clone(), handlers.clone());
         tokio::spawn(async move {
             loop {
@@ -117,6 +130,11 @@ async fn handle(h: &Handlers, e: &Received) -> Result<(), String> {
                 deleted(account.to_string());
             }
         }
+        ACCOUNT_CHANGED => {
+            if let (Some(changed), Some(account)) = (&h.changed, e.data["account"].as_str()) {
+                changed(account.to_string());
+            }
+        }
         _ => {}
     }
     Ok(())
@@ -140,4 +158,54 @@ async fn keep(pool: &PgPool, e: &Received) -> Result<(), sqlx::Error> {
     .execute(pool)
     .await
     .map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+
+    fn event(topic: &str, data: Value) -> Received {
+        Received {
+            seq: 1,
+            id: uuid::Uuid::new_v4().to_string(),
+            topic: topic.into(),
+            version: 1,
+            publisher: "core".into(),
+            occurred_at: chrono::Utc::now(),
+            data,
+        }
+    }
+
+    /// An account created after the owners' directory was read is linked
+    /// by its event (decision 0112), a deleted one forgotten by its own;
+    /// an event without an account calls nothing.
+    #[tokio::test]
+    async fn account_events_go_to_their_hooks() {
+        let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+        let hook = |tag: &'static str| {
+            let seen = seen.clone();
+            Some(Arc::new(move |account: String| {
+                seen.lock().unwrap().push(format!("{tag} {account}"));
+            }) as Arc<dyn Fn(String) + Send + Sync>)
+        };
+        let h = Handlers {
+            pool: sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://nobody@127.0.0.1:1/none")
+                .unwrap(),
+            people: None,
+            deleted: hook("deleted"),
+            changed: hook("changed"),
+        };
+        for (topic, data) in [
+            (ACCOUNT_CHANGED, json!({ "account": "a1" })),
+            (ACCOUNT_DELETED, json!({ "account": "a2" })),
+            (ACCOUNT_CHANGED, json!({})),
+            (IAM_CHANGED, json!({ "account": "a3" })),
+        ] {
+            handle(&h, &event(topic, data)).await.unwrap();
+        }
+        assert_eq!(*seen.lock().unwrap(), ["changed a1", "deleted a2"]);
+    }
 }

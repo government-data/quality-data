@@ -1,12 +1,9 @@
-//! Deleting a dataset or a table of the lake (decisions 0055 and 0061).
-//! `DELETE /quality/datasets/{dataset}` deletes a dataset whole: its bronze
-//! and silver tables from the lake with their files, its schedules, cuts
-//! and results, and its mapping and rules from `main` (one commit; the
-//! catalog's history keeps them). `DELETE /quality/lake/tables/{namespace}/{table}` deletes a
-//! table of the lake no dataset reads, and
-//! `DELETE /quality/lake/namespaces/{namespace}` all of a namespace's
-//! tables, the namespace with the last. Each asks the name typed again
-//! (`confirm`), is refused while a cut of the dataset runs, and is audited.
+//! Deleting a table of the lake (decisions 0055 and 0061).
+//! `DELETE /quality/lake/tables/{namespace}/{table}` deletes a table of the
+//! lake no dataset reads, and `DELETE /quality/lake/namespaces/{namespace}`
+//! all of a namespace's tables, the namespace with the last. Each asks the
+//! name typed again (`confirm`) and is audited. A dataset is deleted by
+//! [`crate::dataset_delete_api`] (decision 0113).
 
 use std::sync::Arc;
 
@@ -21,32 +18,28 @@ use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::catalog::Catalog;
-use crate::draft_catalog::DraftCatalog;
 use crate::lake::{self, TableCatalog};
 use crate::layers;
 use crate::mapping::Mapping;
 use crate::refusal::refuse;
 
-/// Who may delete: a dataset's manager; every dataset's, for a loose table.
+/// Who may delete a loose table: whoever manages every dataset.
 pub const MANAGE: &str = "quality:ManageDatasets";
 
 #[derive(Clone)]
 struct DeleteApi {
     pool: PgPool,
-    drafts: Arc<dyn DraftCatalog>,
     catalog: Option<Arc<dyn Catalog>>,
     lake: Option<Arc<dyn TableCatalog>>,
 }
 
-/// `DELETE /quality/datasets/{dataset}` and `…/lake/tables/{namespace}/{table}`.
+/// `DELETE /quality/lake/tables/{namespace}/{table}` and `…/namespaces/{namespace}`.
 pub fn routes(
     pool: PgPool,
-    drafts: Arc<dyn DraftCatalog>,
     catalog: Option<Arc<dyn Catalog>>,
     lake: Option<Arc<dyn TableCatalog>>,
 ) -> Router {
     Router::new()
-        .route("/quality/datasets/{dataset}", delete(delete_dataset))
         .route(
             "/quality/lake/tables/{namespace}/{table}",
             delete(delete_table),
@@ -57,7 +50,6 @@ pub fn routes(
         )
         .with_state(DeleteApi {
             pool,
-            drafts,
             catalog,
             lake,
         })
@@ -65,10 +57,7 @@ pub fn routes(
 
 /// The routes' OpenAPI paths and schemas.
 #[derive(Debug, OpenApi)]
-#[openapi(
-    paths(delete_dataset, delete_table, delete_namespace),
-    components(schemas(Confirm))
-)]
+#[openapi(paths(delete_table, delete_namespace), components(schemas(Confirm)))]
 pub struct DeleteDoc;
 
 /// The name of what is deleted, typed again.
@@ -78,12 +67,17 @@ pub struct Confirm {
 }
 
 /// Why a deletion stopped: its status and its word.
-type Refusal = (StatusCode, &'static str);
+pub(crate) type Refusal = (StatusCode, &'static str);
 
 /// The lake's table, deleted with its files; a lake there is none of is
 /// nothing to delete.
-async fn drop_from_lake(api: &DeleteApi, namespace: &str, table: &str) -> Result<bool, Refusal> {
-    let Some(lake) = &api.lake else {
+pub(crate) async fn drop_from_lake(
+    pool: &PgPool,
+    lake: Option<&dyn TableCatalog>,
+    namespace: &str,
+    table: &str,
+) -> Result<bool, Refusal> {
+    let Some(lake) = lake else {
         return Ok(false);
     };
     let dropped = lake
@@ -100,7 +94,7 @@ async fn drop_from_lake(api: &DeleteApi, namespace: &str, table: &str) -> Result
     )
     .bind(namespace)
     .bind(table)
-    .execute(&api.pool)
+    .execute(pool)
     .await;
     if let Err(e) = forgotten {
         tracing::error!("delete: lake listing: {e}");
@@ -118,86 +112,6 @@ async fn audit(caller: &Caller, resource: String) -> Result<(), Refusal> {
         tracing::error!("delete: audit: {e}");
         (StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable")
     })
-}
-
-/// Deletes a dataset whole.
-#[utoipa::path(delete, path = "/quality/datasets/{dataset}", operation_id = "quality_delete_dataset",
-    tag = "cuts", params(("dataset" = String, Path)), request_body = Confirm,
-    responses((status = 204, description = "Deleted"), (status = 401), (status = 403),
-        (status = 404, description = "No such dataset on `main`"),
-        (status = 409, description = "`running`: one of its cuts is extracting or evaluating"),
-        (status = 422, description = "`confirm`: not its name"), (status = 503)))]
-async fn delete_dataset(
-    State(api): State<DeleteApi>,
-    Extension(caller): Extension<Caller>,
-    Path(dataset): Path<String>,
-    Json(body): Json<Confirm>,
-) -> Response {
-    if !caller.can(MANAGE, &format!("dataset/{dataset}")) {
-        return refuse(StatusCode::FORBIDDEN, "forbidden");
-    }
-    if body.confirm != dataset {
-        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "confirm");
-    }
-    let Some(catalog) = &api.catalog else {
-        return crate::refusal::no_catalog();
-    };
-    let mapping = match catalog.snapshot(&dataset).await {
-        Ok(Some(snap)) => snap.mapping,
-        Ok(None) => return refuse(StatusCode::NOT_FOUND, "not_found"),
-        Err(e) => {
-            tracing::error!("delete: catalog: {e}");
-            return refuse(StatusCode::SERVICE_UNAVAILABLE, "catalog_unavailable");
-        }
-    };
-    let running: Result<bool, _> = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM quality.cuts WHERE dataset = $1 AND state IN ('extracting', 'evaluating'))",
-    )
-    .bind(&dataset)
-    .fetch_one(&api.pool)
-    .await;
-    match running {
-        Ok(false) => {}
-        Ok(true) => return refuse(StatusCode::CONFLICT, "running"),
-        Err(e) => {
-            tracing::error!("delete: {e}");
-            return refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
-        }
-    }
-    // The lake first: what is left of a deletion stopped halfway is found
-    // and deleted again (decision 0055, point 5).
-    // Its bronze and silver tables (decision 0061).
-    if let Ok(table) = Mapping::parse(&mapping).map(|m| m.source.value) {
-        for namespace in layers::namespaces(&dataset) {
-            if let Err((code, why)) = drop_from_lake(&api, &namespace, &table).await {
-                return refuse(code, why);
-            }
-        }
-    }
-    let rows = async {
-        let mut tx = api.pool.begin().await?;
-        for sql in [
-            "DELETE FROM quality.run_summary WHERE dataset = $1",
-            "DELETE FROM quality.cuts WHERE dataset = $1",
-            "DELETE FROM quality.schedules WHERE dataset = $1",
-        ] {
-            sqlx::query(sql).bind(&dataset).execute(&mut *tx).await?;
-        }
-        tx.commit().await
-    };
-    if let Err(e) = rows.await {
-        tracing::error!("delete: {e}");
-        return refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
-    }
-    let author = format!("{0} <{0}@accounts.invalid>", caller.account);
-    if let Err(e) = api.drafts.remove_dataset(&dataset, &author).await {
-        tracing::error!("delete: catalog: {e}");
-        return crate::refusal::catalog_failed(&e);
-    }
-    match audit(&caller, format!("dataset/{dataset}")).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err((code, why)) => refuse(code, why),
-    }
 }
 
 /// Deletes a table of the lake no dataset reads.
@@ -232,7 +146,7 @@ async fn delete_table(
     if read_by_dataset(&mappings, &namespace, &table) {
         return refuse(StatusCode::CONFLICT, "in_use");
     }
-    match drop_from_lake(&api, &namespace, &table).await {
+    match drop_from_lake(&api.pool, api.lake.as_deref(), &namespace, &table).await {
         Ok(true) => {}
         Ok(false) => return refuse(StatusCode::NOT_FOUND, "not_found"),
         Err((code, why)) => return refuse(code, why),
@@ -306,7 +220,9 @@ async fn delete_namespace(
         return refuse(StatusCode::CONFLICT, "in_use");
     }
     for table in &tables {
-        if let Err((code, why)) = drop_from_lake(&api, &namespace, table).await {
+        if let Err((code, why)) =
+            drop_from_lake(&api.pool, api.lake.as_deref(), &namespace, table).await
+        {
             return refuse(code, why);
         }
     }

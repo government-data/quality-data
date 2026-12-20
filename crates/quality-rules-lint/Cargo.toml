@@ -13,9 +13,10 @@ workspace = true
 
 # Lint of a rules file (decisions 0019, point 8; 0033; 0034): findings with a
 # code, a severity, a place and the values of their message, whose text the
-# caller takes from `texts`. The rules' examples become a query the caller
-# runs on an in-memory DuckDB; and how the file is written (0041), whose
-# quotes are checked by reading the YAML both ways. Pure.
+# caller takes from `texts`. The rules' examples are checked, not run: the
+# tests run them on an in-memory DuckDB (feature `duckdb-examples`); and how
+# the file is written (0041), whose quotes are checked by reading the YAML
+# both ways. Pure.
 [dependencies]
 quality-rules-compile.workspace = true
 quality-rules-model.workspace = true
@@ -24,6 +25,11 @@ quality-rules-tree.workspace = true
 serde-saphyr.workspace = true
 serde_json.workspace = true
 
+[features]
+# Tests only: the rules' examples as DuckDB queries.
+duckdb-examples = ["quality-rules-sql/duckdb-dialect"]
+
 [dev-dependencies]
+quality-rules-lint = { workspace = true, features = ["duckdb-examples"] }
 duckdb.workspace = true
 texts.workspace = true

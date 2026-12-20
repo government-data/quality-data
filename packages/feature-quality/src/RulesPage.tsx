@@ -13,6 +13,7 @@ import { A, useSearchParams } from "@solidjs/router";
 import { Status } from "@knime-orchestador/feature-kit/ui";
 import { may, rulesApi } from "./api";
 import { t } from "./i18n";
+import { PropertiesButton } from "./PropertiesButton";
 import { LoadFailed } from "./Notify";
 import {
   broken,
@@ -155,6 +156,10 @@ export const RulesPage: Component = () => {
             <CampaignsDialog onClose={() => setCampaigns(false)} />
           </Show>
           <Show when={rules()}>{(out) => <RulesIO dataset={dataset()} rules={out()} />}</Show>
+          {/* The dataset's table, as from the file editor's head. */}
+          <Show when={dataset()}>
+            <PropertiesButton dataset={dataset()} />
+          </Show>
         </div>
       </header>
       <LoadFailed when={rules.error} />

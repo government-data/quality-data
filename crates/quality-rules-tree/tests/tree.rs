@@ -29,7 +29,7 @@ fn reads_the_decisions_expressions() {
         "1.5 * TotalIngresos",
         "is_empty(x) OR regexp_like(x, '3\\d{9}')",
         "in_list(ActividadLaboral, 'income_activities')",
-        "in_reference(CodigoAsesor, 'advisors.CodigoAsesor')",
+        "in_reference(CodigoAsesor, 'owners.CodigoAsesor')",
         "CASE WHEN a = 1 THEN 'x' ELSE 'y' END",
         "CAST(Monto AS DECIMAL(18, 2)) BETWEEN 0 AND 100",
         "Correo NOT LIKE '%@%'",

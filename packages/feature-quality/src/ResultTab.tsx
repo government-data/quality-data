@@ -286,14 +286,16 @@ const Refused: Component<{ reason: TestRefusal; dataset?: string }> = (props) =>
       <p>{t(`quality:editor.test.refused.${props.reason}`)}</p>
       <Show when={offersExtraction(props.reason, me()) && props.dataset}>
         {(dataset) => (
-          <button
-            type="button"
-            class="fk-btn fk-btn--sm fk-btn--primary"
-            disabled={busy()}
-            onClick={() => void extract(dataset())}
-          >
-            {t("quality:editor.test.extract")}
-          </button>
+          <div class="qd-end">
+            <button
+              type="button"
+              class="fk-btn fk-btn--sm fk-btn--primary"
+              disabled={busy()}
+              onClick={() => void extract(dataset())}
+            >
+              {t("quality:editor.test.extract")}
+            </button>
+          </div>
         )}
       </Show>
     </div>

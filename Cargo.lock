@@ -2624,6 +2624,10 @@ dependencies = [
  "croner",
  "logging",
  "prometheus-client",
+ "quality-columns",
+ "quality-dimensions",
+ "quality-map-writer",
+ "quality-proposal",
  "quality-rules",
  "quality-store",
  "rand 0.8.6",
@@ -2645,6 +2649,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality-columns"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "quality-dimensions"
+version = "0.1.0"
+dependencies = [
+ "quality-columns",
+ "quality-rules-model",
+ "serde",
+ "serde-saphyr",
+]
+
+[[package]]
 name = "quality-jobs"
 version = "0.1.0"
 dependencies = [
@@ -2655,6 +2676,26 @@ dependencies = [
  "reqwest",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "quality-map-writer"
+version = "0.1.0"
+dependencies = [
+ "quality-columns",
+ "quality-dimensions",
+ "quality-proposal",
+ "quality-rules-model",
+ "serde_json",
+]
+
+[[package]]
+name = "quality-proposal"
+version = "0.1.0"
+dependencies = [
+ "quality-columns",
+ "quality-dimensions",
+ "quality-rules-model",
 ]
 
 [[package]]
@@ -2694,6 +2735,7 @@ version = "0.1.0"
 dependencies = [
  "duckdb",
  "quality-rules-compile",
+ "quality-rules-lint",
  "quality-rules-model",
  "quality-rules-sql",
  "quality-rules-tree",
@@ -2719,6 +2761,7 @@ dependencies = [
  "duckdb",
  "quality-rules-compile",
  "quality-rules-model",
+ "quality-rules-sql",
  "quality-rules-tree",
  "reqwest",
  "serde_json",

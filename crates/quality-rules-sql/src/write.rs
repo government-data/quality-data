@@ -138,6 +138,7 @@ impl<'a> Writer<'a> {
                 self.push("upper(regexp_replace(");
                 self.text_of(x)?;
                 self.push(match self.engine {
+                    #[cfg(feature = "duckdb-dialect")]
                     Engine::DuckDb => r", '[^\p{L}\p{N}]', '', 'g'))",
                     Engine::Trino => r", '[^\p{L}\p{N}]', ''))",
                 });
@@ -218,6 +219,7 @@ impl<'a> Writer<'a> {
     /// The value matches the whole expression.
     fn regex(&mut self, e: &Expr, pattern: &str) -> Result<(), Error> {
         self.push(match self.engine {
+            #[cfg(feature = "duckdb-dialect")]
             Engine::DuckDb => "regexp_matches(",
             Engine::Trino => "regexp_like(",
         });
@@ -297,6 +299,7 @@ impl<'a> Writer<'a> {
     /// from it or unknown (`resolves` NULL) never failing; on DuckDB, which
     /// runs rule examples and checks no domain, never.
     fn domain_unresolved(&mut self, x: &Expr) -> Result<(), Error> {
+        #[cfg(feature = "duckdb-dialect")]
         if self.engine == Engine::DuckDb {
             self.push("FALSE");
             return Ok(());

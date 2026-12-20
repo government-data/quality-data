@@ -3,7 +3,7 @@ import {
   DEFAULT_NAV_ORDER,
   defineFeature,
   isRoleAllowed,
-  onlyAdvisor,
+  onlyOwner,
   onSignOut,
   sessionExpired,
   signedOut,
@@ -58,16 +58,16 @@ describe("the session ending", () => {
   });
 });
 
-describe("onlyAdvisor", () => {
+describe("onlyOwner", () => {
   const me = (actions: string[], is_admin = false) => ({ is_admin, actions });
-  it("is someone whose every action reads the advisors' dashboard", () => {
-    expect(onlyAdvisor(me(["quality:ViewOwnAdvisor"]))).toBe(true);
-    expect(onlyAdvisor(me(["quality:ViewAllAdvisors", "quality:ViewOfficeAdvisors"]))).toBe(true);
+  it("is someone whose every action reads the owners' dashboard", () => {
+    expect(onlyOwner(me(["quality:ViewOwnRecords"]))).toBe(true);
+    expect(onlyOwner(me(["quality:ViewAllOwners", "quality:ViewGroupOwners"]))).toBe(true);
   });
   it("is not a steward, an admin, someone with no action or not known yet", () => {
-    expect(onlyAdvisor(me(["quality:ViewAllAdvisors", "quality:ViewRules"]))).toBe(false);
-    expect(onlyAdvisor(me(["quality:ViewOwnAdvisor"], true))).toBe(false);
-    expect(onlyAdvisor(me([]))).toBe(false);
-    expect(onlyAdvisor(undefined)).toBe(false);
+    expect(onlyOwner(me(["quality:ViewAllOwners", "quality:ViewRules"]))).toBe(false);
+    expect(onlyOwner(me(["quality:ViewOwnRecords"], true))).toBe(false);
+    expect(onlyOwner(me([]))).toBe(false);
+    expect(onlyOwner(undefined)).toBe(false);
   });
 });

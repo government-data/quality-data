@@ -43,6 +43,17 @@
         "$ref": "#/$defs/Rule"
       }
     },
+    "owners_dashboard": {
+      "description": "The table's link to the owners' dashboard (decision 0112, ruling\n10): which of its `references` is the owners' directory and which\nfield of the table holds the owner code. Only in the table's global\nrules.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OwnersDashboard"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "placeholders": {
       "description": "Fillers that mean \"no value\", declared once per type.",
       "$ref": "#/$defs/Placeholders"
@@ -390,6 +401,25 @@
         "process"
       ]
     },
+    "OwnersDashboard": {
+      "description": "A table linked to the owners' directory (decision 0112, ruling 10):\neach owner sees their records with errors, gets the campaigns and is in\nthe owners' dashboard.",
+      "type": "object",
+      "properties": {
+        "field": {
+          "description": "The table's field whose values are the directory's key (text).",
+          "type": "string"
+        },
+        "reference": {
+          "description": "A name of the file's `references`: the owners' directory by its key.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "field"
+      ]
+    },
     "Pattern": {
       "description": "The patterns: decision 0033's fourteen (point 1), and `domain_resolves`,\nan e-mail's domain checked by DNS (decision 0097).",
       "type": "string",
@@ -566,7 +596,7 @@
           ]
         },
         "dimension": {
-          "description": "Only for `expression`: the others take it from the pattern.",
+          "description": "Required for `expression`; on any other pattern it replaces the\npattern's own ([`Pattern::default_dimension`]): the dimension the\nmap form proposed the rule under (decision 0111).",
           "anyOf": [
             {
               "$ref": "#/$defs/Dimension"

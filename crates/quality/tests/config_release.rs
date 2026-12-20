@@ -106,6 +106,7 @@ fn submission(version: &str, sha: char, rules: &str) -> Submission {
         dry_run: false,
         sources: Vec::new(),
         extras: Default::default(),
+        documents: Vec::new(),
         datasets: vec![DatasetIn {
             dataset: "loans".into(),
             mapping: LOANS.into(),
@@ -165,6 +166,7 @@ async fn a_release_lands_as_a_draft_is_chosen_approved_and_restored() {
     *catalog.conflicts.lock().unwrap() = vec![Conflict {
         dataset: "loans".into(),
         file: "Id.yaml".into(),
+        exported: false,
     }];
     let b = flow::receive(&catalog, &store, "0.2.0", &submission("0.2.0", 'c', RULES))
         .await
@@ -180,6 +182,7 @@ async fn a_release_lands_as_a_draft_is_chosen_approved_and_restored() {
     *catalog.conflicts.lock().unwrap() = vec![Conflict {
         dataset: "loans".into(),
         file: "Id.yaml".into(),
+        exported: false,
     }];
     flow::receive(&catalog, &store, "0.3.0", &submission("0.3.0", 'd', RULES))
         .await
@@ -312,7 +315,7 @@ fn with_extras(mut s: Submission) -> Submission {
         campaigns: vec![CampaignIn {
             name: "first".into(),
             yaml: "name: First\ndatasets: [loans]\nrules: { kind: marked, dimensions: [] }\n\
-                   advisors: { kind: all }\nstarts_on: 2026-12-07\nends_on: 2027-06-06\n\
+                   owners: { kind: all }\nstarts_on: 2026-12-07\nends_on: 2027-06-06\n\
                    goal: { kind: close_percent, target: 50 }\nschedule: { every: weekly, \
                    weeks: 1, weekday: 1, time: \"07:00\", timezone: America/Bogota, \
                    after_cut: false }\n"

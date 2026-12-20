@@ -14,7 +14,7 @@ use sqlx::PgPool;
 
 /// Every kind of job `quality.jobs` allows (its `jobs_kind_check`): the
 /// fixed list a metric's `kind` label takes its value from.
-pub const KINDS: [&str; 14] = [
+pub const KINDS: [&str; 16] = [
     "map",
     "extract",
     "evaluate",
@@ -29,6 +29,9 @@ pub const KINDS: [&str; 14] = [
     "install",
     "slas",
     "campaign_progress",
+    "dataset_dashboard",
+    // A dataset deleted for good: its gold rows removed (decision 0113).
+    "retract",
 ];
 
 /// The ready jobs of one kind.

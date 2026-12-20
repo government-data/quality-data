@@ -190,6 +190,20 @@ impl DoltCatalog {
         self.files_at_commit(database, &commit, dataset).await
     }
 
+    /// The commit the branch `reference` is at; `None` without the branch.
+    pub async fn branch_commit(
+        &self,
+        database: &str,
+        reference: &str,
+    ) -> Result<Option<String>, sqlx::Error> {
+        let (pool, _entry) = self.pool(database).await?;
+        let mut conn = pool.acquire().await?;
+        sqlx::query_scalar("SELECT hash FROM dolt_branches WHERE name = ?")
+            .bind(reference)
+            .fetch_optional(&mut *conn)
+            .await
+    }
+
     /// The dataset's mapping and rules at `commit` (a run's manifest's,
     /// decision 0090 step 22's backfill); `None` if it had no mapping then.
     pub async fn files_at_commit(

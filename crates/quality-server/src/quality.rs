@@ -146,15 +146,18 @@ pub(crate) fn mapping_error(language: Language, path: &str, e: &MappingError) ->
             format!("{path}:{}:{}: {}", at.line, at.column, t(key, &values))
         }
         MappingError::ActiveValues { field, at }
-        | MappingError::AdvisorDimension { field, at }
-        | MappingError::AdvisorKey { field, at } => {
+        | MappingError::OwnerDimension { field, at }
+        | MappingError::OwnerKey { field, at } => {
             let key = match e {
                 MappingError::ActiveValues { .. } => "activeValues",
-                MappingError::AdvisorDimension { .. } => "advisorDimension",
-                _ => "advisorKey",
+                MappingError::OwnerDimension { .. } => "ownerDimension",
+                _ => "ownerKey",
             };
             let values = [("field", field.clone())];
             format!("{path}:{}:{}: {}", at.line, at.column, t(key, &values))
+        }
+        MappingError::Owners { field } => {
+            format!("{path}: {}", t("owners", &[("field", field.clone())]))
         }
     }
 }

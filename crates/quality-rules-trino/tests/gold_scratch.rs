@@ -2,7 +2,7 @@
 //! CI's Trino has a `memory` catalog named `lake`, so the scratch table
 //! exists without a lake; `group_metrics` and `entity_icd` read rows
 //! written here by hand. A field's groups are in the mapping's (sorted)
-//! order: `Office` before `Type`.
+//! order: `Group` before `Type`.
 
 mod trino;
 
@@ -18,7 +18,7 @@ source: loans
 fields:
   Doc: { column: doc, type: text, roles: [entity] }
   Type: { column: kind, type: text, roles: [dimension] }
-  Office: { column: office, type: text, roles: [dimension] }
+  Group: { column: group, type: text, roles: [dimension] }
   Phone: { column: phone, type: text }
 ";
 
@@ -68,8 +68,8 @@ async fn the_scratch_rows_give_groups_and_entities() {
     assert_eq!(
         table(rows(&base, &sql).await),
         json!([
-            ["Office", "", 1, 0, 0.86],
-            ["Office", "N", 2, 1, 0.88],
+            ["Group", "", 1, 0, 0.86],
+            ["Group", "N", 2, 1, 0.88],
             ["Type", "", 1, 0, 0.8],
             ["Type", "PN", 2, 1, 0.91]
         ])

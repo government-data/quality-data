@@ -2,7 +2,8 @@ import { createEffect, createSignal, on, Show, type Component } from "solid-js";
 import type { createChecker } from "./checker";
 import { marks, ruleLine } from "./editor";
 import { t } from "./i18n";
-import { ReadPanel, type Tab } from "./ReadPanel";
+import { ReadPanel, type Fix, type Tab } from "./ReadPanel";
+import type { FindingOut } from "./api";
 import { ColumnSplitter, createColumnShare } from "./ColumnSplitter";
 import { ConsoleButton, ConsoleDock, docked } from "./Console";
 import { createRuleTest, ruleAt } from "./ruleTest";
@@ -12,6 +13,34 @@ import type { createTidy } from "./tidy";
 import { createPanelHeight, Splitter } from "./Splitter";
 import { extendsNotes } from "./extending";
 import { YamlEditor } from "./YamlEditor";
+import { proposedAlert, withAlert } from "./newRule";
+
+/** A rule with no alert (`QR021`): the one its check proposes, written in. */
+function alertFix(
+  f: FindingOut,
+  props: {
+    text: string;
+    alerts?: Record<string, string>;
+    checker: ReturnType<typeof createChecker>;
+    onReplace: (yaml: string) => void;
+  },
+): Fix | undefined {
+  const p = proposedAlert(f, props.checker.check()?.rules ?? [], props.alerts);
+  if (!p) return undefined;
+  return {
+    alert: p.alert,
+    apply: () => {
+      const yaml = withAlert(props.text, p.rule, p.alert);
+      if (yaml !== undefined) props.onReplace(yaml);
+    },
+  };
+}
+
+/** A rule a list gave several of (`R-01.Field`) starts on its own line. */
+function goToRule(text: string, id: string, onGo: (line: number) => void) {
+  const at = ruleLine(text, id) ?? ruleLine(text, id.split(".")[0]);
+  if (at) onGo(at);
+}
 
 /** The panel's height for a test's records, unless it was made taller. */
 const RESULT_PX = 420;
@@ -30,7 +59,11 @@ export const Workspace: Component<{
   schema?: Record<string, unknown>;
   checker: ReturnType<typeof createChecker>;
   tidy: ReturnType<typeof createTidy>;
+  /** The alert proposed by check (lint `QR021`'s quick fix). */
+  alerts?: Record<string, string>;
   onChange: (yaml: string) => void;
+  /** The file replaced in the editor, as by a quick fix. */
+  onReplace: (yaml: string) => void;
   onGo: (line: number) => void;
 }> = (props) => {
   const panel = createPanelHeight();
@@ -108,6 +141,7 @@ export const Workspace: Component<{
           onTab={setTab}
           height={panel.height()}
           onGo={props.onGo}
+          fix={(f) => alertFix(f, props)}
           columns={{
             fields: props.checker.check()?.fields ?? [],
             chosen: columnsOf(props.dataset),
@@ -116,11 +150,7 @@ export const Workspace: Component<{
               runTest();
             },
           }}
-          onRule={(id) => {
-            // A rule a list gave several of (`R-01.Field`) starts on its own line.
-            const at = ruleLine(props.text, id) ?? ruleLine(props.text, id.split(".")[0]);
-            if (at) props.onGo(at);
-          }}
+          onRule={(id) => goToRule(props.text, id, props.onGo)}
         />
       </div>
       <Show when={docked()}>

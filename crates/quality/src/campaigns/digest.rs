@@ -1,8 +1,8 @@
-//! A campaign's e-mail to one advisor (decision 0098, ruling 6), in
+//! A campaign's e-mail to one owner (decision 0098, ruling 6), in
 //! Spanish from the texts: the campaign's name, goal and dates, the
-//! advisor's own numbers (the score with its band, open, closed and
+//! owner's own numbers (the score with its band, open, closed and
 //! overdue findings, progress toward the goal) and a button to
-//! `qd-advisor-es` filtered to the campaign, through the sign-in, or to
+//! `qd-owners-es` filtered to the campaign, through the sign-in, or to
 //! activate a pending account first (ruling 7). Aggregates only: never a
 //! client's identifier or value.
 
@@ -11,10 +11,11 @@ use texts::Language;
 
 use super::{Campaign, Goal};
 use crate::campaigns::schedule::Occasion;
+use crate::mapping::Words;
 
-/// The advisors' dashboard, under the BI module's web path `/bi` (its
+/// The owners' dashboard, under the BI module's web path `/bi` (its
 /// `route.path`; `bi-superset` is the module's name, not its path).
-pub const DASHBOARD_PATH: &str = "/bi/superset/dashboard/qd-advisor-es/";
+pub const DASHBOARD_PATH: &str = "/bi/superset/dashboard/qd-owners-es/";
 /// Its campaign filter, on the campaign's name.
 pub const CAMPAIGN_FILTER: &str = "NATIVE_FILTER-campaign";
 
@@ -33,7 +34,7 @@ pub struct Digest {
     pub footer: String,
 }
 
-/// An advisor's numbers in a campaign, every dataset together, at each
+/// An owner's numbers in a campaign, every dataset together, at each
 /// one's latest evaluated cut.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Numbers {
@@ -66,6 +67,11 @@ impl Numbers {
 
 fn tr(key: &str, values: &[(&str, String)]) -> String {
     texts::text_in(Language::Es, key, values)
+}
+
+/// A word of the entity's, filled (decision 0112); empty if not.
+fn word(w: &Option<String>) -> String {
+    w.clone().unwrap_or_default()
 }
 
 fn day(d: NaiveDate) -> String {
@@ -127,15 +133,17 @@ pub fn dashboard_path(name: &str) -> String {
     format!("{DASHBOARD_PATH}?native_filters={}", encoded(&filters))
 }
 
-/// The e-mail of `occasion` to `to`, with the advisor's `numbers` (none
+/// The e-mail of `occasion` to `to`, with the owner's `numbers` (none
 /// before a cut was evaluated in the campaign) and `link`, an activation
-/// link when the account is still pending.
+/// link when the account is still pending; `words`, the entity's in
+/// Spanish (decision 0112).
 pub fn digest(
     c: &Campaign,
     occasion: Occasion,
     to: &str,
     numbers: Option<Numbers>,
     link: Link,
+    words: &Words,
 ) -> Digest {
     let name = ("name", c.name.clone());
     let dates = [
@@ -181,24 +189,32 @@ pub fn digest(
         paragraphs,
         facts,
         button,
-        footer: tr("quality.campaign.footer", &[]),
+        footer: tr(
+            "quality.campaign.footer",
+            &[("records", word(&words.records))],
+        ),
     }
 }
 
 /// A delegate's copy of `d` (decision 0098, the ruling of 2026-12-07): to
 /// `to`, saying whose numbers they are and until when, its button the
-/// dashboard (the delegate's account is not the advisor's: no activation).
+/// dashboard (the delegate's account is not the owner's: no activation).
 pub fn delegate_copy(
     d: &Digest,
     to: &str,
-    advisor: &str,
+    owner: &str,
     until: NaiveDate,
     dashboard: String,
+    words: &Words,
 ) -> Digest {
     let activation = tr("quality.campaign.activation", &[]);
     let note = tr(
         "quality.campaign.delegateCopy",
-        &[("advisor", advisor.to_string()), ("until", day(until))],
+        &[
+            ("owner", owner.to_string()),
+            ("ownerWord", word(&words.owner)),
+            ("until", day(until)),
+        ],
     );
     let mut paragraphs: Vec<String> = d
         .paragraphs

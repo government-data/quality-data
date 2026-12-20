@@ -102,15 +102,15 @@ pub(crate) fn entity_views() -> Vec<Statement> {
     .collect()
 }
 
-/// Each advisor's office at the latest cut the advisors' dataset gives it
-/// (decision 0098): the office filter of the advisors' dashboard reads it
-/// beside the per-advisor charts. `SECURITY INVOKER`: people's row filter
-/// on `dataset` applies to the offices' rows.
-pub(crate) fn advisor_office_view() -> Statement {
+/// Each owner's group at the latest cut the owners' dataset gives it
+/// (decision 0098): the group filter of the owners' dashboard reads it
+/// beside the per-owner charts. `SECURITY INVOKER`: people's row filter
+/// on `dataset` applies to the groups' rows.
+pub(crate) fn owner_group_view() -> Statement {
     plain(format!(
-        "CREATE OR REPLACE VIEW {GOLD}.\"v_advisor_office\" SECURITY INVOKER AS \
-         SELECT advisor, max_by(office, cut) AS office \
-         FROM \"gold\".\"quality_gold\".\"v_chart_advisor_offices\" GROUP BY advisor"
+        "CREATE OR REPLACE VIEW {GOLD}.\"v_owner_group\" SECURITY INVOKER AS \
+         SELECT owner, max_by(group_code, cut) AS group_code, max_by(name, cut) AS name \
+         FROM \"gold\".\"quality_gold\".\"v_chart_owner_groups\" GROUP BY owner"
     ))
 }
 

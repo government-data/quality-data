@@ -66,7 +66,7 @@ describe("campaign form", () => {
     };
     expect(problem({ name: " " })).toBe("name");
     expect(problem({ datasets: [] })).toBe("datasets");
-    expect(problem({ advisorKind: "office" })).toBe("advisors");
+    expect(problem({ ownerKind: "group" })).toBe("owners");
     expect(problem({ endsOn: "2026-11-30" })).toBe("dates");
     expect(problem({ target: "0" })).toBe("goal");
     expect(problem({ target: "95,5" })).toBeUndefined();

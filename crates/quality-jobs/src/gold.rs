@@ -29,12 +29,18 @@ fn tables() -> impl Iterator<Item = &'static str> {
 
 /// A retract's bundle. Of a cut: the run's earlier attempt removed, its
 /// tombstone (the flip to no rows), then the older runs' rows. Of a
-/// dataset: every row of it in every table, its SLAs included.
+/// dataset (deleted for good, decision 0113): every row of it in every
+/// table, its SLAs, its own dashboard's row and its jobs' counts included.
 pub fn retract(job: &Job<'_>, _input: &RetractInput) -> Result<Bundle, CompileError> {
     let dataset = job.dataset()?;
     let mut steps = Steps::default();
     let Some(cut) = job.cut else {
-        for t in tables().chain([REMEDIATION_SLAS.name]) {
+        let more = [
+            REMEDIATION_SLAS.name,
+            trino::DATASET_DASHBOARDS,
+            "job_counts",
+        ];
+        for t in tables().chain(more) {
             steps.count_then_delete(
                 &format!("dataset_{t}"),
                 trino::dataset_rows(t, dataset)?,
@@ -96,6 +102,24 @@ pub fn slas(job: &Job<'_>, input: &SlasInput) -> Result<Bundle, CompileError> {
         "older_queues",
         trino::superseded_queues(dataset, seq)?,
         trino::delete_superseded_queues(dataset, seq)?,
+    );
+    Ok(job.bundle(steps))
+}
+
+/// A `dataset_dashboard` job (decision 0111, point 5): the dataset's row
+/// of `dataset_dashboards` replaced: whether its own dashboard is
+/// registered, and its title.
+pub fn dataset_dashboard(job: &Job<'_>, shown: bool, title: &str) -> Result<Bundle, CompileError> {
+    let dataset = job.dataset()?;
+    let mut steps = Steps::default();
+    steps.count_then_delete(
+        "dataset_dashboard",
+        trino::dataset_dashboard_rows(dataset)?,
+        trino::delete_dataset_dashboard(dataset)?,
+    );
+    steps.insert(
+        "dashboard".into(),
+        trino::insert_dataset_dashboard(dataset, shown, title)?,
     );
     Ok(job.bundle(steps))
 }
@@ -175,8 +199,13 @@ mod tests {
         j.run_seq = None;
         let b = retract(&j, &RetractInput).unwrap();
         assert!(b.well_formed());
-        assert_eq!(b.statements.len(), 2 * (2 + DETAILS.len()));
-        assert_eq!(ids(&b).last(), Some(&"dataset_remediation_slas"));
+        assert_eq!(b.statements.len(), 2 * (4 + DETAILS.len()));
+        assert_eq!(ids(&b).last(), Some(&"dataset_job_counts"));
+        assert!(ids(&b).contains(&"dataset_dataset_dashboards"));
+        assert!(b
+            .statements
+            .iter()
+            .all(|s| s.sql.contains("WHERE dataset = 'loans'")));
         assert_eq!(
             retract(&job(Some("2026-10-31")).clone_without_seq(), &RetractInput),
             Err(CompileError::Incomplete("run_seq"))
@@ -254,5 +283,18 @@ mod tests {
                 ..self.clone()
             }
         }
+    }
+
+    #[test]
+    fn a_dashboard_job_replaces_the_datasets_row() {
+        let mut j = job(None);
+        j.kind = "dataset_dashboard";
+        let b = dataset_dashboard(&j, true, "Quality · Loans").unwrap();
+        assert!(b.well_formed());
+        assert_eq!(
+            ids(&b),
+            ["dataset_dashboard_rows", "dataset_dashboard", "dashboard"]
+        );
+        assert!(b.statements[2].sql.contains("'Quality · Loans'"));
     }
 }

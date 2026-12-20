@@ -55,20 +55,20 @@ fn a_fields_type_follows_its_columns() {
 fn a_lake_table_starts_a_dataset_that_reads_it() {
     let start = Start {
         source: None,
-        table: "advisors",
+        table: "owners",
     };
-    let (text, field) = started("advisors", start, "Zone", "INTEGER").unwrap();
+    let (text, field) = started("owners", start, "Zone", "INTEGER").unwrap();
     assert_eq!(field, "Zone");
     assert_eq!(
         text,
-        "dataset: advisors\nsource: \"advisors\"\nfields:\n  Zone: { column: \"Zone\", type: number }\n"
+        "dataset: owners\nsource: \"owners\"\nfields:\n  Zone: { column: \"Zone\", type: number }\n"
     );
     let bad = Start {
         source: Some("core"),
         table: "a.b.c.d",
     };
     assert_eq!(
-        started("advisors", bad, "Zone", "INTEGER"),
+        started("owners", bad, "Zone", "INTEGER"),
         Err(NotAdded::Mapping)
     );
 }

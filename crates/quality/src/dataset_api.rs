@@ -69,6 +69,8 @@ pub struct DatasetOut {
     /// The days before each cut its extraction reads (decision 0100); none
     /// when it reads the whole table.
     pub window_days: Option<u32>,
+    /// The mapped date field its window is on, with `window_days`.
+    pub window_field: Option<String>,
     /// How each cut loads it (decision 0109).
     pub load: DatasetLoad,
     /// Each field of the mapping and the column it reads.
@@ -141,6 +143,7 @@ impl DatasetOut {
                 bronze: None,
                 silver: None,
                 window_days: None,
+                window_field: None,
                 load: DatasetLoad::snapshot(),
                 fields: Vec::new(),
                 last_cut: None,
@@ -148,11 +151,8 @@ impl DatasetOut {
             };
         };
         let silver = crate::layers::silver(&m).map(|(_, table)| table);
-        let window_days = m
-            .from
-            .as_ref()
-            .and_then(|f| f.value.window.as_ref())
-            .map(|w| w.days);
+        let window = m.from.as_ref().and_then(|f| f.value.window.as_ref());
+        let (window_days, window_field) = (window.map(|w| w.days), window.map(|w| w.field.clone()));
         let load = {
             use crate::mapping::LoadStrategy;
             let l = m.from.as_ref().and_then(|f| f.value.load.as_ref());
@@ -211,6 +211,7 @@ impl DatasetOut {
             bronze: Some(m.source.value),
             silver,
             window_days,
+            window_field,
             load,
             fields,
             last_cut: None,

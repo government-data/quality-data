@@ -22,7 +22,7 @@ derived:
   age: years_between(FechaNacimientoCliente, :cut)
 
 references:
-  advisors: { dataset: advisors, key: CodigoAsesor, as_of: same_cut }
+  owners: { dataset: owners, key: CodigoAsesor, as_of: same_cut }
 
 tables:
   activity_ciiu:
@@ -79,7 +79,7 @@ fn reads_what_a_dataset_declares_once() {
         file.derived["age"].value,
         "years_between(FechaNacimientoCliente, :cut)"
     );
-    assert_eq!(file.references["advisors"].key.value, "CodigoAsesor");
+    assert_eq!(file.references["owners"].key.value, "CodigoAsesor");
 }
 
 #[test]

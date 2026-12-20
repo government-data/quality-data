@@ -20,7 +20,7 @@ const RULES: &str = "dataset: loans\nrules:\n  \
 const MISSING: &str = "dataset: loans\nreferences:\n  \
                        o: { dataset: nowhere, key: Code }\nrules: []\n";
 const REFERENCES: &str = "dataset: loans\nreferences:\n  \
-                          o: { dataset: offices, key: Code }\nrules: []\n";
+                          o: { dataset: groups, key: Code }\nrules: []\n";
 
 /// `loans` with `rules`; `broken` with rules on a field it lacks.
 struct Files(&'static str);
@@ -45,8 +45,8 @@ impl Catalog for Files {
             }],
             others: if self.0 == REFERENCES {
                 vec![DatasetMapping {
-                    dataset: "offices".into(),
-                    yaml: MAPPING.replace("loans", "offices"),
+                    dataset: "groups".into(),
+                    yaml: MAPPING.replace("loans", "groups"),
                 }]
             } else {
                 Vec::new()
@@ -138,11 +138,11 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
     assert_eq!(
         refs.unwrap_err(),
         FactsError::Refused("reference_cut_missing"),
-        "offices has no such cut yet"
+        "groups has no such cut yet"
     );
     sqlx::query(
         "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
-         VALUES ('offices', DATE '2026-10-31', '0b9c6a1e-0000-4000-8000-000000000004', now())",
+         VALUES ('groups', DATE '2026-10-31', '0b9c6a1e-0000-4000-8000-000000000004', now())",
     )
     .execute(&app)
     .await
@@ -151,10 +151,10 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
     assert_eq!(
         not_yet.unwrap_err(),
         FactsError::Refused("reference_cut_running"),
-        "offices' cut has no silver yet: asked again, not read empty"
+        "groups' cut has no silver yet: asked again, not read empty"
     );
     let state = |s: &'static str| {
-        sqlx::query("UPDATE quality.cuts SET state = $1 WHERE dataset = 'offices'")
+        sqlx::query("UPDATE quality.cuts SET state = $1 WHERE dataset = 'groups'")
             .bind(s)
             .execute(&app)
     };
@@ -168,13 +168,13 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
     let f = evaluate_facts(&app, &Files(REFERENCES), "loans", day("2026-10-31"))
         .await
         .unwrap();
-    assert_eq!(f.tables["o"].path, ["lake", "offices_silver", "offices"]);
+    assert_eq!(f.tables["o"].path, ["lake", "groups_silver", "groups"]);
     assert_eq!(
         f.references,
         [ReferenceFacts {
             name: "o".into(),
-            namespace: "offices_silver".into(),
-            table: "offices".into(),
+            namespace: "groups_silver".into(),
+            table: "groups".into(),
             load: Some("0b9c6a1e-0000-4000-8000-000000000004".into()),
             across: None,
         }]

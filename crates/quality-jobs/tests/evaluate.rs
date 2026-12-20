@@ -296,7 +296,7 @@ fn a_missing_or_bad_cut_is_refused() {
 fn a_reference_is_read_pinned_at_the_cut() {
     use quality_jobs::ReferencePin;
     use quality_rules::sql::Table;
-    let yaml = "dataset: loans\nreferences:\n  o: { dataset: offices, key: Code }\nrules:\n  \
+    let yaml = "dataset: loans\nreferences:\n  o: { dataset: groups, key: Code }\nrules:\n  \
                 - { id: O1, check: expression, dimension: validity, severity: minor, alert: a, \
                 fails: \"NOT in_reference(Type, 'o.Code')\" }\n";
     let mapping = Mapping::parse(MAPPING).unwrap();
@@ -305,7 +305,7 @@ fn a_reference_is_read_pinned_at_the_cut() {
     let tables = Tables::from([(
         "o".to_string(),
         Table {
-            path: vec!["offices".into()],
+            path: vec!["groups".into()],
             filter: None,
             pinned: None,
         },
@@ -313,7 +313,7 @@ fn a_reference_is_read_pinned_at_the_cut() {
     let types = BTreeMap::new();
     let references = [ReferencePin {
         name: "o",
-        silver: path("offices_silver"),
+        silver: path("groups_silver"),
         load: Some("load-9"),
         across: None,
     }];
@@ -339,7 +339,7 @@ fn a_reference_is_read_pinned_at_the_cut() {
     assert!(b.placeholders.iter().any(|p| p.name == "ref_0_snapshot"));
     let scratch = b.statements.iter().find(|s| s.id == "scratch").unwrap();
     assert!(scratch.sql.contains(
-        "FROM (SELECT * FROM \"lake\".\"offices_silver\".\"loans\" FOR VERSION AS OF {{ref_0_snapshot}} \
+        "FROM (SELECT * FROM \"lake\".\"groups_silver\".\"loans\" FOR VERSION AS OF {{ref_0_snapshot}} \
          WHERE cut = DATE '2026-10-31' AND _load = 'load-9') WHERE \"Code\" IS NOT NULL"
     ), "{}", scratch.sql);
     let mut unknown = references.to_vec();
@@ -520,12 +520,12 @@ fn plain_ids_have(id: &str) -> bool {
 }
 
 #[test]
-fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
+fn an_owner_field_writes_the_owners_charts_after_the_findings() {
     let plain = ids(&bundle(Some("2026-09-30")).unwrap())
         .iter()
-        .any(|i| i.starts_with("chart_advisor"));
-    assert!(!plain, "no advisor, no advisor rows");
-    let yaml = MAPPING.replace("[segment, dimension]", "[segment, dimension, advisor]");
+        .any(|i| i.starts_with("chart_owner"));
+    assert!(!plain, "no owner, no owner rows");
+    let yaml = MAPPING.replace("[segment, dimension]", "[segment, dimension, owner]");
     let mapping = Mapping::parse(&yaml).unwrap();
     let rules = rules();
     let types = BTreeMap::new();
@@ -550,27 +550,27 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
     assert!(b.well_formed());
     let ids = ids(&b);
     let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
-    assert!(at("finding_groups") < at("chart_advisor_score"));
-    assert!(at("chart_advisor_score") < at("chart_advisor_fields"));
-    assert!(at("chart_advisor_fields") < at("chart_advisor_timeline"));
-    assert!(at("chart_advisor_timeline") < at("chart_advisor_records"));
-    assert!(at("chart_advisor_records") < at("scratch_end"));
+    assert!(at("finding_groups") < at("chart_owner_score"));
+    assert!(at("chart_owner_score") < at("chart_owner_fields"));
+    assert!(at("chart_owner_fields") < at("chart_owner_timeline"));
+    assert!(at("chart_owner_timeline") < at("chart_owner_records"));
+    assert!(at("chart_owner_records") < at("scratch_end"));
     // The records of earlier cuts go after the flip: the newest cut's only.
-    assert!(at("flip") < at("earlier_chart_advisor_records"));
-    let records = &b.statements[at("chart_advisor_records")];
+    assert!(at("flip") < at("earlier_chart_owner_records"));
+    let records = &b.statements[at("chart_owner_records")];
     assert!(
         records.sql.contains("loans_silver"),
         "read from the cut's silver"
     );
     assert!(
-        !plain_ids_have("earlier_chart_advisor_records"),
-        "no advisor, no records to replace"
+        !plain_ids_have("earlier_chart_owner_records"),
+        "no owner, no records to replace"
     );
     assert!(
-        !ids.contains(&"chart_advisor_offices"),
-        "not the advisors' dataset"
+        !ids.contains(&"chart_owner_groups"),
+        "not the owners' dataset"
     );
-    let score = &b.statements[at("chart_advisor_score")];
+    let score = &b.statements[at("chart_owner_score")];
     assert!(
         score.sql.contains("cut = DATE '2026-09-30'"),
         "closed against the previous cut"
@@ -586,7 +586,7 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
         target: 50.0,
         starts_on: "2026-10-01".into(),
         rules: vec!["R-1".into()],
-        advisors: None,
+        owners: None,
     }];
     let input = EvaluateInput {
         campaigns: &campaigns,
@@ -596,7 +596,7 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
     assert!(b.well_formed());
     let ids: Vec<&str> = b.statements.iter().map(|s| s.id.as_str()).collect();
     let at = |id: &str| ids.iter().position(|i| *i == id).unwrap();
-    assert!(at("chart_advisor_score") < at("campaign_progress_0"));
+    assert!(at("chart_owner_score") < at("campaign_progress_0"));
     assert!(at("campaign_progress_0") < at("campaign_progress"));
     assert!(at("campaign_progress") < at("scratch_end"));
     let read = &b.statements[at("campaign_progress")];
@@ -608,15 +608,15 @@ fn an_advisor_field_writes_the_advisors_charts_after_the_findings() {
 }
 
 #[test]
-fn the_advisors_dataset_evaluate_reads_no_directory() {
-    let yaml = "dataset: advisors
-source: advisors
+fn the_owners_dataset_evaluate_reads_no_directory() {
+    let yaml = "dataset: owners
+source: owners
 key: [Code]
 fields:
   Code: { column: code, type: text }
   State: { column: state, type: text, roles: [active], active_values: [ACTIVE] }
-  Office: { column: office, type: text, roles: [advisor_office] }
-  Mail: { column: mail, type: text, roles: [advisor_email] }
+  Group: { column: group, type: text, roles: [owner_group] }
+  Mail: { column: mail, type: text, roles: [owner_email] }
 ";
     let mapping = Mapping::parse(yaml).unwrap();
     let types = BTreeMap::new();
@@ -626,8 +626,8 @@ fields:
         measures: &[],
         tables: &Tables::new(),
         references: &[],
-        silver: Some(path("advisors_silver")),
-        bronze: path("advisors_bronze"),
+        silver: Some(path("owners_silver")),
+        bronze: path("owners_bronze"),
         load: Some("load-3"),
         across: None,
         previous: None,
@@ -644,8 +644,8 @@ fields:
     assert!(!b
         .statements
         .iter()
-        .any(|s| s.id.starts_with("advisor_directory") || s.expects.is_values()));
-    assert!(ids(&b).contains(&"chart_advisor_offices"));
+        .any(|s| s.id.starts_with("owner_directory") || s.expects.is_values()));
+    assert!(ids(&b).contains(&"chart_owner_groups"));
 }
 
 /// Many rules split the rules' counts and the findings into statements of

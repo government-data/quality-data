@@ -4,7 +4,7 @@
 //! the day's cuts would have none until the next cut (a week, on
 //! Confiar's schedules), so its first e-mail went without numbers. This
 //! job writes them again for the cut's current run, over that run's
-//! findings and advisors' score: no lake read, no rule evaluated.
+//! findings and owners' score: no lake read, no rule evaluated.
 
 use quality::bundle::{Bundle, Expect};
 use quality::campaigns::progress;
@@ -97,7 +97,7 @@ mod tests {
         Mapping::parse(
             "dataset: clients\nsource: clients\nkey: [Doc]\nfields:\n  \
              Doc: { column: doc, type: text }\n  \
-             Advisor: { column: advisor, type: text, roles: [dimension, advisor] }\n",
+             Owner: { column: owner, type: text, roles: [dimension, owner] }\n",
         )
         .unwrap()
     }
@@ -110,7 +110,7 @@ mod tests {
             target: 50.0,
             starts_on: "2026-12-07".into(),
             rules: vec!["r1".into()],
-            advisors: Some(vec!["5001".into()]),
+            owners: Some(vec!["5001".into()]),
         }
     }
 

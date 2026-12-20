@@ -229,8 +229,9 @@ pub async fn progress_facts(
         .await
         .map_err(FactsError::Failed)?
         .ok_or(FactsError::Refused("no_mapping"))?;
-    let mapping =
-        Mapping::parse(&snapshot.mapping).map_err(|_| FactsError::Refused("mapping_invalid"))?;
+    // With its link to the owners' dashboard (decision 0112, ruling 10).
+    let mapping = crate::owners_dashboard::mapping_of(&snapshot)
+        .map_err(|_| FactsError::Refused("mapping_invalid"))?;
     let files = snapshot
         .rules
         .iter()
@@ -303,8 +304,9 @@ async fn facts_of(
     dataset: &str,
     cut: NaiveDate,
 ) -> Result<EvaluateFacts, FactsError> {
-    let mapping =
-        Mapping::parse(&snapshot.mapping).map_err(|_| FactsError::Refused("mapping_invalid"))?;
+    // With its link to the owners' dashboard (decision 0112, ruling 10).
+    let mapping = crate::owners_dashboard::mapping_of(&snapshot)
+        .map_err(|_| FactsError::Refused("mapping_invalid"))?;
     let files = snapshot
         .rules
         .iter()

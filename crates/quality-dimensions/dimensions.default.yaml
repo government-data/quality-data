@@ -1,0 +1,122 @@
+# The map form's defaults (quality decision 0111): per quality dimension and
+# class of column, the measure the form proposes and, when `check` is given,
+# the basic validation it proposes with it. An entity overrides any entry in
+# its configuration's `catalog/dimensions.yaml` (same format; an entry there
+# replaces this one, `~` removes it). The form only proposes: what a person
+# accepts is written into the dataset's rules (`catalog/rules/<dataset>/`),
+# and changing this file never rewrites a mapped dataset.
+#
+# Sections: completeness, validity, uniqueness, accuracy, consistency,
+# timeliness (Spanish names are read too: completitud, validez, unicidad,
+# exactitud, consistencia, oportunidad).
+# Targets: a class of column (document, document_type, name, email, mobile,
+# birth_date, updated, date, amount, grouping_code, owner_code, segment,
+# flag, free_text, other) or `key` (the fields of the dataset's key).
+# An entry:
+#   measure   whether the measure cell is proposed (default true)
+#   kind      validity only: document | name | phone | email | date | financial
+#   check     required | format | range | unique: the validation proposed
+#   pattern   format: an installation pattern (email, mobile, document, date,
+#             number, flag; QUALITY_SEMANTIC_PATTERNS)
+#   named     format: a platform format (email, mobile_co, person_name, …)
+#   min, max  range, and a date's validity: a date, a number or `:cut`
+#   severity  blocking | major | minor (bloqueante | mayor | menor)
+#   unless    negatives: not proposed when the field "Allows negatives"
+#   alert     the text a failing record shows (a name under `texts`)
+#   label     the form's description of the validation (a name under `texts`)
+#   default_days  timeliness, on `updated` only
+# `alerts`, by check: the alert a rule gets when it is added by hand in the
+# rules editor, and the one its quick fix proposes when a rule has none
+# (lint QR021); a name under `texts`, written in the rules' language
+# (Spanish). An entity overrides one by check, `~` removes it.
+
+completeness:
+  key:           { check: required, severity: blocking, alert: empty, label: not_empty }
+  document:      { check: required, severity: blocking, alert: empty, label: not_empty }
+  document_type: { check: required, severity: major, alert: empty, label: not_empty }
+  name:          { check: required, severity: major, alert: empty, label: not_empty }
+  email:         {}
+  mobile:        {}
+  birth_date:    { check: required, severity: major, alert: empty, label: not_empty }
+  updated:       {}
+  date:          {}
+  amount:        {}
+  grouping_code: { check: required, severity: minor, alert: empty, label: not_empty }
+  owner_code:    { check: required, severity: minor, alert: empty, label: not_empty }
+  segment:       {}
+  # Every other column is measured too (asked 2026-12-19: a table of
+  # numbers, codes and short texts got no proposal at all).
+  flag:          {}
+  free_text:     {}
+  other:         {}
+
+validity:
+  document:   { kind: document, check: format, pattern: document, severity: major, alert: bad_format, label: format_document }
+  name:       { kind: name, check: format, named: person_name, severity: minor, alert: bad_format, label: format_name }
+  email:      { kind: email, check: format, named: email, severity: major, alert: bad_format, label: format_email }
+  mobile:     { kind: phone, check: format, named: mobile_co, severity: major, alert: bad_format, label: format_mobile }
+  birth_date: { kind: date, min: "1900-01-01", max: ":cut", check: range, severity: major, alert: out_of_range, label: range_birth }
+  date:       { kind: date, min: "1900-01-01", max: ":cut", check: range, severity: major, alert: after_cut, label: range_future }
+  updated:    { measure: false, check: range, max: ":cut", severity: major, alert: after_cut, label: range_future }
+  amount:     { kind: financial, check: range, min: 0, severity: major, unless: negatives, alert: negative, label: range_non_negative }
+
+uniqueness:
+  key: { check: unique, severity: blocking, alert: duplicate, label: no_repeats }
+
+# An income and an expense amount of the dataset, paired (the totals first).
+accuracy:
+  amount: {}
+
+# Never proposed: a sum that must match (A = B + C) stays a hand rule.
+consistency: {}
+
+# The update date is the date; every field whose value expires is measured.
+timeliness:
+  updated: { default_days: 0 }
+
+alerts:
+  required:        empty
+  empty:           must_be_empty
+  placeholder:     filler
+  length:          bad_length
+  format:          bad_format
+  domain:          not_allowed
+  range:           value_out_of_range
+  fresh:           outdated
+  sum:             sum_mismatch
+  unique:          duplicate_value
+  combination:     bad_combination
+  implies:         mismatch
+  differs:         same_as_other
+  expression:      wrong_field
+  domain_resolves: domain_missing
+
+texts:
+  empty:              { es: "Campo vacío", en: "Empty field" }
+  bad_format:         { es: "Formato errado", en: "Wrong format" }
+  after_cut:          { es: "Fecha posterior al corte", en: "Date after the cut" }
+  out_of_range:       { es: "Fecha fuera de rango", en: "Date out of range" }
+  negative:           { es: "Monto negativo", en: "Negative amount" }
+  duplicate:          { es: "Llave duplicada", en: "Duplicate key" }
+  not_empty:          { es: "No vacío", en: "Not empty" }
+  format_document:    { es: "Documento: solo dígitos, 5 a 12", en: "Document: digits only, 5 to 12" }
+  format_email:       { es: "Correo con formato válido", en: "A well-formed e-mail" }
+  format_mobile:      { es: "Celular de 10 dígitos que empieza por 3", en: "10-digit mobile starting with 3" }
+  format_name:        { es: "Nombre: solo letras, espacios y . ' -", en: "Name: letters, spaces and . ' - only" }
+  range_future:       { es: "Fecha no posterior al corte", en: "Date not after the cut" }
+  range_birth:        { es: "Entre 1900-01-01 y el corte", en: "Between 1900-01-01 and the cut" }
+  range_non_negative: { es: "Monto no negativo", en: "Non-negative amount" }
+  no_repeats:         { es: "Sin repetidos", en: "No repeats" }
+  must_be_empty:      { es: "Campo que debe ir vacío", en: "Field that must be empty" }
+  filler:             { es: "Valor de relleno", en: "Filler value" }
+  bad_length:         { es: "Longitud errada", en: "Wrong length" }
+  not_allowed:        { es: "Valor no permitido", en: "Value not allowed" }
+  value_out_of_range: { es: "Valor fuera de rango", en: "Value out of range" }
+  outdated:           { es: "Dato desactualizado", en: "Out-of-date value" }
+  sum_mismatch:       { es: "La suma no coincide", en: "The sum does not match" }
+  duplicate_value:    { es: "Valor duplicado", en: "Duplicate value" }
+  bad_combination:    { es: "Combinación no válida", en: "Invalid combination" }
+  mismatch:           { es: "No coincide con otro campo", en: "Does not match another field" }
+  same_as_other:      { es: "Igual a otro campo", en: "Same as another field" }
+  wrong_field:        { es: "Campo errado", en: "Wrong field" }
+  domain_missing:     { es: "El dominio del correo no existe", en: "The e-mail's domain does not exist" }

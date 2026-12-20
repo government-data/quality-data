@@ -15,20 +15,40 @@ pub fn profile_column(i: usize, what: &str) -> String {
     format!("c{i}_{what}")
 }
 
+/// How many bytes of a binary value a page shows, as hexadecimal.
+const BINARY_SHOWN: u32 = 16;
+
+/// A binary column (`varbinary`) as a page shows it: Trino casts no bytes
+/// to text, so `0x` and the hexadecimal of its first [`BINARY_SHOWN`]
+/// bytes, then `… (N bytes)` when it is longer; `NULL` kept.
+fn binary_text(c: &str) -> String {
+    format!(
+        "CASE WHEN length({c}) <= {BINARY_SHOWN} THEN concat('0x', to_hex({c})) \
+         ELSE concat('0x', to_hex(substr({c}, 1, {BINARY_SHOWN})), '… (', \
+         CAST(length({c}) AS varchar), ' bytes)') END"
+    )
+}
+
 /// A page of a source table's records as text, `limit` rows from `offset`,
 /// in `order` (descending if asked) when one is given: each column cast to
-/// `varchar` under its own name, `NULL` kept.
+/// `varchar` under its own name, `NULL` kept; a column of `binary` (bytes:
+/// a `rowversion`, a `geography`) shown as hexadecimal.
 pub fn source_page(
     table: &TablePath,
     columns: &[String],
+    binary: &[String],
     order: Option<(&str, bool)>,
     offset: u64,
     limit: u64,
 ) -> Result<Statement, Error> {
     let mut select = Vec::with_capacity(columns.len());
-    for c in columns {
-        let c = quoted(c)?;
-        select.push(format!("CAST({c} AS varchar) AS {c}"));
+    for name in columns {
+        let c = quoted(name)?;
+        if binary.contains(name) {
+            select.push(format!("{} AS {c}", binary_text(&c)));
+        } else {
+            select.push(format!("CAST({c} AS varchar) AS {c}"));
+        }
     }
     let order = match order {
         Some((column, descending)) => format!(
@@ -50,13 +70,16 @@ pub fn source_page(
 /// A map's profile of a source table (decision 0038; decision 0090, ruling
 /// 79): over its first `sample` rows, one row of counts: `sampled`, then for
 /// each column, in order, [`PROFILE_PER_COLUMN`] and how many values fully
-/// match each of `patterns` (named `pattern_<i>`). Empty as decision 0033
-/// says: `NULL`, or only spaces including U+00A0. Counts only.
+/// match each of `patterns` (named `pattern_<i>`), then, with `keys` (the
+/// owners' directory keys, decision 0112), how many values are one of them
+/// (`owner_keys`; the keys written once, in a one-row `k`). Empty as
+/// decision 0033 says: `NULL`, or only spaces including U+00A0. Counts only.
 pub fn source_profile(
     table: &TablePath,
     columns: &[String],
     sample: u64,
     patterns: &[&str],
+    keys: &[String],
 ) -> Result<Statement, Error> {
     let mut parts = vec!["count(*) AS \"sampled\"".to_owned()];
     for (i, column) in columns.iter().enumerate() {
@@ -87,10 +110,28 @@ pub fn source_profile(
                 name(&format!("pattern_{p}"))?
             ));
         }
+        if !keys.is_empty() {
+            parts.push(format!(
+                "count(*) FILTER (WHERE contains(k.keys, {v})) AS {}",
+                name("owner_keys")?
+            ));
+        }
     }
+    let (with_keys, from) = if keys.is_empty() {
+        (String::new(), "s")
+    } else {
+        let list = keys
+            .iter()
+            .map(|k| quote_text(k))
+            .collect::<Result<Vec<_>, _>>()?;
+        (
+            format!(", k AS (SELECT ARRAY[{}] AS keys)", list.join(", ")),
+            "s CROSS JOIN k",
+        )
+    };
     Ok(Statement {
         sql: format!(
-            "WITH s AS (SELECT * FROM {} LIMIT {sample}) SELECT {} FROM s",
+            "WITH s AS (SELECT * FROM {} LIMIT {sample}){with_keys} SELECT {} FROM {from}",
             table.sql()?,
             parts.join(", ")
         ),
@@ -146,25 +187,40 @@ mod tests {
     #[test]
     fn a_page_reads_every_column_as_text_with_a_hard_limit() {
         let cols = ["loan_id".to_string(), "Amount".to_string()];
-        let s = source_page(&table(), &cols, Some(("loan_id", true)), 2000, 1001).unwrap();
+        let s = source_page(&table(), &cols, &[], Some(("loan_id", true)), 2000, 1001).unwrap();
         assert_eq!(
             s.sql,
             "SELECT CAST(\"loan_id\" AS varchar) AS \"loan_id\", CAST(\"Amount\" AS varchar) AS \"Amount\" \
              FROM \"src_core\".\"public\".\"loans\" ORDER BY \"loan_id\" DESC OFFSET 2000 LIMIT 1001"
         );
-        let plain = source_page(&table(), &cols[..1], None, 0, 1001).unwrap();
+        let plain = source_page(&table(), &cols[..1], &[], None, 0, 1001).unwrap();
         assert!(plain.sql.ends_with("\"loans\" OFFSET 0 LIMIT 1001"));
-        let odd = source_page(&table(), &["a\"b".into()], None, 0, 1).unwrap();
+        let odd = source_page(&table(), &["a\"b".into()], &[], None, 0, 1).unwrap();
         assert!(odd
             .sql
             .starts_with("SELECT CAST(\"a\"\"b\" AS varchar) AS \"a\"\"b\" FROM"));
-        assert!(source_page(&table(), &["a\u{0}".into()], None, 0, 1).is_err());
+        assert!(source_page(&table(), &["a\u{0}".into()], &[], None, 0, 1).is_err());
+    }
+
+    #[test]
+    fn a_binary_column_is_shown_as_hexadecimal_not_cast_to_text() {
+        let cols = ["id".to_string(), "rv".to_string()];
+        let s = source_page(&table(), &cols, &cols[1..], None, 0, 11).unwrap();
+        assert!(s
+            .sql
+            .starts_with("SELECT CAST(\"id\" AS varchar) AS \"id\", CASE "));
+        assert!(!s.sql.contains("CAST(\"rv\" AS varchar)"));
+        assert!(s.sql.contains(
+            "CASE WHEN length(\"rv\") <= 16 THEN concat('0x', to_hex(\"rv\")) \
+             ELSE concat('0x', to_hex(substr(\"rv\", 1, 16)), '… (', \
+             CAST(length(\"rv\") AS varchar), ' bytes)') END AS \"rv\" FROM"
+        ));
     }
 
     #[test]
     fn a_profile_counts_each_column_of_a_sample() {
         let cols = ["email".to_string()];
-        let s = source_profile(&table(), &cols, 40, &[r"\d{5,12}"]).unwrap();
+        let s = source_profile(&table(), &cols, 40, &[r"\d{5,12}"], &[]).unwrap();
         assert!(s.sql.starts_with(
             "WITH s AS (SELECT * FROM \"src_core\".\"public\".\"loans\" LIMIT 40) SELECT count(*) AS \"sampled\", "
         ));
@@ -176,10 +232,25 @@ mod tests {
         ));
         assert!(s.sql.contains("AS \"c0_max_length\", count(*)"));
         assert!(s.sql.ends_with("AS \"c0_pattern_0\" FROM s"));
-        assert!(source_profile(&table(), &cols, 1, &["a'b"])
+        assert!(source_profile(&table(), &cols, 1, &["a'b"], &[])
             .unwrap()
             .sql
             .contains("'^(?:a''b)$'"));
+    }
+
+    #[test]
+    fn a_profile_counts_the_owners_keys_written_once() {
+        let cols = ["code".to_string(), "name".to_string()];
+        let keys = ["990001".to_string(), "99'2".to_string()];
+        let s = source_profile(&table(), &cols, 40, &[], &keys).unwrap();
+        assert!(s
+            .sql
+            .contains("LIMIT 40), k AS (SELECT ARRAY['990001', '99''2'] AS keys) SELECT"));
+        assert!(s.sql.contains(
+            "count(*) FILTER (WHERE contains(k.keys, CAST(\"code\" AS varchar))) AS \"c0_owner_keys\""
+        ));
+        assert!(s.sql.contains("AS \"c1_owner_keys\" FROM s CROSS JOIN k"));
+        assert_eq!(s.sql.matches("990001").count(), 1);
     }
 
     #[test]

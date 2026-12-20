@@ -125,6 +125,7 @@ fn submission(version: &str, sha: char) -> Submission {
         dry_run: false,
         sources: Vec::new(),
         extras: Default::default(),
+        documents: Vec::new(),
         datasets: vec![DatasetIn {
             dataset: "loans".into(),
             mapping: LOANS.into(),
@@ -185,6 +186,7 @@ impl Fixture {
             .map(|(d, f)| Conflict {
                 dataset: d.to_string(),
                 file: f.to_string(),
+                exported: false,
             })
             .collect();
         let a = flow::receive(

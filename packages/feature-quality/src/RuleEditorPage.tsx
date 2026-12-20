@@ -8,19 +8,41 @@ import { createTidy } from "./tidy";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { BranchMark } from "./ColumnHistory";
-import { ruled } from "./explorerCache";
+import { draftsChanged, ruled } from "./explorerCache";
+import { openEditor } from "./mapForm/host";
 import { DraftPicker, FileTabs } from "./FileTabs";
 import { emptyFile, fieldFile, withNewRule } from "./newRule";
 import { keyOf, openFiles, type OpenFile } from "./openFiles";
+import { FROM_MAP } from "./mapForm/fieldRules";
+import { PropertiesButton } from "./PropertiesButton";
 import { SaveBar } from "./SaveBar";
 import { Workspace } from "./Workspace";
 
-/** The page's title: back to the rules, the dataset and file, whose they are. */
-const Title: Component<{ dataset: string; file: string; draft?: string }> = (props) => (
+/**
+ * The page's title: back to the rules, or to the map form it was opened
+ * from (`?from=map`, decision 0111: it is read again, with its counts and
+ * "Cambios por exportar"); the dataset and file, whose they are.
+ */
+const Title: Component<{ dataset: string; file: string; draft?: string; fromMap?: boolean }> = (
+  props,
+) => (
   <div>
     <A class="qd-link" href={`/quality/rules?dataset=${encodeURIComponent(props.dataset)}`}>
       ← {t("quality:editor.back")}
     </A>
+    <Show when={props.fromMap}>
+      {" · "}
+      <button
+        type="button"
+        class="fk-btn fk-btn--small"
+        onClick={() => {
+          draftsChanged();
+          openEditor(props.dataset);
+        }}
+      >
+        ← {t("quality:editor.backToMap", { dataset: props.dataset })}
+      </button>
+    </Show>
     <h1>
       {props.dataset} <span class="qd-mono qd-hint">{props.file}</span>
     </h1>
@@ -54,6 +76,7 @@ const EditorHead: Component<{
   dataset: string;
   file: string;
   draft?: string;
+  fromMap?: boolean;
   onPick: (draft: string | undefined) => void;
   changed: boolean;
   onRestore: () => void;
@@ -70,7 +93,7 @@ const EditorHead: Component<{
   onRefused: Parameters<typeof SaveBar>[0]["onRefused"];
 }> = (props) => (
   <header class="qd-head">
-    <Title dataset={props.dataset} file={props.file} draft={props.draft} />
+    <Title dataset={props.dataset} file={props.file} draft={props.draft} fromMap={props.fromMap} />
     <div class="qd-actions">
       <DraftPicker
         dataset={props.dataset}
@@ -95,6 +118,7 @@ const EditorHead: Component<{
         />
       </Show>
       <BranchMark dataset={props.dataset} file={props.file} label={props.file} local />
+      <PropertiesButton dataset={props.dataset} />
     </div>
   </header>
 );
@@ -123,6 +147,28 @@ const FileNotice: Component<{ files?: RulesFile[]; file: string; saved?: string 
   </Show>
 );
 
+/** The editor's query: the rule to open, the draft, a field to add a rule for, whence. */
+type EditorSearch = {
+  rule?: string;
+  draft?: string;
+  add?: string;
+  from?: string;
+};
+
+/**
+ * The alert proposed by check (lint `QR021`), none if it cannot be read: a
+ * rule added for a field (`?add=`) waits for it, to be written with its own.
+ */
+function proposedAlerts() {
+  const [alerts] = createResource(() =>
+    rulesApi.alerts().then(
+      (a) => a.checks,
+      () => ({}) as Record<string, string>,
+    ),
+  );
+  return alerts;
+}
+
 /**
  * _+_ in the tree (`?add=`): once the file is loaded, a rule for the field
  * at the end of it as it is, the editor at its line, unsaved.
@@ -130,11 +176,12 @@ const FileNotice: Component<{ files?: RulesFile[]; file: string; saved?: string 
 function addWhenAsked(
   field: () => string | undefined,
   saved: () => string | undefined,
-  add: (field: string, yaml: string) => void,
+  alerts: ReturnType<typeof proposedAlerts>,
+  add: (field: string, yaml: string, alert?: string) => void,
 ) {
   createEffect(
-    on([field, saved], ([f, yaml]) => {
-      if (f && yaml !== undefined) add(f, yaml);
+    on([field, saved, () => alerts.state], ([f, yaml, state]) => {
+      if (f && yaml !== undefined && state === "ready") add(f, yaml, alerts.latest?.required);
     }),
   );
 }
@@ -171,7 +218,7 @@ function afterSaving(
  */
 export const RuleEditorPage: Component = () => {
   const params = useParams<{ dataset: string; file: string }>();
-  const [search, setSearch] = useSearchParams<{ rule?: string; draft?: string; add?: string }>();
+  const [search, setSearch] = useSearchParams<EditorSearch>();
   const [source, { refetch }] = createResource(
     // Asked again when a version is restored from its history (0051).
     () => ({ dataset: params.dataset, draft: search.draft, n: ruled() }),
@@ -179,6 +226,7 @@ export const RuleEditorPage: Component = () => {
   );
   const [who] = createResource(me);
   const [schema] = createResource(rulesApi.schema);
+  const alerts = proposedAlerts();
   const saved = () => textOf(source(), params.dataset, params.file);
   const [text, setText] = createSignal<string>();
   // What the editor must show; set again on restore, even if equal.
@@ -214,14 +262,15 @@ export const RuleEditorPage: Component = () => {
     checker.typed(yaml);
   };
 
+  const show = (yaml: string) => (setShown(yaml), typed(yaml));
   addWhenAsked(
     () => search.add,
     saved,
-    (field, yaml) => {
-      const added = withNewRule(text() ?? yaml, field);
+    alerts,
+    (field, yaml, alert) => {
+      const added = withNewRule(text() ?? yaml, field, alert);
       setSearch({ add: undefined }, { replace: true });
-      setShown(added.yaml);
-      typed(added.yaml);
+      show(added.yaml);
       setLine(added.line);
     },
   );
@@ -246,6 +295,7 @@ export const RuleEditorPage: Component = () => {
         dataset={params.dataset}
         file={params.file}
         draft={search.draft}
+        fromMap={search.from === FROM_MAP}
         onPick={(draft) => setSearch({ draft, rule: undefined })}
         changed={changed()}
         onRestore={restore}
@@ -270,7 +320,9 @@ export const RuleEditorPage: Component = () => {
           schema={schema()}
           checker={checker}
           tidy={tidy}
+          alerts={alerts.latest}
           onChange={typed}
+          onReplace={show}
           onGo={setLine}
         />
       </Show>

@@ -34,7 +34,17 @@ pub const ON_DEMAND: &[&str] = &[
     crate::sla_api::JOB_KIND,
     // A campaign's numbers at a cut already evaluated (decision 0098).
     crate::campaigns::progress::JOB_KIND,
+    // A dataset's own dashboard row in gold (decision 0111, point 5).
+    crate::map_form::dashboard::JOB_KIND,
+    // A dataset deleted for good: its gold rows removed (decision 0113).
+    crate::dataset_delete::RETRACT,
 ];
+
+/// The on-demand kinds handed over one per dataset at a time: a job waits
+/// while another of its kind and dataset was handed over within the hour
+/// and is not done or failed (two runs replacing one row of gold at once
+/// may leave the older value).
+pub const ONE_PER_DATASET: &[&str] = &[crate::map_form::dashboard::JOB_KIND];
 
 /// The most jobs handed over in one round.
 const ROUND: i64 = 50;
@@ -82,19 +92,33 @@ pub async fn hand_over(
 
 async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Error> {
     let kinds: Vec<String> = ON_DEMAND.iter().map(|k| (*k).to_owned()).collect();
+    let serial: Vec<String> = ONE_PER_DATASET.iter().map(|k| (*k).to_owned()).collect();
     let jobs: Vec<(Uuid, String, Option<String>, Value)> = sqlx::query_as(
         "SELECT j.id, j.kind, j.dataset, j.parameters FROM quality.jobs j
           WHERE j.kind = ANY($1) AND j.state = 'queued'
             AND j.created_at > now() - interval '1 hour'
             AND NOT EXISTS (SELECT 1 FROM quality.chain_starts c WHERE c.job = j.id)
+            AND NOT (j.kind = ANY($3) AND EXISTS (
+                SELECT 1 FROM quality.jobs o JOIN quality.chain_starts c ON c.job = o.id
+                 WHERE o.kind = j.kind AND o.dataset = j.dataset AND o.id <> j.id
+                   AND o.state IN ('queued', 'running')
+                   AND o.created_at > now() - interval '1 hour'))
           ORDER BY j.created_at LIMIT $2",
     )
     .bind(&kinds)
     .bind(ROUND)
+    .bind(&serial)
     .fetch_all(pool)
     .await?;
     let mut started = 0;
+    // One per dataset in this round too: the oldest goes first.
+    let mut handed: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
     for (id, kind, dataset, parameters) in jobs {
+        if let (true, Some(d)) = (ONE_PER_DATASET.contains(&kind.as_str()), dataset.as_ref()) {
+            if !handed.insert((kind.clone(), d.clone())) {
+                continue;
+            }
+        }
         let mut steps = Vec::with_capacity(2);
         if let Some(setup) = catalog_first(pool, &kind, &parameters).await? {
             steps.push(setup);
@@ -270,6 +294,36 @@ async fn keep(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A kind the queue allows is handed over as a chain of its own, or
+    /// is one of those listed here, which start otherwise: a new kind
+    /// left out of both (as `dataset_dashboard` once was) would stay
+    /// queued for ever.
+    #[test]
+    fn every_kind_the_queue_allows_is_on_demand_or_starts_otherwise() {
+        // A cut's steps (its chain is keyed by its extraction), the
+        // schedules' maintenance, and the lake's listing, which the
+        // runner takes from the queue.
+        const OTHERWISE: &[&str] = &["extract", "evaluate", "maintain", "lake_tables"];
+        for kind in crate::queue_ready::KINDS {
+            assert!(
+                ON_DEMAND.contains(&kind) ^ OTHERWISE.contains(&kind),
+                "{kind}: on demand, or started otherwise (not both)"
+            );
+        }
+        for kind in ON_DEMAND.iter().chain(ONE_PER_DATASET) {
+            assert!(
+                crate::queue_ready::KINDS.contains(kind),
+                "{kind}: the queue allows it"
+            );
+        }
+        for kind in ONE_PER_DATASET {
+            assert!(
+                ON_DEMAND.contains(kind),
+                "{kind}: one per dataset, so on demand"
+            );
+        }
+    }
 
     #[test]
     fn a_step_carries_what_the_bundle_is_asked_with_only() {

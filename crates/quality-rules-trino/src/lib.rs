@@ -7,7 +7,6 @@
 //! ruling 52), so every statement is complete with nothing bound.
 
 mod active;
-mod advisor_directory;
 mod changes;
 mod distribution;
 mod domains;
@@ -16,8 +15,6 @@ mod field_quality;
 mod findings;
 mod fingerprint;
 mod gold;
-mod gold_advisor_records;
-mod gold_advisors;
 mod gold_campaigns;
 mod gold_chart_tables;
 mod gold_charts;
@@ -25,8 +22,11 @@ mod gold_charts_domains;
 mod gold_charts_entities;
 mod gold_charts_groups;
 mod gold_charts_rules;
+mod gold_dashboards;
 mod gold_distribution;
 mod gold_findings;
+mod gold_owner_records;
+mod gold_owners;
 mod gold_requeue;
 mod gold_scratch;
 mod gold_secrets;
@@ -39,6 +39,7 @@ mod job_counts;
 mod loads;
 mod maintain;
 mod measures;
+mod owner_directory;
 mod profile;
 mod read;
 mod retract;
@@ -48,9 +49,6 @@ mod scratch;
 mod values;
 
 pub use active::active_records;
-pub use advisor_directory::{
-    advisor_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES,
-};
 pub use changes::{
     advance_slot, counter_version, extract_changes, extract_counted, pg_fingerprints, slot_name,
     source_version, ChangeLog, Changes, Counted, Counter, SourceColumn, SOURCE_VERSION_COLUMNS,
@@ -70,11 +68,6 @@ pub use findings::{
 };
 pub use fingerprint::{source_fingerprints, FINGERPRINT_COLUMNS};
 pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
-pub use gold_advisor_records::{advisor_records, earlier_records, ADVISOR_RECORDS};
-pub use gold_advisors::{
-    advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,
-    AdvisorFindings,
-};
 pub use gold_campaigns::{
     campaign_progress, campaign_progress_read, campaign_rows, delete_campaign, CampaignScope,
 };
@@ -93,8 +86,16 @@ pub use gold_charts_groups::{
 pub use gold_charts_rules::{
     conformity_by_rule, failures_by_dimension, failures_by_field, lowest_icd, trend_by_cut,
 };
+pub use gold_dashboards::{
+    dataset_dashboard_rows, delete_dataset_dashboard, insert_dataset_dashboard, DATASET_DASHBOARDS,
+};
 pub use gold_distribution::{outlier_rows, percentile_guard, percentile_row};
 pub use gold_findings::{previous_findings, run_findings, GoldFindings};
+pub use gold_owner_records::{earlier_records, owner_records, OWNER_RECORDS};
+pub use gold_owners::{
+    owner_field, owner_fields, owner_groups, owner_labels, owner_score, owner_timeline,
+    OwnerFindings,
+};
 pub use gold_requeue::{delete_superseded_queues, requeue, superseded_queues};
 pub use gold_scratch::{entity_icd, group_metrics};
 pub use gold_secrets::findings_key_insert;
@@ -115,6 +116,7 @@ pub use maintain::{
     MAINT_CATALOG, OPTIMIZE_COLUMNS,
 };
 pub use measures::{dimension_values, MEASURES_PER_STATEMENT, REPEATS_PER_STATEMENT};
+pub use owner_directory::{owner_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES};
 pub use profile::{
     bronze_profile, field_profile, recency, shape_of, RECENCY_BANDS, RECENCY_DAYS, SHAPE_LEN,
 };

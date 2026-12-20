@@ -48,6 +48,10 @@ pub struct Submission {
     /// The campaigns and schedules it carries (quality-sdk decision 0025).
     #[serde(flatten)]
     pub extras: Extras,
+    /// The map form's documents (`catalog/dimensions.yaml`,
+    /// `catalog/governed.yaml`, decision 0111).
+    #[serde(default)]
+    pub documents: Vec<crate::form_documents::DocumentIn>,
 }
 
 /// A file changed both here and by the release since the last one.
@@ -56,6 +60,12 @@ pub struct Conflict {
     pub dataset: String,
     /// `mapping`, or the rules file's name.
     pub file: String,
+    /// The release brings the file as before an edit made here, and `main`
+    /// holds that edit as it was exported (decision 0111, point 6):
+    /// "exportado, aún no incorporado en la configuración". The draft keeps
+    /// the installation's file already; approving does not wait for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exported: bool,
 }
 
 /// A release as the store keeps it.
@@ -147,6 +157,9 @@ pub fn check_shape(s: &Submission, version: &str) -> Result<(), Refusal> {
         }
         declare(src).map_err(|why| Refusal { reason: why })?;
     }
+    if let Some(why) = crate::form_documents::check(&s.documents) {
+        return refuse(why);
+    }
     Ok(())
 }
 
@@ -198,6 +211,62 @@ pub fn check_compiles(s: &Submission, on_main: &[DatasetMapping]) -> Result<(), 
         let files = d.rules.iter().map(|r| (r.file.as_str(), r.yaml.as_str()));
         compile_rules(&schema, files, Some(&others))
             .map_err(|e| refuse(d.dataset.clone(), &format!("uncompiled: {}", e.describe())))?;
+        let renamed = crate::mapping::renamed_roles(&d.mapping);
+        if !renamed.is_empty() {
+            tracing::warn!(
+                dataset = d.dataset,
+                roles = renamed.join(","),
+                "role_renamed: the mapping says the advisors' roles, read as the owners' (decision 0112)"
+            );
+        }
+        if let Some(field) = mapping.owner_role() {
+            tracing::warn!(
+                dataset = d.dataset,
+                field,
+                "owner_role_is_parameter: the mapping's `owner` role is read as the table's \
+                 owners_dashboard in its global rules (decision 0112, ruling 10)"
+            );
+        }
+    }
+    owners_directory(&all, s).map_err(|(d, reason)| refuse(d, reason))
+}
+
+/// One owners' directory among `all` (decision 0112, ruling 5), and each
+/// table's link to the owners' dashboard (ruling 10: the release's global
+/// rules, or a mapping's old `owner` role) only where there is one, to it
+/// by its key: the file at fault and why (`owners_directory_twice`,
+/// `owner_without_directory`, `owners_dashboard_not_directory`,
+/// `owners_dashboard_key`, `owners_dashboard_self`,
+/// `owner_role_and_dashboard`).
+fn owners_directory(all: &[DatasetMapping], s: &Submission) -> Result<(), (String, &'static str)> {
+    use crate::owners_dashboard as link;
+    let parsed: Vec<(String, Mapping)> = all
+        .iter()
+        .filter_map(|m| Mapping::parse(&m.yaml).ok().map(|p| (m.dataset.clone(), p)))
+        .collect();
+    let mut directories = parsed.iter().filter(|(_, m)| m.is_owners_directory());
+    directories.next();
+    if let Some((d, _)) = directories.next() {
+        return Err((format!("{d}/mapping"), "owners_directory_twice"));
+    }
+    let dir = link::directory(parsed.iter().map(|(d, m)| (d.as_str(), m)));
+    let dir = dir.as_ref().map(|(d, k)| (d.as_str(), k.as_str()));
+    for (dataset, mapping) in &parsed {
+        let globals = s
+            .datasets
+            .iter()
+            .find(|d| d.dataset == *dataset)
+            .and_then(|d| {
+                link::global_rules(d.rules.iter().map(|r| (r.file.as_str(), r.yaml.as_str())))
+            });
+        if let Some(reason) = link::problems(dataset, mapping, globals, dir).first() {
+            let file = if globals.and_then(link::declared).is_some() {
+                quality_rules::model::GLOBAL_FILE
+            } else {
+                "mapping"
+            };
+            return Err((format!("{dataset}/{file}"), reason));
+        }
     }
     Ok(())
 }
@@ -220,6 +289,7 @@ pub fn sources(s: &Submission) -> Vec<String> {
 }
 
 mod declared;
+mod exported;
 pub mod extras;
 pub mod flow;
 mod store;

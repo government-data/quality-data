@@ -1,17 +1,17 @@
-//! A `directory` job's bundle (decision 0098, ruling 8): the advisors'
-//! directory read for the core by a step of its own, before the advisors'
+//! A `directory` job's bundle (decision 0098, ruling 8): the owners'
+//! directory read for the core by a step of its own, before the owners'
 //! dataset's evaluate. The cut pinned as the report user (as every job
 //! pins it), then each page of the directory (each code with its e-mail,
-//! office and state) as a values read run as the job's own user,
+//! group and state) as a values read run as the job's own user,
 //! `job_directory_<dataset>`, whose `SELECT` the engine lets run (0090
 //! rulings 79 to 81 unchanged). Its rows go to the core's values route,
 //! which keeps the directory and links people by e-mail.
 
 use std::collections::BTreeMap;
 
-use quality::advisor_links;
 use quality::bundle::{Bundle, Expect};
 use quality::mapping::{same_name, Mapping};
+use quality::owner_links;
 use quality_rules_trino as trino;
 use quality_rules_trino::{Cut, TablePath};
 
@@ -19,7 +19,7 @@ use crate::evaluate::{pin, source_class};
 use crate::steps::Steps;
 use crate::{CompileError, Job};
 
-/// What a directory job reads: the advisors' dataset's mapping, its layers
+/// What a directory job reads: the owners' dataset's mapping, its layers
 /// and the cut's accepted load.
 #[derive(Debug, Clone)]
 pub struct DirectoryInput<'a> {
@@ -82,14 +82,14 @@ pub fn directory(job: &Job<'_>, input: &DirectoryInput<'_>) -> Result<Bundle, Co
         .map(|(n, t)| ((*n).to_owned(), (*t).to_owned()))
         .collect();
     for page in 0..trino::DIRECTORY_PAGES {
-        let Some(read) = trino::advisor_directory(&relation, input.mapping, page)? else {
+        let Some(read) = trino::owner_directory(&relation, input.mapping, page)? else {
             break;
         };
         let expects = Expect::Values {
             columns: columns.clone(),
             max_rows: trino::DIRECTORY_PAGE,
         };
-        steps.job_read(advisor_links::directory_page(page), read, expects);
+        steps.job_read(owner_links::directory_page(page), read, expects);
     }
     Ok(job.bundle(steps))
 }

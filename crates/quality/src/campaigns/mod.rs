@@ -1,6 +1,6 @@
 //! Campaigns (decision 0098, point 8 and rulings 5 to 7): for a window, a
-//! set of rules over some datasets and some advisors, with a goal and a
-//! schedule of e-mails to each advisor. A campaign is a draft until a
+//! set of rules over some datasets and some owners, with a goal and a
+//! schedule of e-mails to each owner. A campaign is a draft until a
 //! steward approves it; then it selects and notifies, and never changes a
 //! rule or an evaluation.
 //!
@@ -25,12 +25,12 @@ pub use schedule::{Every, Schedule};
 
 /// The longest name, in characters.
 const MAX_NAME: usize = 120;
-/// The longest dataset, rule, field, code or office, in characters.
+/// The longest dataset, rule, field, code or group, in characters.
 const MAX_ITEM: usize = 128;
 /// The most datasets a campaign covers.
 const MAX_DATASETS: usize = 50;
-/// The most advisors a list names.
-const MAX_ADVISORS: usize = 5_000;
+/// The most owners a list names.
+const MAX_OWNERS: usize = 5_000;
 /// The longest window, in days.
 const MAX_DAYS: i64 = 366;
 
@@ -56,16 +56,29 @@ pub enum RuleScope {
     },
 }
 
-/// Which advisors it targets: all, those of one office, or a list of codes.
+/// Which owners it targets: all, those of one group, or a list of codes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum AdvisorScope {
+pub enum OwnerScope {
     All,
-    Office { office: String },
-    List { advisors: Vec<String> },
+    Group { group: String },
+    List { codes: Vec<String> },
 }
 
-/// What a campaign aims at, per advisor: close `target` % of the findings
+impl OwnerScope {
+    /// The scope as the version before decision 0112 stored it, in the
+    /// old `advisors` column the expand keeps writing (its rollback reads
+    /// it): `office` for `group`, the list's `advisors` for its `codes`.
+    pub fn old_shape(&self) -> serde_json::Value {
+        match self {
+            Self::All => serde_json::json!({"kind": "all"}),
+            Self::Group { group } => serde_json::json!({"kind": "office", "office": group}),
+            Self::List { codes } => serde_json::json!({"kind": "list", "advisors": codes}),
+        }
+    }
+}
+
+/// What a campaign aims at, per owner: close `target` % of the findings
 /// open at its start, or reach a score of at least `target`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -93,7 +106,7 @@ impl Goal {
 /// A campaign as it is drafted.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Campaign {
-    /// Its name, as the advisors' e-mails and the dashboards' filter say it.
+    /// Its name, as the owners' e-mails and the dashboards' filter say it.
     pub name: String,
     /// Its name in English, shown instead to whoever reads in English; none:
     /// the name.
@@ -101,7 +114,7 @@ pub struct Campaign {
     pub name_en: Option<String>,
     pub datasets: Vec<String>,
     pub rules: RuleScope,
-    pub advisors: AdvisorScope,
+    pub owners: OwnerScope,
     #[schema(value_type = String, format = Date)]
     pub starts_on: NaiveDate,
     #[schema(value_type = String, format = Date)]
@@ -167,13 +180,13 @@ impl Campaign {
                 RuleScope::Marked { dimensions }
             }
         };
-        let advisors = match self.advisors {
-            AdvisorScope::All => AdvisorScope::All,
-            AdvisorScope::Office { office } => AdvisorScope::Office {
-                office: item(&office).ok_or(Invalid("advisors"))?,
+        let owners = match self.owners {
+            OwnerScope::All => OwnerScope::All,
+            OwnerScope::Group { group } => OwnerScope::Group {
+                group: item(&group).ok_or(Invalid("owners"))?,
             },
-            AdvisorScope::List { advisors } => AdvisorScope::List {
-                advisors: items(&advisors, MAX_ADVISORS, "advisors")?,
+            OwnerScope::List { codes } => OwnerScope::List {
+                codes: items(&codes, MAX_OWNERS, "owners")?,
             },
         };
         let days = (self.ends_on - self.starts_on).num_days();
@@ -190,7 +203,7 @@ impl Campaign {
             name_en,
             datasets,
             rules,
-            advisors,
+            owners,
             goal: self.goal,
             schedule,
             ..self

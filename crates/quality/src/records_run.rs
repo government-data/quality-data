@@ -20,12 +20,16 @@ use crate::source_tables;
 pub const PAGE_READ: &str = "page";
 
 /// A queued page as the compile reads it: its source, what was asked, and
-/// the table's columns in the source's order, from its last listing.
+/// the table's columns in the source's order, from its last listing, and
+/// those of them it gives as bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordsJob {
     pub source: String,
     pub ask: RecordsAsk,
     pub columns: Vec<String>,
+    /// The columns Trino lists as `varbinary` (a `rowversion`, a
+    /// `geography`): no text, so the page shows their bytes as hexadecimal.
+    pub binary: Vec<String>,
 }
 
 fn failed(e: sqlx::Error) -> FactsError {
@@ -64,6 +68,13 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<RecordsJob, FactsError> 
         .find(|t| same_name(schema, &t.schema) && same_name(name, &t.name))
         .ok_or(FactsError::Refused("table_not_listed"))?;
     let columns: Vec<String> = table.columns.iter().map(|c| c.name.clone()).collect();
+    // Bytes (a `rowversion`) are no text: shown as hexadecimal.
+    let binary: Vec<String> = table
+        .columns
+        .iter()
+        .filter(|c| crate::map_run::is_binary(&c.data_type))
+        .map(|c| c.name.clone())
+        .collect();
     if ask
         .order
         .as_ref()
@@ -75,6 +86,7 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<RecordsJob, FactsError> 
         source,
         ask,
         columns,
+        binary,
     })
 }
 

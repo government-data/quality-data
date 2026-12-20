@@ -11,8 +11,8 @@
 use quality_rules_sql::quote_text;
 
 use crate::gold::GOLD;
-use crate::gold_advisors::DEFAULT_SLA_DAYS;
 use crate::gold_charts::{previous_run, this_run, this_run_of};
+use crate::gold_owners::DEFAULT_SLA_DAYS;
 use crate::gold_write::Run;
 use crate::{Error, Statement};
 

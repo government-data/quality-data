@@ -1,0 +1,23 @@
+[package]
+name = "quality-dimensions"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The catalog of dimensions (decision 0111, layer a): per quality dimension
+# and class of column, the measure and the basic validation the map form
+# proposes. Quality ships the defaults (`dimensions.default.yaml`); an
+# entity may override them in its configuration (`catalog/dimensions.yaml`).
+# Pure data: parse, combine, check.
+[dependencies]
+quality-columns.workspace = true
+quality-rules-model.workspace = true
+serde.workspace = true
+serde-saphyr.workspace = true

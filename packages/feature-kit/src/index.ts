@@ -128,19 +128,19 @@ export function isRoleAllowed(userRole: string, allowedRoles?: string[]): boolea
 }
 
 // ---------------------------------------------------------------------------
-// The advisors (decision 0098, ruling 7): their role gives the advisors'
+// The owners (decision 0098, ruling 7): their role gives the owners'
 // dashboard only, no other page of Government Data.
 // ---------------------------------------------------------------------------
 
-/** The actions that read the advisors' dashboard: own, an office's, every advisor. */
-export const ADVISOR_ACTIONS = [
-  "quality:ViewOwnAdvisor",
-  "quality:ViewOfficeAdvisors",
-  "quality:ViewAllAdvisors",
+/** The actions that read the owners' dashboard: own, a group's, every owner. */
+export const OWNER_ACTIONS = [
+  "quality:ViewOwnRecords",
+  "quality:ViewGroupOwners",
+  "quality:ViewAllOwners",
 ];
 
-/** The advisors' dashboard, a page of the BI module on this site. */
-export const ADVISOR_DASHBOARD = "/bi/superset/dashboard/qd-advisor-es/";
+/** The owners' dashboard, a page of the BI module on this site. */
+export const OWNER_DASHBOARD = "/bi/superset/dashboard/qd-owners-es/";
 
 /** What a person may do, as `/access/me` says. */
 export interface Actions {
@@ -149,16 +149,16 @@ export interface Actions {
 }
 
 /**
- * Whether `me` may do nothing but read the advisors' dashboard: not an
- * admin, and every action they hold is an advisors' one. Such a person
+ * Whether `me` may do nothing but read the owners' dashboard: not an
+ * admin, and every action they hold is an owners' one. Such a person
  * starts on that dashboard and gets no other page.
  */
-export function onlyAdvisor(me: Actions | undefined): boolean {
+export function onlyOwner(me: Actions | undefined): boolean {
   return (
     !!me &&
     !me.is_admin &&
     me.actions.length > 0 &&
-    me.actions.every((a) => ADVISOR_ACTIONS.includes(a))
+    me.actions.every((a) => OWNER_ACTIONS.includes(a))
   );
 }
 

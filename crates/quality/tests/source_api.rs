@@ -124,6 +124,8 @@ async fn fixture(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.cut_origins OWNER TO app",
+        "ALTER TABLE quality.map_samples OWNER TO app",
+        "ALTER TABLE quality.map_discards OWNER TO app",
         "GRANT SELECT ON quality.run_summary TO app",
         "GRANT SELECT ON quality.job_bundles, quality.job_reports TO app",
     ] {
@@ -367,11 +369,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
     assert_eq!(
         paths,
         [
-            "/quality/advisor-delegations",
-            "/quality/advisor-delegations/{id}/revoke",
-            "/quality/advisor-offices",
-            "/quality/advisor-people",
-            "/quality/campaign-advisors",
+            "/quality/campaign-owners",
             "/quality/campaigns",
             "/quality/campaigns/{id}",
             "/quality/campaigns/{id}/approval",
@@ -384,12 +382,18 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/datasets/{dataset}",
             "/quality/datasets/{dataset}/cuts",
             "/quality/datasets/{dataset}/cuts/{cut}/cancel",
+            "/quality/datasets/{dataset}/dashboard",
+            "/quality/datasets/{dataset}/deletion",
             "/quality/datasets/{dataset}/drafts",
             "/quality/datasets/{dataset}/fields",
             "/quality/datasets/{dataset}/files/{file}",
             "/quality/datasets/{dataset}/history",
             "/quality/datasets/{dataset}/load",
+            "/quality/datasets/{dataset}/map-form",
+            "/quality/datasets/{dataset}/owners-dashboard",
             "/quality/datasets/{dataset}/queues/slas",
+            "/quality/datasets/{dataset}/relations",
+            "/quality/datasets/{dataset}/restore",
             "/quality/datasets/{dataset}/rules",
             "/quality/datasets/{dataset}/split",
             "/quality/declared-sources",
@@ -404,8 +408,17 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/lake/tables",
             "/quality/lake/tables/{namespace}/{table}",
             "/quality/maps/{job}",
-            "/quality/people/{account}/advisor",
-            "/quality/people/{account}/offices",
+            "/quality/maps/{job}/discard",
+            "/quality/maps/{job}/proposal",
+            "/quality/maps/{job}/publish",
+            "/quality/owner-delegations",
+            "/quality/owner-delegations/{id}/revoke",
+            "/quality/owner-groups",
+            "/quality/owner-people",
+            "/quality/owners",
+            "/quality/people/{account}/groups",
+            "/quality/people/{account}/owner",
+            "/quality/rules/alerts",
             "/quality/rules/check",
             "/quality/rules/schema",
             "/quality/rules/test",
@@ -422,7 +435,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/sources/{name}/records/{job}",
             "/quality/sources/{name}/records/{job}/reveal",
             "/quality/sources/{name}/seed",
-            "/quality/sources/{name}/tables"
+            "/quality/sources/{name}/tables",
         ]
     );
     let schemas = doc.components.expect("its schemas").schemas;
@@ -445,10 +458,7 @@ fn catalog(mappings: Vec<DatasetMapping>) -> Option<Arc<dyn Catalog>> {
 
 #[tokio::test]
 async fn a_steward_deletes_a_source_no_mapping_reads_audited() {
-    let read = vec![
-        mapping("advisors", Some("ledger")),
-        mapping("offices", None),
-    ];
+    let read = vec![mapping("owners", Some("ledger")), mapping("groups", None)];
     let f = fixture(catalog(read)).await;
     let uri = "/quality/sources/core";
     let created = f
@@ -665,6 +675,7 @@ async fn a_map_says_how_far_it_went_then_its_first_cut() {
     let (status, progress) = f.call(true, "GET", &uri, None).await;
     assert_eq!(status, StatusCode::OK, "{progress}");
     assert_eq!(progress["state"], "done");
+    assert_eq!(progress["sampled"], false, "no sample waits");
     assert_eq!(
         (&progress["cut"]["cut"], &progress["cut"]["state"]),
         (&json!("2026-11-04"), &json!("extracting"))
@@ -673,6 +684,119 @@ async fn a_map_says_how_far_it_went_then_its_first_cut() {
     let ghost = format!("/quality/maps/{}", Uuid::new_v4());
     assert_eq!(
         f.call(true, "GET", &ghost, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+/// Runs `sql` on the job `job` (`$1`).
+async fn on_job(pool: &sqlx::PgPool, sql: &str, job: &str) {
+    sqlx::query(sql).bind(job).execute(pool).await.unwrap();
+}
+
+#[tokio::test]
+async fn open_maps_are_listed_until_published_or_discarded_audited() {
+    let f = fixture(catalog(Vec::new())).await;
+    let source = Some(core(Some("synthetic")));
+    f.call(true, "PUT", "/quality/sources/core", source).await;
+    let maps = "/quality/sources/core/maps";
+    let ask = |table: &str, dataset: &str| json!({ "table": table, "dataset": dataset });
+    let (_, out) = f
+        .call(true, "POST", maps, Some(ask("core.public.loans", "loans")))
+        .await;
+    let loans = out["job"].as_str().unwrap().to_string();
+    let (_, out) = f
+        .call(true, "POST", maps, Some(ask("public.cards", "held")))
+        .await;
+    let held = out["job"].as_str().unwrap().to_string();
+    let (status, open) = f.call(true, "GET", maps, None).await;
+    assert_eq!(status, StatusCode::OK, "{open}");
+    assert_eq!(open.as_array().unwrap().len(), 2, "{open}");
+    let loans_row = open
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["job"] == loans.as_str())
+        .unwrap();
+    assert_eq!(
+        (
+            &loans_row["stage"],
+            &loans_row["schema"],
+            &loans_row["name"],
+            &loans_row["manages"]
+        ),
+        (
+            &json!("queued"),
+            &json!("public"),
+            &json!("loans"),
+            &json!(true)
+        )
+    );
+    assert_eq!(
+        loans_row["database"],
+        Value::Null,
+        "the source's own database"
+    );
+
+    // Profiled: its proposal waits; the other failed.
+    let pool = &f._db.pool;
+    on_job(
+        pool,
+        "UPDATE quality.jobs SET state = 'done' WHERE id = $1::uuid",
+        &loans,
+    )
+    .await;
+    on_job(
+        pool,
+        "INSERT INTO quality.map_samples (job, dataset, profile) VALUES ($1::uuid, 'loans', '{}')",
+        &loans,
+    )
+    .await;
+    on_job(
+        pool,
+        "UPDATE quality.jobs SET state = 'failed', error = 'no such table' WHERE id = $1::uuid",
+        &held,
+    )
+    .await;
+    let (_, open) = f.call(true, "GET", maps, None).await;
+    let stage = |job: &str| {
+        open.as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["job"] == job)
+            .map(|m| m["stage"].clone())
+    };
+    assert_eq!(stage(&loans), Some(json!("sampled")));
+    assert_eq!(stage(&held), Some(json!("failed")));
+    assert_eq!(
+        f.call(false, "GET", maps, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Discarded: gone from the list, its sample deleted, audited; once.
+    for job in [&loans, &held] {
+        let uri = format!("/quality/maps/{job}/discard");
+        assert_eq!(
+            f.call(true, "POST", &uri, None).await.0,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            f.call(true, "POST", &uri, None).await.0,
+            StatusCode::CONFLICT
+        );
+    }
+    let (_, open) = f.call(true, "GET", maps, None).await;
+    assert_eq!(open, json!([]));
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM quality.map_samples")
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(kept, 0, "never published");
+    let changes = f.changes();
+    assert!(changes.contains(&("dataset/loans".into(), Change::Deleted)));
+    assert!(changes.contains(&("dataset/held".into(), Change::Deleted)));
+    let ghost = format!("/quality/maps/{}/discard", Uuid::new_v4());
+    assert_eq!(
+        f.call(true, "POST", &ghost, None).await.0,
         StatusCode::NOT_FOUND
     );
 }

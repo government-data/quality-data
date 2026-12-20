@@ -48,7 +48,7 @@ pub(crate) fn index_reads(steps: &mut Steps, run: &Run<'_>) -> Result<(), Compil
 
 /// The run's findings over the scratch rows (`findings`, `findings_2`, …
 /// by consecutive rules), their groups, then the
-/// queues against the previous cut's current run, then the advisors'
+/// queues against the previous cut's current run, then the owners'
 /// charts over them (decision 0098).
 pub(crate) fn findings(
     steps: &mut Steps,
@@ -81,7 +81,7 @@ pub(crate) fn findings(
         before.as_ref().map(trino::GoldFindings::relations),
     )?;
     steps.insert("queue_findings".into(), rows("queue_findings", q)?);
-    crate::evaluate_advisors::advisors(steps, run, input, silver, previous)
+    crate::evaluate_owners::owners(steps, run, input, silver, previous)
 }
 
 /// Each drift variable's percentiles by the one method its distinct count

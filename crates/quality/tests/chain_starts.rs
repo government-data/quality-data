@@ -40,15 +40,15 @@ impl Catalog for Loans {
     }
 }
 
-/// Has `loans`, read from a source, whose rules read `offices`.
+/// Has `loans`, read from a source, whose rules read `groups`.
 struct Referring;
 #[async_trait::async_trait]
 impl Catalog for Referring {
     async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
-        if dataset == "offices" {
+        if dataset == "groups" {
             return Ok(Some(CatalogSnapshot {
                 commit: "c1".into(),
-                mapping: "dataset: offices\nsource: offices\nfields:\n  Code: { column: code, type: text }\n".into(),
+                mapping: "dataset: groups\nsource: groups\nfields:\n  Code: { column: code, type: text }\n".into(),
                 others: Vec::new(),
                 rules: Vec::new(),
             }));
@@ -58,13 +58,13 @@ impl Catalog for Referring {
         };
         s.rules = vec![RulesSource {
             file: "r.yaml".into(),
-            yaml: "dataset: loans\nreferences:\n  o: { dataset: offices, key: Code }\nrules: []\n"
+            yaml: "dataset: loans\nreferences:\n  o: { dataset: groups, key: Code }\nrules: []\n"
                 .into(),
         }];
         s.others = vec![DatasetMapping {
-            dataset: "offices".into(),
+            dataset: "groups".into(),
             yaml:
-                "dataset: offices\nsource: offices\nfields:\n  Code: { column: code, type: text }\n"
+                "dataset: groups\nsource: groups\nfields:\n  Code: { column: code, type: text }\n"
                     .into(),
         }];
         Ok(Some(s))
@@ -294,7 +294,7 @@ async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
     .await
     .unwrap();
     let job = open(&app, "loans", None).await;
-    let offices = open(&app, "offices", None).await;
+    let groups = open(&app, "groups", None).await;
     let chains = Started::default();
     let started = |chains: &Started| {
         chains
@@ -319,12 +319,12 @@ async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
         .await
         .unwrap();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
-    assert_eq!(started(&chains), 0, "offices' cut has no silver yet");
+    assert_eq!(started(&chains), 0, "groups' cut has no silver yet");
 
     let derive = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
-         VALUES ($1, 'derive', 'offices', DATE '2026-10-16', 'd', 'b', 'runner')",
+         VALUES ($1, 'derive', 'groups', DATE '2026-10-16', 'd', 'b', 'runner')",
     )
     .bind(&derive)
     .execute(&app)
@@ -336,15 +336,15 @@ async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
         .await
         .unwrap();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
-    assert_eq!(started(&chains), 1, "offices' silver is there");
-    let _ = offices;
+    assert_eq!(started(&chains), 1, "groups' silver is there");
+    let _ = groups;
 }
 
 #[tokio::test]
 async fn a_cut_that_waited_too_long_starts_anyway() {
     let (_db, app) = app().await;
     let job = open(&app, "loans", None).await;
-    open(&app, "offices", None).await;
+    open(&app, "groups", None).await;
     let chains = Started::default();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
     assert!(chains.0.lock().unwrap().iter().all(|(j, _)| *j != job));
@@ -357,4 +357,77 @@ async fn a_cut_that_waited_too_long_starts_anyway() {
     .unwrap();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
     assert!(chains.0.lock().unwrap().iter().any(|(j, _)| *j == job));
+}
+
+/// A dataset's dashboard switch (decision 0111, point 5) converges: saves
+/// in a row make one job until it reads the mapping, the job reads the
+/// switch when compiled, a save after that read queues another, and the
+/// orchestrator gets one per dataset at a time, the older first.
+#[tokio::test]
+async fn dataset_dashboard_jobs_go_one_per_dataset_and_read_the_mapping_when_compiled() {
+    use quality::map_form::dashboard::{after_evaluate, read_for, sync};
+    let (_db, app) = app().await;
+    let first = sync(&app, "loans").await.unwrap().expect("queued");
+    assert_eq!(
+        sync(&app, "loans").await.unwrap(),
+        None,
+        "one until it reads"
+    );
+
+    let chains = Started::default();
+    assert_eq!(hand_over(&app, &chains, Some(&Loans)).await.unwrap(), 1);
+    // Read when compiled: the mapping has no switch, so on.
+    let read = read_for(&app, &Loans, &first.to_string(), "loans")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(read.shown);
+    assert_eq!(read.title, "Quality · loans");
+
+    // A save after the read: another job, held while the first runs.
+    let second = sync(&app, "loans").await.unwrap().expect("queued again");
+    let other = sync(&app, "cards").await.unwrap().expect("another dataset");
+    assert_eq!(
+        hand_over(&app, &chains, Some(&Loans)).await.unwrap(),
+        1,
+        "only the other dataset's"
+    );
+    assert_eq!(chains.0.lock().unwrap().last().unwrap().0, other);
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(first)
+        .execute(&app)
+        .await
+        .unwrap();
+    assert_eq!(hand_over(&app, &chains, Some(&Loans)).await.unwrap(), 1);
+    assert_eq!(chains.0.lock().unwrap().last().unwrap().0, second);
+
+    // After an evaluation: nothing while the newest job will write the
+    // mapping's value; again once it failed.
+    let count = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM quality.jobs WHERE kind = 'dataset_dashboard' AND dataset = 'loans'",
+        )
+        .fetch_one(&app)
+        .await
+        .unwrap()
+    };
+    after_evaluate(&app, &Loans, "loans").await.unwrap();
+    assert_eq!(count().await, 2, "the newest has not read yet");
+    read_for(&app, &Loans, &second.to_string(), "loans")
+        .await
+        .unwrap();
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(second)
+        .execute(&app)
+        .await
+        .unwrap();
+    after_evaluate(&app, &Loans, "loans").await.unwrap();
+    assert_eq!(count().await, 2, "it wrote what the mapping says");
+    sqlx::query("UPDATE quality.jobs SET state = 'failed' WHERE id = $1")
+        .bind(second)
+        .execute(&app)
+        .await
+        .unwrap();
+    after_evaluate(&app, &Loans, "loans").await.unwrap();
+    assert_eq!(count().await, 3, "it failed: written again");
 }

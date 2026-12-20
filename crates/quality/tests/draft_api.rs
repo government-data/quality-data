@@ -22,7 +22,7 @@ const MAPPING: &str =
 const GOOD: &str = "dataset: loans\nrules:\n  - id: L-01\n    field: Id\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
 /// Lints, but reads a dataset `main` has no mapping for: an evaluate
 /// would refuse it.
-const ELSEWHERE: &str = "dataset: loans\nreferences:\n  offices: { dataset: offices, key: Id }\nrules:\n  - id: L-01\n    field: Id\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
+const ELSEWHERE: &str = "dataset: loans\nreferences:\n  groups: { dataset: groups, key: Id }\nrules:\n  - id: L-01\n    field: Id\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
 const BAD: &str = "dataset: loans\nrules:\n  - id: L-01\n    field: Nope\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
 
 /// Drafts by branch, with their rules file; `stale` ones refuse to merge.

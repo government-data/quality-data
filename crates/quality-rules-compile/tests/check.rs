@@ -44,7 +44,7 @@ placeholders:
 derived:
   age: years_between(FechaNacimiento, :cut)
 references:
-  advisors: { dataset: advisors, key: CodigoAsesor }
+  owners: { dataset: owners, key: CodigoAsesor }
 tables:
   activity_ciiu:
     when: ActividadLaboral
@@ -287,10 +287,10 @@ fn reports_what_keeps_a_rule_from_compiling() {
 
 #[test]
 fn a_domain_can_point_at_a_reference() {
-    let c = one("  - { id: R, field: CodigoAsesor, check: domain, in: { reference: advisors.CodigoAsesor } }\n");
+    let c = one("  - { id: R, field: CodigoAsesor, check: domain, in: { reference: owners.CodigoAsesor } }\n");
     assert_eq!(
         c.fails.to_string(),
-        "NOT (in_reference(CodigoAsesor, 'advisors.CodigoAsesor'))"
+        "NOT (in_reference(CodigoAsesor, 'owners.CodigoAsesor'))"
     );
 }
 

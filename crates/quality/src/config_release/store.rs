@@ -106,6 +106,15 @@ impl ReleaseStore {
         .map(|_| ())
     }
 
+    /// The map form's documents the release `version` carries.
+    pub async fn documents(
+        &self,
+        version: &str,
+        documents: &[crate::form_documents::DocumentIn],
+    ) -> Result<(), sqlx::Error> {
+        crate::form_documents::keep(&self.pool, version, documents).await
+    }
+
     /// The campaigns and schedules the release `version` carries.
     pub async fn extras(&self, version: &str) -> Result<Extras, sqlx::Error> {
         let v: Option<serde_json::Value> = sqlx::query_scalar(
@@ -342,5 +351,88 @@ impl ReleaseStore {
 
     pub async fn source_exists(&self, name: &str) -> Result<bool, sqlx::Error> {
         crate::source_store::exists(&self.pool, name).await
+    }
+    /// The newest release applied (the base "Cambios por exportar" compare
+    /// `main` with, decision 0111 point 6), if any.
+    pub async fn last_applied(&self) -> Result<Option<Record>, sqlx::Error> {
+        let sql = format!(
+            "SELECT {COLUMNS} FROM quality.configuration_releases
+              WHERE state = 'applied' AND upstream_commit IS NOT NULL
+              ORDER BY received_at DESC, version DESC LIMIT 1"
+        );
+        let row = sqlx::query(&sql).fetch_optional(&self.pool).await?;
+        row.as_ref().map(record).transpose()
+    }
+
+    /// An export recorded: its files `{dataset, file, path, sha256}`, never
+    /// their text.
+    pub async fn record_export(
+        &self,
+        id: uuid::Uuid,
+        main_commit: &str,
+        datasets: &[String],
+        files: &serde_json::Value,
+        by: &str,
+    ) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "INSERT INTO quality.config_exports (id, main_commit, datasets, files, by_account)
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(id)
+        .bind(main_commit)
+        .bind(datasets)
+        .bind(files)
+        .bind(by)
+        .execute(&self.pool)
+        .await?;
+        Ok(())
+    }
+
+    /// The sha256 each of `dataset`'s files had when last exported, by its
+    /// repository path (the newest export of each file wins).
+    pub async fn exported(
+        &self,
+        dataset: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>, sqlx::Error> {
+        let rows: Vec<(serde_json::Value,)> = sqlx::query_as(
+            "SELECT files FROM quality.config_exports WHERE $1 = ANY (datasets)
+              ORDER BY created_at DESC",
+        )
+        .bind(dataset)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut out = std::collections::BTreeMap::new();
+        for (files,) in rows {
+            for f in files.as_array().into_iter().flatten() {
+                let (Some(d), Some(path), Some(sha)) = (
+                    f["dataset"].as_str(),
+                    f["path"].as_str(),
+                    f["sha256"].as_str(),
+                ) else {
+                    continue;
+                };
+                if d == dataset {
+                    out.entry(path.to_string())
+                        .or_insert_with(|| sha.to_string());
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// When and by whom `dataset` was last exported.
+    pub async fn last_export(
+        &self,
+        dataset: &str,
+    ) -> Result<Option<(String, Option<String>)>, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),
+                    by_account
+               FROM quality.config_exports WHERE $1 = ANY (datasets)
+              ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(dataset)
+        .fetch_optional(&self.pool)
+        .await
     }
 }

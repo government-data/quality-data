@@ -11,8 +11,9 @@
 //!     catalog (see [`quality_catalog`]).
 
 mod access;
-mod advisors;
 mod background;
+#[cfg(test)]
+mod catalog_dolt_tests;
 mod catalog_wiring;
 mod config;
 mod config_release_wiring;
@@ -24,10 +25,12 @@ mod events_wiring;
 mod grants_wiring;
 mod job_compiler;
 mod lake_wiring;
+mod language;
 mod metrics_port;
 mod metrics_wiring;
 mod modules;
 mod orchestrator_wiring;
+mod owners;
 mod people;
 mod platform_sync;
 mod quality;

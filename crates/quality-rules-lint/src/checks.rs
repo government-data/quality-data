@@ -167,8 +167,9 @@ fn is_constant(e: &Expr) -> bool {
     })
 }
 
-/// What RE2 (DuckDB) and RE2J (Trino) lack: a pattern that uses it fails on
-/// one engine or means something else (decision 0033, point 6).
+/// What Trino's RE2J lacks or reads otherwise than Java (decision 0033,
+/// point 6): a pattern that uses it fails when it runs or means something
+/// else.
 fn regexes(file: &RulesFile, c: &Compiled, out: &mut Vec<Finding>) {
     let tree = [&c.applies, &c.fails];
     for node in tree.iter().flat_map(|e| e.walk()) {
@@ -178,7 +179,7 @@ fn regexes(file: &RulesFile, c: &Compiled, out: &mut Vec<Finding>) {
         } = node
         {
             if let Some(Expr::Literal(Literal::Text(pattern))) = args.get(1) {
-                if let Some(construct) = unsupported_regex(pattern) {
+                if let Some(construct) = crate::re2j::unsupported(pattern) {
                     let at = rule_of(file, &c.id)
                         .and_then(|r| r.pattern.as_ref().map(|p| p.at).or(Some(r.id.at)));
                     out.push(
@@ -188,53 +189,6 @@ fn regexes(file: &RulesFile, c: &Compiled, out: &mut Vec<Finding>) {
             }
         }
     }
-}
-
-fn unsupported_regex(pattern: &str) -> Option<&'static str> {
-    let outside = outside_classes(pattern);
-    let backreference = outside
-        .as_bytes()
-        .windows(2)
-        .any(|w| w[0] == b'\\' && (b'1'..=b'9').contains(&w[1]));
-    if backreference {
-        return Some("\\1");
-    }
-    ["(?=", "(?!", "(?<=", "(?<!", "(?>", "++", "*+", "?+"]
-        .into_iter()
-        .find(|c| outside.contains(c))
-}
-
-/// The pattern without its character classes (`[…]`), where `*+` or `(?=`
-/// are plain characters; escapes are kept as written.
-fn outside_classes(pattern: &str) -> String {
-    let mut out = String::new();
-    let mut chars = pattern.chars().peekable();
-    let mut in_class = false;
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => {
-                let next = chars.next();
-                if !in_class {
-                    out.push(c);
-                    out.extend(next);
-                }
-            }
-            '[' if !in_class => {
-                in_class = true;
-                // A `]` right after `[` or `[^` is a member, not the end.
-                if chars.peek() == Some(&'^') {
-                    chars.next();
-                }
-                if chars.peek() == Some(&']') {
-                    chars.next();
-                }
-            }
-            ']' if in_class => in_class = false,
-            _ if in_class => {}
-            _ => out.push(c),
-        }
-    }
-    out
 }
 
 /// A text pattern on a field mapped as a number reads `1234.0`.

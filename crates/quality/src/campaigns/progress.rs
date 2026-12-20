@@ -1,4 +1,4 @@
-//! Each advisor's numbers in a campaign (decision 0098, point 8), from an
+//! Each owner's numbers in a campaign (decision 0098, point 8), from an
 //! evaluate's read-back of its `chart_campaign_progress` rows (as the
 //! report user, like the index's rows: aggregates only) into
 //! `quality.campaign_progress`, the dataset's latest cut per campaign.
@@ -92,7 +92,7 @@ pub const PROGRESS_READ: &str = "campaign_progress";
 /// Its columns, as `(name, Trino type)`.
 pub const PROGRESS_COLUMNS: [(&str, &str); 8] = [
     ("campaign", "varchar"),
-    ("advisor", "varchar"),
+    ("owner", "varchar"),
     ("clients", "bigint"),
     ("icd", "double"),
     ("open_at_start", "bigint"),
@@ -101,20 +101,20 @@ pub const PROGRESS_COLUMNS: [(&str, &str); 8] = [
     ("overdue", "bigint"),
 ];
 
-/// The most rows one evaluate reads back: campaigns × advisors.
+/// The most rows one evaluate reads back: campaigns × owners.
 pub const MAX_PROGRESS_ROWS: u64 = 100_000;
 
-/// One row: campaign, advisor, then six numbers (the ICD may be absent).
+/// One row: campaign, owner, then six numbers (the ICD may be absent).
 type Row = (Uuid, String, i64, Option<f64>, i64, i64, i64, i64);
 
 fn row(v: &[Value]) -> Option<Row> {
-    let [campaign, advisor, clients, icd, start, closed, open, overdue] = v else {
+    let [campaign, owner, clients, icd, start, closed, open, overdue] = v else {
         return None;
     };
     let n = |v: &Value| v.as_i64().unwrap_or(0).max(0);
     Some((
         Uuid::parse_str(campaign.as_str()?).ok()?,
-        advisor.as_str()?.to_string(),
+        owner.as_str()?.to_string(),
         n(clients),
         icd.as_f64(),
         n(start),
@@ -150,17 +150,17 @@ pub async fn take(
         .await?;
     }
     let mut kept = 0;
-    for (campaign, advisor, clients, icd, start, closed, open, overdue) in &parsed {
+    for (campaign, owner, clients, icd, start, closed, open, overdue) in &parsed {
         kept += sqlx::query(
-            "INSERT INTO quality.campaign_progress (campaign, dataset, advisor, cut, run, \
+            "INSERT INTO quality.campaign_progress (campaign, dataset, owner, advisor, cut, run, \
              clients, icd, open_at_start, closed, open, overdue) \
-             SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11 \
+             SELECT $1, $2, $3, $3, $4, $5, $6, $7, $8, $9, $10, $11 \
              WHERE EXISTS (SELECT 1 FROM quality.campaigns WHERE id = $1) \
-             ON CONFLICT (campaign, dataset, advisor) DO NOTHING",
+             ON CONFLICT (campaign, dataset, owner) DO NOTHING",
         )
         .bind(campaign)
         .bind(dataset)
-        .bind(advisor)
+        .bind(owner)
         .bind(cut)
         .bind(run)
         .bind(clients)
@@ -182,7 +182,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn a_row_is_a_campaign_an_advisor_and_its_numbers() {
+    fn a_row_is_a_campaign_an_owner_and_its_numbers() {
         let ok = [
             json!("6f1c1b0e-6a7e-4d1e-9a1a-0c0b5b0f2a11"),
             json!("5001"),

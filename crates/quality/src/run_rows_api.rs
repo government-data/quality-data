@@ -174,11 +174,11 @@ async fn hand_over(api: &Api, run: &ValuesRun, rows: &RunRows) -> Result<(), Ref
         return crate::test_rule_run::take(&api.pool, run, rows).await;
     }
     if run.kind == crate::map_run::KIND {
-        return crate::map_run::take(&api.pool, &api.services, run, rows).await;
+        return crate::map_run::take(&api.pool, run, rows).await;
     }
     if run.kind == crate::bundle::DIRECTORY {
         let linker = api.services.links.as_deref();
-        return crate::advisor_directory::take(&api.pool, linker, run, rows).await;
+        return crate::owner_directory::take(&api.pool, linker, run, rows).await;
     }
     tracing::warn!(
         run = run.run,

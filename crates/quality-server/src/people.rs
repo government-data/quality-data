@@ -37,9 +37,9 @@ const USER: &str = "x-auth-user";
 pub(crate) struct People {
     core: Arc<Core>,
     held: Arc<Mutex<HashMap<String, (Held, Instant)>>>,
-    /// Who links a person to their advisor code, the first time the
+    /// Who links a person to their owner code, the first time the
     /// module sees them (decision 0098, ruling 1).
-    links: Option<Arc<quality::advisor_links::Linker>>,
+    links: Option<Arc<quality::owner_links::Linker>>,
     seen: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
@@ -53,7 +53,7 @@ impl People {
         }
     }
 
-    pub(crate) fn with_links(mut self, links: Option<Arc<quality::advisor_links::Linker>>) -> Self {
+    pub(crate) fn with_links(mut self, links: Option<Arc<quality::owner_links::Linker>>) -> Self {
         self.links = links;
         self
     }
@@ -73,7 +73,7 @@ impl People {
             let account = account.to_string();
             tokio::spawn(async move {
                 if let Err(e) = links.relink(&account).await {
-                    tracing::warn!("advisor link at first sight: {e}");
+                    tracing::warn!("owner link at first sight: {e}");
                 }
             });
         }

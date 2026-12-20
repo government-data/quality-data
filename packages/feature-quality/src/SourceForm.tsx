@@ -22,6 +22,8 @@ export const SourceForm: Component<{
   drivers: Driver[];
   editing?: SourceView;
   declared?: DeclaredSource;
+  /** Said above the fields (a table's "Editar conexión": every dataset reading it changes). */
+  notice?: string;
   onClose: () => void;
   onSaved: (message: string, name: string) => void;
 }> = (props) => {
@@ -68,6 +70,7 @@ export const SourceForm: Component<{
   return (
     <Modal open title={from ? from.name : t("quality:sources.new")} onClose={props.onClose}>
       <form class="qd-form" onSubmit={(e) => void save(e)}>
+        <Show when={props.notice}>{(n) => <p class="qd-hint">{n()}</p>}</Show>
         <Show when={!from}>
           <NameField name={name()} onInput={setName} />
         </Show>

@@ -1,8 +1,8 @@
 import { createResource, For, Show, type Component, type JSX } from "solid-js";
-import { AdvisorPicker } from "./AdvisorPicker";
+import { OwnerPicker } from "./OwnerPicker";
 import { Dropdown } from "./Dropdown";
 import {
-  ADVISOR_KINDS,
+  OWNER_KINDS,
   DIMENSIONS,
   EVERY,
   GOAL_KINDS,
@@ -91,16 +91,16 @@ const Ticks: Component<{
 
 /**
  * What it follows: its datasets' rules not marked `campaign: false`, of the
- * dimensions ticked (none: all; decision 0105); and whom: all, an office, a list.
+ * dimensions ticked (none: all; decision 0105); and whom: all, a group, a list.
  */
 export const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (props) => {
   const [directory] = createResource(campaignsApi.directory);
-  // The office stored stays offered even if the directory no longer has it.
-  const offices = () => {
-    const known = directory()?.offices ?? [];
-    const stored = props.f.office.trim();
-    return stored && !known.some((o) => o.office === stored)
-      ? [{ office: stored, advisors: 0 }, ...known]
+  // The group stored stays offered even if the directory no longer has it.
+  const groups = () => {
+    const known = directory()?.groups ?? [];
+    const stored = props.f.group.trim();
+    return stored && !known.some((o) => o.group === stored)
+      ? [{ group: stored, owners: 0 }, ...known]
       : known;
   };
   return (
@@ -120,31 +120,31 @@ export const Scope: Component<{ f: Form; set: Set; datasets: string[] }> = (prop
         tip={t("quality:campaigns.rulesHint")}
       />
       <Choice
-        label={t("quality:campaigns.advisorKind")}
-        value={props.f.advisorKind}
-        options={ADVISOR_KINDS}
-        text={(o) => t(`quality:campaigns.advisorKinds.${o}`)}
-        onChange={(v) => props.set("advisorKind", v as Form["advisorKind"])}
+        label={t("quality:campaigns.ownerKind")}
+        value={props.f.ownerKind}
+        options={OWNER_KINDS}
+        text={(o) => t(`quality:campaigns.ownerKinds.${o}`)}
+        onChange={(v) => props.set("ownerKind", v as Form["ownerKind"])}
       />
-      <Show when={props.f.advisorKind === "office"}>
-        <Field label={t("quality:campaigns.office")}>
+      <Show when={props.f.ownerKind === "group"}>
+        <Field label={t("quality:campaigns.group")}>
           <Dropdown
-            label={t("quality:campaigns.office")}
-            value={props.f.office}
-            placeholder={t("quality:campaigns.chooseOffice")}
-            options={offices().map((o) => ({
-              value: o.office,
-              label: t("quality:campaigns.officeOption", { office: o.office, count: o.advisors }),
+            label={t("quality:campaigns.group")}
+            value={props.f.group}
+            placeholder={t("quality:campaigns.chooseGroup")}
+            options={groups().map((o) => ({
+              value: o.group,
+              label: t("quality:campaigns.groupOption", { name: o.group, count: o.owners }),
             }))}
-            onChange={(v) => props.set("office", v)}
+            onChange={(v) => props.set("group", v)}
           />
         </Field>
       </Show>
-      <Show when={props.f.advisorKind === "list"}>
-        <AdvisorPicker
-          directory={directory()?.advisors ?? []}
-          chosen={listOf(props.f.advisors)}
-          onChange={(codes) => props.set("advisors", codes.join("\n"))}
+      <Show when={props.f.ownerKind === "list"}>
+        <OwnerPicker
+          directory={directory()?.owners ?? []}
+          chosen={listOf(props.f.owners)}
+          onChange={(codes) => props.set("owners", codes.join("\n"))}
         />
       </Show>
     </>

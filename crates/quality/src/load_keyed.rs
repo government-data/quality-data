@@ -41,7 +41,8 @@ pub struct KeyedLoad {
     pub to_version: Option<i64>,
 }
 
-/// What a cut's `fingerprint` job read of a `cdc` source.
+/// What a cut's `fingerprint` job read of a `cdc` source, or of an
+/// `upsert`'s version column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceVersion {
     pub current: i64,
@@ -64,7 +65,8 @@ pub enum KeyedRead {
 /// Why a keyed extraction cannot be compiled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyedRefused {
-    /// A `cdc` cut has no `fingerprint` job's version to read up to.
+    /// A `cdc` cut, or an `upsert` by version, has no `fingerprint` job's
+    /// version to read up to.
     NoVersion,
     /// The source's table does not track its changes.
     NotTracked,
@@ -83,8 +85,7 @@ pub fn next_read(
     previous: &[KeyedLoad],
     version: Option<SourceVersion>,
 ) -> Result<KeyedRead, KeyedRefused> {
-    let by_version = keyed.strategy == LoadStrategy::Cdc || keyed.version.is_some();
-    let to = match by_version {
+    let to = match reads_by_version(keyed) {
         true => {
             let v = version.ok_or(KeyedRefused::NoVersion)?;
             if v.min_valid.is_none() {
@@ -128,6 +129,30 @@ pub fn next_read(
             Ok(KeyedRead::Since { from })
         }
     }
+}
+
+/// It reads between two versions of its source: `cdc` (the change log's)
+/// or an `upsert` by a version column (its counter's).
+pub fn reads_by_version(keyed: &Keyed<'_>) -> bool {
+    keyed.strategy == LoadStrategy::Cdc || keyed.version.is_some()
+}
+
+/// What `cut`'s extraction of `dataset` reads ([`next_read`]), from its
+/// accepted loads and, when it reads by version (`cdc`, an `upsert` by
+/// version), the version the cut's `fingerprint` job read of its source.
+pub async fn planned_read(
+    pool: &PgPool,
+    dataset: &str,
+    cut: NaiveDate,
+    keyed: &Keyed<'_>,
+) -> Result<Result<KeyedRead, KeyedRefused>, sqlx::Error> {
+    let previous = loaded(pool, dataset, cut).await?;
+    let version = if reads_by_version(keyed) {
+        source_version(pool, dataset, cut).await?
+    } else {
+        None
+    };
+    Ok(next_read(cut, keyed, &previous, version))
 }
 
 /// The loads a cut is read across, oldest first: from the last whole one

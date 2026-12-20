@@ -57,7 +57,7 @@ pub struct EvaluateInput<'a> {
     /// manifest recorded, read as they were instead of their `$refs` now.
     pub at: AtSnapshots,
     /// The approved campaigns running over the dataset (decision 0098):
-    /// their progress rows are written beside the advisors' charts.
+    /// their progress rows are written beside the owners' charts.
     pub campaigns: &'a [quality_rules_trino::CampaignScope],
 }
 
@@ -200,9 +200,9 @@ pub fn evaluate(job: &Job<'_>, input: &EvaluateInput<'_>) -> Result<Bundle, Comp
             trino::delete_older(t, &run)?,
         );
     }
-    if trino::advisor_field(input.mapping).is_some() {
+    if trino::owner_field(input.mapping).is_some() {
         let (count, delete) = trino::earlier_records(&run)?;
-        steps.count_then_delete("earlier_chart_advisor_records", count, delete);
+        steps.count_then_delete("earlier_chart_owner_records", count, delete);
     }
     index_reads(&mut steps, &run)?;
     Ok(job.bundle(steps))

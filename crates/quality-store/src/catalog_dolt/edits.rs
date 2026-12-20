@@ -132,7 +132,8 @@ pub struct FilesEdit<'a> {
 impl DoltCatalog {
     /// Makes the draft `edit.branch` from `main` with every file of `edit`
     /// written or removed, in one commit; its commit. A draft of that name
-    /// already there is refused (`None`).
+    /// already there is refused (`None`). `edit.branch` `main` commits on
+    /// `main` itself (the map form's live save, decision 0111).
     pub async fn save_files(
         &self,
         database: &str,
@@ -147,17 +148,20 @@ impl DoltCatalog {
             .bind(edit.branch)
             .fetch_one(&mut *conn)
             .await?;
-        if there > 0 {
+        let on_main = edit.branch == "main";
+        if there > 0 && !on_main {
             return Ok(None);
         }
-        sqlx::query("CALL DOLT_BRANCH(?)")
-            .bind(edit.branch)
-            .execute(&mut *conn)
-            .await?;
-        sqlx::query("CALL DOLT_CHECKOUT(?)")
-            .bind(edit.branch)
-            .execute(&mut *conn)
-            .await?;
+        if !on_main {
+            sqlx::query("CALL DOLT_BRANCH(?)")
+                .bind(edit.branch)
+                .execute(&mut *conn)
+                .await?;
+            sqlx::query("CALL DOLT_CHECKOUT(?)")
+                .bind(edit.branch)
+                .execute(&mut *conn)
+                .await?;
+        }
         for (file, body) in edit.files {
             match body {
                 Some(body) => {

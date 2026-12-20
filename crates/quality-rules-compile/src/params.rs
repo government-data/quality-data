@@ -58,12 +58,14 @@ fn takes(pattern: Pattern) -> &'static [&'static str] {
     }
 }
 
-/// The parameters set on a rule that its pattern does not take.
+/// The parameters set on a rule that its pattern does not take. Every
+/// pattern takes `dimension` (decision 0111: the dimension a rule was
+/// proposed under may differ from its pattern's).
 pub(super) fn misplaced(rule: &Rule) -> Vec<(Position, ProblemKind)> {
     let allowed = takes(rule.check().value);
     present(rule)
         .into_iter()
-        .filter(|(name, _)| !allowed.contains(name))
+        .filter(|(name, _)| *name != "dimension" && !allowed.contains(name))
         .map(|(name, at)| (at, ProblemKind::NotApplicable(name)))
         .collect()
 }

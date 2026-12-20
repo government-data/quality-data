@@ -152,7 +152,7 @@ async fn draft_column(
 }
 
 /// Saves `yaml` as `file` on draft `id` of `dataset`, audited.
-async fn save_on(
+pub(crate) async fn save_on(
     catalog: &dyn DraftCatalog,
     caller: &Caller,
     at: (&str, &str, &str),

@@ -1,10 +1,10 @@
 //! Sending a campaign's queued e-mails (decision 0098, rulings 6 and 7):
-//! rate-limited, each to the person linked to the advisor's code at their
-//! account's address (an advisor nobody is linked to, at its directory
-//! e-mail) through the core's mailer, with the advisor's numbers and the dashboard's link, or a fresh
+//! rate-limited, each to the person linked to the owner's code at their
+//! account's address (an owner nobody is linked to, at its directory
+//! e-mail) through the core's mailer, with the owner's numbers and the dashboard's link, or a fresh
 //! activation link while the account is pending. Each send, bounce (the
 //! mail server refused it) or failure (after its retries) is recorded per
-//! advisor and campaign and audited. Nothing here logs an e-mail or a
+//! owner and campaign and audited. Nothing here logs an e-mail or a
 //! code: campaigns and counts only.
 
 use std::collections::BTreeMap;
@@ -49,7 +49,7 @@ pub trait CampaignMail: Send + Sync {
 #[async_trait]
 pub trait SendAudit: Send + Sync {
     /// `outcome` (`sent`, `bounced`, `failed`) of `campaign`'s e-mail to
-    /// `who`: the advisor's account, or its code when it has none.
+    /// `who`: the owner's account, or its code when it has none.
     async fn delivered(&self, campaign: Uuid, who: &str, outcome: &str) -> Result<(), String>;
 }
 
@@ -64,6 +64,8 @@ pub struct Notifier {
     pub link_base: String,
     /// The most e-mails a minute.
     pub per_minute: u32,
+    /// The entity's words for owners and records (decision 0112).
+    pub labels: crate::owner_labels::Labels,
 }
 
 impl std::fmt::Debug for Notifier {
@@ -74,7 +76,7 @@ impl std::fmt::Debug for Notifier {
     }
 }
 
-/// A claimed delivery: campaign, key, advisor, attempts so far.
+/// A claimed delivery: campaign, key, owner, attempts so far.
 type Claimed = (Uuid, String, String, i32);
 
 fn occasion(key: &str) -> Occasion {
@@ -86,11 +88,11 @@ fn occasion(key: &str) -> Occasion {
     }
 }
 
-/// An advisor's numbers in a campaign, every dataset together.
+/// An owner's numbers in a campaign, every dataset together.
 pub async fn numbers(
     pool: &PgPool,
     campaign: Uuid,
-    advisor: &str,
+    owner: &str,
 ) -> Result<Option<Numbers>, sqlx::Error> {
     type Row = (i64, Option<f64>, i64, i64, i64, i64, i64);
     let row: Row = sqlx::query_as(
@@ -98,10 +100,10 @@ pub async fn numbers(
          100 * sum(icd * clients) / NULLIF(sum(clients) FILTER (WHERE icd IS NOT NULL), 0), \
          COALESCE(sum(open_at_start), 0)::bigint, COALESCE(sum(closed), 0)::bigint, \
          COALESCE(sum(open), 0)::bigint, COALESCE(sum(overdue), 0)::bigint, count(*) \
-         FROM quality.campaign_progress WHERE campaign = $1 AND advisor = $2",
+         FROM quality.campaign_progress WHERE campaign = $1 AND owner = $2",
     )
     .bind(campaign)
-    .bind(advisor)
+    .bind(owner)
     .fetch_one(pool)
     .await?;
     Ok((row.6 > 0).then_some(Numbers {
@@ -162,11 +164,11 @@ impl Notifier {
             "UPDATE quality.campaign_deliveries d \
              SET next_try = now() + interval '15 minutes', attempts = d.attempts + 1, \
              updated_at = now() \
-             FROM (SELECT campaign, key, advisor FROM quality.campaign_deliveries \
+             FROM (SELECT campaign, key, owner FROM quality.campaign_deliveries \
              WHERE state = 'queued' AND next_try <= now() ORDER BY next_try LIMIT $1 \
              FOR UPDATE SKIP LOCKED) q \
-             WHERE d.campaign = q.campaign AND d.key = q.key AND d.advisor = q.advisor \
-             RETURNING d.campaign, d.key, d.advisor, d.attempts",
+             WHERE d.campaign = q.campaign AND d.key = q.key AND d.owner = q.owner \
+             RETURNING d.campaign, d.key, d.owner, d.attempts",
         )
         .bind(n)
         .fetch_all(&self.pool)
@@ -174,11 +176,11 @@ impl Notifier {
         .map_err(|e| e.to_string())
     }
 
-    /// One advisor's e-mail; whether it left.
+    /// One owner's e-mail; whether it left.
     async fn deliver(
         &self,
         c: &Stored,
-        (campaign, key, advisor, attempts): &Claimed,
+        (campaign, key, owner, attempts): &Claimed,
         accounts: &BTreeMap<String, Account>,
     ) -> Result<bool, String> {
         let db = |e: sqlx::Error| e.to_string();
@@ -190,11 +192,11 @@ impl Notifier {
                 .await
                 .map_err(db)?;
         if state.as_deref() != Some("approved") {
-            self.finish(*campaign, key, advisor, "not_notified", Some("withdrawn"))
+            self.finish(*campaign, key, owner, "not_notified", Some("withdrawn"))
                 .await?;
             return Ok(false);
         }
-        let to = match target(&self.pool, advisor).await.map_err(db)?.reach {
+        let to = match target(&self.pool, owner).await.map_err(db)?.reach {
             Ok(Reach::Directory(email)) => {
                 let account = accounts.get(&email);
                 Ok((email, account))
@@ -210,7 +212,7 @@ impl Notifier {
         let (email, account) = match to {
             Ok(to) => to,
             Err(why) => {
-                self.finish(*campaign, key, advisor, "not_notified", Some(why))
+                self.finish(*campaign, key, owner, "not_notified", Some(why))
                     .await?;
                 return Ok(false);
             }
@@ -223,7 +225,7 @@ impl Notifier {
             },
             None => Link::Dashboard(format!("{}{path}", self.link_base)),
         };
-        let numbers = numbers(&self.pool, *campaign, advisor).await.map_err(db)?;
+        let numbers = numbers(&self.pool, *campaign, owner).await.map_err(db)?;
         // The start's numbers asked at a cut already evaluated, one job
         // per dataset: wait for every one, a while (not counted as an
         // attempt), so it does not leave with one dataset's numbers.
@@ -232,16 +234,17 @@ impl Notifier {
                 .await
                 .map_err(db)?
         {
-            self.wait(*campaign, key, advisor).await?;
+            self.wait(*campaign, key, owner).await?;
             return Ok(false);
         }
-        let d = digest(&c.campaign, occasion(key), &email, numbers, link);
-        let who = account.map_or(advisor.as_str(), |a| a.id.as_str());
+        let words = self.labels.get().await.labels.es;
+        let d = digest(&c.campaign, occasion(key), &email, numbers, link, &words);
+        let who = account.map_or(owner.as_str(), |a| a.id.as_str());
         match self.mail.send(&d).await {
             Ok(()) => {
-                self.finish(*campaign, key, advisor, "sent", None).await?;
+                self.finish(*campaign, key, owner, "sent", None).await?;
                 self.audit.delivered(*campaign, who, "sent").await?;
-                self.copies(*campaign, advisor, &d, &path, accounts).await?;
+                self.copies(*campaign, owner, &d, &path, accounts).await?;
                 Ok(true)
             }
             Err(failure @ (MailFailure::Rejected | MailFailure::NotAscii)) => {
@@ -250,12 +253,12 @@ impl Notifier {
                 } else {
                     "rejected"
                 };
-                // The advisor's code, never the address (sdk decision 0027).
-                tracing::warn!(campaign = %campaign, advisor, reason, "campaign e-mail bounced");
-                self.finish(*campaign, key, advisor, "bounced", Some(reason))
+                // The owner's code, never the address (sdk decision 0027).
+                tracing::warn!(campaign = %campaign, owner, reason, "campaign e-mail bounced");
+                self.finish(*campaign, key, owner, "bounced", Some(reason))
                     .await?;
                 self.audit.delivered(*campaign, who, "bounced").await?;
-                self.copies(*campaign, advisor, &d, &path, accounts).await?;
+                self.copies(*campaign, owner, &d, &path, accounts).await?;
                 Ok(false)
             }
             Err(why) => {
@@ -264,44 +267,45 @@ impl Notifier {
                     _ => "error",
                 };
                 if *attempts >= MAX_ATTEMPTS {
-                    tracing::error!(campaign = %campaign, advisor, reason, attempts, "campaign e-mail failed: given up");
-                    self.finish(*campaign, key, advisor, "failed", Some(reason))
+                    tracing::error!(campaign = %campaign, owner, reason, attempts, "campaign e-mail failed: given up");
+                    self.finish(*campaign, key, owner, "failed", Some(reason))
                         .await?;
                     self.audit.delivered(*campaign, who, "failed").await?;
                 } else {
-                    tracing::warn!(campaign = %campaign, advisor, reason, attempts, "campaign e-mail failed: tried again later");
-                    self.retry(*campaign, key, advisor, *attempts, reason)
-                        .await?;
+                    tracing::warn!(campaign = %campaign, owner, reason, attempts, "campaign e-mail failed: tried again later");
+                    self.retry(*campaign, key, owner, *attempts, reason).await?;
                 }
                 Ok(false)
             }
         }
     }
 
-    /// A copy of `d` to each live delegate of `advisor`, once, when the
-    /// advisor's own e-mail is done with (sent or bounced): each audited
+    /// A copy of `d` to each live delegate of `owner`, once, when the
+    /// owner's own e-mail is done with (sent or bounced): each audited
     /// under the delegate's account, none tried again.
     async fn copies(
         &self,
         campaign: Uuid,
-        advisor: &str,
+        owner: &str,
         d: &Digest,
         path: &str,
         accounts: &BTreeMap<String, Account>,
     ) -> Result<(), String> {
-        let delegates = crate::advisor_delegations::delegates_of(&self.pool, advisor)
+        let delegates = crate::owner_delegations::delegates_of(&self.pool, owner)
             .await
             .map_err(|e| e.to_string())?;
         for (delegate, until) in delegates {
             let Some((email, _)) = accounts.iter().find(|(_, a)| a.id == delegate) else {
                 continue;
             };
+            let words = self.labels.get().await.labels.es;
             let copy = delegate_copy(
                 d,
                 email,
-                advisor,
+                owner,
                 until,
                 format!("{}{path}", self.link_base),
+                &words,
             );
             let outcome = match self.mail.send(&copy).await {
                 Ok(()) => "sent",
@@ -317,17 +321,17 @@ impl Notifier {
         &self,
         campaign: Uuid,
         key: &str,
-        advisor: &str,
+        owner: &str,
         state: &str,
         reason: Option<&str>,
     ) -> Result<(), String> {
         sqlx::query(
             "UPDATE quality.campaign_deliveries SET state = $4, reason = $5, updated_at = now() \
-             WHERE campaign = $1 AND key = $2 AND advisor = $3",
+             WHERE campaign = $1 AND key = $2 AND owner = $3",
         )
         .bind(campaign)
         .bind(key)
-        .bind(advisor)
+        .bind(owner)
         .bind(state)
         .bind(reason)
         .execute(&self.pool)
@@ -337,15 +341,15 @@ impl Notifier {
     }
 
     /// Queued again in a minute, the attempt not counted.
-    async fn wait(&self, campaign: Uuid, key: &str, advisor: &str) -> Result<(), String> {
+    async fn wait(&self, campaign: Uuid, key: &str, owner: &str) -> Result<(), String> {
         sqlx::query(
             "UPDATE quality.campaign_deliveries SET attempts = greatest(attempts - 1, 0), \
              next_try = now() + interval '1 minute', updated_at = now() \
-             WHERE campaign = $1 AND key = $2 AND advisor = $3",
+             WHERE campaign = $1 AND key = $2 AND owner = $3",
         )
         .bind(campaign)
         .bind(key)
-        .bind(advisor)
+        .bind(owner)
         .execute(&self.pool)
         .await
         .map(|_| ())
@@ -357,18 +361,18 @@ impl Notifier {
         &self,
         campaign: Uuid,
         key: &str,
-        advisor: &str,
+        owner: &str,
         attempts: i32,
         reason: &str,
     ) -> Result<(), String> {
         sqlx::query(
             "UPDATE quality.campaign_deliveries SET reason = $4, \
              next_try = now() + make_interval(mins => $5), updated_at = now() \
-             WHERE campaign = $1 AND key = $2 AND advisor = $3",
+             WHERE campaign = $1 AND key = $2 AND owner = $3",
         )
         .bind(campaign)
         .bind(key)
-        .bind(advisor)
+        .bind(owner)
         .bind(reason)
         .bind(1_i32 << attempts.clamp(0, 10))
         .execute(&self.pool)

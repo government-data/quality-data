@@ -87,15 +87,17 @@ const DimensionFields: Component<{ d: Accessor<DimensionSlas>; edit: Edit; fallb
       <Index each={props.d().overrides}>
         {(o, j) => <OverrideRow o={o} set={(x) => setOverride(j, x)} />}
       </Index>
-      <button
-        type="button"
-        class="fk-btn"
-        onClick={() =>
-          props.edit((d) => ({ ...d, overrides: [...d.overrides, { group: "", days: "" }] }))
-        }
-      >
-        {t("quality:slas.addGroup")}
-      </button>
+      <div class="qd-end">
+        <button
+          type="button"
+          class="fk-btn"
+          onClick={() =>
+            props.edit((d) => ({ ...d, overrides: [...d.overrides, { group: "", days: "" }] }))
+          }
+        >
+          {t("quality:slas.addGroup")}
+        </button>
+      </div>
     </fieldset>
   );
 };

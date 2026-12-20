@@ -4,7 +4,9 @@
 use duckdb::types::Value;
 use duckdb::Connection;
 use quality_rules_compile::{FieldType, Schema};
-use quality_rules_lint::{check_examples, draft, lint, Code, ExampleQuery, Finding, Severity};
+use quality_rules_lint::{
+    check_examples, draft, example_queries, lint, Code, ExampleQuery, Finding, Severity,
+};
 
 fn schema() -> Schema {
     let mut s = Schema::default();
@@ -201,20 +203,22 @@ const EXAMPLES: &str = "  - id: R
 
 #[test]
 fn the_examples_run_on_duckdb() {
-    let report = lint(&format!("dataset: c\nrules:\n{EXAMPLES}"), &schema());
+    let yaml = format!("dataset: c\nrules:\n{EXAMPLES}");
+    let report = lint(&yaml, &schema());
     assert_eq!(report.findings, []);
-    assert_eq!(report.examples.len(), 1);
-    assert_eq!(run(&report.examples), []);
+    // Lint names the rule with examples; it builds no query.
+    assert_eq!(report.examples, ["R"]);
+    assert_eq!(run(&example_queries(&yaml, &schema(), None)), []);
 
     let wrong = EXAMPLES.replace(
         "passes: [{ ActividadLaboral: empleado, NombreEmpresa: ACME }]",
         "passes: [{ ActividadLaboral: EMPLEADO, NombreEmpresa: ACTUALIZAR }]",
     );
-    let found = run(&lint(
+    let found = run(&example_queries(
         &format!("dataset: c\nplaceholders:\n  text: [ACTUALIZAR]\nrules:\n{wrong}"),
         &schema(),
-    )
-    .examples);
+        None,
+    ));
     assert_eq!(found.len(), 1);
     assert_eq!(
         (

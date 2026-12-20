@@ -185,18 +185,18 @@ mod tests {
         assert!(insert_slas("loans", "r-1", &[]).unwrap().is_none());
         let slas = [
             Sla {
-                dimension: "Office".into(),
+                dimension: "Group".into(),
                 group: Some("O-1".into()),
                 days: 5,
             },
             Sla {
-                dimension: "Office".into(),
+                dimension: "Group".into(),
                 group: None,
                 days: 10,
             },
         ];
         let s = insert_slas("loans", "r-1", &slas).unwrap().unwrap().sql;
-        assert!(s.contains("('loans', 'r-1', 'Office', 'O-1', 5, current_timestamp)"));
+        assert!(s.contains("('loans', 'r-1', 'Group', 'O-1', 5, current_timestamp)"));
         assert!(s.contains("CAST(NULL AS VARCHAR), 10,"));
         assert!(!s.contains("cut"));
         assert!(delete_run_slas("loans", "r-1")

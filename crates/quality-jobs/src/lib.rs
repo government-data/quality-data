@@ -11,8 +11,8 @@ mod directory;
 mod domains;
 mod entity_key;
 mod evaluate;
-mod evaluate_advisors;
 mod evaluate_charts;
+mod evaluate_owners;
 mod evaluate_rows;
 mod extract;
 mod fingerprint;
@@ -43,7 +43,7 @@ pub use fingerprint::{
     fingerprint, Engine, FingerprintInput, Probe, ADVANCE_SLOT, FINGERPRINTS, MAX_FINGERPRINT_DAYS,
     SOURCE_VERSION,
 };
-pub use gold::{retract, slas, RetractInput, SlasInput};
+pub use gold::{dataset_dashboard, retract, slas, RetractInput, SlasInput};
 pub use install::{gold_layout, install, FINDINGS_KEY};
 pub use maintain::{maintain, maintain_gold, MaintainInput};
 pub use map::{map, MapInput, PROFILE};

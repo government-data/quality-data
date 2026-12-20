@@ -10,11 +10,27 @@ type Strategy = (typeof STRATEGIES)[number];
 /** Engines whose own engine reads fingerprints and change logs. */
 const LOGGED = ["sqlserver", "postgres"];
 
+/** An incremental load's window when the mapping has none: a year. */
+export const DEFAULT_WINDOW_DAYS = 365;
+/** The longest window, ten years (the mapping's check). */
+const MAX_WINDOW_DAYS = 3660;
+
+/** Why the load was not changed: the API's refusals the dialog words. */
+const REFUSALS = [
+  "strategy",
+  "load",
+  "needs_window",
+  "window_field",
+  "window_days",
+  "no_source",
+  "mapping",
+];
+
 /** Why the load was not changed, in words. */
 function refusal(err: unknown): string {
   const body =
     err instanceof QualityError ? (err.body as Record<string, string> | undefined) : undefined;
-  if (body?.error && ["strategy", "load", "no_source", "mapping"].includes(body.error))
+  if (body?.error && REFUSALS.includes(body.error))
     return t(`quality:loadDialog.refused.${body.error}`);
   return t("quality:common.saveError");
 }
@@ -30,6 +46,10 @@ function loadForm(dataset: DatasetOut, driver: string | undefined) {
   const [by, setBy] = createSignal<"date" | "version">(load.version ? "version" : "date");
   const dates = () => dataset.fields.filter((f) => f.date).map((f) => f.field);
   const [field, setField] = createSignal(load.field ?? dates()[0] ?? "");
+  const [windowField, setWindowField] = createSignal(
+    dataset.window_field ?? load.field ?? dates()[0] ?? "",
+  );
+  const [windowDays, setWindowDays] = createSignal(dataset.window_days ?? DEFAULT_WINDOW_DAYS);
   const [version, setVersion] = createSignal(load.version ?? "");
   const [overlap, setOverlap] = createSignal(load.overlap_days ?? 0);
   const [corrections, setCorrections] = createSignal(load.corrections ?? "reversal");
@@ -37,7 +57,8 @@ function loadForm(dataset: DatasetOut, driver: string | undefined) {
   const [refused, setRefused] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
   const logged = () => !driver || LOGGED.includes(driver);
-  const windowed = () => dataset.window_days != null;
+  const windowed = () =>
+    dates().includes(windowField()) && windowDays() >= 1 && windowDays() <= MAX_WINDOW_DAYS;
   const takesOverlap = () =>
     strategy() === "incremental" || (strategy() === "upsert" && by() === "date");
   const takesReload = () => ["incremental", "upsert", "cdc"].includes(strategy());
@@ -61,6 +82,10 @@ function loadForm(dataset: DatasetOut, driver: string | undefined) {
     dates,
     field,
     setField,
+    windowField,
+    setWindowField,
+    windowDays,
+    setWindowDays,
     version,
     setVersion,
     overlap,
@@ -133,6 +158,43 @@ const UpsertKey: Component<{ f: LoadForm }> = (props) => {
   );
 };
 
+/**
+ * An incremental load's date window (`from.window`): the date field and
+ * the days before each cut it reads and evaluates.
+ */
+const WindowFields: Component<{ f: LoadForm }> = (props) => {
+  const { dates, windowField, setWindowField, windowDays, setWindowDays } = props.f;
+  return (
+    <Show
+      when={dates().length}
+      fallback={<p class="qd-error">{t("quality:loadDialog.windowNoDates")}</p>}
+    >
+      <label class="qd-field">
+        <span>{t("quality:loadDialog.window")}</span>
+        <select
+          name="window-field"
+          value={windowField()}
+          onChange={(e) => setWindowField(e.currentTarget.value)}
+        >
+          <For each={dates()}>{(f) => <option value={f}>{f}</option>}</For>
+        </select>
+      </label>
+      <label class="qd-field">
+        <span>{t("quality:loadDialog.windowDays")}</span>
+        <input
+          type="number"
+          name="window-days"
+          min="1"
+          max={MAX_WINDOW_DAYS}
+          value={windowDays()}
+          onInput={(e) => setWindowDays(Math.trunc(Number(e.currentTarget.value) || 0))}
+        />
+        <small>{t("quality:loadDialog.windowHint")}</small>
+      </label>
+    </Show>
+  );
+};
+
 /** What the chosen strategy takes besides: overlap, corrections, reload. */
 const LoadOptions: Component<{ f: LoadForm }> = (props) => {
   const { strategy, overlap, setOverlap, corrections, setCorrections, reload, setReload } = props.f;
@@ -195,7 +257,7 @@ export const LoadDialog: Component<{
 }> = (props) => {
   const f = loadForm(props.dataset, props.driver);
   const { strategy, setStrategy, by, field, version, overlap, corrections, reload } = f;
-  const { setRefused, setBusy, logged, windowed, takesOverlap, takesReload } = f;
+  const { setRefused, setBusy, logged, takesOverlap, takesReload } = f;
 
   const save = async (e: Event) => {
     e.preventDefault();
@@ -210,6 +272,7 @@ export const LoadDialog: Component<{
         overlap_days: takesOverlap() ? overlap() : null,
         corrections: s === "incremental" ? corrections() : null,
         reload: takesReload() && reload() ? reload() : null,
+        window: s === "incremental" ? { field: f.windowField(), days: f.windowDays() } : null,
       });
       toast("info", t("quality:loadDialog.saved", { dataset: props.dataset.name }));
       mappingsChanged();
@@ -245,8 +308,8 @@ export const LoadDialog: Component<{
           </select>
           <small>{t(`quality:loadDialog.help.${strategy()}`)}</small>
         </label>
-        <Show when={strategy() === "incremental" && !windowed()}>
-          <p class="qd-error">{t("quality:loadDialog.needsWindow")}</p>
+        <Show when={strategy() === "incremental"}>
+          <WindowFields f={f} />
         </Show>
         <Show when={strategy() === "upsert"}>
           <UpsertKey f={f} />

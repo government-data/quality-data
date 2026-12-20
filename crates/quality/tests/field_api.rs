@@ -173,30 +173,35 @@ async fn a_tables_columns_not_read_become_fields_on_main_at_once() {
 #[tokio::test]
 async fn a_table_no_dataset_reads_starts_one_with_all_its_columns() {
     let (memory, log) = (Arc::<Memory>::default(), Arc::<Log>::default());
-    let all = columns(&[("advisor_id", "INTEGER"), ("Zone", "VARCHAR")]);
-    let table = json!({ "source": "core", "table": "dbo.Advisors" });
+    // A binary column (Trino's `varbinary`) is no field: left out.
+    let all = columns(&[
+        ("owner_id", "INTEGER"),
+        ("rv", "varbinary"),
+        ("Zone", "VARCHAR"),
+    ]);
+    let table = json!({ "source": "core", "table": "dbo.Owners" });
     let body = json!({ "columns": all, "table": table });
-    let (status, out) = add(&log, &memory, "advisors", body).await;
+    let (status, out) = add(&log, &memory, "owners", body).await;
     assert_eq!(status, StatusCode::CREATED, "{out}");
-    assert_eq!(out["fields"], json!(["advisor_id", "Zone"]));
+    assert_eq!(out["fields"], json!(["owner_id", "Zone"]));
     let entries = log.0.lock().unwrap();
     assert_eq!(entries[0].change, Change::Created);
-    assert_eq!(entries[0].resource, "dataset/advisors");
+    assert_eq!(entries[0].resource, "dataset/owners");
     let (_, body) = memory.drafts.lock().unwrap().last().unwrap().clone();
     assert_eq!(
         body,
-        "dataset: advisors\nsource: \"advisors\"\nfrom: { source: core, table: \"dbo.Advisors\" }\nfields:\n  advisor_id: { column: \"advisor_id\", type: number }\n  Zone: { column: \"Zone\", type: text }\n"
+        "dataset: owners\nsource: \"owners\"\nfrom: { source: core, table: \"dbo.Owners\" }\nfields:\n  owner_id: { column: \"owner_id\", type: number }\n  Zone: { column: \"Zone\", type: text }\n"
     );
     // Its global rules start as every dataset's (decision 0106).
     let files = memory.files.lock().unwrap();
     assert_eq!(files.len(), 1);
     assert_eq!(
         (files[0].1.as_str(), files[0].2.as_str()),
-        ("advisors", "reglas_globales.yaml")
+        ("owners", "reglas_globales.yaml")
     );
     assert_eq!(
         files[0].3,
-        quality::rules_skeleton::global_skeleton("advisors")
+        quality::rules_skeleton::global_skeleton("owners")
     );
 }
 
@@ -220,6 +225,12 @@ async fn what_cannot_be_added_says_why() {
         (
             "loans",
             json!({ "columns": [] }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({ "error": "columns" }),
+        ),
+        (
+            "loans",
+            json!({ "columns": columns(&[("rv", "varbinary")]) }),
             StatusCode::UNPROCESSABLE_ENTITY,
             json!({ "error": "columns" }),
         ),

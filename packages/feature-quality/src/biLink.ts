@@ -2,7 +2,7 @@
  * A dataset's dashboard is BI's (decision 0103): the BI module's quality
  * dashboard, `qd-quality-es`, with the dataset chosen in its dataset filter
  * through Superset's `native_filters` parameter (as the campaigns' digest
- * links the advisors' one), linked only for whoever may open BI.
+ * links the owners' one), linked only for whoever may open BI.
  */
 
 /** The data quality dashboard, a page of the BI module on this site. */
@@ -54,4 +54,14 @@ export async function opensBi(): Promise<string | undefined> {
   if (!r.ok) return undefined;
   const { apps } = (await r.json()) as { apps?: App[] };
   return (apps ?? []).find((a) => a.kind === "module" && !!a.url?.startsWith(BI) && a.id)?.id;
+}
+
+/** The owners' dashboard (decision 0112), a page of the BI module on this site. */
+export const OWNERS_DASHBOARD = "/bi/superset/dashboard/qd-owners-es/";
+
+/** The owners' dashboard, in Government Data's frame of the BI module when its id is known. */
+export function ownersDashboard(app?: string): string {
+  return app
+    ? `/apps/${encodeURIComponent(app)}/${OWNERS_DASHBOARD.slice(BI.length)}`
+    : OWNERS_DASHBOARD;
 }

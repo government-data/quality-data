@@ -26,6 +26,7 @@ fn conflict(c: FileConflict) -> Conflict {
     Conflict {
         dataset: c.dataset,
         file: c.file,
+        exported: false,
     }
 }
 
@@ -49,6 +50,26 @@ impl ReleaseCatalog for DoltSnapshots {
             .await
             .map_err(|e| e.to_string())?;
         Ok(files.map(|f| (f.mapping, f.rules)))
+    }
+
+    async fn files_at_commit(
+        &self,
+        commit: &str,
+        dataset: &str,
+    ) -> Result<Option<(String, Vec<(String, String)>)>, String> {
+        let files = self
+            .0
+            .files_at_commit(DATABASE, commit, dataset)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(files.map(|f| (f.mapping, f.rules)))
+    }
+
+    async fn commit_of(&self, reference: &str) -> Result<Option<String>, String> {
+        self.0
+            .branch_commit(DATABASE, reference)
+            .await
+            .map_err(|e| e.to_string())
     }
 
     async fn write_upstream(

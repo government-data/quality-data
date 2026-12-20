@@ -26,8 +26,8 @@ source: loans_extract
 key: [Loan]
 fields:
   Loan: { column: loan_id, type: text }
-  Office: { column: office, type: text, roles: [dimension] }
-  Advisor: { column: advisor, type: text, roles: [dimension] }
+  Group: { column: group, type: text, roles: [dimension] }
+  Owner: { column: owner, type: text, roles: [dimension] }
   Amount: { column: amount, type: number }
 ";
 
@@ -137,7 +137,7 @@ async fn fixture() -> Fixture {
     // Another dataset's SLA.
     sqlx::query(
         "INSERT INTO quality.remediation_slas (dataset, dimension, grp, days)
-         VALUES ('cards', 'Office', NULL, 3)",
+         VALUES ('cards', 'Group', NULL, 3)",
     )
     .execute(&db.pool)
     .await
@@ -227,11 +227,11 @@ impl Fixture {
     }
 }
 
-fn office(days: i64) -> Value {
+fn group(days: i64) -> Value {
     json!({ "slas": [
-        { "dimension": "Office", "days": days },
-        { "dimension": "Office", "group": "North", "days": 7 },
-        { "dimension": "Office", "group": "", "days": 60 },
+        { "dimension": "Group", "days": days },
+        { "dimension": "Group", "group": "North", "days": 7 },
+        { "dimension": "Group", "group": "", "days": 60 },
     ] })
 }
 
@@ -240,10 +240,10 @@ async fn whoever_may_not_is_refused_reading_or_setting() {
     let f = fixture().await;
     let (status, _) = f.call(Role::Nobody, "GET", URI, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _) = f.call(Role::Viewer, "PUT", URI, Some(office(10))).await;
+    let (status, _) = f.call(Role::Viewer, "PUT", URI, Some(group(10))).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "viewing is not editing");
     let (status, _) = f
-        .call(Role::PipelineEditor, "PUT", URI, Some(office(10)))
+        .call(Role::PipelineEditor, "PUT", URI, Some(group(10)))
         .await;
     assert_eq!(
         status,
@@ -270,7 +270,7 @@ async fn a_dataset_without_slas_reads_the_default_and_its_dimensions() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         out,
-        json!({ "default_days": 30, "dimensions": ["Advisor", "Office"], "slas": [] }),
+        json!({ "default_days": 30, "dimensions": ["Group", "Owner"], "slas": [] }),
         "never another dataset's"
     );
 }
@@ -278,12 +278,12 @@ async fn a_dataset_without_slas_reads_the_default_and_its_dimensions() {
 #[tokio::test]
 async fn an_editor_sets_slas_audited_and_reads_them_back() {
     let f = fixture().await;
-    let (status, out) = f.call(Role::EditorOnly, "PUT", URI, Some(office(15))).await;
+    let (status, out) = f.call(Role::EditorOnly, "PUT", URI, Some(group(15))).await;
     assert_eq!(status, StatusCode::OK);
     let expected = json!([
-        { "dimension": "Office", "group": null, "days": 15 },
-        { "dimension": "Office", "group": "", "days": 60 },
-        { "dimension": "Office", "group": "North", "days": 7 },
+        { "dimension": "Group", "group": null, "days": 15 },
+        { "dimension": "Group", "group": "", "days": 60 },
+        { "dimension": "Group", "group": "North", "days": 7 },
     ]);
     assert_eq!(out["slas"], expected);
     let (_, read) = f.call(Role::Viewer, "GET", URI, None).await;
@@ -299,18 +299,18 @@ async fn an_editor_sets_slas_audited_and_reads_them_back() {
 
     // A second PUT replaces the set: the groups left out go back to the
     // dimension's default; the other dataset's stays.
-    let only = json!({ "slas": [{ "dimension": "Advisor", "days": 20 }] });
+    let only = json!({ "slas": [{ "dimension": "Owner", "days": 20 }] });
     let (status, out) = f.call(Role::Editor, "PUT", URI, Some(only)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         out["slas"],
-        json!([{ "dimension": "Advisor", "group": null, "days": 20 }])
+        json!([{ "dimension": "Owner", "group": null, "days": 20 }])
     );
     assert_eq!(
         f.stored().await,
         [
-            ("cards".into(), "Office".into(), None, 3),
-            ("loans".into(), "Advisor".into(), None, 20),
+            ("cards".into(), "Group".into(), None, 3),
+            ("loans".into(), "Owner".into(), None, 20),
         ]
     );
     assert_eq!(f.audited().len(), 2);
@@ -324,7 +324,7 @@ async fn an_editor_sets_slas_audited_and_reads_them_back() {
 #[tokio::test]
 async fn slas_that_do_not_hold_together_are_refused_and_change_nothing() {
     let f = fixture().await;
-    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(office(15))).await;
+    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(group(15))).await;
     assert_eq!(status, StatusCode::OK);
     for (body, code) in [
         (
@@ -332,17 +332,17 @@ async fn slas_that_do_not_hold_together_are_refused_and_change_nothing() {
             "dimension",
         ),
         (
-            json!({ "slas": [{ "dimension": "Office", "days": 0 }] }),
+            json!({ "slas": [{ "dimension": "Group", "days": 0 }] }),
             "days",
         ),
         (
-            json!({ "slas": [{ "dimension": "Office", "days": 366 }] }),
+            json!({ "slas": [{ "dimension": "Group", "days": 366 }] }),
             "days",
         ),
         (
             json!({ "slas": [
-                { "dimension": "Office", "group": "North", "days": 5 },
-                { "dimension": "Office", "group": "North", "days": 6 },
+                { "dimension": "Group", "group": "North", "days": 5 },
+                { "dimension": "Group", "group": "North", "days": 6 },
             ] }),
             "duplicate",
         ),
@@ -377,13 +377,13 @@ async fn slas_that_do_not_hold_together_are_refused_and_change_nothing() {
 #[tokio::test]
 async fn a_save_queues_one_slas_job_until_a_runner_claims_it() {
     let f = fixture().await;
-    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(office(15))).await;
+    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(group(15))).await;
     assert_eq!(status, StatusCode::OK);
     let queued = || (Some("loans".to_string()), "queued".to_string());
     assert_eq!(f.jobs().await, [queued()]);
     // Saved again before a runner claims it: the same job, which compiles
     // the latest SLAs; emptied too.
-    for body in [office(20), json!({ "slas": [] })] {
+    for body in [group(20), json!({ "slas": [] })] {
         let (status, _) = f.call(Role::Editor, "PUT", URI, Some(body)).await;
         assert_eq!(status, StatusCode::OK);
     }
@@ -392,7 +392,7 @@ async fn a_save_queues_one_slas_job_until_a_runner_claims_it() {
     let bad = json!({ "slas": [{ "dimension": "Amount", "days": 5 }] });
     let (status, _) = f.call(Role::Editor, "PUT", URI, Some(bad)).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    let (status, _) = f.call(Role::Viewer, "PUT", URI, Some(office(9))).await;
+    let (status, _) = f.call(Role::Viewer, "PUT", URI, Some(group(9))).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(f.jobs().await.len(), 1);
     // Once claimed, its SLAs are compiled: the next save queues another.
@@ -400,7 +400,7 @@ async fn a_save_queues_one_slas_job_until_a_runner_claims_it() {
         .execute(&f.db.pool)
         .await
         .unwrap();
-    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(office(30))).await;
+    let (status, _) = f.call(Role::Editor, "PUT", URI, Some(group(30))).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         f.jobs().await,
