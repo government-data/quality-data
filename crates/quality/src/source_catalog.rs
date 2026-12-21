@@ -259,6 +259,7 @@ pub fn setup_step(source: &str, fingerprint: &str) -> Step {
             key: format!("source:{source}"),
             fingerprint: fingerprint.into(),
         }),
+        engine: None,
     }
 }
 

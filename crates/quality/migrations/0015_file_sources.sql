@@ -69,3 +69,40 @@ CREATE TABLE quality.file_picks (
     picked_at timestamp with time zone DEFAULT now() NOT NULL,
     PRIMARY KEY (dataset, cut, sha256)
 );
+
+-- A files cut's `convert` step (point 6) fails as its other steps do: the
+-- cut names it with its class.
+CREATE OR REPLACE FUNCTION quality.cut_failed_step() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+DECLARE
+    last record;
+BEGIN
+    NEW.failed_step := NULL;
+    NEW.failed_class := NULL;
+    SELECT a.kind, a.class, a.done INTO last
+      FROM (SELECT b.kind, r.error_class AS class, r.state = 'done' AS done,
+                   b.created_at AS at
+              FROM quality.job_bundles b
+              LEFT JOIN quality.job_reports r ON r.run = b.run
+             WHERE b.dataset = NEW.dataset
+               AND (b.cut = NEW.cut AND b.kind IN ('convert', 'extract', 'derive', 'evaluate')
+                    OR b.cut IS NULL AND b.kind = 'prepare')
+            UNION ALL
+            SELECT x.kind, x.class, false, x.refused_at
+              FROM quality.bundle_refusals x
+             WHERE x.dataset = NEW.dataset
+               AND (x.cut = NEW.cut AND x.kind IN ('extract', 'derive', 'evaluate')
+                    OR x.cut IS NULL AND x.kind = 'prepare')) a
+     ORDER BY a.at DESC
+     LIMIT 1;
+    -- A last step that ended done did not fail: the cut failed before the
+    -- next one was asked, and says no step.
+    IF FOUND AND last.done IS NOT TRUE THEN
+        NEW.failed_step := last.kind;
+        NEW.failed_class := last.class;
+    END IF;
+    RETURN NEW;
+END;
+$$;

@@ -65,6 +65,10 @@ pub struct Step {
     pub parameters: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<Setup>,
+    /// The engine that runs it when not the flow's (a files source's
+    /// `convert`, by the quality module's converter: decision 0114).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -210,7 +214,13 @@ async fn fire(
             };
             match open_cut(&mut tx, &request).await.map_err(internal)? {
                 (Outcome::Blocked | Outcome::Skipped, _, _) => Vec::new(),
-                _ => cut_steps(dataset, &date.to_string(), &mapping, domains),
+                _ => {
+                    let mut steps = cut_steps(dataset, &date.to_string(), &mapping, domains);
+                    before_extract(&api.pool, &mapping, &mut steps)
+                        .await
+                        .map_err(internal)?;
+                    steps
+                }
             }
         }
         Target::Job {
@@ -226,6 +236,7 @@ async fn fire(
                 kind: kind.clone(),
                 parameters: p,
                 setup: None,
+                engine: None,
             }]
         }
     };
@@ -268,12 +279,13 @@ async fn fire(
 /// by DNS right before its evaluation. The owners' dataset (its mapping
 /// marks the owners' e-mail, decision 0098 ruling 8) has its directory
 /// read for the core by a step of its own, right before its evaluation.
-pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bool) -> Vec<Step> {
+pub fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bool) -> Vec<Step> {
     let of_cut = json!({ "dataset": dataset, "cut": cut });
     let step = |kind: &str| Step {
         kind: kind.into(),
         parameters: of_cut.clone(),
         setup: None,
+        engine: None,
     };
     let mut steps = vec![Step {
         kind: "prepare".into(),
@@ -282,6 +294,7 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
             key: format!("dataset:{dataset}"),
             fingerprint: columns_fingerprint(mapping),
         }),
+        engine: None,
     }];
     // A source's fingerprint per day before an incremental extract that
     // takes corrections by it, or its change version before a `cdc` one
@@ -306,6 +319,38 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
     steps.push(step("evaluate"));
     debug_assert!(steps.len() <= MAX_STEPS);
     steps
+}
+
+/// Puts the steps the mapping's source kind runs before its extract (a
+/// files source's `convert`, decision 0114 point 6) in `steps`, each by
+/// the engine that runs it.
+pub async fn before_extract(
+    pool: &PgPool,
+    mapping: &Mapping,
+    steps: &mut Vec<Step>,
+) -> Result<(), sqlx::Error> {
+    let Some(from) = mapping.from.as_ref() else {
+        return Ok(());
+    };
+    let driver = crate::source_store::driver_of(pool, &from.value.source).await?;
+    let Some(kind) = driver.as_deref().and_then(crate::source_kind::kind) else {
+        return Ok(());
+    };
+    let Some(at) = steps.iter().position(|s| s.kind == "extract") else {
+        return Ok(());
+    };
+    for (i, k) in kind.before_extract().iter().enumerate() {
+        steps.insert(
+            at + i,
+            Step {
+                kind: (*k).to_owned(),
+                parameters: steps[at + i].parameters.clone(),
+                setup: None,
+                engine: Some(crate::source_kind::CONVERTER_ENGINE.to_owned()),
+            },
+        );
+    }
+    Ok(())
 }
 
 impl Api {

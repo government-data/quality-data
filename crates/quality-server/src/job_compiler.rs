@@ -9,6 +9,7 @@ mod columns;
 mod derive;
 mod directory;
 mod domains;
+mod files;
 mod key_check;
 mod kinds;
 mod loads;
@@ -189,7 +190,7 @@ impl JobCompiler for TrinoJobs {
             "backfill" => self.backfill(j, job).await,
             "prepare" => self.prepare(j).await,
             "maintain" => self.maintain(j).await,
-            "extract" => self.extract(j).await,
+            "extract" => self.extract_any(j).await,
             quality::bundle::FINGERPRINT => self.fingerprint(j).await,
             "derive" => self.derive(j, job).await,
             quality::bundle::DOMAINS => self.domains(j, job).await,

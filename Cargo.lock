@@ -2695,6 +2695,7 @@ dependencies = [
  "quality-columns",
  "quality-dimensions",
  "quality-files",
+ "quality-files-parquet",
  "quality-map-writer",
  "quality-proposal",
  "quality-rules",
