@@ -116,11 +116,17 @@ fn database(e: sqlx::Error) -> Refused {
 /// The dataset's newest cut whose silver a check may read: extracted and
 /// derived (evaluating or done).
 async fn newest_cut(pool: &PgPool, dataset: &str) -> Result<Option<NaiveDate>, sqlx::Error> {
+    // Silver is there once the cut's derive run reported done (as
+    // `cut_order` reads it); `bronze_snapshot` is written by nothing since
+    // the runners took the jobs (2026-11-29), so it cannot say so.
     sqlx::query_scalar(
-        "SELECT cut FROM quality.cuts
-          WHERE dataset = $1 AND bronze_snapshot IS NOT NULL
-            AND state IN ('evaluating', 'done')
-          ORDER BY cut DESC LIMIT 1",
+        "SELECT c.cut FROM quality.cuts c
+          WHERE c.dataset = $1
+            AND EXISTS (SELECT 1 FROM quality.job_bundles b
+                          JOIN quality.job_reports r ON r.run = b.run
+                         WHERE b.kind = 'derive' AND r.state = 'done'
+                           AND b.dataset = c.dataset AND b.cut = c.cut)
+          ORDER BY c.cut DESC LIMIT 1",
     )
     .bind(dataset)
     .fetch_optional(pool)
