@@ -115,9 +115,22 @@ pub const ORACLE: Driver = Driver {
     ],
 };
 
+/// Files landed in the installation's lake (decision 0114, point 1): no
+/// host and no secret; what it says of itself, and how many days a raw
+/// file is kept after its last load (90 when left out, ruling 7).
+pub const FILES: Driver = Driver {
+    id: "files",
+    engine: Engine::Trino,
+    default_port: None,
+    fields: &[
+        field("description", FieldKind::Text, false),
+        field("retention_days", FieldKind::Port, false),
+    ],
+};
+
 /// The drivers there are: the data half of each source kind
 /// ([`crate::source_kind`]). A new engine is a new entry and its adapter.
-pub const DRIVERS: &[Driver] = &[POSTGRES, MYSQL, SQLSERVER, ORACLE];
+pub const DRIVERS: &[Driver] = &[POSTGRES, MYSQL, SQLSERVER, ORACLE, FILES];
 
 /// The driver `id`, if there is one.
 pub fn driver(id: &str) -> Option<&'static Driver> {
@@ -251,7 +264,7 @@ mod tests {
 
     #[test]
     fn every_driver_says_its_engine_and_keeps_its_credentials_secret() {
-        for d in DRIVERS {
+        for d in DRIVERS.iter().filter(|d| d.id != "files") {
             for key in ["user", "password"] {
                 let f = d.fields.iter().find(|f| f.key == key).unwrap();
                 assert_eq!(f.kind, FieldKind::Secret, "{} {key}", d.id);
@@ -262,6 +275,10 @@ mod tests {
             assert_eq!(driver(id).unwrap().engine, Engine::Trino, "{id}");
         }
         assert!(driver("excel").is_none());
+        // Files have no secret at all (decision 0114, point 1).
+        let files = driver("files").unwrap();
+        assert!(files.fields.iter().all(|f| f.kind != FieldKind::Secret));
+        assert_eq!(files.default_port, None);
         // OpenEdge: no driver any more (decision 0077, Open 1).
         assert!(driver("openedge").is_none());
     }

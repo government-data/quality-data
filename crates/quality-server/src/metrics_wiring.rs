@@ -37,6 +37,7 @@ pub(crate) fn start(pool: PgPool) -> HttpMetrics {
     let http = HttpMetrics::register(&mut registry);
     let queue = QueueGauges::register(&mut registry);
     let health = HealthGauges::register(&mut registry);
+    quality::files_metrics::register(&mut registry);
     let served = Arc::new(Metrics::new(SERVICE, registry));
     // Its port, when QD_METRICS_ADDR names one.
     crate::metrics_port::spawn(served);

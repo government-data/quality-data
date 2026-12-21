@@ -24,6 +24,7 @@ mod database;
 mod events_wiring;
 mod grants_wiring;
 mod job_compiler;
+mod lake_files_wiring;
 mod lake_wiring;
 mod language;
 mod metrics_port;
