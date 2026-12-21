@@ -1230,6 +1230,65 @@
         }
       }
     },
+    "/quality/datasets/{dataset}/key-check": {
+      "post": {
+        "tags": [
+          "map-form"
+        ],
+        "summary": "Queues a check of how unique `key` (fields) is on the mapped dataset's\nnewest cut: counts only.",
+        "operationId": "quality_check_dataset_key",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyCheckAsked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "`forbidden`: no `quality:ManageDatasets` on the dataset"
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "`no_cut` (no cut with silver yet) or `no_silver`"
+          },
+          "422": {
+            "description": "`key_empty`, `key_repeated` or `unknown_name` (`detail` names it)"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/datasets/{dataset}/load": {
       "put": {
         "tags": [
@@ -1375,10 +1434,10 @@
             "description": ""
           },
           "409": {
-            "description": "`stale`, `governed`, `type_locked` or `field_in_use` (`detail` names why)"
+            "description": "`stale`, `governed` (a role, `measures` or `key`), `type_locked` or `field_in_use` (`detail` names why)"
           },
           "422": {
-            "description": "`unknown_name`, `write` or `lint`"
+            "description": "`unknown_name`, `key_repeated`, `key_required` (an `upsert` or `cdc` load), `write` or `lint`"
           },
           "503": {
             "description": ""
@@ -2206,6 +2265,43 @@
         }
       }
     },
+    "/quality/key-checks/{job}": {
+      "get": {
+        "tags": [
+          "map-form"
+        ],
+        "summary": "A key check's state and, when read, its counts: the asker's only.",
+        "operationId": "quality_read_key_check",
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyCheckOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "404": {
+            "description": "No such check, or another person's"
+          }
+        }
+      }
+    },
     "/quality/lake/namespaces/{namespace}": {
       "delete": {
         "tags": [
@@ -2451,6 +2547,62 @@
         }
       }
     },
+    "/quality/maps/{job}/key-check": {
+      "post": {
+        "tags": [
+          "map-form"
+        ],
+        "summary": "Queues a check of how unique `key` (columns) is on the sampled map\n`job`'s source table: counts only.",
+        "operationId": "quality_check_map_key",
+        "parameters": [
+          {
+            "name": "job",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyCheckAsked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "`forbidden`: no `quality:ManageDatasets` on the dataset or `quality:ViewSources` on the source"
+          },
+          "404": {
+            "description": "`not_sampled`"
+          },
+          "409": {
+            "description": "`published`"
+          },
+          "422": {
+            "description": "`key_empty`, `key_repeated` or `unknown_name` (`detail` names it)"
+          }
+        }
+      }
+    },
     "/quality/maps/{job}/proposal": {
       "post": {
         "tags": [
@@ -2555,7 +2707,7 @@
             "description": "`published` or `dataset_exists`"
           },
           "422": {
-            "description": "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"
+            "description": "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"
           },
           "503": {
             "description": ""
@@ -6362,9 +6514,21 @@
         "description": "What is governed for one dataset, as the form shows it.",
         "required": [
           "roles",
-          "measures"
+          "measures",
+          "key"
         ],
         "properties": {
+          "key": {
+            "type": "boolean",
+            "description": "Whether its key is locked: any section covers the dataset."
+          },
+          "key_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file the configuration's governance of it is named by."
+          },
           "measures": {
             "type": "boolean",
             "description": "Whether its measures are written by a script, and which."
@@ -6449,6 +6613,125 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "KeyCheckAsked": {
+        "type": "object",
+        "description": "A check queued.",
+        "required": [
+          "job",
+          "read"
+        ],
+        "properties": {
+          "cut": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The cut it reads, for `silver`."
+          },
+          "job": {
+            "type": "string"
+          },
+          "read": {
+            "type": "string",
+            "description": "What it reads: `silver` (the cut's) or `source` (the table)."
+          }
+        }
+      },
+      "KeyCheckBody": {
+        "type": "object",
+        "description": "`POST …/key-check`'s body: the key, in the order chosen.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A mapped dataset's fields, or a new table's columns."
+          }
+        },
+        "additionalProperties": false
+      },
+      "KeyCheckOut": {
+        "type": "object",
+        "description": "A check as its asker sees it: `queued`, `running`, `done` or `failed`.",
+        "required": [
+          "state",
+          "read",
+          "key"
+        ],
+        "properties": {
+          "counts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/KeyCounts"
+              }
+            ]
+          },
+          "cut": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The run's failure class, when it failed."
+          },
+          "key": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "read": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "KeyCounts": {
+        "type": "object",
+        "description": "How unique the key is: counts only.",
+        "required": [
+          "records",
+          "keyless",
+          "repeated_keys",
+          "repeated_records"
+        ],
+        "properties": {
+          "keyless": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records with no whole key: a part empty makes the key NULL."
+          },
+          "records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every record read."
+          },
+          "repeated_keys": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Keys held by more than one record."
+          },
+          "repeated_records": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The records holding them."
           }
         }
       },

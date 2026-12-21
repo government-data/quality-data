@@ -5,6 +5,7 @@ import { t } from "../i18n";
 import { watchMap } from "../mapWatch";
 import { mapFormApi, type ProposalOut } from "./api";
 import { ColumnRow } from "./ColumnRow";
+import { KeyCheck } from "./KeyCheck";
 import type { NewTable } from "./host";
 import { choices, counts, fromProposal, reproposed, toggled, type NewTableState } from "./newTable";
 import { refusal } from "./refusal";
@@ -142,6 +143,10 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
       <p class="qd-hint">{t("quality:mapForm.intro")}</p>
       <Show when={p() && s()} fallback={<p>{error() ?? t("quality:mapForm.loading")}</p>}>
         <TableOptions p={p()!} s={s()!} set={set} />
+        <KeyCheck
+          keyFields={s()!.key}
+          ask={(key) => mapFormApi.checkMapKey(props.table.job, key)}
+        />
         <div class="qd-map-fields">
           <table class="table qd-table qd-map-table">
             <Head />

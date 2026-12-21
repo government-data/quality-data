@@ -18,6 +18,7 @@ mod extract;
 mod fingerprint;
 mod gold;
 mod install;
+mod key_check;
 mod maintain;
 mod map;
 mod needs;
@@ -45,6 +46,9 @@ pub use fingerprint::{
 };
 pub use gold::{dataset_dashboard, retract, slas, RetractInput, SlasInput};
 pub use install::{gold_layout, install, FINDINGS_KEY};
+pub use key_check::{
+    key_check_silver, key_check_source, KeyCheckSilverInput, KeyCheckSourceInput, KEY_READ,
+};
 pub use maintain::{maintain, maintain_gold, MaintainInput};
 pub use map::{map, MapInput, PROFILE};
 pub use prepare::{prepare, PrepareInput, MAINT_CATALOG};

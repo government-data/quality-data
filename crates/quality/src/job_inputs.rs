@@ -98,7 +98,7 @@ pub struct AcrossFacts {
 
 /// `mapping`'s cut read across its loads, when its load is incremental
 /// or keyed (decision 0109).
-pub(crate) async fn across_of(
+pub async fn across_of(
     pool: &PgPool,
     mapping: &Mapping,
     dataset: &str,
@@ -400,7 +400,7 @@ pub(crate) const ACCEPTED_LOAD: &str = "coalesce((
      ORDER BY r.received_at DESC, b.run DESC LIMIT 1), c.extract_job::text)";
 
 /// The cut's row: `None` if it has none, else its accepted load (if any).
-pub(crate) async fn cut_load(
+pub async fn cut_load(
     pool: &PgPool,
     dataset: &str,
     cut: NaiveDate,

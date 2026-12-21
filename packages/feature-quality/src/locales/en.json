@@ -1460,6 +1460,14 @@
     "negatives": "Allows negatives",
     "keyChanged": "The key changed: the proposal is made again with it.",
     "keyWarning": "Findings, bands and the {{owners}}' records are keyed by it: comparisons with earlier cuts restart at the next cut.",
+    "keyGoverned": "Set by the entity's configuration ({{by}}): it is changed in its repository and comes with its next release.",
+    "keyCheck": {
+      "checking": "Checking how often the key repeats…",
+      "summary": "With this key: {{repeated}} repeated keys grouping {{records}} records of {{total}}",
+      "keyless": "records without a whole key: {{n}}",
+      "warning": "Some keys repeat: records of different entities would be merged into one, their findings and comparisons mixed. You may still save, or add to the key the field that tells them apart.",
+      "failed": "The key could not be checked."
+    },
     "publish": "Publish",
     "publishing": "Publishing…",
     "summary": "{{fields}} fields, {{validations}} validations",
@@ -1563,6 +1571,11 @@
       "rules_use_field": "Removing the field also removes rules naming it ({{detail}}): that is for whoever approves rules.",
       "forbidden": "You may not do that.",
       "nothing_to_export": "Those datasets have no changes to export.",
+      "key_repeated": "A field is twice in the key: {{detail}}",
+      "key_required": "A {{detail}} load needs a key: choose at least one field.",
+      "key_empty": "Choose at least one field for the key.",
+      "no_cut": "The key is checked on the newest cut, and the dataset has none yet.",
+      "no_silver": "The key cannot be checked: the dataset has no silver layer.",
       "other": "It could not be saved."
     },
     "editMapping": "Edit mapping",

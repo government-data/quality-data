@@ -4,6 +4,15 @@
 //! them locked; a save that changes them is refused (`governed`). The
 //! shape mirrors the sdk's check (`config-model::governed`).
 //!
+//! A governed dataset's key is locked too (the file names no key of its
+//! own): the entity's scripts write per dataset the roles and measures
+//! that every record's findings, owners' records and matrix cells are
+//! counted by, record by record, and a record is its key. A key changed
+//! from the form would split or merge those records under the entity's
+//! configuration, which no run of its scripts would put back; the key is
+//! changed in the configuration's mapping (`catalog/datasets/<d>.yaml`)
+//! and released, as the roles are in their script's file.
+//!
 //! ```yaml
 //! roles:
 //!   names: [dimension, drift, document_number]
@@ -71,6 +80,10 @@ pub struct GovernedHere {
     /// Whether its measures are written by a script, and which.
     pub measures: bool,
     pub measures_by: Option<String>,
+    /// Whether its key is locked: any section covers the dataset.
+    pub key: bool,
+    /// The file the configuration's governance of it is named by.
+    pub key_by: Option<String>,
 }
 
 impl Governed {
@@ -94,6 +107,10 @@ impl Governed {
             roles_by: roles.map(|r| r.by.clone()),
             measures: measures.is_some(),
             measures_by: measures.map(|m| m.by.clone()),
+            key: roles.is_some() || measures.is_some(),
+            key_by: roles
+                .map(|r| r.by.clone())
+                .or(measures.map(|m| m.by.clone())),
         }
     }
 }
@@ -113,6 +130,12 @@ mod tests {
         assert_eq!(a.roles, ["drift"]);
         assert!(!a.measures);
         assert!(g.of("b").measures);
+        // Covered by any section, its key is locked, named by that file.
+        assert!(a.key);
+        assert_eq!(a.key_by.as_deref(), Some("key-fields.yaml"));
+        let m = Governed::parse("measures: { datasets: [b], by: sfc-matrix.yaml }\n").unwrap();
+        assert_eq!(m.of("b").key_by.as_deref(), Some("sfc-matrix.yaml"));
+        assert!(!m.of("a").key);
         assert!(Governed::parse("other: 1\n").is_err());
         assert_eq!(Governed::default().of("a"), GovernedHere::default());
     }

@@ -374,6 +374,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/datasets/{dataset}/key-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues a check of how unique `key` (fields) is on the mapped dataset's
+         *     newest cut: counts only.
+         */
+        post: operations["quality_check_dataset_key"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/datasets/{dataset}/load": {
         parameters: {
             query?: never;
@@ -659,6 +679,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/key-checks/{job}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A key check's state and, when read, its counts: the asker's only. */
+        get: operations["quality_read_key_check"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/lake/namespaces/{namespace}": {
         parameters: {
             query?: never;
@@ -742,6 +779,26 @@ export interface paths {
         put?: never;
         /** Puts aside the map `job`: its proposal or its failure. */
         post: operations["quality_map_discard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/maps/{job}/key-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues a check of how unique `key` (columns) is on the sampled map
+         *     `job`'s source table: counts only.
+         */
+        post: operations["quality_check_map_key"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2002,6 +2059,10 @@ export interface components {
         };
         /** @description What is governed for one dataset, as the form shows it. */
         GovernedHere: {
+            /** @description Whether its key is locked: any section covers the dataset. */
+            key: boolean;
+            /** @description The file the configuration's governance of it is named by. */
+            key_by?: string | null;
             /** @description Whether its measures are written by a script, and which. */
             measures: boolean;
             measures_by?: string | null;
@@ -2026,6 +2087,52 @@ export interface components {
         /** @description The datasets whose mapping on the catalog's `main` reads the source. */
         InUse: {
             datasets: string[];
+        };
+        /** @description A check queued. */
+        KeyCheckAsked: {
+            /** @description The cut it reads, for `silver`. */
+            cut?: string | null;
+            job: string;
+            /** @description What it reads: `silver` (the cut's) or `source` (the table). */
+            read: string;
+        };
+        /** @description `POST …/key-check`'s body: the key, in the order chosen. */
+        KeyCheckBody: {
+            /** @description A mapped dataset's fields, or a new table's columns. */
+            key: string[];
+        };
+        /** @description A check as its asker sees it: `queued`, `running`, `done` or `failed`. */
+        KeyCheckOut: {
+            counts?: null | components["schemas"]["KeyCounts"];
+            cut?: string | null;
+            /** @description The run's failure class, when it failed. */
+            error?: string | null;
+            key: string[];
+            read: string;
+            state: string;
+        };
+        /** @description How unique the key is: counts only. */
+        KeyCounts: {
+            /**
+             * Format: int64
+             * @description Records with no whole key: a part empty makes the key NULL.
+             */
+            keyless: number;
+            /**
+             * Format: int64
+             * @description Every record read.
+             */
+            records: number;
+            /**
+             * Format: int64
+             * @description Keys held by more than one record.
+             */
+            repeated_keys: number;
+            /**
+             * Format: int64
+             * @description The records holding them.
+             */
+            repeated_records: number;
         };
         /**
          * @description Why a change is refused: `forbidden`, `not_found`, `owner` or
@@ -4250,6 +4357,70 @@ export interface operations {
             };
         };
     };
+    quality_check_dataset_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyCheckBody"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyCheckAsked"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `forbidden`: no `quality:ManageDatasets` on the dataset */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_cut` (no cut with silver yet) or `no_silver` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `key_empty`, `key_repeated` or `unknown_name` (`detail` names it) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_change_load: {
         parameters: {
             query?: never;
@@ -4394,14 +4565,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `stale`, `governed`, `type_locked` or `field_in_use` (`detail` names why) */
+            /** @description `stale`, `governed` (a role, `measures` or `key`), `type_locked` or `field_in_use` (`detail` names why) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `unknown_name`, `write` or `lint` */
+            /** @description `unknown_name`, `key_repeated`, `key_required` (an `upsert` or `cdc` load), `write` or `lint` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5230,6 +5401,40 @@ export interface operations {
             };
         };
     };
+    quality_read_key_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyCheckOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such check, or another person's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_delete_lake_namespace: {
         parameters: {
             query?: never;
@@ -5523,6 +5728,65 @@ export interface operations {
             };
         };
     };
+    quality_check_map_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyCheckBody"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyCheckAsked"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `forbidden`: no `quality:ManageDatasets` on the dataset or `quality:ViewSources` on the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_sampled` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `published` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `key_empty`, `key_repeated` or `unknown_name` (`detail` names it) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_map_proposal: {
         parameters: {
             query?: never;
@@ -5623,7 +5887,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what) */
+            /** @description `no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what) */
             422: {
                 headers: {
                     [name: string]: unknown;

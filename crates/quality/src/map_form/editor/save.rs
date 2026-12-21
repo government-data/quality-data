@@ -65,8 +65,35 @@ fn allowed(caller: &Caller, dataset: &str, changes: &[ChangeIn]) -> Result<(), R
     }
 }
 
+/// A key `fields` set on `mapping`: refused when the entity's
+/// configuration governs the dataset's key (`governed`, naming `key`), when
+/// a field is listed twice (`key_repeated`), or when an `upsert` or `cdc`
+/// load would be left without one (`key_required`, naming the strategy).
+pub fn key_guard(
+    governed: &crate::governed::GovernedHere,
+    mapping: &crate::mapping::Mapping,
+    fields: &[String],
+) -> Result<(), Refused> {
+    use crate::mapping::LoadStrategy;
+    if governed.key && fields != mapping.key.as_slice() {
+        return Err(Refused::new(StatusCode::CONFLICT, "governed").with("key"));
+    }
+    crate::map_form::key_check::repeated_in(fields)?;
+    let keyed = match mapping.strategy() {
+        LoadStrategy::Upsert => Some("upsert"),
+        LoadStrategy::Cdc => Some("cdc"),
+        _ => None,
+    };
+    match keyed {
+        Some(strategy) if fields.is_empty() => {
+            Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "key_required").with(strategy))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Refuses what is governed by the entity's scripts, a type locked by a
-/// done cut, and a field in use.
+/// done cut, a key that does not hold, and a field in use.
 async fn guarded(
     ports: (&PgPool, &dyn DraftCatalog),
     caller: &Caller,
@@ -103,6 +130,7 @@ async fn guarded(
             ChangeIn::AddCell { .. } | ChangeIn::RemoveCell { .. } if governed.measures => {
                 return Err(Refused::new(StatusCode::CONFLICT, "governed").with("measures"));
             }
+            ChangeIn::SetKey { fields } => key_guard(&governed, &cur.mapping, fields)?,
             ChangeIn::SetType { field, .. } if locked => {
                 return Err(Refused::new(StatusCode::CONFLICT, "type_locked").with(field));
             }
@@ -348,4 +376,76 @@ async fn audit(caller: &Caller, dataset: &str, out: &SaveOut) -> Result<(), Refu
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::governed::GovernedHere;
+    use crate::mapping::Mapping;
+
+    fn mapping(load: &str) -> Mapping {
+        Mapping::parse(&format!(
+            "dataset: c\nsource: c\nfrom: {{ source: s, table: dbo.c{load} }}\nkey: [Nit]\n\
+             fields:\n  Nit: {{ column: nit, type: text }}\n  \
+             Tipo: {{ column: tipo, type: text }}\n  F: {{ column: f, type: date }}\n"
+        ))
+        .unwrap()
+    }
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn a_governed_datasets_key_is_locked() {
+        let governed = GovernedHere {
+            key: true,
+            key_by: Some("key-fields.yaml".into()),
+            ..GovernedHere::default()
+        };
+        let m = mapping("");
+        let e = key_guard(&governed, &m, &names(&["Nit", "Tipo"])).unwrap_err();
+        assert_eq!(
+            (e.status, e.error, e.detail),
+            (StatusCode::CONFLICT, "governed", names(&["key"]))
+        );
+        assert!(key_guard(&governed, &m, &[]).is_err());
+        // The same key, sent again, changes nothing.
+        assert!(key_guard(&governed, &m, &names(&["Nit"])).is_ok());
+        let free = GovernedHere::default();
+        assert!(key_guard(&free, &m, &names(&["Nit", "Tipo"])).is_ok());
+    }
+
+    #[test]
+    fn a_key_lists_each_field_once() {
+        let e = key_guard(
+            &GovernedHere::default(),
+            &mapping(""),
+            &names(&["Nit", "Nit"]),
+        )
+        .unwrap_err();
+        assert_eq!(
+            (e.status, e.error, e.detail),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "key_repeated",
+                names(&["Nit"])
+            )
+        );
+    }
+
+    #[test]
+    fn a_keyed_load_keeps_a_key() {
+        let free = GovernedHere::default();
+        let cdc = mapping(", load: { strategy: cdc }");
+        let e = key_guard(&free, &cdc, &[]).unwrap_err();
+        assert_eq!((e.error, e.detail), ("key_required", names(&["cdc"])));
+        let upsert = mapping(", load: { strategy: upsert, field: F }");
+        let e = key_guard(&free, &upsert, &[]).unwrap_err();
+        assert_eq!((e.error, e.detail), ("key_required", names(&["upsert"])));
+        assert!(key_guard(&free, &upsert, &names(&["Tipo"])).is_ok());
+        // A snapshot may drop its key.
+        assert!(key_guard(&free, &mapping(""), &[]).is_ok());
+    }
 }

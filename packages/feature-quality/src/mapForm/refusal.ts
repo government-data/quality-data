@@ -21,7 +21,15 @@ const KNOWN = [
   "rules_use_field",
   "forbidden",
   "nothing_to_export",
+  "key_repeated",
+  "key_required",
+  "key_empty",
+  "no_cut",
+  "no_silver",
 ];
+
+/** A detail the form names in its own words: the key, when governed. */
+const detailWord = (d: string) => (d === "key" ? t("quality:mapForm.col.key") : d);
 
 /** The refusal's text: a known reason with its detail, or a generic one. */
 export function refusal(err: unknown): string {
@@ -31,7 +39,9 @@ export function refusal(err: unknown): string {
       : undefined;
   const reason = body?.error;
   if (!reason || !KNOWN.includes(reason)) return t("quality:mapForm.refused.other");
-  const detail = Array.isArray(body.detail) ? body.detail.join("; ") : (body.detail ?? "");
+  const detail = Array.isArray(body.detail)
+    ? body.detail.map(detailWord).join("; ")
+    : detailWord(body.detail ?? "");
   return t(`quality:mapForm.refused.${reason}`, { detail });
 }
 

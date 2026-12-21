@@ -195,6 +195,31 @@ pub fn key(mapping: &Mapping, names: &[&String]) -> Result<String, Error> {
     })
 }
 
+/// The columns of [`key_duplicates`]' one row, all `bigint`.
+pub const KEY_CHECK_COLUMNS: [&str; 4] =
+    ["records", "keyless", "repeated_keys", "repeated_records"];
+
+/// How unique `names` are as a key over `from` (a relation whose columns
+/// are the mapping's fields, typed as silver types them), normalized by
+/// [`key`] exactly as silver's `_entity_key` and gold's record key are:
+/// one row of counts, never a key or a value. `records`, every row;
+/// `keyless`, the rows whose key is NULL (a part empty); `repeated_keys`,
+/// the keys held by more than one row; `repeated_records`, the rows that
+/// hold them.
+pub fn key_duplicates(from: &str, mapping: &Mapping, names: &[&String]) -> Result<String, Error> {
+    if let Some(unknown) = names.iter().find(|n| !mapping.fields.contains_key(**n)) {
+        return Err(Error::UnknownField((*unknown).clone()));
+    }
+    let k = key(mapping, names)?;
+    Ok(format!(
+        "SELECT coalesce(sum(n), 0) AS \"records\", \
+         coalesce(sum(n) FILTER (WHERE k IS NULL), 0) AS \"keyless\", \
+         count_if(k IS NOT NULL AND n > 1) AS \"repeated_keys\", \
+         coalesce(sum(n) FILTER (WHERE k IS NOT NULL AND n > 1), 0) AS \"repeated_records\" \
+         FROM (SELECT k, count(*) AS n FROM (SELECT {k} AS k FROM {from} s) r GROUP BY k) g"
+    ))
+}
+
 /// A key's keyed hash, lower-case hex, by the key read in the engine.
 pub(crate) fn hashed(k: &str) -> String {
     format!("lower(to_hex(hmac_sha256(to_utf8({k}), h.\"key\")))")

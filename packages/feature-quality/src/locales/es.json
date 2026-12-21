@@ -1460,6 +1460,14 @@
     "negatives": "Admite negativos",
     "keyChanged": "La llave cambió: la propuesta se rehace con ella.",
     "keyWarning": "Los hallazgos, las bandas y los registros de {{owners}} se identifican por la llave: las comparaciones con cortes anteriores empiezan de nuevo en el próximo corte.",
+    "keyGoverned": "Lo fija la configuración de la entidad ({{by}}): se cambia en su repositorio y llega con su próximo release.",
+    "keyCheck": {
+      "checking": "Comprobando cuántas veces se repite la llave…",
+      "summary": "Con esta llave: {{repeated}} llaves repetidas que agrupan {{records}} registros de {{total}}",
+      "keyless": "registros sin llave completa: {{n}}",
+      "warning": "Hay llaves repetidas: registros de entidades distintas quedarían unidos en una sola, con sus hallazgos y sus comparaciones mezclados. Puedes guardar igual, o sumar a la llave el campo que los distingue.",
+      "failed": "No se pudo comprobar la llave."
+    },
     "publish": "Publicar",
     "publishing": "Publicando…",
     "summary": "{{fields}} campos, {{validations}} validaciones",
@@ -1563,6 +1571,11 @@
       "rules_use_field": "Quitar el campo quita también reglas que lo nombran ({{detail}}): eso lo hace quien aprueba reglas.",
       "forbidden": "No tienes permiso para eso.",
       "nothing_to_export": "No hay cambios por exportar en esos datasets.",
+      "key_repeated": "Un campo está dos veces en la llave: {{detail}}",
+      "key_required": "Una carga {{detail}} necesita una llave: elige al menos un campo.",
+      "key_empty": "Elige al menos un campo para la llave.",
+      "no_cut": "La llave se comprueba sobre el último corte, y el dataset aún no tiene uno.",
+      "no_silver": "La llave no se puede comprobar: el dataset no tiene capa silver.",
       "other": "No se pudo guardar."
     },
     "editMapping": "Editar mapeo",
