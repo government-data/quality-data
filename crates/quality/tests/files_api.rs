@@ -287,22 +287,23 @@ async fn a_file_lands_once_and_is_replaced_only_when_asked() {
             ),
         ]
     );
-    let log = f.log.0.lock().unwrap();
-    assert_eq!(log.len(), 2);
-    assert_eq!(log[0].1.action, "quality:LandFiles");
-    assert_eq!(
-        log[0].1.resource,
-        "source/entregas/file/diario/movs_20261220.csv"
-    );
-    assert!(matches!(log[0].1.change, Change::Created));
-    assert!(matches!(log[1].1.change, Change::Changed));
-    assert_eq!(log[1].0.as_deref(), Some("etl-nocturno"));
-    assert_eq!(
-        f.lake.0.lock().unwrap().len(),
-        2,
-        "the replaced file is kept"
-    );
-    drop(log);
+    {
+        let log = f.log.0.lock().unwrap();
+        assert_eq!(log.len(), 2);
+        assert_eq!(log[0].1.action, "quality:LandFiles");
+        assert_eq!(
+            log[0].1.resource,
+            "source/entregas/file/diario/movs_20261220.csv"
+        );
+        assert!(matches!(log[0].1.change, Change::Created));
+        assert!(matches!(log[1].1.change, Change::Changed));
+        assert_eq!(log[1].0.as_deref(), Some("etl-nocturno"));
+        assert_eq!(
+            f.lake.0.lock().unwrap().len(),
+            2,
+            "the replaced file is kept"
+        );
+    }
 
     // The first content landed again: the file of its name, landed last
     // (ordered by seq: what a cut takes as the name's file).
