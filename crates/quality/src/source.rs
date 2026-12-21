@@ -63,7 +63,7 @@ const SERVER: &[Field] = &[HOST, PORT, DATABASE, USER, PASSWORD, OPTIONS];
 
 /// SQL Server's: [`SERVER`] and whether its certificate is accepted
 /// without being verified (off unless set: a self-signed server).
-const SQLSERVER: &[Field] = &[
+const SQLSERVER_FIELDS: &[Field] = &[
     HOST,
     PORT,
     DATABASE,
@@ -73,43 +73,51 @@ const SQLSERVER: &[Field] = &[
     field("trust_server_certificate", FieldKind::Flag, false),
 ];
 
-/// The drivers there are. A new engine is a new entry and its adapter.
-pub const DRIVERS: &[Driver] = &[
-    Driver {
-        id: "postgres",
-        engine: Engine::Trino,
-        default_port: Some(5432),
-        fields: SERVER,
-    },
-    Driver {
-        id: "mysql",
-        engine: Engine::Trino,
-        default_port: Some(3306),
-        fields: SERVER,
-    },
-    Driver {
-        id: "sqlserver",
-        engine: Engine::Trino,
-        default_port: Some(1433),
-        fields: SQLSERVER,
-    },
-    Driver {
-        id: "oracle",
-        engine: Engine::Trino,
-        default_port: Some(1521),
-        fields: &[
-            HOST,
-            PORT,
-            field("service", FieldKind::Text, true),
-            USER,
-            PASSWORD,
-            OPTIONS,
-            // The Oracle schema whose tables it reads; left out, the
-            // connected user (decision 0077 point 8).
-            field("owner", FieldKind::Text, false),
-        ],
-    },
-];
+/// PostgreSQL's entry.
+pub const POSTGRES: Driver = Driver {
+    id: "postgres",
+    engine: Engine::Trino,
+    default_port: Some(5432),
+    fields: SERVER,
+};
+
+/// MySQL's entry.
+pub const MYSQL: Driver = Driver {
+    id: "mysql",
+    engine: Engine::Trino,
+    default_port: Some(3306),
+    fields: SERVER,
+};
+
+/// SQL Server's entry.
+pub const SQLSERVER: Driver = Driver {
+    id: "sqlserver",
+    engine: Engine::Trino,
+    default_port: Some(1433),
+    fields: SQLSERVER_FIELDS,
+};
+
+/// Oracle's entry.
+pub const ORACLE: Driver = Driver {
+    id: "oracle",
+    engine: Engine::Trino,
+    default_port: Some(1521),
+    fields: &[
+        HOST,
+        PORT,
+        field("service", FieldKind::Text, true),
+        USER,
+        PASSWORD,
+        OPTIONS,
+        // The Oracle schema whose tables it reads; left out, the
+        // connected user (decision 0077 point 8).
+        field("owner", FieldKind::Text, false),
+    ],
+};
+
+/// The drivers there are: the data half of each source kind
+/// ([`crate::source_kind`]). A new engine is a new entry and its adapter.
+pub const DRIVERS: &[Driver] = &[POSTGRES, MYSQL, SQLSERVER, ORACLE];
 
 /// The driver `id`, if there is one.
 pub fn driver(id: &str) -> Option<&'static Driver> {

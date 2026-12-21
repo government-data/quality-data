@@ -5,7 +5,6 @@
 use quality::bundle::Bundle;
 use quality::bundle_api::{CompileRefused, JobRequest};
 use quality_jobs::{CatalogInput, Job};
-use quality_rules_trino::Connector;
 
 use super::{database, refused, TrinoJobs};
 
@@ -24,7 +23,7 @@ impl TrinoJobs {
             .map_err(database)?;
         let input = wanted.as_ref().and_then(|w| {
             Some(CatalogInput {
-                connector: Connector::of_driver(&w.driver)?,
+                connector: quality::source_kind::kind(&w.driver)?.connector(),
                 connection_url: &w.connection_url,
             })
         });

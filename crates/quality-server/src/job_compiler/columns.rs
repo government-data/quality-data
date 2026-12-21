@@ -3,6 +3,7 @@
 //! listing ignoring case, and the listed (Trino's) name is the one used.
 
 use quality::mapping::{same_name, Mapping};
+use quality::source_kind::VersionCounter;
 use quality_rules_trino::SourceWindow;
 
 /// The listed columns the mapping reads, in the listing's order.
@@ -55,16 +56,14 @@ pub(super) fn counter<'a>(
         .iter()
         .find(|(n, _)| same_name(version, n))
         .ok_or("version_column_not_listed")?;
-    let ty = ty.to_ascii_lowercase();
-    if ty.starts_with("varbinary") && driver == Some("sqlserver") {
-        return Ok(quality_rules_trino::Counter::RowVersion { source: version });
-    }
-    let integer = ["tinyint", "smallint", "integer", "bigint"].contains(&ty.as_str())
-        || (ty.starts_with("decimal(") && ty.ends_with(",0)"));
-    if integer {
-        Ok(quality_rules_trino::Counter::Increasing { listed: name })
-    } else {
-        Err("version_column_not_a_counter")
+    match super::kinds::version_counter(driver, ty) {
+        Some(VersionCounter::RowVersion) => {
+            Ok(quality_rules_trino::Counter::RowVersion { source: version })
+        }
+        Some(VersionCounter::Increasing) => {
+            Ok(quality_rules_trino::Counter::Increasing { listed: name })
+        }
+        None => Err("version_column_not_a_counter"),
     }
 }
 

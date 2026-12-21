@@ -10,6 +10,7 @@ mod derive;
 mod directory;
 mod domains;
 mod key_check;
+mod kinds;
 mod loads;
 mod maintain;
 mod retract;
@@ -262,7 +263,8 @@ impl TrinoJobs {
             .map_err(database)?
             .ok_or(CompileRefused("no_source"))?;
         let system = quality::source_tables::system_schemas(&driver);
-        let databases = DISCOVER_DATABASES && driver == "sqlserver" && target.database.is_none();
+        let databases =
+            DISCOVER_DATABASES && kinds::lists_databases(&driver) && target.database.is_none();
         quality_jobs::tables(&j, source, system, databases).map_err(refused)
     }
 
@@ -453,7 +455,7 @@ impl TrinoJobs {
                 None => {
                     changes = Some(quality_rules_trino::Changes {
                         table: &source,
-                        log: loads::change_log(driver.as_deref(), &slot)?,
+                        log: kinds::change_log(driver.as_deref(), &slot)?,
                         key: &key_columns,
                         columns: &source_columns,
                         from: v0,
@@ -511,11 +513,7 @@ impl TrinoJobs {
             let input = quality_jobs::FingerprintInput { source, probe };
             return quality_jobs::fingerprint(&j, &input).map_err(refused);
         }
-        let engine = match self.driver(&from.value.source).await?.as_deref() {
-            Some("sqlserver") => quality_jobs::Engine::SqlServer,
-            Some("postgres") => quality_jobs::Engine::Postgres,
-            _ => return Err(CompileRefused("fingerprint_not_supported")),
-        };
+        let engine = kinds::fingerprint_engine(self.driver(&from.value.source).await?.as_deref())?;
         let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
         let columns = columns::mapped(&mapping, listed);
         let source = self.source_table(&from.value).await?;
