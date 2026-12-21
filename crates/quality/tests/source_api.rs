@@ -382,6 +382,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/datasets/{dataset}",
             "/quality/datasets/{dataset}/cuts",
             "/quality/datasets/{dataset}/cuts/{cut}/cancel",
+            "/quality/datasets/{dataset}/cuts/{cut}/files",
             "/quality/datasets/{dataset}/dashboard",
             "/quality/datasets/{dataset}/deletion",
             "/quality/datasets/{dataset}/drafts",
@@ -439,6 +440,11 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/sources/{name}/records/{job}/reveal",
             "/quality/sources/{name}/seed",
             "/quality/sources/{name}/tables",
+            "/quality/sources/{source}/files",
+            "/quality/sources/{source}/files/{folder}/{name}",
+            "/quality/sources/{source}/layouts",
+            "/quality/sources/{source}/layouts/detect",
+            "/quality/sources/{source}/layouts/{series}/{part}",
         ]
     );
     let schemas = doc.components.expect("its schemas").schemas;
