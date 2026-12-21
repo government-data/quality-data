@@ -32,11 +32,36 @@ impl TrinoJobs {
         (cut, run): (&str, &str),
         inc: &Incremental<'_>,
     ) -> Result<(u32, Vec<(Cut, Cut)>), CompileRefused> {
+        self.incremental_days(dataset, (cut, run), inc, false).await
+    }
+
+    /// A files dataset's incremental load's days: through the cut's own
+    /// day ([`quality::load_window::files_range`]), recorded likewise.
+    pub(super) async fn files_incremental_read(
+        &self,
+        dataset: &str,
+        (cut, run): (&str, &str),
+        inc: &Incremental<'_>,
+    ) -> Result<(u32, Vec<(Cut, Cut)>), CompileRefused> {
+        self.incremental_days(dataset, (cut, run), inc, true).await
+    }
+
+    async fn incremental_days(
+        &self,
+        dataset: &str,
+        (cut, run): (&str, &str),
+        inc: &Incremental<'_>,
+        files: bool,
+    ) -> Result<(u32, Vec<(Cut, Cut)>), CompileRefused> {
         let (cut, run) = parsed(cut, run)?;
         let previous = quality::load_window::loaded(&self.pool, dataset, cut, inc.days)
             .await
             .map_err(database)?;
-        let (first, until) = quality::load_window::next_range(cut, inc, &previous);
+        let (first, until) = if files {
+            quality::load_window::files_range(cut, inc, &previous)
+        } else {
+            quality::load_window::next_range(cut, inc, &previous)
+        };
         let mut ranges = vec![(first, until)];
         if inc.corrections == Corrections::Fingerprint {
             let prints = quality::load_window::fingerprints(&self.pool, dataset, cut, inc.days)

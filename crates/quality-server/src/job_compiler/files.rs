@@ -52,10 +52,11 @@ impl TrinoJobs {
             .map_err(database)?;
         let (paths, reject_paths) = self.picked(dataset, cut).await?;
         // An incremental cut is read across its loads by day (decision
-        // 0109): the days since the last accepted load, recorded as a
-        // database's are.
+        // 0109): the days since the last accepted load through the cut's
+        // own (its files are dated up to it, and not read again).
         if let Some(inc) = mapping.incremental() {
-            self.incremental_read(dataset, (cut, j.run), &inc).await?;
+            self.files_incremental_read(dataset, (cut, j.run), &inc)
+                .await?;
         }
         let (bronze_ns, bronze_table) = quality::layers::bronze(&mapping);
         let j = Job {

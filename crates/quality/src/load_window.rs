@@ -65,6 +65,28 @@ pub fn next_range(
     (from.max(first), cut)
 }
 
+/// What a files dataset's incremental extraction of `cut` covers (decision
+/// 0114, point 10): as [`next_range`], through the cut's own day, since it
+/// reads the files dated up to and including the cut, whose rows are mostly
+/// of their file's day. A database's load leaves the cut's day to the next
+/// cut, which reads it again from the source; a file once loaded is not
+/// read again, so the load that holds its day must own that day, and no
+/// overlap nor reload claims days whose files this load does not read
+/// again (they would hide the earlier loads' rows of those days).
+pub fn files_range(
+    cut: NaiveDate,
+    inc: &Incremental<'_>,
+    previous: &[Loaded],
+) -> (NaiveDate, NaiveDate) {
+    let once = Incremental {
+        overlap_days: 0,
+        reload: None,
+        ..*inc
+    };
+    let (first, until) = next_range(cut, &once, previous);
+    (first, until.succ_opt().unwrap_or(until))
+}
+
 /// `cut`'s window of `days`, day by day from the latest load (by cut) that
 /// read each day, as contiguous pieces in day order. Days no load read are
 /// left out.
@@ -416,6 +438,45 @@ mod tests {
                 &mon
             ),
             (d("2026-12-06"), d("2026-12-09"))
+        );
+    }
+
+    #[test]
+    fn a_files_load_owns_its_cut_s_day_so_the_next_cut_reads_it() {
+        let i = inc(30, 0, None);
+        // The first cut reads the whole window, through its own day.
+        let first = files_range(d("2026-12-21"), &i, &[]);
+        assert_eq!(first, (d("2026-11-21"), d("2026-12-22")));
+        let loaded = [Loaded {
+            cut: d("2026-12-21"),
+            load: Some("a".into()),
+            first: first.0,
+            until: first.1,
+        }];
+        // The next day's cut reads from there: its own day only.
+        let second = files_range(d("2026-12-22"), &i, &loaded);
+        assert_eq!(second, (d("2026-12-22"), d("2026-12-23")));
+        // Nor an overlap nor a reload claims the days already loaded.
+        let again = inc(30, 3, Some(ReloadEvery::Weekly));
+        assert_eq!(
+            files_range(d("2026-12-22"), &again, &loaded),
+            (d("2026-12-22"), d("2026-12-23"))
+        );
+        let both = [
+            loaded[0].clone(),
+            l("2026-12-22", "b", "2026-12-22", "2026-12-23"),
+        ];
+        // The day the first cut's file held is read from its load.
+        assert_eq!(
+            pieces(d("2026-12-22"), 30, &both),
+            vec![l("2026-12-21", "a", "2026-11-22", "2026-12-22")]
+        );
+        assert_eq!(
+            pieces(d("2026-12-23"), 30, &both),
+            vec![
+                l("2026-12-21", "a", "2026-11-23", "2026-12-22"),
+                l("2026-12-22", "b", "2026-12-22", "2026-12-23"),
+            ]
         );
     }
 
