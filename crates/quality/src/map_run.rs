@@ -69,7 +69,7 @@ pub fn is_binary(data_type: &str) -> bool {
         .starts_with("varbinary")
 }
 
-/// The `map` job `run` (its binary columns left out), its table found in its source's last listing: by
+/// The `map` job `run` (its binary and provenance columns left out), its table found in its source's last listing: by
 /// `schema.table`, or by a name only one schema has.
 pub async fn job_of(pool: &PgPool, run: &str) -> Result<MapJob, FactsError> {
     let id = Uuid::parse_str(run).map_err(|_| FactsError::Refused("invalid_run"))?;
@@ -103,6 +103,10 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<MapJob, FactsError> {
         load: None,
     };
     let (in_schema, name) = read.schema_and_table();
+    // A file's provenance columns are the platform's, never a field.
+    let driver = crate::source_store::driver_of(pool, &owner)
+        .await
+        .map_err(failed)?;
     let mut matching = listing
         .tables
         .iter()
@@ -120,6 +124,7 @@ pub async fn job_of(pool: &PgPool, run: &str) -> Result<MapJob, FactsError> {
             .columns
             .iter()
             .filter(|c| !is_binary(&c.data_type))
+            .filter(|c| !crate::source_kind::is_provenance(driver.as_deref(), &c.name))
             .cloned()
             .collect(),
         table,

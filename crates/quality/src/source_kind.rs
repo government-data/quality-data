@@ -463,6 +463,17 @@ pub fn kind(id: &str) -> Option<&'static dyn SourceKind> {
     KINDS.iter().copied().find(|k| k.id() == id)
 }
 
+/// Whether `column` of a table of a `driver` source is one of the
+/// platform's provenance columns (a file's `_file`, `_line`…), which the
+/// map form never offers as a field (decision 0114, point 5); case ignored.
+pub fn is_provenance(driver: Option<&str>, column: &str) -> bool {
+    driver.and_then(kind).is_some_and(|k| {
+        k.provenance()
+            .iter()
+            .any(|p| p.eq_ignore_ascii_case(column))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -484,6 +495,8 @@ mod tests {
         assert_eq!(k.connector(), Connector::Hive);
         assert_eq!(k.tree().levels, ["source", "folder", "series", "part"]);
         assert_eq!(k.provenance(), ["_file", "_sheet", "_line", "_offset"]);
+        assert!(is_provenance(Some("files"), "_FILE") && is_provenance(Some("files"), "_line"));
+        assert!(!is_provenance(Some("files"), "documento") && !is_provenance(None, "_file"));
         assert!(k.rejects());
         assert_eq!(k.before_extract(), ["convert"]);
         let neither = LoadSupport {
@@ -499,6 +512,7 @@ mod tests {
         for k in KINDS.iter().filter(|k| k.id() != "files") {
             assert_eq!(k.tree(), SQL_TREE, "{}", k.id());
             assert!(k.provenance().is_empty() && !k.rejects(), "{}", k.id());
+            assert!(!is_provenance(Some(k.id()), "_file"), "{}", k.id());
             assert_eq!(Connector::of_driver(k.id()), Some(k.connector()));
         }
         // What the load dialog offers (decision 0109).
