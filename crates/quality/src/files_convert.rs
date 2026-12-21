@@ -10,7 +10,7 @@
 //!
 //! | Table | Row |
 //! |---|---|
-//! | `quality.file_conversions` | each file converted under a layout, once by content and layout |
+//! | `quality.file_conversions` | each file converted under a layout, once by content, layout and name |
 //! | `quality.file_picks` | the files the cut's last `convert` run picked, before converting them (`key` once converted) |
 //! | `quality.file_loads` | the files each extract read, its run the rows' `_load` ([`record_load`]) |
 //! | `quality.job_bundles`, `quality.job_reports` | the step's run and how it ended, read as any step's when a cut fails |
@@ -268,21 +268,25 @@ pub struct PartOf<'a> {
     pub fingerprint: &'a str,
 }
 
-/// The conversion of `sha256` under the part's layout, if made.
+/// The conversion of `sha256` under the part's layout as the file `name`,
+/// if made: a conversion is reused by content only under its own name (its
+/// rows' `_file` names the file).
 pub async fn conversion(
     pool: &PgPool,
     p: PartOf<'_>,
-    sha256: &str,
+    (sha256, name): (&str, &str),
 ) -> Result<Option<Converted>, sqlx::Error> {
     let row: Option<(String, Option<String>, Value)> = sqlx::query_as(
         "SELECT key, rejects_key, tally FROM quality.file_conversions
-          WHERE source = $1 AND series = $2 AND part = $3 AND sha256 = $4 AND fingerprint = $5",
+          WHERE source = $1 AND series = $2 AND part = $3 AND sha256 = $4 AND fingerprint = $5
+            AND name = $6",
     )
     .bind(p.source)
     .bind(p.series)
     .bind(p.part)
     .bind(sha256)
     .bind(p.fingerprint)
+    .bind(name)
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(key, rejects_key, tally)| Converted {
@@ -354,12 +358,12 @@ pub async fn record_picks(
 pub async fn record_converted(
     pool: &PgPool,
     (dataset, cut, run): (&str, NaiveDate, &str),
-    sha256: &str,
+    (sha256, name): (&str, &str),
     c: &Converted,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE quality.file_picks SET key = $5, rejects_key = $6
-          WHERE dataset = $1 AND cut = $2 AND run = $3 AND sha256 = $4",
+          WHERE dataset = $1 AND cut = $2 AND run = $3 AND sha256 = $4 AND name = $7",
     )
     .bind(dataset)
     .bind(cut)
@@ -367,6 +371,7 @@ pub async fn record_converted(
     .bind(sha256)
     .bind(&c.key)
     .bind(&c.rejects_key)
+    .bind(name)
     .execute(pool)
     .await?;
     Ok(())

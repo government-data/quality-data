@@ -278,8 +278,9 @@ fn a_series_reads_its_dates_and_its_files() {
         false,
     )
     .unwrap();
-    assert_eq!(inc.files.len(), 2);
-    assert_eq!(inc.same_content, ["copia.csv"]);
+    // A file is its name: `copia.csv` holds `ventas_2026-12-18.csv`'s
+    // content and is loaded under its own name all the same.
+    assert_eq!(inc.files.len(), 3);
     let loaded: Vec<Loaded> = inc
         .files
         .iter()
@@ -306,7 +307,7 @@ fn a_series_reads_its_dates_and_its_files() {
     .unwrap();
     assert_eq!(next.files.len(), 1);
     assert_eq!(next.files[0].name, "ventas_2026-12-17.csv");
-    assert_eq!(files_read(d("2026-12-20"), &loaded).len(), 2);
+    assert_eq!(files_read(d("2026-12-20"), &loaded).len(), 3);
     assert_eq!(
         files_for_cut(LoadStrategy::Cdc, &files, &[], d("2026-12-20"), false)
             .unwrap_err()

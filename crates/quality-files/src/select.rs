@@ -5,8 +5,9 @@
 //!
 //! A file's name, the date its name says ([`file_date`], [`dated`]), when
 //! it landed and its rows' `_file`/`_line`/`_offset` are provenance: shown,
-//! never what a cut reads. Only the landed order (`seq`) and content
-//! (`sha256`) decide:
+//! never what a cut reads. Only the landed order (`seq`) and each name's
+//! content (`sha256`) decide; a file is its name, so content another name
+//! holds too never makes a file a duplicate:
 //!
 //! - `snapshot` / `replace`: the newest file landed is the whole table;
 //! - `incremental` / `upsert`: every file not loaded yet, whole, whatever
@@ -248,13 +249,13 @@ pub struct Picked {
     pub correction: bool,
 }
 
-/// The files a cut loads, in landed order, and the names skipped because
-/// the same content was already loaded or picked under another name (an
-/// INFO line each).
+/// The files a cut loads, in landed order. A file is its name: content
+/// another name holds too is loaded under each name (decision 0114,
+/// ruling 11: a replaced file retires its own rows and loads its new
+/// content, whatever other file holds the same).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pick {
     pub files: Vec<Picked>,
-    pub same_content: Vec<String>,
 }
 
 /// `cdc` has no meaning for files.
@@ -333,14 +334,8 @@ pub fn files_for_cut(
             pick.files.extend(now.last().map(|f| picked(f)))
         }
         LoadStrategy::Incremental | LoadStrategy::Upsert => {
-            // Each content and the names it was loaded or picked under: a
-            // file whose content another name holds is the same content.
-            let mut seen: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-            if !reload {
-                for l in &earlier {
-                    seen.entry(&l.sha256).or_default().insert(&l.name);
-                }
-            }
+            // A file is its name: content another name holds is still this
+            // name's file, loaded under it (its rows' `_file` names it).
             // Each name as loaded last: a name landed again with content it
             // had before (A, B, then A again) is loaded again, as B's rows
             // are the ones read until then.
@@ -355,15 +350,8 @@ pub fn files_for_cut(
                 let loaded_as_is = last
                     .get(f.name.as_str())
                     .is_some_and(|l| l.sha256 == f.sha256);
-                if loaded_as_is && !reload {
-                    continue;
-                }
-                let names = seen.entry(&f.sha256).or_default();
-                if names.iter().all(|n| *n == f.name) {
-                    names.insert(&f.name);
+                if reload || !loaded_as_is {
                     pick.files.push(picked(f));
-                } else {
-                    pick.same_content.push(f.name.clone());
                 }
             }
         }

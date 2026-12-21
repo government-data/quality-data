@@ -114,9 +114,10 @@ proptest! {
         }
     }
 
-    /// Incremental cuts one after another never load a content twice, and
-    /// together load every file's current content landed by the last one
-    /// (a late file included), whatever their names or dates.
+    /// Incremental cuts one after another never load a name's content it
+    /// holds already, and together load every name's current content
+    /// landed by the last one (a late file included, content another name
+    /// holds too), whatever their names or dates.
     #[test]
     fn incremental_cuts_load_every_file_once(f in files(), s in incremental(), mut cuts in prop::collection::vec(0i64..60, 1..8), split in any::<prop::sample::Index>()) {
         cuts.sort();
@@ -125,25 +126,26 @@ proptest! {
         let mut sorted = f.clone();
         sorted.sort_by_key(|a| a.seq);
         let first_wave = split.index(sorted.len() + 1);
-        let mut loaded = Vec::new();
-        let mut read: Vec<String> = Vec::new();
-        let mut under: std::collections::BTreeMap<String, BTreeSet<String>> = Default::default();
+        let mut loaded: Vec<Loaded> = Vec::new();
         for (n, c) in cuts.iter().enumerate() {
             let landed = if n == 0 { &sorted[..first_wave] } else { &sorted[..] };
             let pick = files_for_cut(s, landed, &loaded, day(*c), false).unwrap();
+            let names: BTreeSet<&str> = pick.files.iter().map(|p| p.name.as_str()).collect();
+            prop_assert_eq!(names.len(), pick.files.len(), "a name picked twice");
             for p in &pick.files {
-                read.push(p.sha256.clone());
-                under.entry(p.sha256.clone()).or_default().insert(p.name.clone());
+                let held = files_read(day(*c), &loaded)
+                    .into_iter()
+                    .find(|r| r.name == p.name)
+                    .map(|r| r.file);
+                prop_assert_ne!(held, Some(file_value(&p.sha256, &p.name)), "loaded as it was");
             }
             loaded.extend(loads(&pick, day(*c)));
         }
-        // A content is loaded under one name only (again under it when the
-        // name came back to it: A, B, then A).
-        prop_assert!(under.values().all(|n| n.len() == 1), "a content loaded under two names");
-        let distinct: BTreeSet<&String> = read.iter().collect();
-        let landed: BTreeSet<&String> = now(&f).iter().map(|a| &a.sha256).collect();
         if cuts.len() > 1 {
-            prop_assert!(landed.is_subset(&distinct));
+            let last = *cuts.last().unwrap();
+            let read: BTreeSet<String> = files_read(day(last), &loaded).into_iter().map(|r| r.file).collect();
+            let landed: BTreeSet<String> = now(&f).iter().map(|a| file_value(&a.sha256, &a.name)).collect();
+            prop_assert_eq!(read, landed);
         }
     }
 
@@ -164,17 +166,17 @@ proptest! {
         let first = files_for_cut(s, &f, &[], day(1), false).unwrap();
         let loaded = loads(&first, day(1));
         let again = files_for_cut(s, &f, &loaded, day(40), true).unwrap();
-        let shas: BTreeSet<&str> = again.files.iter().map(|p| p.sha256.as_str()).collect();
-        prop_assert_eq!(shas.len(), again.files.len());
-        let landed: BTreeSet<&str> = now(&f).iter().map(|a| a.sha256.as_str()).collect();
-        prop_assert_eq!(shas, landed);
+        let files: BTreeSet<String> = again.files.iter().map(|p| file_value(&p.sha256, &p.name)).collect();
+        prop_assert_eq!(files.len(), again.files.len());
+        let landed: BTreeSet<String> = now(&f).iter().map(|a| file_value(&a.sha256, &a.name)).collect();
+        prop_assert_eq!(files, landed);
     }
 
     /// A cut reads every loaded name once, its content loaded last; a file
     /// landed again under its name (`replace=true`) retires exactly that
     /// name's earlier rows once loaded, the others unchanged.
     #[test]
-    fn a_replaced_file_retires_exactly_its_own_rows(f in files(), s in incremental(), pick in any::<prop::sample::Index>()) {
+    fn a_replaced_file_retires_exactly_its_own_rows(f in files(), s in incremental(), pick in any::<prop::sample::Index>(), other in any::<prop::sample::Index>(), borrow in any::<bool>()) {
         prop_assume!(!f.is_empty());
         let first = files_for_cut(s, &f, &[], day(1), false).unwrap();
         let loaded = loads(&first, day(1));
@@ -183,9 +185,17 @@ proptest! {
         prop_assert_eq!(names.len(), before.len());
         prop_assume!(!before.is_empty());
         let victim = before[pick.index(before.len())].clone();
+        // The new content: new, or another landed file's (a file is its
+        // name: never skipped as a duplicate).
+        let donor = &f[other.index(f.len())];
+        let new_sha = if borrow && !victim.file.starts_with(&format!("{}/", donor.sha256)) {
+            donor.sha256.clone()
+        } else {
+            "replaced".to_string()
+        };
         let mut landed = f.clone();
         let top = landed.iter().map(|a| a.seq).max().unwrap_or(0);
-        landed.push(Arrived { name: victim.name.clone(), sha256: "replaced".into(), seq: top + 1 });
+        landed.push(Arrived { name: victim.name.clone(), sha256: new_sha.clone(), seq: top + 1 });
         let second = files_for_cut(s, &landed, &loaded, day(2), false).unwrap();
         prop_assert_eq!(second.files.len(), 1);
         prop_assert!(second.files[0].correction);
@@ -194,7 +204,7 @@ proptest! {
         prop_assert_eq!(after.len(), before.len());
         for r in &after {
             if r.name == victim.name {
-                prop_assert_eq!(&r.file, &file_value("replaced", &victim.name));
+                prop_assert_eq!(&r.file, &file_value(&new_sha, &victim.name));
                 prop_assert_eq!(r.cut, day(2));
             } else {
                 prop_assert!(before.contains(r));
@@ -270,5 +280,39 @@ fn content_landed_again_is_loaded_and_read_again() {
         // A later cut: nothing new.
         let again = files_for_cut(s, &landed, &loaded, day(4), false).unwrap();
         assert!(again.files.is_empty(), "{s:?}");
+    }
+}
+
+/// A file replaced with content another landed file holds (the property
+/// test's find): the replacement is loaded under its name and the old
+/// rows are retired; the other file is untouched.
+#[test]
+fn a_file_replaced_with_another_file_s_content_is_loaded() {
+    let at = |name: &str, sha: &str, seq: u64| Arrived {
+        name: name.into(),
+        sha256: sha.into(),
+        seq,
+    };
+    for s in [LoadStrategy::Incremental, LoadStrategy::Upsert] {
+        let mut landed = vec![at("a.csv", "x", 1), at("b.csv", "y", 2)];
+        let mut loaded = loads(
+            &files_for_cut(s, &landed, &[], day(1), false).unwrap(),
+            day(1),
+        );
+        landed.push(at("a.csv", "y", 3));
+        let second = files_for_cut(s, &landed, &loaded, day(2), false).unwrap();
+        assert_eq!(second.files.len(), 1, "{s:?}");
+        assert_eq!(second.files[0].name, "a.csv");
+        assert!(second.files[0].correction);
+        loaded.extend(loads(&second, day(2)));
+        let read: Vec<String> = files_read(day(2), &loaded)
+            .into_iter()
+            .map(|r| r.file)
+            .collect();
+        assert_eq!(read, [file_value("y", "b.csv"), file_value("y", "a.csv")]);
+        // Two names landed at once with one content: both loaded.
+        let twins = [at("c.csv", "z", 1), at("d.csv", "z", 2)];
+        let pick = files_for_cut(s, &twins, &[], day(1), false).unwrap();
+        assert_eq!(pick.files.len(), 2, "{s:?}");
     }
 }

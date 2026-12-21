@@ -10,8 +10,8 @@
 //! | Object | Key |
 //! |---|---|
 //! | a file as received | `raw/<yyyy>/<mm>/<sha256>/<name>` (write-once by content) |
-//! | a part converted | `conv/<series>/<part>/<sha256>-<layout>.parquet` |
-//! | its rejects | `rejects/<series>/<part>/<sha256>-<layout>.parquet` |
+//! | a part converted | `conv/<series>/<part>/<sha256>-<layout>-<name>.parquet` (`<name>`: 12 hex of the file's name) |
+//! | its rejects | `rejects/<series>/<part>/<sha256>-<layout>-<name>.parquet` |
 //! | the source's Hive metastore | `<source>/_hive/` |
 
 use chrono::{DateTime, Datelike, Utc};
@@ -81,10 +81,13 @@ pub fn rejects_prefix(source: &str, folder: &str, series: &str, part: &str) -> S
     format!("{LANDING}/{source}/{folder}/rejects/{series}/{part}/")
 }
 
-/// The object a file's conversion under a layout is written to, once.
+/// The object a file's conversion under a layout is written to, once by
+/// content, layout and name: its rows' `_file` names the file, so content
+/// another name holds too is converted again under this one.
 #[must_use]
-pub fn conv_key(prefix: &str, sha256: &str, layout: &str) -> String {
-    format!("{prefix}{sha256}-{layout}.parquet")
+pub fn conv_key(prefix: &str, sha256: &str, layout: &str, name: &str) -> String {
+    let name = &format!("{:x}", Sha256::digest(name.as_bytes()))[..12];
+    format!("{prefix}{sha256}-{layout}-{name}.parquet")
 }
 
 /// A source's Hive metastore folder, under the warehouse.
@@ -351,10 +354,9 @@ mod tests {
         );
         let p = part_prefix("ventas", "diario", "movs", "movs");
         assert_eq!(p, "quality/landing/ventas/diario/conv/movs/movs/");
-        assert_eq!(
-            conv_key(&p, &sha, "0123456789ab"),
-            format!("{p}{sha}-0123456789ab.parquet")
-        );
+        let key = conv_key(&p, &sha, "0123456789ab", "v.csv");
+        assert!(key.starts_with(&format!("{p}{sha}-0123456789ab-")) && key.ends_with(".parquet"));
+        assert_ne!(key, conv_key(&p, &sha, "0123456789ab", "w.csv"));
         assert_eq!(metastore_of("ventas"), "quality/landing/ventas/_hive");
         assert!(is_sha256(&sha) && !is_sha256(&"A".repeat(64)) && !is_sha256("ab"));
     }
