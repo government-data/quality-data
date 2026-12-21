@@ -14,6 +14,7 @@ export { noCatalog, QualityError };
 export type Driver = components["schemas"]["DriverOut"];
 export type DriverField = components["schemas"]["DriverFieldOut"];
 export type SourceView = components["schemas"]["SourceView"];
+export type FilesSourceDeleted = components["schemas"]["FilesSourceDeleted"];
 export type SourceBody = components["schemas"]["SourceBody"];
 /** A source a configuration release declares, not saved yet (sdk decision 0025). */
 export type DeclaredSource = components["schemas"]["DeclaredView"];
@@ -33,8 +34,15 @@ export const sourcesApi = {
     done(api.GET("/quality/sources/{name}/databases", { params: { path: { name } } })),
   put: (name: string, body: SourceBody) =>
     done(api.PUT("/quality/sources/{name}", { params: { path: { name } }, body, headers: csrf() })),
-  remove: (name: string) =>
-    done(api.DELETE("/quality/sources/{name}", { params: { path: { name } }, headers: csrf() })),
+  /** A files source's name typed again (`confirm`, decision 0114) takes its files along. */
+  remove: (name: string, confirm?: string) =>
+    done(
+      api.DELETE("/quality/sources/{name}", {
+        params: { path: { name } },
+        body: confirm === undefined ? undefined : { confirm },
+        headers: csrf(),
+      }),
+    ),
   /** The listing of `database` of its server (decision 0108); none: its own. */
   tables: (name: string, database?: string) =>
     done(

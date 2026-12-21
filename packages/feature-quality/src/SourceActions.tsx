@@ -1,11 +1,9 @@
 import { createResource, createSignal, lazy, Show, type Component } from "solid-js";
-import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { sourcesApi, type DeclaredSource, type SourceView } from "./api";
 import { openFiles } from "./FilesDialog";
 import { t } from "./i18n";
-import { warn } from "./Notify";
+import { SourceDelete } from "./SourceDelete";
 import { SourceForm } from "./SourceForm";
-import { deleteRefusal } from "./sources";
 import { openMenu, type MenuItem } from "./TreeMenu";
 
 // The seed's dialog (decision 0110), loaded the first time it opens.
@@ -140,17 +138,6 @@ export const SourceActionsHost: Component = () => {
     () => (editing() || completing() ? true : undefined),
     loadDrivers,
   );
-  const remove = async () => {
-    const d = deleting();
-    setDeleting(undefined);
-    if (!d) return;
-    try {
-      await sourcesApi.remove(d.source.name);
-      d.onChanged();
-    } catch (err) {
-      warn(deleteRefusal(err));
-    }
-  };
   return (
     <>
       <Show when={editing() && drivers()}>
@@ -177,13 +164,15 @@ export const SourceActionsHost: Component = () => {
           }}
         />
       </Show>
-      <ConfirmDialog
-        open={!!deleting()}
-        title={t("quality:sources.deleteTitle", { name: deleting()?.source.name ?? "" })}
-        message={t("quality:sources.deleteBody")}
-        onCancel={() => setDeleting(undefined)}
-        onConfirm={() => void remove()}
-      />
+      <Show when={deleting()} keyed>
+        {(d) => (
+          <SourceDelete
+            source={d.source}
+            onClose={() => setDeleting(undefined)}
+            onDone={d.onChanged}
+          />
+        )}
+      </Show>
       <Show when={seeding()}>
         {(name) => <SeedDialog source={name()} onClose={() => setSeeding(undefined)} />}
       </Show>

@@ -1185,7 +1185,10 @@ export interface paths {
         post?: never;
         /**
          * Deletes the source `name`, unless a dataset's mapping reads it, and
-         *     audits it.
+         *     audits it. A files source (decision 0114, ruling of 2026-12-21) asks
+         *     its name typed again (`confirm`) and takes its landed files, layouts,
+         *     conversions and lake objects along; asked again while its lake objects
+         *     are still being removed, it tries once more and says how it stands.
          */
         delete: operations["quality_delete_source"];
         options?: never;
@@ -1767,6 +1770,11 @@ export interface components {
         CutFile: {
             /** Format: int64 */
             blank: number;
+            /**
+             * @description Converted by this cut's run; not (yet) when its run failed or
+             *     stopped before it.
+             */
+            converted: boolean;
             /** @description Its name was read before with other content. */
             correction: boolean;
             /** Format: int64 */
@@ -1954,6 +1962,10 @@ export interface components {
          * @enum {string}
          */
         DeleteMode: "keep" | "all";
+        /** @description A files source's name typed again, to delete it (and its files). */
+        DeleteSource: {
+            confirm?: string;
+        };
         /** @description A dataset's newest deletion, as the explorer shows it. */
         DeletionOut: {
             dataset: string;
@@ -2164,6 +2176,11 @@ export interface components {
         FilesRefusal: {
             error: string;
         };
+        /** @description A files source deleted: what went here, and its lake objects. */
+        FilesSourceDeleted: {
+            forgotten?: null | components["schemas"]["Forgotten"];
+            lake: components["schemas"]["LakeRemoval"];
+        };
         /** @description A lint finding: its `QR` code, how serious, where and what it says. */
         FindingOut: {
             code: string;
@@ -2175,6 +2192,17 @@ export interface components {
             rule?: string | null;
             /** @description `error` blocks saving; `warning` does not. */
             severity: string;
+        };
+        /** @description What a deletion removed here, counted. */
+        Forgotten: {
+            /** Format: int64 */
+            conversions: number;
+            /** @description The datasets whose picks and loads of its files went. */
+            datasets: string[];
+            /** Format: int64 */
+            files: number;
+            /** Format: int64 */
+            layouts: number;
         };
         /**
          * @description What a campaign aims at, per owner: close `target` % of the findings
@@ -2268,6 +2296,22 @@ export interface components {
              */
             repeated_records: number;
         };
+        /** @description How a deletion's lake stands after an attempt. */
+        LakeRemoval: {
+            /** @description Why the last attempt stopped (no key nor value in it). */
+            error?: string | null;
+            /**
+             * @description `done`: nothing left under its prefix; `pending`: tried again from
+             *     the server's minute loop.
+             */
+            lake: string;
+            /**
+             * Format: int64
+             * @description Objects removed so far, over every attempt.
+             */
+            objects_removed: number;
+            source: string;
+        };
         /** @description One arrival, as the explorer lists it. */
         LandedFile: {
             folder: string;
@@ -2275,6 +2319,11 @@ export interface components {
             landed_at: string;
             /** @description The account (a service account's owner). */
             landed_by: string;
+            /**
+             * @description That account's e-mail, as the platform's accounts say (none when
+             *     they could not be read or it is gone).
+             */
+            landed_by_email?: string | null;
             name: string;
             /** @description The service account whose token landed it, if one did. */
             service_account?: string | null;
@@ -2971,6 +3020,8 @@ export interface components {
             /** Format: date-time */
             saved_at: string;
             saved_by: string;
+            /** @description That account's e-mail, when the platform's accounts say. */
+            saved_by_email?: string | null;
             series: string;
         };
         /** @description The draft saved on. */
@@ -7169,6 +7220,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `source_deleting`: a deleted files source of that name still has lake objects being removed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description The source does not hold together: every reason */
             422: {
                 headers: {
@@ -7190,8 +7248,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description A files source's name typed again */
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["DeleteSource"];
+            };
+        };
         responses: {
+            /** @description A files source deleted (or its earlier deletion tried again): its lake objects `done` or `pending` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesSourceDeleted"];
+                };
+            };
             /** @description Deleted, both versions of its secrets with it */
             204: {
                 headers: {
@@ -7228,6 +7300,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["InUse"];
                 };
+            };
+            /** @description `confirm`: a files source's name not typed again */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No catalog to ask which mappings read it */
             503: {

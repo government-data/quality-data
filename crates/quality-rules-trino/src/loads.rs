@@ -38,13 +38,33 @@ pub struct Accepted<'a> {
 /// when that row is a deletion (`deletions`, [`DELETED`]); the result is
 /// then kept to the pieces' days by `column`, unless it is empty (no
 /// window).
+///
+/// A files dataset's cut (decision 0114, amended 2026-12-21) is read by
+/// file instead (`files`): each loaded file's rows (`_file`) from the load
+/// that holds its content read; no day kept, `pieces` unused. With a
+/// `key`, each key's rows come from the file with the highest `order`
+/// (landed last).
 #[derive(Debug, Clone, Copy)]
 pub struct Across<'a> {
     pub column: &'a str,
     pub pieces: &'a [Piece],
     pub key: &'a [String],
     pub deletions: bool,
+    pub files: Option<&'a [FilePiece]>,
 }
+
+/// A loaded file's rows a files cut reads: of the load `load` of `cut`,
+/// the rows whose `_file` is `file`; `order`, its landed order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilePiece {
+    pub cut: Cut,
+    pub load: String,
+    pub file: String,
+    pub order: u64,
+}
+
+/// The column a file's row names its file by (`<sha256>/<name>`).
+const FILE: &str = "_file";
 
 /// The column a `cdc` load marks a key the source deleted with.
 pub const DELETED: &str = "_deleted";
@@ -104,6 +124,9 @@ pub fn accepted_in(from: &str, a: &Accepted<'_>) -> Result<String, Error> {
             load_is(a.load)?
         ));
     };
+    if let Some(files) = across.files {
+        return files_in(from, files, across.key);
+    }
     if across.pieces.is_empty() {
         return Ok(format!("(SELECT * FROM {from} WHERE FALSE)"));
     }
@@ -127,6 +150,72 @@ pub fn accepted_in(from: &str, a: &Accepted<'_>) -> Result<String, Error> {
     Ok(format!(
         "(SELECT * FROM {from} WHERE {})",
         pieces.join(" OR ")
+    ))
+}
+
+/// The loaded files' rows, `alias.` before each column: by load, the
+/// files read from it.
+fn files_where(alias: &str, files: &[FilePiece]) -> Result<String, Error> {
+    let mut by_load: Vec<(&FilePiece, Vec<String>)> = Vec::new();
+    for f in files {
+        let lit = quote_text(&f.file)?;
+        match by_load
+            .iter_mut()
+            .find(|(p, _)| p.cut == f.cut && p.load == f.load)
+        {
+            Some((_, v)) => v.push(lit),
+            None => by_load.push((f, vec![lit])),
+        }
+    }
+    let each = by_load
+        .iter()
+        .map(|(p, lits)| {
+            Ok(format!(
+                "({alias}cut = {} AND {alias}{LOAD} = {} AND {alias}{FILE} IN ({}))",
+                p.cut.literal(),
+                quote_text(&p.load)?,
+                lits.join(", ")
+            ))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(format!("({})", each.join(" OR ")))
+}
+
+/// [`accepted_in`] of a files cut: the loaded files' rows; with a key,
+/// each key's from the file landed last that holds it (no row of another
+/// file of a lower order holds it then).
+fn files_in(from: &str, files: &[FilePiece], key: &[String]) -> Result<String, Error> {
+    if files.is_empty() {
+        return Ok(format!("(SELECT * FROM {from} WHERE FALSE)"));
+    }
+    if key.is_empty() {
+        return Ok(format!(
+            "(SELECT * FROM {from} WHERE {})",
+            files_where("", files)?
+        ));
+    }
+    let order = |alias: &str| -> Result<String, Error> {
+        let arms = files
+            .iter()
+            .map(|f| Ok(format!("WHEN {} THEN {}", quote_text(&f.file)?, f.order)))
+            .collect::<Result<Vec<_>, Error>>()?;
+        Ok(format!("(CASE {alias}.{FILE} {} END)", arms.join(" ")))
+    };
+    let same_key = key
+        .iter()
+        .map(|k| {
+            let k = quoted(k)?;
+            Ok(format!("n.{k} = o.{k}"))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(format!(
+        "(SELECT o.* FROM {from} o WHERE {} AND NOT EXISTS (SELECT 1 FROM {from} n \
+         WHERE {} AND {} AND {} > {}))",
+        files_where("o.", files)?,
+        files_where("n.", files)?,
+        same_key.join(" AND "),
+        order("n")?,
+        order("o")?
     ))
 }
 
@@ -202,8 +291,10 @@ fn silver_type(kind: Kind) -> &'static str {
     }
 }
 
-/// Silver's columns but `cut` and `_load`, in the derivation's order.
-fn silver_columns(mapping: &Mapping) -> Vec<(String, &'static str)> {
+/// Silver's columns but `cut` and `_load`, in the derivation's order; a
+/// files dataset's rows keep their provenance (decision 0114, point 5),
+/// by which a cut reads each file's rows from its load.
+fn silver_columns(mapping: &Mapping, provenance: bool) -> Vec<(String, &'static str)> {
     let mut cols: Vec<(String, &'static str)> = mapping
         .fields
         .iter()
@@ -217,13 +308,20 @@ fn silver_columns(mapping: &Mapping) -> Vec<(String, &'static str)> {
     if mapping.strategy() == LoadStrategy::Cdc {
         cols.push((DELETED.into(), "BOOLEAN"));
     }
+    if provenance {
+        cols.extend(
+            crate::files::PROVENANCE_COLUMNS
+                .iter()
+                .map(|(n, t)| ((*n).into(), *t)),
+        );
+    }
     cols
 }
 
 /// A new silver table, partitioned by `(cut, _load)` from the start.
 pub fn create_silver(t: &TablePath, mapping: &Mapping) -> Result<Statement, Error> {
     let mut defs = Vec::new();
-    for (n, ty) in silver_columns(mapping) {
+    for (n, ty) in silver_columns(mapping, false) {
         defs.push(format!("{} {ty}", quoted(&n)?));
     }
     defs.push(format!("cut DATE, {LOAD} VARCHAR"));
@@ -275,12 +373,14 @@ pub fn prepare(
         bronze_cols.push((DELETED.into(), "BOOLEAN".into()));
     }
     // A file's rows keep where they came from (decision 0114, point 5).
+    let mut provenance = false;
     for (p, ty) in crate::files::PROVENANCE_COLUMNS {
         if source_columns.iter().any(|(n, _)| n == p) {
             bronze_cols.push((p.into(), ty.into()));
+            provenance = true;
         }
     }
-    let silver_cols: Vec<(String, String)> = silver_columns(mapping)
+    let silver_cols: Vec<(String, String)> = silver_columns(mapping, provenance)
         .into_iter()
         .map(|(n, t)| (n, t.to_string()))
         .collect();
@@ -332,18 +432,30 @@ pub fn derive_silver_from(
     digest: &str,
     source: impl Fn(&str) -> SourceClass,
 ) -> Result<Statement, Error> {
+    derive_silver_with(silver, mapping, (from, cut), (load, digest), source, false)
+}
+
+/// [`derive_silver_from`], a files dataset's rows (`provenance`) keeping
+/// their `_file`, `_sheet`, `_line` and `_offset` (decision 0114, point 5).
+pub fn derive_silver_with(
+    silver: &TablePath,
+    mapping: &Mapping,
+    (from, cut): (&str, &Cut),
+    (load, digest): (&str, &str),
+    source: impl Fn(&str) -> SourceClass,
+    provenance: bool,
+) -> Result<Statement, Error> {
     let cdc = mapping.strategy() == LoadStrategy::Cdc;
-    let deleted = format!("{} AS {}", quoted(DELETED)?, quoted(DELETED)?);
-    let typed = typed_select_with(
-        mapping,
-        &format!("{from} b"),
-        source,
-        if cdc {
-            std::slice::from_ref(&deleted)
-        } else {
-            &[]
-        },
-    )?;
+    let mut carried = Vec::new();
+    if cdc {
+        carried.push(format!("{} AS {}", quoted(DELETED)?, quoted(DELETED)?));
+    }
+    if provenance {
+        for (p, _) in crate::files::PROVENANCE_COLUMNS {
+            carried.push(format!("{} AS {}", quoted(p)?, quoted(p)?));
+        }
+    }
+    let typed = typed_select_with(mapping, &format!("{from} b"), source, &carried)?;
     let entity = with_role(mapping, FieldRole::Entity);
     let mut extra = Vec::new();
     if !entity.is_empty() {
@@ -367,10 +479,15 @@ pub fn derive_silver_from(
     if cdc {
         extra.push(quoted(DELETED)?);
     }
+    if provenance {
+        for (p, _) in crate::files::PROVENANCE_COLUMNS {
+            extra.push(quoted(p)?);
+        }
+    }
     extra.push(cut.literal());
     extra.push(quote_text(load)?);
     let mut names = Vec::new();
-    for (n, _) in silver_columns(mapping) {
+    for (n, _) in silver_columns(mapping, provenance) {
         names.push(quoted(&n)?);
     }
     names.push(format!("cut, {LOAD}"));

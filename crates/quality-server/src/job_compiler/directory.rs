@@ -49,7 +49,7 @@ impl TrinoJobs {
             silver,
             bronze: lake(bronze_ns, bronze_table),
             load: f.load.as_deref(),
-            across: super::window_of(f.across.as_ref(), pieces.as_deref()),
+            across: super::window_of(f.across.as_ref(), pieces.as_ref()),
             bronze_types: &bronze_types,
         };
         quality_jobs::directory(&j, &input).map_err(refused)

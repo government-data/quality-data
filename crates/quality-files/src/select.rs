@@ -1,9 +1,23 @@
-//! Which files a cut reads (decision 0114, point 10). A file's date comes
-//! from its series' name pattern when it declares one (ruling 5), else from
-//! its arrival in the platform's time zone; `snapshot`/`replace` read the
-//! newest file dated on or before the cut, `incremental`/`upsert` every
-//! file so dated whose content no earlier cut loaded. A file replaced under
-//! its name (`replace=true`, ruling 4) is read again as a correction.
+//! Which files a cut loads and which loaded rows it reads (decision 0114,
+//! point 10, as the user ruled it on 2026-12-21: "pasa todo el tiempo, no
+//! guardan relación las filas con la fecha del archivo, la metadata del
+//! archivo es auditoría").
+//!
+//! A file's name, the date its name says ([`file_date`], [`dated`]), when
+//! it landed and its rows' `_file`/`_line`/`_offset` are provenance: shown,
+//! never what a cut reads. Only the landed order (`seq`) and content
+//! (`sha256`) decide:
+//!
+//! - `snapshot` / `replace`: the newest file landed is the whole table;
+//! - `incremental` / `upsert`: every file not loaded yet, whole, whatever
+//!   dates its rows carry (a late file too); a reload loads every landed
+//!   file again ([`reload_due`]);
+//! - a cut reads every loaded file's rows, each name's newest loaded
+//!   content from the newest load that holds it ([`files_read`]): a file
+//!   landed again under its name (`replace=true`, ruling 4) retires its
+//!   earlier content's rows once its new content is loaded;
+//! - with a key, each key's rows come from the file landed last that holds
+//!   it (the read's `order`); without one, the rows add up.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -185,35 +199,58 @@ pub enum LoadStrategy {
     Cdc,
 }
 
-/// A file of the series as it stands: its current content and date.
-/// `seq` orders arrivals (a later landing, a larger number).
+impl LoadStrategy {
+    /// Whether a cut reads its loads together ([`files_read`]) rather
+    /// than its own load alone.
+    #[must_use]
+    pub fn across(self) -> bool {
+        matches!(self, Self::Incremental | Self::Upsert)
+    }
+}
+
+/// How often an incremental load reads every file again
+/// (`from.load.reload.every`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reload {
+    Weekly,
+    Monthly,
+}
+
+/// A file of the series as it stands: its content and its place in the
+/// landed order (`seq`: a later landing, a larger number). Several entries
+/// of one name: the one landed last is the file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Arrived {
     pub name: String,
     pub sha256: String,
-    pub date: NaiveDate,
     pub seq: u64,
 }
 
-/// A file content an accepted load of a cut read.
+/// A file content the accepted load `load` of `cut` holds; `seq`: where
+/// that content was landed in order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Loaded {
     pub name: String,
     pub sha256: String,
     pub cut: NaiveDate,
+    pub load: String,
+    pub seq: u64,
 }
 
-/// A file a cut reads; `correction`: its name was loaded before with
-/// other content (its earlier rows are retired by `_file`).
+/// A file a cut loads; `correction`: its name was loaded before with
+/// other content (its earlier rows are retired once this one is loaded).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Picked {
     pub name: String,
     pub sha256: String,
+    pub seq: u64,
     pub correction: bool,
 }
 
-/// The files a cut reads, and the names skipped because the same content
-/// was already loaded or picked under another name (an INFO line each).
+/// The files a cut loads, in landed order, and the names skipped because
+/// the same content was already loaded or picked under another name (an
+/// INFO line each).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pick {
     pub files: Vec<Picked>,
@@ -230,30 +267,53 @@ impl CdcNotSupported {
     }
 }
 
-/// The files the cut of `cut` reads. `files`: the series' files (several
-/// entries of one name: the latest `seq` is the file); `loaded`: what
-/// accepted loads read (only those of cuts before `cut` count, so running
-/// a cut again picks the same); `from`: the window's first day, if any.
-/// An empty pick means nothing arrived (`file_not_arrived` once waited).
+/// Each name's file now: the entry landed last.
+fn current(files: &[Arrived]) -> Vec<&Arrived> {
+    let mut by_name: BTreeMap<&str, &Arrived> = BTreeMap::new();
+    for f in files {
+        let e = by_name.entry(&f.name).or_insert(f);
+        if f.seq > e.seq {
+            *e = f;
+        }
+    }
+    let mut out: Vec<&Arrived> = by_name.into_values().collect();
+    out.sort_by(|a, b| (a.seq, &a.name).cmp(&(b.seq, &b.name)));
+    out
+}
+
+/// Whether the cut of `cut` reloads every file: it has loads before it
+/// and none of them in its period (`every`), as a database's reload is
+/// the first cut of a week or a month.
+#[must_use]
+pub fn reload_due(cut: NaiveDate, every: Option<Reload>, loaded: &[Loaded]) -> bool {
+    let Some(every) = every else {
+        return false;
+    };
+    let mut earlier = loaded.iter().filter(|l| l.cut < cut).peekable();
+    if earlier.peek().is_none() {
+        return false;
+    }
+    let same = |d: NaiveDate| match every {
+        Reload::Weekly => d.iso_week() == cut.iso_week(),
+        Reload::Monthly => (d.year(), d.month()) == (cut.year(), cut.month()),
+    };
+    !earlier.any(|l| same(l.cut))
+}
+
+/// The files the cut of `cut` loads. `files`: the series' files as
+/// landed; `loaded`: what accepted loads hold (only those of cuts before
+/// `cut` count, so running a cut again picks the same and more only if
+/// more landed); `reload`: [`reload_due`]. No date decides: a file's name
+/// and when it landed are provenance. An empty pick: nothing landed
+/// (`snapshot`, `replace`; `file_not_arrived`) or nothing new.
 pub fn files_for_cut(
     strategy: LoadStrategy,
     files: &[Arrived],
     loaded: &[Loaded],
     cut: NaiveDate,
-    from: Option<NaiveDate>,
+    reload: bool,
 ) -> Result<Pick, CdcNotSupported> {
-    let mut current: BTreeMap<&str, &Arrived> = BTreeMap::new();
-    for f in files {
-        let e = current.entry(&f.name).or_insert(f);
-        if f.seq > e.seq {
-            *e = f;
-        }
-    }
-    let mut due: Vec<&Arrived> = current
-        .into_values()
-        .filter(|f| f.date <= cut && from.is_none_or(|d| f.date >= d))
-        .collect();
-    due.sort_by(|a, b| (a.date, a.seq, &a.name).cmp(&(b.date, b.seq, &b.name)));
+    let now = current(files);
     let earlier: Vec<&Loaded> = loaded.iter().filter(|l| l.cut < cut).collect();
     let corrected = |f: &Arrived| {
         earlier
@@ -263,21 +323,26 @@ pub fn files_for_cut(
     let picked = |f: &Arrived| Picked {
         name: f.name.clone(),
         sha256: f.sha256.clone(),
+        seq: f.seq,
         correction: corrected(f),
     };
     let mut pick = Pick::default();
     match strategy {
         LoadStrategy::Cdc => return Err(CdcNotSupported),
         LoadStrategy::Snapshot | LoadStrategy::Replace => {
-            pick.files.extend(due.last().map(|f| picked(f)))
+            pick.files.extend(now.last().map(|f| picked(f)))
         }
         LoadStrategy::Incremental | LoadStrategy::Upsert => {
-            let mut seen: BTreeSet<&str> = earlier.iter().map(|l| l.sha256.as_str()).collect();
-            for f in due {
+            let mut seen: BTreeSet<&str> = if reload {
+                BTreeSet::new()
+            } else {
+                earlier.iter().map(|l| l.sha256.as_str()).collect()
+            };
+            for f in now {
                 let loaded_as_is = earlier
                     .iter()
                     .any(|l| l.name == f.name && l.sha256 == f.sha256);
-                if loaded_as_is {
+                if loaded_as_is && !reload {
                     continue;
                 }
                 if seen.insert(&f.sha256) {
@@ -289,4 +354,87 @@ pub fn files_for_cut(
         }
     }
     Ok(pick)
+}
+
+/// The value of a row's `_file`: its content and the name it came under.
+#[must_use]
+pub fn file_value(sha256: &str, name: &str) -> String {
+    format!("{sha256}/{name}")
+}
+
+/// One loaded file's rows a cut reads: from the load `load` of `cut`, the
+/// rows whose `_file` is `file`; `order`: its landed order, by which the
+/// file landed last wins a key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileRead {
+    pub cut: NaiveDate,
+    pub load: String,
+    pub name: String,
+    pub file: String,
+    pub order: u64,
+}
+
+/// The loaded rows the cut of `cut` reads, in landed order: for each name
+/// loaded by a cut up to `cut` (included), its content loaded last (by
+/// cut, then landed order) from that load. A replaced content's rows are
+/// left out once its new content is loaded; a file loaded again (a
+/// reload) is read from the newest load only. Pure.
+#[must_use]
+pub fn files_read(cut: NaiveDate, loaded: &[Loaded]) -> Vec<FileRead> {
+    let mut newest: BTreeMap<&str, &Loaded> = BTreeMap::new();
+    for l in loaded.iter().filter(|l| l.cut <= cut) {
+        let e = newest.entry(&l.name).or_insert(l);
+        if (l.cut, l.seq, &l.load) > (e.cut, e.seq, &e.load) {
+            *e = l;
+        }
+    }
+    let mut out: Vec<FileRead> = newest
+        .into_values()
+        .map(|l| FileRead {
+            cut: l.cut,
+            load: l.load.clone(),
+            name: l.name.clone(),
+            file: file_value(&l.sha256, &l.name),
+            order: l.seq,
+        })
+        .collect();
+    out.sort_by(|a, b| (a.order, &a.name).cmp(&(b.order, &b.name)));
+    out
+}
+
+/// The loads `files_read(cut, loaded)` takes rows from: an accepted load
+/// of an earlier cut not among them holds nothing the cut reads (what
+/// `maintain` retires).
+#[must_use]
+pub fn loads_read(reads: &[FileRead]) -> BTreeSet<(NaiveDate, String)> {
+    reads.iter().map(|r| (r.cut, r.load.clone())).collect()
+}
+
+/// Each key's rows as a keyed cut reads them, for checks against the SQL
+/// that does it: of `rows` (`(file, key)`, a file by its `_file`), the
+/// rows of the files `reads` reads, each key's from the file read with
+/// the highest `order`. Without a key every read row stays.
+#[must_use]
+pub fn rows_read<'a, K: Ord + Clone>(
+    reads: &[FileRead],
+    rows: &'a [(String, K)],
+    keyed: bool,
+) -> Vec<&'a (String, K)> {
+    let order: BTreeMap<&str, u64> = reads.iter().map(|r| (r.file.as_str(), r.order)).collect();
+    let kept: Vec<&(String, K)> = rows
+        .iter()
+        .filter(|(f, _)| order.contains_key(f.as_str()))
+        .collect();
+    if !keyed {
+        return kept;
+    }
+    let mut best: BTreeMap<&K, u64> = BTreeMap::new();
+    for (f, k) in &kept {
+        let o = order[f.as_str()];
+        let e = best.entry(k).or_insert(o);
+        *e = (*e).max(o);
+    }
+    kept.into_iter()
+        .filter(|(f, k)| order[f.as_str()] == best[k])
+        .collect()
 }

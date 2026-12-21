@@ -50,14 +50,10 @@ impl TrinoJobs {
         quality::source_catalog::record_origin(&self.pool, dataset, cut, src, table)
             .await
             .map_err(database)?;
-        let (paths, reject_paths) = self.picked(dataset, cut).await?;
-        // An incremental cut is read across its loads by day (decision
-        // 0109): the days since the last accepted load through the cut's
-        // own (its files are dated up to it, and not read again).
-        if let Some(inc) = mapping.incremental() {
-            self.files_incremental_read(dataset, (cut, j.run), &inc)
-                .await?;
-        }
+        // The files this load reads, recorded under its run (the rows'
+        // `_load`): what later cuts read across (decision 0114, amended
+        // 2026-12-21). No day is recorded: a file's rows carry any dates.
+        let (paths, reject_paths) = self.picked(dataset, cut, j.run).await?;
         let (bronze_ns, bronze_table) = quality::layers::bronze(&mapping);
         let j = Job {
             catalog_commit: Some(&commit),
@@ -74,22 +70,19 @@ impl TrinoJobs {
         quality_jobs::extract_files(&j, &input).map_err(refused)
     }
 
-    /// The cut's picked files and their rejects, as Trino's `$path`s (none:
-    /// an incremental cut with no new file loads no row).
+    /// The cut's picked files and their rejects, as Trino's `$path`s,
+    /// recorded as read by the load `run` (none: an incremental cut with no
+    /// new file loads no row).
     async fn picked(
         &self,
         dataset: &str,
         cut: &str,
+        run: &str,
     ) -> Result<(Vec<String>, Vec<String>), CompileRefused> {
-        let rows: Vec<(String, Option<String>)> = sqlx::query_as(
-            "SELECT key, rejects_key FROM quality.file_picks
-             WHERE dataset = $1 AND cut = $2::date ORDER BY name, sha256",
-        )
-        .bind(dataset)
-        .bind(cut)
-        .fetch_all(&self.pool)
-        .await
-        .map_err(database)?;
+        let day: chrono::NaiveDate = cut.parse().map_err(|_| CompileRefused("job_incomplete"))?;
+        let rows = quality::files_convert::record_load(&self.pool, (dataset, day, run))
+            .await
+            .map_err(database)?;
         let url = |k: &str| format!("s3://{}/{k}", quality::lake::WAREHOUSE);
         let paths = rows.iter().map(|(k, _)| url(k)).collect();
         let rejects = rows

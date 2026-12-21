@@ -86,6 +86,7 @@ async fn app_db() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.load_ranges OWNER TO app",
         "ALTER TABLE quality.load_versions OWNER TO app",
         "ALTER TABLE quality.source_versions OWNER TO app",
+        "ALTER TABLE quality.sources OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -248,6 +249,7 @@ async fn listings_db() -> (testkit::TestDb, sqlx::PgPool) {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_deletions OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.catalog_tables OWNER TO app",

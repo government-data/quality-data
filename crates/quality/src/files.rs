@@ -135,8 +135,32 @@ pub struct LandedFile {
     pub landed_at: DateTime<Utc>,
     /// The account (a service account's owner).
     pub landed_by: String,
+    /// That account's e-mail, as the platform's accounts say (none when
+    /// they could not be read or it is gone).
+    pub landed_by_email: Option<String>,
     /// The service account whose token landed it, if one did.
     pub service_account: Option<String>,
+}
+
+/// The platform's accounts' e-mails by id, for lists that name who did
+/// something (the server's adapter reads the core's `/v1/accounts`).
+#[async_trait::async_trait]
+pub trait AccountNames: Send + Sync {
+    async fn emails(&self) -> Result<std::collections::BTreeMap<String, String>, String>;
+}
+
+/// The e-mails by id `names` gives, none when it has none or fails (a
+/// list still answers, with ids only).
+pub async fn emails(
+    names: Option<&dyn AccountNames>,
+) -> std::collections::BTreeMap<String, String> {
+    let Some(names) = names else {
+        return Default::default();
+    };
+    names.emails().await.unwrap_or_else(|e| {
+        tracing::warn!("files: the accounts' e-mails: {e}");
+        Default::default()
+    })
 }
 
 /// What an arrival of `name` is to the file there before it.
@@ -260,6 +284,7 @@ pub async fn list(pool: &PgPool, source: &str) -> Result<Vec<LandedFile>, sqlx::
                     state,
                     landed_at,
                     landed_by,
+                    landed_by_email: None,
                     service_account,
                 }
             },

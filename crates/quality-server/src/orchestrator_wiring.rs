@@ -151,8 +151,15 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
         }
     });
     let (core, pool) = (core.clone(), pool.clone());
+    let lake: std::sync::Arc<dyn quality::files_api::LakeFiles> = std::sync::Arc::new(
+        crate::lake_files_wiring::LakeObjects::over_core(core.clone()),
+    );
     tokio::spawn(async move {
         loop {
+            // Deleted files sources' lake objects, until none is left.
+            if let Err(e) = quality::files_source_delete::retry_due(&pool, &lake).await {
+                tracing::warn!("removing deleted files sources' lake objects: {e}");
+            }
             match quality::campaigns::progress::retry_forgets(&pool).await {
                 Ok(jobs) => {
                     for job in jobs {

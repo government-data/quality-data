@@ -117,8 +117,8 @@ pub use job_counts::{
 };
 pub use loads::{
     accepted, accepted_in, create_schema, create_silver, delete_load, derive_silver,
-    derive_silver_from, load_rows, loads_of_cut, migrate_to_loads, prepare, table_columns,
-    Accepted, Across, Piece, DELETED, LOAD,
+    derive_silver_from, derive_silver_with, load_rows, loads_of_cut, migrate_to_loads, prepare,
+    table_columns, Accepted, Across, FilePiece, Piece, DELETED, LOAD,
 };
 pub use maintain::{
     count_load, count_scratch, delete_scratch, optimize_cut, optimize_gold, FILE_SIZE_THRESHOLD,

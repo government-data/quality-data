@@ -9,6 +9,7 @@ import {
   noCatalog,
   QualityError,
   type Driver,
+  type FilesSourceDeleted,
   type ListingView,
   type Refusal,
   type SourceBody,
@@ -101,9 +102,21 @@ export function filterTables(tables: SourceTable[], query: string): SourceTable[
 export const onItsWay = (l: ListingView | undefined) =>
   l?.state === "listing" || l?.state === "retrying";
 
+/**
+ * What a deleted source's notice says: a files source's lake objects
+ * removed, or still being removed by the server (decision 0114).
+ */
+export function deletedText(name: string, out: FilesSourceDeleted | undefined): string {
+  if (!out) return t("quality:sources.deleted", { name });
+  return out.lake.lake === "done"
+    ? t("quality:sources.filesDeleted", { name, count: out.lake.objects_removed })
+    : t("quality:sources.filesDeletedPending", { name, count: out.lake.objects_removed });
+}
+
 /** Why a deletion was refused, in the person's words. */
 export function deleteRefusal(err: unknown): string {
   if (!(err instanceof QualityError)) return t("quality:common.saveError");
+  if (err.status === 422) return t("quality:sources.confirmRefused");
   if (err.status === 409) {
     const datasets = (err.body as { datasets?: string[] } | undefined)?.datasets ?? [];
     return t("quality:sources.inUse", { datasets: datasets.join(", ") });

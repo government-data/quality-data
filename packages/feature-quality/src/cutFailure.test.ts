@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { failureText, failureWords, fileFailure } from "./cutFailure";
+
+describe("a files cut's failure", () => {
+  it("reads the file, the code and the columns a convert step names", () => {
+    expect(fileFailure("file ventas_2026.csv: source_column_gone: Saldo, Valor")).toEqual({
+      file: "ventas_2026.csv",
+      code: "source_column_gone",
+      item: undefined,
+      columns: ["Saldo", "Valor"],
+    });
+    expect(fileFailure("file a.csv: layout_mismatch (separator)")).toMatchObject({
+      file: "a.csv",
+      code: "layout_mismatch",
+      item: "separator",
+      columns: [],
+    });
+    expect(fileFailure("Table 'x' does not exist")).toBeUndefined();
+    expect(fileFailure(null)).toBeUndefined();
+  });
+
+  it("says a column gone from a file in the files' words, naming both, with no raw line", () => {
+    const cut = {
+      failed_at: "convert",
+      error: "source_column_gone",
+      detail: "file ventas.csv: source_column_gone: Saldo",
+    };
+    const w = failureWords(cut);
+    expect(w.detail).toBeUndefined();
+    const text = failureText(cut, w);
+    expect(text).toContain("ventas.csv");
+    expect(text).toContain("Saldo");
+    expect(text).not.toContain("vuelve a listar la fuente");
+  });
+
+  it("keeps a database cut's reason and the engine's words", () => {
+    const cut = {
+      failed_at: "extract",
+      error: "source_column_gone",
+      detail: "Column 'saldo' cannot be resolved",
+    };
+    const w = failureWords(cut);
+    expect(w.detail).toBe("Column 'saldo' cannot be resolved");
+    expect(failureText(cut, w)).toContain("vuelve a listar la fuente");
+  });
+
+  it("falls back to the cut's reason for a files code with no words of its own", () => {
+    const cut = {
+      failed_at: "convert",
+      error: "file_unreadable",
+      detail: "file a.csv: file_unreadable",
+    };
+    expect(failureText(cut, failureWords(cut))).toBe(
+      failureText({ error: "file_unreadable" }, failureWords({ error: "file_unreadable" })),
+    );
+  });
+});

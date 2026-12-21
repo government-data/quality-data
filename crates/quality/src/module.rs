@@ -69,6 +69,7 @@ pub struct QualityModule {
     campaigns: Option<CampaignServices>,
     /// The lake's objects files land in (decision 0114).
     lake_files: Option<Arc<dyn crate::files_api::LakeFiles>>,
+    account_names: Option<Arc<dyn crate::files::AccountNames>>,
 }
 
 /// What the sources' routes use: the store, its sealer, and the catalog.
@@ -118,6 +119,13 @@ impl QualityModule {
     #[must_use]
     pub fn with_patterns(mut self, patterns: Patterns) -> Self {
         self.patterns = patterns;
+        self
+    }
+
+    /// Names whoever landed a file or saved a layout by e-mail.
+    #[must_use]
+    pub fn with_account_names(mut self, names: Arc<dyn crate::files::AccountNames>) -> Self {
+        self.account_names = Some(names);
         self
     }
 
@@ -230,6 +238,7 @@ impl Module for QualityModule {
             migration!("0013_jobs_without_engine"),
             migration!("0014_key_checks"),
             migration!("0015_file_sources"),
+            migration!("0016_files_rows_and_deletions"),
         ]
     }
 
@@ -367,34 +376,40 @@ impl Module for QualityModule {
             None => drafts,
         };
         drafts.merge(tests).merge(match &self.sources {
-            Some(s) => source_api::routes(s.pool.clone(), s.sealer.clone(), s.catalog.clone())
-                .merge(crate::seed_history::routes(s.pool.clone()))
-                .merge(crate::files_api::routes(
-                    s.pool.clone(),
-                    self.lake_files.clone(),
-                ))
-                .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
-                .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))
-                .merge(sla_api::routes(s.pool.clone(), s.catalog.clone()))
-                .merge(crate::owner_labels::routes(s.catalog.clone()))
-                .merge(schedule_api::routes(s.pool.clone(), s.catalog.clone()))
-                .merge(map_api::routes(
-                    s.pool.clone(),
-                    self.patterns.clone(),
-                    s.catalog.clone(),
-                ))
-                .merge(crate::map_open::routes(s.pool.clone()))
-                .merge(crate::map_form::api::routes(
-                    s.pool.clone(),
-                    drafts_catalog.clone(),
-                    self.map_drafts.clone(),
-                    self.patterns.clone(),
-                ))
-                .merge(tables_api::routes(s.pool.clone()))
-                .merge(records_api::routes(s.pool.clone(), s.catalog.clone()))
-                .merge(console_api::routes(s.pool.clone()))
-                .merge(entity_lookup_api::routes(s.pool.clone(), s.sealer.clone()))
-                .merge(lake_tables::routes(s.pool.clone(), self.tables.clone())),
+            Some(s) => source_api::routes_with_lake(
+                s.pool.clone(),
+                s.sealer.clone(),
+                s.catalog.clone(),
+                self.lake_files.clone(),
+            )
+            .merge(crate::seed_history::routes(s.pool.clone()))
+            .merge(crate::files_api::routes_named(
+                s.pool.clone(),
+                self.lake_files.clone(),
+                self.account_names.clone(),
+            ))
+            .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
+            .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))
+            .merge(sla_api::routes(s.pool.clone(), s.catalog.clone()))
+            .merge(crate::owner_labels::routes(s.catalog.clone()))
+            .merge(schedule_api::routes(s.pool.clone(), s.catalog.clone()))
+            .merge(map_api::routes(
+                s.pool.clone(),
+                self.patterns.clone(),
+                s.catalog.clone(),
+            ))
+            .merge(crate::map_open::routes(s.pool.clone()))
+            .merge(crate::map_form::api::routes(
+                s.pool.clone(),
+                drafts_catalog.clone(),
+                self.map_drafts.clone(),
+                self.patterns.clone(),
+            ))
+            .merge(tables_api::routes(s.pool.clone()))
+            .merge(records_api::routes(s.pool.clone(), s.catalog.clone()))
+            .merge(console_api::routes(s.pool.clone()))
+            .merge(entity_lookup_api::routes(s.pool.clone(), s.sealer.clone()))
+            .merge(lake_tables::routes(s.pool.clone(), self.tables.clone())),
             None => Router::new(),
         })
     }

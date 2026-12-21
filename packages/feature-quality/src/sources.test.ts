@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { noCatalog, QualityError, type Driver } from "./api";
 import {
+  deletedText,
   deleteRefusal,
   filterTables,
   missing,
@@ -114,5 +115,20 @@ describe("filterTables", () => {
     ]);
     expect(filterTables(tables, "loans client").map(tableRef)).toEqual(["loans.client_guarantees"]);
     expect(filterTables(tables, "nothing")).toEqual([]);
+  });
+});
+
+describe("a deleted files source", () => {
+  it("says whether its lake objects are gone or still being removed", () => {
+    const lake = (state: string) => ({
+      lake: { source: "entregas", lake: state, objects_removed: 12 },
+    });
+    expect(deletedText("entregas", lake("done"))).toContain("12");
+    expect(deletedText("entregas", lake("pending"))).toContain("cada minuto");
+    expect(deletedText("pg", undefined)).toBe("Fuente pg eliminada.");
+  });
+
+  it("says a name typed wrong", () => {
+    expect(deleteRefusal(new QualityError(422, { error: "confirm" }))).toContain("nombre escrito");
   });
 });

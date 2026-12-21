@@ -1,0 +1,67 @@
+/**
+ * What a failed cut's line says (pure). A files cut's convert step
+ * (decision 0114) names the file and its columns in its detail (`file
+ * NAME: CODE[ (ITEM)][: COL, COL]`): its reason is said in the files'
+ * words, naming them, and that line is not shown again raw. Any other
+ * failure keeps the cut's reason and the engine's words.
+ */
+
+import { t } from "./i18n";
+
+/** A convert step's detail, read. */
+export interface FileFailure {
+  file: string;
+  code: string;
+  item?: string;
+  columns: string[];
+}
+
+const DETAIL = /^file (.+?): ([a-z_]+)(?: \((.*?)\))?(?:: (.+))?$/;
+
+/** The file, code, item and columns a convert step's detail names, if it is one. */
+export function fileFailure(detail: string | null | undefined): FileFailure | undefined {
+  const m = detail ? DETAIL.exec(detail) : null;
+  if (!m) return undefined;
+  return {
+    file: m[1],
+    code: m[2],
+    item: m[3] || undefined,
+    columns: m[4] ? m[4].split(", ").filter(Boolean) : [],
+  };
+}
+
+/** The keys and values a failed cut's line is written from. */
+export interface FailureWords {
+  /** The reason's key, with its values. */
+  why?: { key: string; values: Record<string, string> };
+  /** The engine's words to show under it, if any. */
+  detail?: string;
+}
+
+/** What to say of a cut that failed at `failedAt` with `error` and `detail`. */
+export function failureWords(cut: {
+  failed_at?: string | null;
+  error?: string | null;
+  detail?: string | null;
+}): FailureWords {
+  const f = cut.failed_at === "convert" ? fileFailure(cut.detail) : undefined;
+  if (f && cut.error === f.code) {
+    return {
+      why: {
+        key: `quality:files.why.${f.code}`,
+        values: { file: f.file, columns: f.columns.join(", "), item: f.item ?? "" },
+      },
+    };
+  }
+  return {
+    why: cut.error ? { key: `quality:cuts.why.${cut.error}`, values: {} } : undefined,
+    detail: cut.failed_at && cut.detail ? cut.detail : undefined,
+  };
+}
+
+/** The reason's text: a files key falls back to the cut's, then to the bare code. */
+export function failureText(cut: { error?: string | null }, w: FailureWords): string {
+  if (!w.why) return "";
+  const general = cut.error ? t(`quality:cuts.why.${cut.error}`, { defaultValue: cut.error }) : "";
+  return t(w.why.key, { ...w.why.values, defaultValue: general });
+}

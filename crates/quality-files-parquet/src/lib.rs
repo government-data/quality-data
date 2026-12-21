@@ -125,7 +125,7 @@ pub fn rejects_schema(names: &[String]) -> SchemaRef {
 /// The value of `_file`: the content and the name it came under.
 #[must_use]
 pub fn file_value(at: &Provenance) -> String {
-    format!("{}/{}", at.sha256, at.file)
+    quality_files::file_value(&at.sha256, &at.file)
 }
 
 struct ProvenanceCols {

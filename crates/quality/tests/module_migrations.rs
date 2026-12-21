@@ -38,6 +38,7 @@ async fn the_module_schema_is_created_once() {
             "quality::0013_jobs_without_engine",
             "quality::0014_key_checks",
             "quality::0015_file_sources",
+            "quality::0016_files_rows_and_deletions",
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -124,6 +125,7 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0013_jobs_without_engine",
             "quality::0014_key_checks",
             "quality::0015_file_sources",
+            "quality::0016_files_rows_and_deletions",
         ]
     );
 }

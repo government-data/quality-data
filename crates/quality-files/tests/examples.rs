@@ -1,8 +1,9 @@
 //! Examples with synthetic files as an entity's tools write them.
 
 use quality_files::{
-    check, convert, detect, file_date, files_for_cut, line_at, Arrived, ColumnType, DateFormat,
-    Encoding, FileRef, LayoutCode, LoadStrategy, NamePattern, Outcome, RejectReason, Value,
+    check, convert, detect, file_date, files_for_cut, files_read, line_at, Arrived, ColumnType,
+    DateFormat, Encoding, FileRef, LayoutCode, LoadStrategy, Loaded, NamePattern, Outcome,
+    RejectReason, Value,
 };
 
 /// A Windows-1252 export: `;`, CRLF, header, decimal comma (some grouped
@@ -248,19 +249,20 @@ fn a_series_reads_its_dates_and_its_files() {
     );
     assert!(NamePattern::parse("x_{dd}.csv").is_none());
     assert!(NamePattern::parse("{yyyymmdd}_{yyyy-mm}").is_none());
-    let arrived = |name: &str, sha: &str, date: &str, seq| Arrived {
+    // A name's date is provenance: the cut of 2026-12-20 reads a file
+    // named for the 21st, and a late file named for the 18th, by landed
+    // order alone.
+    let arrived = |name: &str, sha: &str, seq| Arrived {
         name: name.into(),
         sha256: sha.into(),
-        date: d(date),
         seq,
     };
     let files = [
-        arrived("ventas_2026-12-18.csv", "a", "2026-12-18", 1),
-        arrived("ventas_2026-12-19.csv", "b", "2026-12-19", 2),
-        arrived("ventas_2026-12-21.csv", "c", "2026-12-21", 3),
-        arrived("copia.csv", "b", "2026-12-19", 4),
+        arrived("ventas_2026-12-18.csv", "a", 1),
+        arrived("ventas_2026-12-21.csv", "c", 2),
+        arrived("copia.csv", "a", 3),
     ];
-    let snap = files_for_cut(LoadStrategy::Snapshot, &files, &[], d("2026-12-20"), None).unwrap();
+    let snap = files_for_cut(LoadStrategy::Snapshot, &files, &[], d("2026-12-20"), false).unwrap();
     assert_eq!(
         snap.files
             .iter()
@@ -273,13 +275,40 @@ fn a_series_reads_its_dates_and_its_files() {
         &files,
         &[],
         d("2026-12-20"),
-        None,
+        false,
     )
     .unwrap();
     assert_eq!(inc.files.len(), 2);
     assert_eq!(inc.same_content, ["copia.csv"]);
+    let loaded: Vec<Loaded> = inc
+        .files
+        .iter()
+        .map(|p| Loaded {
+            name: p.name.clone(),
+            sha256: p.sha256.clone(),
+            cut: d("2026-12-20"),
+            load: "l1".into(),
+            seq: p.seq,
+        })
+        .collect();
+    let late = [
+        files.to_vec(),
+        vec![arrived("ventas_2026-12-17.csv", "e", 4)],
+    ]
+    .concat();
+    let next = files_for_cut(
+        LoadStrategy::Incremental,
+        &late,
+        &loaded,
+        d("2026-12-21"),
+        false,
+    )
+    .unwrap();
+    assert_eq!(next.files.len(), 1);
+    assert_eq!(next.files[0].name, "ventas_2026-12-17.csv");
+    assert_eq!(files_read(d("2026-12-20"), &loaded).len(), 2);
     assert_eq!(
-        files_for_cut(LoadStrategy::Cdc, &files, &[], d("2026-12-20"), None)
+        files_for_cut(LoadStrategy::Cdc, &files, &[], d("2026-12-20"), false)
             .unwrap_err()
             .code(),
         "cdc_not_supported"

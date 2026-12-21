@@ -23,75 +23,85 @@ fn landing(name: &str, sha: char, seq: i64) -> Landing {
 }
 
 #[test]
-fn the_pattern_dates_the_files_and_leaves_others_out() {
+fn the_pattern_groups_the_files_and_never_dates_them() {
     let landed = [
         landing("movs_2026-12-18.csv", 'a', 1),
         landing("otra.csv", 'b', 2),
         landing("movs_2026-12-19.csv", 'c', 3),
     ];
-    let a = arrived(Some("movs_{yyyy-mm-dd}.csv"), &landed, Tz::UTC);
-    let dates: Vec<_> = a.iter().map(|f| (f.name.as_str(), f.date)).collect();
+    let a = arrived(Some("movs_{yyyy-mm-dd}.csv"), &landed);
+    let names: Vec<_> = a.iter().map(|f| (f.name.as_str(), f.seq)).collect();
     assert_eq!(
-        dates,
-        [
-            ("movs_2026-12-18.csv", day("2026-12-18")),
-            ("movs_2026-12-19.csv", day("2026-12-19"))
-        ]
+        names,
+        [("movs_2026-12-18.csv", 1), ("movs_2026-12-19.csv", 3)]
     );
-    // No pattern: every file, dated by its arrival in the platform's zone.
-    let all = arrived(None, &landed, chrono_tz::America::Bogota);
-    assert_eq!(all.len(), 3);
-    assert!(all.iter().all(|f| f.date == day("2026-12-19")));
+    // No pattern: every file of the folder.
+    assert_eq!(arrived(None, &landed).len(), 3);
 }
 
 #[test]
-fn a_snapshot_reads_the_newest_and_fails_when_none_arrived() {
+fn a_snapshot_reads_the_file_landed_last_and_fails_when_none_landed() {
+    // The file named for the 19th landed first: the one landed last wins.
     let landed = [
-        landing("movs_2026-12-18.csv", 'a', 1),
-        landing("movs_2026-12-19.csv", 'c', 2),
+        landing("movs_2026-12-19.csv", 'c', 1),
+        landing("movs_2026-12-18.csv", 'a', 2),
     ];
-    let a = arrived(Some("movs_{yyyy-mm-dd}.csv"), &landed, Tz::UTC);
+    let a = arrived(Some("movs_{yyyy-mm-dd}.csv"), &landed);
     let snap = mapping("");
-    let pick = choose(&snap, &a, &[], day("2026-12-20")).unwrap();
+    let pick = choose(&snap, &a, &[], day("2026-12-01")).unwrap();
     assert_eq!(pick.files.len(), 1);
-    assert_eq!(pick.files[0].name, "movs_2026-12-19.csv");
-    let none = choose(&snap, &a, &[], day("2026-12-17")).unwrap_err();
+    assert_eq!(pick.files[0].name, "movs_2026-12-18.csv");
+    let none = choose(&snap, &[], &[], day("2026-12-17")).unwrap_err();
     assert_eq!(none.class, "file_not_arrived");
 }
 
+fn loaded(name: &str, sha: char, cut: &str, seq: u64) -> Loaded {
+    Loaded {
+        name: name.into(),
+        sha256: sha.to_string().repeat(64),
+        cut: day(cut),
+        load: format!("load-{cut}"),
+        seq,
+    }
+}
+
 #[test]
-fn an_incremental_cut_reads_what_earlier_cuts_did_not() {
+fn an_incremental_cut_loads_what_earlier_cuts_did_not_whatever_its_date() {
     let landed = [
         landing("movs_2026-12-18.csv", 'a', 1),
-        landing("movs_2026-12-19.csv", 'c', 2),
+        landing("movs_2026-12-25.csv", 'c', 2),
+        landing("movs_2026-11-02.csv", 'd', 3),
     ];
-    let a = arrived(Some("movs_{yyyy-mm-dd}.csv"), &landed, Tz::UTC);
+    let a = arrived(Some("movs_{yyyy-mm-dd}.csv"), &landed);
     let inc = mapping(", load: { strategy: incremental }");
-    let loaded = [Loaded {
-        name: "movs_2026-12-18.csv".into(),
-        sha256: "a".repeat(64),
-        cut: day("2026-12-19"),
-    }];
-    let pick = choose(&inc, &a, &loaded, day("2026-12-20")).unwrap();
+    let first = [loaded("movs_2026-12-18.csv", 'a', "2026-12-19", 1)];
+    let pick = choose(&inc, &a, &first, day("2026-12-20")).unwrap();
     let names: Vec<_> = pick.files.iter().map(|f| f.name.as_str()).collect();
-    assert_eq!(names, ["movs_2026-12-19.csv"]);
+    // A file named for a later day and a late one named for an earlier.
+    assert_eq!(names, ["movs_2026-12-25.csv", "movs_2026-11-02.csv"]);
     // Nothing new is no failure: the cut loads no row.
-    let again = [
-        loaded[0].clone(),
-        Loaded {
-            name: "movs_2026-12-19.csv".into(),
-            sha256: "c".repeat(64),
-            cut: day("2026-12-20"),
-        },
+    let all = [
+        first[0].clone(),
+        loaded("movs_2026-12-25.csv", 'c', "2026-12-20", 2),
+        loaded("movs_2026-11-02.csv", 'd', "2026-12-20", 3),
     ];
-    assert!(choose(&inc, &a, &again, day("2026-12-21"))
+    assert!(choose(&inc, &a, &all, day("2026-12-21"))
         .unwrap()
         .files
         .is_empty());
+    // A monthly reload's first cut of a month loads every file again.
+    let monthly = mapping(", load: { strategy: incremental, reload: { every: monthly } }");
     assert_eq!(
-        window_first(&inc, day("2026-12-20")),
-        Some(day("2026-11-20"))
+        choose(&monthly, &a, &all, day("2027-01-04"))
+            .unwrap()
+            .files
+            .len(),
+        3
     );
+    assert!(choose(&monthly, &a, &all, day("2026-12-21"))
+        .unwrap()
+        .files
+        .is_empty());
 }
 
 #[test]

@@ -5,6 +5,10 @@
 //! the compiler writes for the catalog, prepare, extract and derive are run
 //! statement by statement as the job runner would (placeholders filled,
 //! `only_if_rows` honoured; gold's run counts left out: no gold here).
+//! A second run (`files_lab_rows`, the user's ruling of 2026-12-21) checks
+//! what cuts read across their loads, by file: rows whose dates have
+//! nothing to do with the files' names, a late file, a replaced file, a
+//! reload, a keyed mapping, against `quality_files::rows_read`.
 //! Synthetic data only. `cargo test -p quality-server files_lab -- --ignored`.
 
 use std::collections::BTreeMap;
@@ -33,13 +37,32 @@ const MAPPING: &str = "dataset: movs\nsource: movs\n\
     Valor: { column: valor, type: number }\n  \
     Fecha: { column: fecha, type: date }\n";
 
-struct Movs;
+/// A mapping of `dataset` on the files source `source`, incremental with a
+/// monthly reload; `keyed`: by `Documento`.
+fn mapping_of(dataset: &str, source: &str, keyed: bool) -> String {
+    let key = if keyed { "key: [Documento]\n" } else { "" };
+    format!(
+        "dataset: {dataset}\nsource: {dataset}\n{key}\
+         from: {{ source: {source}, table: movs.movs, window: {{ field: Fecha, days: 30 }}, \
+         load: {{ strategy: incremental, reload: {{ every: monthly }} }} }}\nfields:\n  \
+         Documento: {{ column: documento, type: number }}\n  \
+         Nombre: {{ column: nombre, type: text }}\n  \
+         Valor: {{ column: valor, type: number }}\n  \
+         Fecha: {{ column: fecha, type: date }}\n"
+    )
+}
+
+/// The catalog's `main`: one mapping.
+struct One {
+    dataset: String,
+    yaml: String,
+}
 #[async_trait::async_trait]
-impl Catalog for Movs {
+impl Catalog for One {
     async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
-        Ok((dataset == "movs").then(|| CatalogSnapshot {
+        Ok((dataset == self.dataset).then(|| CatalogSnapshot {
             commit: "c1".into(),
-            mapping: MAPPING.into(),
+            mapping: self.yaml.clone(),
             others: Vec::new(),
             rules: Vec::new(),
         }))
@@ -52,15 +75,29 @@ impl Catalog for Movs {
 /// Windows-1252, `;`, decimal comma, `dd/mm/yyyy`: `n` good rows from
 /// `first`, then a bad decimal and a short row.
 fn delivery(first: u32, n: u32, day: u32) -> Vec<u8> {
+    dated(first, n, &format!("{day:02}/12/2026"), 0)
+}
+
+/// As [`delivery`], every row dated `date`, `Valor` moved by `bump`.
+fn dated(first: u32, n: u32, date: &str, bump: u32) -> Vec<u8> {
     let mut t = b"documento;nombre;valor;fecha\r\n".to_vec();
     for i in first..first + n {
         t.extend_from_slice(format!("{i};Ram").as_bytes());
         t.push(0xF3);
-        t.extend_from_slice(format!("n {i};{i},25;{day:02}/12/2026\r\n").as_bytes());
+        let v = i + bump;
+        t.extend_from_slice(format!("n {i};{v},25;{date}\r\n").as_bytes());
     }
-    t.extend_from_slice(format!("{};Ana;no-es-numero;{day:02}/12/2026\r\n", first + n).as_bytes());
+    t.extend_from_slice(format!("{};Ana;no-es-numero;{date}\r\n", first + n).as_bytes());
     t.extend_from_slice(format!("{};Luis;3,5\r\n", first + n + 1).as_bytes());
     t
+}
+
+fn sha_of(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 struct Trino {
@@ -190,11 +227,11 @@ fn keys() -> Keys {
     )
 }
 
-fn job<'a>(run: &'a str, kind: &'a str, cut: Option<&'a str>) -> Job<'a> {
+fn job<'a>(dataset: &'a str, run: &'a str, kind: &'a str, cut: Option<&'a str>) -> Job<'a> {
     Job {
         run,
         kind,
-        dataset: Some("movs"),
+        dataset: Some(dataset),
         cut,
         attempt: 1,
         run_seq: None,
@@ -211,6 +248,8 @@ fn lake(t: (String, String)) -> TablePath {
 }
 
 struct Lab {
+    source: &'static str,
+    dataset: &'static str,
     _db: testkit::TestDb,
     pool: sqlx::PgPool,
     objects: Arc<LakeObjects>,
@@ -226,6 +265,11 @@ impl Lab {
     /// PostgreSQL, the source, the first delivery's layout saved, the
     /// source's catalog and the dataset's tables made.
     async fn new(first: &[u8]) -> Self {
+        Self::of("entregas", "movs", MAPPING.into(), first).await
+    }
+
+    /// As [`Lab::new`], for `dataset` mapped by `yaml` on `source`.
+    async fn of(source: &'static str, dataset: &'static str, yaml: String, first: &[u8]) -> Self {
         let db = testkit::spawn_test_db().await;
         sqlx::query("CREATE ROLE qd_queue LOGIN PASSWORD 'queue'")
             .execute(&db.pool)
@@ -242,8 +286,9 @@ impl Lab {
         let pool = db.pool.clone();
         sqlx::query(
             "INSERT INTO quality.sources (name, driver, fields, secrets) \
-             VALUES ('entregas', 'files', '{}', 'sealed:{}')",
+             VALUES ($1, 'files', '{}', 'sealed:{}')",
         )
+        .bind(source)
         .execute(&pool)
         .await
         .unwrap();
@@ -251,7 +296,7 @@ impl Lab {
         let layout = quality_files::detect(&first[..first.len() - 50]).unwrap();
         let mut tx = pool.begin().await.unwrap();
         let save = ToSave {
-            source: "entregas",
+            source,
             series: "movs",
             part: "movs",
             folder: "diario",
@@ -263,12 +308,17 @@ impl Lab {
         files_layouts::save(&mut tx, &save).await.unwrap();
         tx.commit().await.unwrap();
         let objects = Arc::new(LakeObjects::fixed(reqwest::Client::new(), keys()));
-        let mapping = Mapping::parse(MAPPING).unwrap();
+        let mapping = Mapping::parse(&yaml).unwrap();
         let lab = Self {
+            source,
+            dataset,
             _db: db,
             conv: Converter {
                 pool: pool.clone(),
-                catalog: Arc::new(Movs),
+                catalog: Arc::new(One {
+                    dataset: dataset.into(),
+                    yaml: yaml.clone(),
+                }),
                 lake: objects.clone(),
                 spool: std::env::temp_dir(),
             },
@@ -289,9 +339,9 @@ impl Lab {
 
     async fn catalog_and_tables(&self) {
         let at = |prefix: String| format!("s3://{}/{prefix}", quality::lake::WAREHOUSE);
-        let metastore = at(files::metastore_of("entregas"));
-        let loc = at(files::part_prefix("entregas", "diario", "movs", "movs"));
-        let rej = at(files::rejects_prefix("entregas", "diario", "movs", "movs"));
+        let metastore = at(files::metastore_of(self.source));
+        let loc = at(files::part_prefix(self.source, "diario", "movs", "movs"));
+        let rej = at(files::rejects_prefix(self.source, "diario", "movs", "movs"));
         let parts = [quality_rules_trino::FilesPart {
             series: "movs",
             part: "movs",
@@ -299,8 +349,8 @@ impl Lab {
             location: &loc,
             rejects_location: &rej,
         }];
-        let j = job("c-0", "catalog", None);
-        let cat = quality_jobs::catalog_files(&j, "entregas", &metastore, &parts).unwrap();
+        let j = job(self.dataset, "c-0", "catalog", None);
+        let cat = quality_jobs::catalog_files(&j, self.source, &metastore, &parts).unwrap();
         self.trino.bundle(&cat).await;
         let input = quality_jobs::PrepareInput {
             mapping: &self.mapping,
@@ -308,18 +358,15 @@ impl Lab {
             silver: Some(self.silver.clone()),
             source_columns: &self.listed,
         };
-        let prep = quality_jobs::prepare(&job("p-0", "prepare", None), &input).unwrap();
+        let prep =
+            quality_jobs::prepare(&job(self.dataset, "p-0", "prepare", None), &input).unwrap();
         self.trino.bundle(&prep).await;
     }
 
     async fn land(&self, name: &str, bytes: &[u8], day: u32) {
-        use sha2::Digest;
-        let sha: String = sha2::Sha256::digest(bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let sha = sha_of(bytes);
         let at = Utc.with_ymd_and_hms(2026, 12, day, 12, 0, 0).unwrap();
-        let key = files::raw_key("entregas", "diario", name, &sha, at);
+        let key = files::raw_key(self.source, "diario", name, &sha, at);
         let path = std::env::temp_dir().join(format!("fse2e-{sha}"));
         std::fs::write(&path, bytes).unwrap();
         let size = bytes.len() as u64;
@@ -329,7 +376,7 @@ impl Lab {
             .unwrap();
         std::fs::remove_file(&path).ok();
         let l = Landed {
-            source: "entregas",
+            source: self.source,
             folder: "diario",
             name,
             sha256: &sha,
@@ -346,14 +393,15 @@ impl Lab {
     /// a runner's would be), derive.
     async fn cut(&self, c: &str, extract: &str) -> Result<Counts, Failed> {
         let day: NaiveDate = c.parse().unwrap();
-        let counts = self.conv.run(&format!("conv-{c}"), "movs", day).await?;
-        let picks: Vec<(String, Option<String>)> = sqlx::query_as(
-            "SELECT key, rejects_key FROM quality.file_picks WHERE dataset = 'movs' AND cut = $1",
-        )
-        .bind(day)
-        .fetch_all(&self.pool)
-        .await
-        .unwrap();
+        let counts = self
+            .conv
+            .run(&format!("conv-{c}"), self.dataset, day)
+            .await?;
+        // As the compiler does: the picks recorded as the extract's load.
+        self.open(day).await;
+        let picks = quality::files_convert::record_load(&self.pool, (self.dataset, day, extract))
+            .await
+            .unwrap();
         let url = |k: &String| format!("s3://{}/{k}", quality::lake::WAREHOUSE);
         let paths: Vec<String> = picks.iter().map(|(k, _)| url(k)).collect();
         let rpaths: Vec<String> = picks
@@ -376,7 +424,7 @@ impl Lab {
             .collect();
         let input = FilesExtractInput {
             source: TablePath {
-                catalog: "src_entregas".into(),
+                catalog: format!("src_{}", self.source),
                 namespace: "movs".into(),
                 table: "movs".into(),
             },
@@ -386,23 +434,39 @@ impl Lab {
             paths: &paths,
             reject_paths: &rpaths,
         };
-        let ex = quality_jobs::extract_files(&job(extract, "extract", Some(c)), &input).unwrap();
+        let ex =
+            quality_jobs::extract_files(&job(self.dataset, extract, "extract", Some(c)), &input)
+                .unwrap();
         self.trino.bundle(&ex).await;
         self.accepted(extract, day).await;
         self.derive(c, extract).await;
         Ok(counts)
     }
 
+    /// The cut's row, as a schedule or a person opens it.
+    async fn open(&self, day: NaiveDate) {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, due_at) VALUES ($1, $2, now()) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(self.dataset)
+        .bind(day)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
     async fn accepted(&self, extract: &str, day: NaiveDate) {
         for sql in [
             "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by) \
-             VALUES ($1, 'extract', 'movs', $2, 'd', 'b', 'lab')",
+             VALUES ($1, 'extract', $3, $2, 'd', 'b', 'lab')",
             "INSERT INTO quality.job_reports (run, state, report, reported_by) \
-             SELECT $1, 'done', '{}', 'lab' WHERE $2::date IS NOT NULL",
+             SELECT $1, 'done', '{}', 'lab' WHERE $2::date IS NOT NULL AND $3 <> ''",
         ] {
             sqlx::query(sql)
                 .bind(extract)
                 .bind(day)
+                .bind(self.dataset)
                 .execute(&self.pool)
                 .await
                 .unwrap();
@@ -423,7 +487,8 @@ impl Lab {
             bronze_types: &types,
         };
         let run = format!("d-{c}");
-        let der = quality_jobs::derive(&job(&run, "derive", Some(c)), &input).unwrap();
+        let der =
+            quality_jobs::derive(&job(self.dataset, &run, "derive", Some(c)), &input).unwrap();
         self.trino.bundle(&der).await;
     }
 
@@ -438,6 +503,86 @@ impl Lab {
     fn rejects(&self) -> TablePath {
         quality_jobs::rejects_table(&self.bronze)
     }
+
+    /// What the cut `c` (its accepted extract `load`) reads of silver
+    /// across its loads, as an evaluate's `accepted_in` writes it: each
+    /// row's document and `_file`, sorted; and the files it reads.
+    async fn read_across(
+        &self,
+        c: &str,
+        load: &str,
+    ) -> (Vec<(u32, String)>, Vec<quality_files::FileRead>) {
+        let day: NaiveDate = c.parse().unwrap();
+        let reads = quality::files_convert::reads(&self.pool, self.dataset, day)
+            .await
+            .unwrap();
+        let pieces: Vec<quality_rules_trino::FilePiece> = reads
+            .iter()
+            .map(|r| quality_rules_trino::FilePiece {
+                cut: quality_rules_trino::Cut::parse(&r.cut.to_string()).unwrap(),
+                load: r.load.clone(),
+                file: r.file.clone(),
+                order: r.order,
+            })
+            .collect();
+        let cut = quality_rules_trino::Cut::parse(c).unwrap();
+        let accepted = quality_rules_trino::Accepted {
+            cut: &cut,
+            load: Some(load),
+            across: Some(quality_rules_trino::Across {
+                column: "Fecha",
+                pieces: &[],
+                key: &self.mapping.key,
+                deletions: false,
+                files: Some(&pieces),
+            }),
+        };
+        let from = format!(
+            "lake.\"{}\".\"{}\"",
+            self.silver.namespace, self.silver.table
+        );
+        let sql = format!(
+            "SELECT CAST(\"Documento\" AS bigint), _file FROM {} t",
+            quality_rules_trino::accepted_in(&from, &accepted).unwrap()
+        );
+        let mut rows: Vec<(u32, String)> = self
+            .trino
+            .run(&sql)
+            .await
+            .unwrap_or_else(|e| panic!("{e}\n{sql}"))
+            .into_iter()
+            .map(|r| {
+                let doc = r[0].as_u64().unwrap();
+                (
+                    u32::try_from(doc).unwrap(),
+                    r[1].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect();
+        rows.sort();
+        (rows, reads)
+    }
+}
+
+/// What a landed content's good rows are: `(its _file, document)`.
+fn rows_of(name: &str, bytes: &[u8], first: u32, n: u32) -> Vec<(String, u32)> {
+    let file = quality_files::file_value(&sha_of(bytes), name);
+    (first..first + n).map(|d| (file.clone(), d)).collect()
+}
+
+/// The reference: what `rows_read` says the cut reads of `all`, sorted as
+/// the engine's answer.
+fn expected(
+    reads: &[quality_files::FileRead],
+    all: &[(String, u32)],
+    keyed: bool,
+) -> Vec<(u32, String)> {
+    let mut out: Vec<(u32, String)> = quality_files::rows_read(reads, all, keyed)
+        .into_iter()
+        .map(|(f, d)| (*d, f.clone()))
+        .collect();
+    out.sort();
+    out
 }
 
 #[tokio::test]
@@ -493,4 +638,132 @@ async fn files_lab() {
         .unwrap_err();
     println!("cut 2026-12-21: {} ({})", failed.class, failed.message);
     assert_eq!(failed.class, "source_column_gone");
+}
+
+/// `source` deleted: its rows here go, then every object under its prefix
+/// in the lake; another source's (`filas`) stay.
+async fn deleted(lab: &Lab, source: &str) {
+    let mut tx = lab.pool.begin().await.unwrap();
+    let forgotten = quality::files_source_delete::forget(&mut tx, source, "lab")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let prefix = quality::files_source_delete::prefix(source);
+    let (before, _) = lab.objects.list_under(&prefix, None).await.unwrap();
+    let pending = quality::files_source_delete::pending(&lab.pool, source)
+        .await
+        .unwrap()
+        .unwrap();
+    let removal =
+        quality::files_source_delete::empty_lake(&lab.pool, lab.objects.as_ref(), &pending)
+            .await
+            .unwrap();
+    let (after, _) = lab.objects.list_under(&prefix, None).await.unwrap();
+    println!(
+        "{source} deleted: {forgotten:?}; lake {} ({} objects listed before, {} removed, {} left)",
+        removal.lake,
+        before.len(),
+        removal.objects_removed,
+        after.len()
+    );
+    assert_eq!(removal.lake, "done");
+    assert!(after.is_empty());
+    let (other, _) = lab
+        .objects
+        .list_under(&quality::files_source_delete::prefix("filas"), None)
+        .await
+        .unwrap();
+    assert!(!other.is_empty(), "another source's objects stay");
+}
+
+#[tokio::test]
+#[ignore = "needs the RustFS and Trino lab (FSE2E_DIR, FSE2E_S3, FSE2E_TRINO)"]
+async fn files_lab_rows() {
+    for keyed in [false, true] {
+        let (source, dataset) = if keyed {
+            ("llaves", "movk")
+        } else {
+            ("filas", "movf")
+        };
+        let f1 = dated(1, 20, "18/12/2026", 0);
+        let lab = Lab::of(source, dataset, mapping_of(dataset, source, keyed), &f1).await;
+        let mut all = rows_of("movs_20261218.csv", &f1, 1, 20);
+        lab.land("movs_20261218.csv", &f1, 18).await;
+        let e1 = "00000000-0000-4000-8000-000000000011";
+        lab.cut("2026-12-19", e1).await.unwrap();
+        let (got, reads) = lab.read_across("2026-12-19", e1).await;
+        assert_eq!(got, expected(&reads, &all, keyed));
+        println!(
+            "{dataset} 2026-12-19: {} rows from {} files",
+            got.len(),
+            reads.len()
+        );
+
+        // Two files the next day: one whose rows are dated a month before
+        // and overlap the first's documents; one late, named before the
+        // first. Both loaded whole, whatever their names and dates say.
+        let f2 = dated(10, 5, "15/11/2026", 1000);
+        let late = dated(1, 3, "01/10/2026", 2000);
+        lab.land("movs_20261219.csv", &f2, 19).await;
+        lab.land("movs_20261201.csv", &late, 19).await;
+        all.extend(rows_of("movs_20261219.csv", &f2, 10, 5));
+        all.extend(rows_of("movs_20261201.csv", &late, 1, 3));
+        let e2 = "00000000-0000-4000-8000-000000000012";
+        let c2 = lab.cut("2026-12-20", e2).await.unwrap();
+        assert_eq!(c2["files"], 2);
+        let (got, reads) = lab.read_across("2026-12-20", e2).await;
+        assert_eq!(got, expected(&reads, &all, keyed));
+        println!(
+            "{dataset} 2026-12-20: {} rows from {} files",
+            got.len(),
+            reads.len()
+        );
+        assert_eq!(got.len(), if keyed { 20 } else { 28 });
+
+        // A correction: the day-19 file landed again with other content.
+        let f2b = dated(10, 2, "15/11/2026", 3000);
+        lab.land("movs_20261219.csv", &f2b, 20).await;
+        all.extend(rows_of("movs_20261219.csv", &f2b, 10, 2));
+        let e3 = "00000000-0000-4000-8000-000000000013";
+        let c3 = lab.cut("2026-12-21", e3).await.unwrap();
+        assert_eq!(c3["files"], 1);
+        let (got, reads) = lab.read_across("2026-12-21", e3).await;
+        assert_eq!(got, expected(&reads, &all, keyed));
+        let old = quality_files::file_value(&sha_of(&f2), "movs_20261219.csv");
+        assert!(
+            got.iter().all(|(_, f)| *f != old),
+            "a replaced file is not read"
+        );
+        println!(
+            "{dataset} 2026-12-21 (correction): {} rows from {} files",
+            got.len(),
+            reads.len()
+        );
+        assert_eq!(got.len(), if keyed { 20 } else { 25 });
+
+        // The first cut of January reloads every current file; the cut
+        // reads them from that load only (`maintain` retires the others).
+        let e4 = "00000000-0000-4000-8000-000000000014";
+        let c4 = lab.cut("2027-01-04", e4).await.unwrap();
+        assert_eq!(c4["files"], 3);
+        let (got, reads) = lab.read_across("2027-01-04", e4).await;
+        assert_eq!(got, expected(&reads, &all, keyed));
+        let kept = quality_files::loads_read(&reads);
+        assert_eq!(
+            kept.into_iter().map(|(_, l)| l).collect::<Vec<_>>(),
+            [e4.to_string()]
+        );
+        println!(
+            "{dataset} 2027-01-04 (reload): {} rows from {} files, all from its own load",
+            got.len(),
+            reads.len()
+        );
+
+        // The keyed source deleted: its rows here go, then its objects in
+        // the lake, every one under its prefix; the other source's stay.
+        if !keyed {
+            continue;
+        }
+        deleted(&lab, source).await;
+    }
 }

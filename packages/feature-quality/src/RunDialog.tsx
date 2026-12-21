@@ -3,6 +3,7 @@ import { Modal, Status } from "@knime-orchestador/feature-kit/ui";
 import { formatNumber } from "@knime-orchestador/i18n";
 import { cutsApi, may } from "./api";
 import { CutFiles } from "./CutFiles";
+import { failureText, failureWords } from "./cutFailure";
 import { allSchedules, scheduled, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
@@ -67,17 +68,17 @@ const Cuts: Component<{ dataset: string }> = (props) => {
                 {(at) => (
                   <small class="qd-error" title={cut.error ?? undefined}>
                     {t(`quality:cuts.failedAt.${at()}`)}
-                    {cut.error
-                      ? `: ${t(`quality:cuts.why.${cut.error}`, { defaultValue: cut.error })}`
-                      : ""}
+                    {cut.error ? `: ${failureText(cut, failureWords(cut))}` : ""}
                   </small>
                 )}
               </Show>
               <CutFiles dataset={props.dataset} cut={cut.cut} />
-              <Show when={cut.failed_at && cut.detail}>
-                <div class="qd-hint qd-run-detail">
-                  {t("quality:cuts.engineSaid", { message: cut.detail })}
-                </div>
+              <Show when={failureWords(cut).detail}>
+                {(detail) => (
+                  <div class="qd-hint qd-run-detail">
+                    {t("quality:cuts.engineSaid", { message: detail() })}
+                  </div>
+                )}
               </Show>
             </li>
           )}

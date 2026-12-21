@@ -1,12 +1,12 @@
 import "./quality.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
-import { ConfirmDialog, Status } from "@knime-orchestador/feature-kit/ui";
+import { Status } from "@knime-orchestador/feature-kit/ui";
 import { may, me, sourcesApi, type SourceView } from "./api";
 import { t } from "./i18n";
-import { LoadFailed, notify, warn } from "./Notify";
+import { LoadFailed, notify } from "./Notify";
 import { MapDialog } from "./MapDialog";
-import { deleteRefusal } from "./sources";
 import { SourcesNavIcon } from "./NavIcon";
+import { SourceDelete } from "./SourceDelete";
 import { SourceForm } from "./SourceForm";
 import { TablesDialog } from "./TablesDialog";
 
@@ -36,20 +36,6 @@ export const SourcesPage: Component = () => {
     const source = browsing();
     setBrowsing(undefined);
     if (source) setMapping({ source, table });
-  };
-
-  const remove = async () => {
-    const source = deleting();
-    if (!source) return;
-    try {
-      await sourcesApi.remove(source.name);
-      notify(t("quality:sources.deleted", { name: source.name }));
-      void refetch();
-    } catch (err) {
-      warn(deleteRefusal(err));
-    } finally {
-      setDeleting(undefined);
-    }
   };
 
   return (
@@ -100,13 +86,15 @@ export const SourcesPage: Component = () => {
           <MapDialog source={m().source} table={m().table} onClose={() => setMapping(undefined)} />
         )}
       </Show>
-      <ConfirmDialog
-        open={!!deleting()}
-        title={t("quality:sources.deleteTitle", { name: deleting()?.name ?? "" })}
-        message={t("quality:sources.deleteBody")}
-        onCancel={() => setDeleting(undefined)}
-        onConfirm={() => void remove()}
-      />
+      <Show when={deleting()} keyed>
+        {(s) => (
+          <SourceDelete
+            source={s}
+            onClose={() => setDeleting(undefined)}
+            onDone={() => void refetch()}
+          />
+        )}
+      </Show>
     </section>
   );
 };

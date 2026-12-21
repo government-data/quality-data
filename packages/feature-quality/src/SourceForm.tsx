@@ -59,8 +59,12 @@ export const SourceForm: Component<{
         name(),
       );
     } catch (err) {
-      const body = err instanceof QualityError ? (err.body as { errors?: Refusal[] }) : undefined;
+      const body =
+        err instanceof QualityError
+          ? (err.body as { errors?: Refusal[]; error?: string })
+          : undefined;
       if (body?.errors) setRefusals(body.errors);
+      else if (body?.error === "source_deleting") setFailed(t("quality:sources.stillDeleting"));
       else setFailed(t("quality:common.saveError"));
     } finally {
       setSaving(false);

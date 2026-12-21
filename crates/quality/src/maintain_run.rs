@@ -14,7 +14,9 @@
 //! - For a dataset, the accepted loads its newest done cut no longer reads,
 //!   by its load strategy (decision 0109): `replace`, every earlier cut's;
 //!   `incremental`, those no day of its window is read from; `upsert` and
-//!   `cdc`, those before its last whole read. Earlier cuts stay readable
+//!   `cdc`, those before its last whole read; a files dataset's
+//!   `incremental` or `upsert`, those holding no file its newest cut reads
+//!   (decision 0114, amended 2026-12-21). Earlier cuts stay readable
 //!   at the snapshots their manifests recorded. `snapshot` keeps them all.
 //!
 //! A finished run is in `quality.job_reports`, its kind and scope in
@@ -126,6 +128,11 @@ pub async fn facts(pool: &PgPool, dataset: Option<&str>) -> Result<MaintainFacts
     })
 }
 
+fn strategy_reads_across(s: crate::mapping::LoadStrategy) -> bool {
+    use crate::mapping::LoadStrategy as S;
+    matches!(s, S::Incremental | S::Upsert)
+}
+
 /// The accepted loads of `dataset`'s cuts its newest done cut no longer
 /// reads, `(cut, load)` oldest first, among its newest [`MAX_CUTS`] cuts.
 pub async fn retired(
@@ -163,7 +170,24 @@ pub async fn retired(
         .await
         .map_err(failed)?;
     earlier.reverse();
+    let files = match mapping.from.as_ref() {
+        Some(f) if strategy_reads_across(strategy) => {
+            crate::files_api::is_files_source(pool, &f.value.source)
+                .await
+                .map_err(failed)?
+        }
+        _ => false,
+    };
     let kept: Vec<(NaiveDate, Option<String>)> = match strategy {
+        _ if files => {
+            let reads = crate::files_convert::reads(pool, dataset, newest)
+                .await
+                .map_err(failed)?;
+            quality_files::loads_read(&reads)
+                .into_iter()
+                .map(|(c, l)| (c, Some(l)))
+                .collect()
+        }
         LoadStrategy::Snapshot | LoadStrategy::Replace => Vec::new(),
         LoadStrategy::Incremental => {
             let Some(inc) = mapping.incremental() else {

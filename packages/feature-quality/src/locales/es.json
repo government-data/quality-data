@@ -124,7 +124,13 @@
     },
     "link": "Vincular una base de datos",
     "unverified": "Tablas que leen sus datasets, sin verificar hasta que se escriban sus credenciales.",
-    "notListed": "sin listar"
+    "notListed": "sin listar",
+    "filesDeleteBody": "Se borran sus archivos subidos, sus formatos guardados, sus conversiones y su catálogo; una fuente nueva con el mismo nombre empieza vacía.",
+    "filesDeleteLake": "Sus objetos en el lago (archivos, Parquet convertido, rechazos) los borra el servidor; si el lago no responde, lo intenta de nuevo hasta terminar.",
+    "filesDeleted": "Fuente {{name}} eliminada, con sus {{count}} objetos del lago.",
+    "filesDeletedPending": "Fuente {{name}} eliminada; sus objetos del lago se siguen borrando ({{count}} hasta ahora) y el servidor lo intenta de nuevo cada minuto.",
+    "confirmRefused": "No se eliminó: el nombre escrito no es el de la fuente.",
+    "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; inténtalo en unos minutos."
   },
   "cron": {
     "daily": "Todos los días a las {{time}}",
@@ -1709,6 +1715,17 @@
       "row_field_count": "la fila trae otro número de campos que el encabezado del archivo",
       "row_bad_encoding": "la fila tiene caracteres que no son texto en la codificación del archivo",
       "formula_without_value": "la celda es una fórmula sin valor guardado; abre el libro, recalcula y guárdalo"
-    }
+    },
+    "byPerson": "por {{who}}",
+    "byServiceAccount": "por una cuenta de servicio de {{who}}",
+    "byUnknown": "por una cuenta que ya no está",
+    "cutFileNotConverted": "{{name}}: no se llegó a convertir",
+    "why": {
+      "source_column_gone": "el archivo {{file}} ya no trae la columna {{columns}} que lee el mapeo; entrega el archivo con esa columna (marca «Reemplazar» al subirlo) o vuelve a guardar el formato y quita su campo del mapeo",
+      "layout_mismatch": "el archivo {{file}} no está escrito como dice su formato guardado (cambió el separador, la comilla, la codificación o la fila de encabezado); corrige el archivo o vuelve a guardar su formato",
+      "file_width_changed": "el archivo {{file}} no tiene encabezado y trae otro número de campos por fila que su formato; corrige el archivo o vuelve a guardar su formato",
+      "file_columns_reordered": "el archivo {{file}} trae las columnas {{columns}} en otro orden; escríbelas en el orden del formato o vuelve a guardar su formato"
+    },
+    "unknownAccount": "una cuenta que ya no está"
   }
 }

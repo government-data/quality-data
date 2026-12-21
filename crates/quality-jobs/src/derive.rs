@@ -78,13 +78,16 @@ pub fn derive(job: &Job<'_>, input: &DeriveInput<'_>) -> Result<Bundle, CompileE
         source_class(listed)
     };
     let digest = SilverDerivation::of(input.mapping, class).digest();
-    let insert = trino::derive_silver_from(
+    // A files dataset's rows keep their provenance in silver too (decision
+    // 0114, point 5): a cut reads each file's rows by it.
+    let provenance = input.bronze_types.keys().any(|n| n == "_file");
+    let insert = trino::derive_silver_with(
         &input.silver,
         input.mapping,
         (&from, &cut),
-        input.load,
-        &digest,
+        (input.load, &digest),
         class,
+        provenance,
     )?;
     steps.insert("silver".into(), insert);
     steps.job_read(

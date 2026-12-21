@@ -173,6 +173,7 @@ async fn on_trino_a_cdc_load_reads_the_changes_and_a_cut_each_keys_newest_row() 
                 pieces: &pieces,
                 key: &key,
                 deletions: true,
+                files: None,
             }),
         };
         let rel = accepted(&pinned, &a).unwrap();
@@ -348,6 +349,7 @@ async fn on_trino_an_upsert_by_rowversion_reads_the_rows_changed_between_two_bou
             pieces: &pieces,
             key: &key,
             deletions: false,
+            files: None,
         }),
     };
     let rel = accepted(&pinned, &a).unwrap();

@@ -3,8 +3,9 @@
 use quality::layers::SourceClass;
 use quality::mapping::Mapping;
 use quality_rules_trino::{
-    accepted, create_schema, create_silver, delete_load, derive_silver, loads_of_cut,
-    migrate_to_loads, prepare, Accepted, Across, Cut, Piece, Pinned, TablePath,
+    accepted, create_schema, create_silver, delete_load, derive_silver, derive_silver_with,
+    loads_of_cut, migrate_to_loads, prepare, Accepted, Across, Cut, FilePiece, Piece, Pinned,
+    TablePath,
 };
 
 fn cut() -> Cut {
@@ -77,6 +78,7 @@ fn an_incremental_cut_reads_its_window_across_its_loads() {
             pieces: &pieces,
             key: &[],
             deletions: false,
+            files: None,
         }),
     };
     assert_eq!(
@@ -91,6 +93,7 @@ fn an_incremental_cut_reads_its_window_across_its_loads() {
             pieces: &[],
             key: &[],
             deletions: false,
+            files: None,
         }),
         ..a
     };
@@ -123,6 +126,7 @@ fn a_keyed_cut_reads_each_keys_newest_row_across_its_loads() {
             pieces: &pieces,
             key: &key,
             deletions: true,
+            files: None,
         }),
     };
     let at = "\"lake\".\"tx_silver\".\"clients_2026\" FOR VERSION AS OF 9";
@@ -148,6 +152,7 @@ fn a_keyed_cut_reads_each_keys_newest_row_across_its_loads() {
             pieces: &pieces,
             key: &key,
             deletions: false,
+            files: None,
         }),
         ..a
     };
@@ -275,4 +280,101 @@ fn a_layer_schema_is_created_if_missing() {
         create_schema("lake_maint", "clients_bronze").unwrap().sql,
         "CREATE SCHEMA IF NOT EXISTS \"lake_maint\".\"clients_bronze\""
     );
+}
+
+/// Decision 0114, amended 2026-12-21: a files cut reads every loaded
+/// file's rows from its load, by `_file`, no day kept; with a key, each
+/// key's rows from the file landed last.
+#[test]
+fn a_files_cut_reads_its_loaded_files_by_file() {
+    let p = Pinned {
+        table: path("movs_silver"),
+        snapshot: 9,
+    };
+    let c = |s: &str| Cut::parse(s).unwrap();
+    let file = |cut: &str, load: &str, f: &str, order| FilePiece {
+        cut: c(cut),
+        load: load.into(),
+        file: f.into(),
+        order,
+    };
+    let files = [
+        file("2026-12-20", "l1", "aa/a.csv", 1),
+        file("2026-12-20", "l1", "bb/b.csv", 2),
+        file("2026-12-21", "l2", "cc/a.csv", 4),
+    ];
+    let cut = c("2026-12-21");
+    let across = |key: &'static [String], files: &'static [FilePiece]| Accepted {
+        cut: Box::leak(Box::new(cut.clone())),
+        load: Some("l2"),
+        across: Some(Across {
+            column: "Fecha",
+            pieces: &[],
+            key,
+            deletions: false,
+            files: Some(files),
+        }),
+    };
+    let files: &'static [FilePiece] = Box::leak(Box::new(files));
+    let at = "\"lake\".\"movs_silver\".\"clients_2026\" FOR VERSION AS OF 9";
+    let pieces = |x: &str| {
+        format!(
+            "(({x}cut = DATE '2026-12-20' AND {x}_load = 'l1' AND {x}_file IN ('aa/a.csv', 'bb/b.csv')) OR \
+             ({x}cut = DATE '2026-12-21' AND {x}_load = 'l2' AND {x}_file IN ('cc/a.csv')))"
+        )
+    };
+    assert_eq!(
+        accepted(&p, &across(&[], files)).unwrap(),
+        format!("(SELECT * FROM {at} WHERE {})", pieces(""))
+    );
+    let key: &'static [String] = Box::leak(Box::new(["Id".to_string()]));
+    let order = |x: &str| {
+        format!("(CASE {x}._file WHEN 'aa/a.csv' THEN 1 WHEN 'bb/b.csv' THEN 2 WHEN 'cc/a.csv' THEN 4 END)")
+    };
+    assert_eq!(
+        accepted(&p, &across(key, files)).unwrap(),
+        format!(
+            "(SELECT o.* FROM {at} o WHERE {} AND NOT EXISTS (SELECT 1 FROM {at} n \
+             WHERE {} AND n.\"Id\" = o.\"Id\" AND {} > {}))",
+            pieces("o."),
+            pieces("n."),
+            order("n"),
+            order("o")
+        )
+    );
+    assert!(accepted(&p, &across(key, &[]))
+        .unwrap()
+        .ends_with("WHERE FALSE)"));
+}
+
+/// A files dataset's silver keeps each row's provenance.
+#[test]
+fn a_files_silver_keeps_its_provenance() {
+    let m = Mapping::parse(MAPPING).unwrap();
+    let c0 = cut();
+    let s = derive_silver_with(
+        &path("clients_silver"),
+        &m,
+        ("\"b\"", &c0),
+        ("job-1", "d"),
+        |_| SourceClass::Other,
+        true,
+    )
+    .unwrap()
+    .sql;
+    assert!(
+        s.contains("\"_file\", \"_sheet\", \"_line\", \"_offset\", cut, _load) SELECT"),
+        "{s}"
+    );
+    assert!(s.contains("\"_file\" AS \"_file\""), "{s}");
+    let src = [
+        ("doc".to_string(), "varchar".to_string()),
+        ("balance".to_string(), "double".to_string()),
+        ("_file".to_string(), "varchar".to_string()),
+        ("_line".to_string(), "bigint".to_string()),
+    ];
+    let prep = prepare(&path("b"), Some(&path("s")), &m, &src).unwrap();
+    assert!(prep.iter().any(|st| st
+        .sql
+        .contains("\"s\".\"clients_2026\" ADD COLUMN IF NOT EXISTS \"_file\"")));
 }
