@@ -86,6 +86,19 @@ const MANAGER: &[&str] = &[
 ];
 const VIEWER: &[&str] = &["quality:ViewSources", "quality:ManageSources"];
 
+/// The directory's e-mails (synthetic).
+struct Names;
+
+#[async_trait::async_trait]
+impl quality::files::AccountNames for Names {
+    async fn emails(&self) -> Result<BTreeMap<String, String>, String> {
+        Ok(BTreeMap::from([(
+            "00000000-0000-0000-0000-0000000000a3".to_string(),
+            "manager@example.test".to_string(),
+        )]))
+    }
+}
+
 struct Fixture {
     _db: testkit::TestDb,
     pool: PgPool,
@@ -128,7 +141,12 @@ async fn fixture() -> Fixture {
         .await
         .unwrap();
     let lake = Arc::new(Objects::default());
-    let router = files_api::routes_capped(pool.clone(), Some(lake.clone()), 4096);
+    let router = files_api::routes_capped(
+        pool.clone(),
+        Some(lake.clone()),
+        4096,
+        Some(Arc::new(Names)),
+    );
     Fixture {
         _db: db,
         pool,
@@ -424,6 +442,8 @@ async fn a_layout_is_guessed_saved_confirmed_and_lists_the_source_again() {
     let (status, saved) = f.json(MANAGER, "PUT", uri, save.clone()).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     assert_eq!(saved["layout"]["header"]["origin"], "confirmed");
+    // The PUT names who saved it as the list does.
+    assert_eq!(saved["saved_by_email"], "manager@example.test");
     assert_eq!(saved["fingerprint"].as_str().unwrap().len(), 12);
     let (status, _) = f.json(MANAGER, "PUT", uri, save).await;
     assert_eq!(status, StatusCode::OK);

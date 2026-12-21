@@ -266,7 +266,11 @@ async fn save(
             .into_iter()
             .find(|s| s.series == series && s.part == part)
         {
-            Some(s) => Json(s).into_response(),
+            Some(mut s) => {
+                let emails = crate::files::emails(api.names.as_deref()).await;
+                s.saved_by_email = emails.get(&s.saved_by).cloned();
+                Json(s).into_response()
+            }
             None => refuse(StatusCode::NOT_FOUND, "not_found"),
         },
         Err(e) => unavailable("layouts", &e),
