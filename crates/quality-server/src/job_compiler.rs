@@ -10,10 +10,10 @@ mod derive;
 mod directory;
 mod domains;
 mod key_check;
+mod kinds;
 mod loads;
 mod maintain;
 mod retract;
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
