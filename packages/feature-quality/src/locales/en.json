@@ -205,7 +205,15 @@
       "version_column_not_a_counter": "the version column must be a rowversion (SQL Server) or an increasing integer",
       "type_mismatch": "a source column's type is not the one its bronze was made with (the source changed it); the run's log in the orchestrator names the column",
       "source_column_gone": "the source no longer has a column the mapping reads (the explorer marks it); restore it in the source or take its field out of the mapping, and list the source again",
-      "column_not_found": "the source no longer has a column the cut reads (the run's log in the orchestrator names it); list the source again and, if the mapping still reads it, restore it or take its field out"
+      "column_not_found": "the source no longer has a column the cut reads (the run's log in the orchestrator names it); list the source again and, if the mapping still reads it, restore it or take its field out",
+      "sheet_gone": "a sheet the mapping reads is not in the workbook; restore it or link the renamed sheet again from the map form",
+      "layout_mismatch": "the file is not written as its saved layout says (separator, quote, encoding or header row changed); fix the file or save its layout again",
+      "file_width_changed": "the file has no header and another number of fields per row than its layout; fix the file or save its layout again",
+      "file_columns_reordered": "the file has the mapped columns in another order; write them in the layout's order or save its layout again",
+      "file_unreadable": "the file could not be read as its declared format (empty, not text, or a quote never closed)",
+      "file_limits": "the file exceeds the workbook limits (size, compression or cells); split it or save it without the extra content",
+      "file_too_large": "the file is over 2 GiB; split it",
+      "file_not_arrived": "no file of the series has arrived for this cut's date; upload it, then run the cut again"
     }
   },
   "schedules": {
@@ -1611,5 +1619,16 @@
     },
     "addRule": "Add rule",
     "addRuleHint": "Open the editor on the field's file with a new rule, unsaved"
+  },
+  "files": {
+    "rejects": {
+      "value_not_integer": "the value is not an integer",
+      "value_not_decimal": "the value is not a decimal number as the layout writes it (decimal mark, thousands mark, digits after the mark)",
+      "value_not_date": "the value is not a real date in the layout's format",
+      "value_too_long": "the value is longer than its column allows",
+      "row_field_count": "the row has another number of fields than the file's header",
+      "row_bad_encoding": "the row has characters that are not text in the file's encoding",
+      "formula_without_value": "the cell is a formula with no saved value; open the workbook, recalculate and save it"
+    }
   }
 }

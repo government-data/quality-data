@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 8c8bede451bfadc19b463dfee41f8965bd44ab7842d2cef2db98976d1adb4ced # shrinks to t = Table { layout: Layout { format: Delimited { separator: Item { value: Some('^'), origin: Detected { confidence: 100 } }, quote: Item { value: Some('"'), origin: Detected { confidence: 100 } } }, encoding: Item { value: Utf8Bom, origin: Detected { confidence: 100 } }, header: Item { value: true, origin: Detected { confidence: 100 } }, columns: [Column { name: "grbnn", ty: Item { value: Integer, origin: Detected { confidence: 100 } } }, Column { name: "kmqyeqch", ty: Item { value: Text { max_chars: None }, origin: Detected { confidence: 100 } } }] }, rows: [[Integer(0), Text("Peña x")], [Integer(0), Text("a")], [Integer(0), Text("á")], [Integer(0), Text("A")], [Integer(0), Text("A")], [Integer(0), Text("a")], [Integer(0), Text("A")], [Integer(5572202), Text("ó xjc")], [Integer(7469607), Text("ñ spse")], [Integer(-2525227), Text("óóúJúóHá wlvzf")]], crlf: false }, pick = Index(7122428460580249657)
