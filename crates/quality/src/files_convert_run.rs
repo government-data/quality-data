@@ -133,9 +133,6 @@ impl Converter {
             .await
             .map_err(|e| internal("loads", e))?;
         let pick = fc::choose(&mapping, &arrived, &loaded, cut)?;
-        for name in &pick.same_content {
-            tracing::info!(run, dataset, %cut, file = name, "a file skipped: its content was read");
-        }
         fc::record_picks(&self.pool, at, &pick.files)
             .await
             .map_err(|e| internal("picks", e))?;
@@ -152,7 +149,7 @@ impl Converter {
                 let n = converted.tally.get(k).and_then(serde_json::Value::as_u64);
                 *counts.entry(k.into()).or_default() += n.unwrap_or(0);
             }
-            fc::record_converted(&self.pool, at, &f.sha256, &converted)
+            fc::record_converted(&self.pool, at, (&f.sha256, &f.name), &converted)
                 .await
                 .map_err(|e| internal("picks", e))?;
         }
@@ -169,7 +166,7 @@ impl Converter {
         layout: &PartLayout,
         (name, sha256): (&str, &str),
     ) -> Result<Converted, Failed> {
-        if let Some(c) = fc::conversion(&self.pool, p, sha256)
+        if let Some(c) = fc::conversion(&self.pool, p, (sha256, name))
             .await
             .map_err(|e| internal("conversions", e))?
         {
@@ -226,6 +223,7 @@ impl Converter {
             &part_prefix(p.source, &layout.folder, p.series, p.part),
             sha256,
             p.fingerprint,
+            name,
         );
         self.put(&key, &s.data).await?;
         let tally = &done.tally;
@@ -234,6 +232,7 @@ impl Converter {
                 &rejects_prefix(p.source, &layout.folder, p.series, p.part),
                 sha256,
                 p.fingerprint,
+                name,
             );
             self.put(&k, &s.rejects).await?;
             Some(k)

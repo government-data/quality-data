@@ -108,8 +108,13 @@ pub fn routes_named(
 }
 
 /// The routes, taking files of at most `max` bytes (tests).
-pub fn routes_capped(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>, max: u64) -> Router {
-    routes_with(pool, lake, max, None)
+pub fn routes_capped(
+    pool: PgPool,
+    lake: Option<Arc<dyn LakeFiles>>,
+    max: u64,
+    names: Option<Arc<dyn files::AccountNames>>,
+) -> Router {
+    routes_with(pool, lake, max, names)
 }
 
 fn routes_with(

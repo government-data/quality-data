@@ -229,10 +229,22 @@ pub fn date(s: &str, format: DateFormat) -> Option<i32> {
     days(y, m, d)
 }
 
-/// The type of a column from its sample values, with how sure it is:
-/// the first of date, integer, decimal that at least 98 % of the non-empty
-/// values parse as (a few bad values are rejects, not another type), else
-/// text. Integers with a leading zero are codes: text.
+/// The least share of a column's non-empty sample values a type must
+/// read for the column to take it: the few others become rejects when the
+/// file is converted, not a reason to read the column as text.
+pub const TYPE_SHARE: f64 = 0.9;
+
+/// The most confidence a type has when some sample value does not read as
+/// it (a person should look: the layout shows it below 80 %).
+pub const MIXED_CONFIDENCE: u8 = 79;
+
+/// The type of a column from its sample values, with how sure it is: of
+/// date, integer and decimal, the one the most non-empty values parse as
+/// when that is at least [`TYPE_SHARE`] of them (on a tie, in that order),
+/// else text. A type some values do not fit is less sure: its share's
+/// confidence lowered four times the share left out, at most
+/// [`MIXED_CONFIDENCE`]. Integers with a leading zero are codes: text.
+/// Pure.
 pub fn kind(values: &[&str]) -> Item<ColumnType> {
     let vals: Vec<&str> = values
         .iter()
@@ -245,43 +257,67 @@ pub fn kind(values: &[&str]) -> Item<ColumnType> {
     let share = |ty: &ColumnType| {
         vals.iter().filter(|v| ty.parse(v).is_ok()).count() as f64 / vals.len() as f64
     };
-    // Fewer values, less sure: 10 or more give the whole share.
-    let sure = |s: f64| (s * 100.0 * (vals.len().min(10) as f64 / 10.0)).round() as u8;
-    for format in DateFormat::ALL {
-        let ty = ColumnType::Date { format };
+    let mut candidates: Vec<ColumnType> = DateFormat::ALL
+        .into_iter()
+        .map(|format| ColumnType::Date { format })
+        .collect();
+    candidates.push(ColumnType::Integer);
+    // The decimal's marks and scale from the values that look like numbers
+    // (a bad value does not choose them).
+    let numeric: Vec<&str> = vals
+        .iter()
+        .copied()
+        .filter(|v| {
+            v.bytes().any(|b| b.is_ascii_digit())
+                && v.bytes()
+                    .all(|b| b.is_ascii_digit() || b"+-.,".contains(&b))
+        })
+        .collect();
+    for (point, grouping) in decimal_marks(&numeric) {
+        let scale = numeric
+            .iter()
+            .filter_map(|v| v.rsplit_once(point).map(|(_, f)| f))
+            .filter(|f| f.bytes().all(|b| b.is_ascii_digit()))
+            .map(str::len)
+            .max()
+            .unwrap_or(0);
+        candidates.push(ColumnType::Decimal {
+            point,
+            grouping,
+            scale: scale.min(DECIMAL_PRECISION as usize) as u8,
+        });
+    }
+    let mut best: Option<(ColumnType, f64)> = None;
+    for ty in candidates {
         let s = share(&ty);
-        if s >= 0.98 {
-            return Item::detected(ty, sure(s));
+        if s >= TYPE_SHARE && best.as_ref().is_none_or(|(_, b)| s > *b) {
+            best = Some((ty, s));
         }
     }
+    let Some((ty, s)) = best else {
+        return Item::detected(ColumnType::TEXT, 100);
+    };
     let leading_zero = vals.iter().any(|v| {
         let d = v.strip_prefix('-').unwrap_or(v);
         d.len() > 1 && d.starts_with('0') && d.bytes().all(|b| b.is_ascii_digit())
     });
-    let s = share(&ColumnType::Integer);
-    if s >= 0.98 {
-        return match leading_zero {
-            true => Item::detected(ColumnType::TEXT, 90),
-            false => Item::detected(ColumnType::Integer, sure(s)),
-        };
+    if ty == ColumnType::Integer && leading_zero {
+        return Item::detected(ColumnType::TEXT, 90);
     }
-    for (point, grouping) in decimal_marks(&vals) {
-        let scale = vals
-            .iter()
-            .map(|v| v.rsplit_once(point).map_or(0, |(_, f)| f.len()))
-            .max()
-            .unwrap_or(0);
-        let ty = ColumnType::Decimal {
-            point,
-            grouping,
-            scale: scale.min(DECIMAL_PRECISION as usize) as u8,
-        };
-        let s = share(&ty);
-        if s >= 0.98 {
-            return Item::detected(ty, sure(s));
-        }
+    Item::detected(ty, confidence(s, vals.len()))
+}
+
+/// How sure a type read by `share` of `n` non-empty values is: fewer
+/// values, less sure (10 or more give the whole share); values it does not
+/// read lower it four times their share, to at most [`MIXED_CONFIDENCE`].
+#[must_use]
+pub fn confidence(share: f64, n: usize) -> u8 {
+    let sure = share * 100.0 * (n.min(10) as f64 / 10.0);
+    if share >= 1.0 {
+        return sure.round() as u8;
     }
-    Item::detected(ColumnType::TEXT, 100)
+    let lowered = sure * (1.0 - 4.0 * (1.0 - share)).max(0.0);
+    (lowered.round() as u8).min(MIXED_CONFIDENCE)
 }
 
 /// The decimal marks to try: both marks seen → the one written last in a

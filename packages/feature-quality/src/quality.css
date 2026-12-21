@@ -2841,3 +2841,14 @@ a.qd-rule-add:hover span {
   margin-top: 1rem;
   padding-top: 0.5rem;
 }
+.qd-files-table td.qd-files-name {
+  overflow-wrap: anywhere;
+  min-width: 10rem;
+}
+.qd-files-by {
+  display: block;
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

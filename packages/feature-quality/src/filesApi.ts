@@ -90,6 +90,13 @@ export function withHeader(layout: Layout, header: boolean): Layout {
   return { ...layout, header: set(header) };
 }
 
+/**
+ * Below this a detected item asks to be looked at: a column type some
+ * sample values do not read as (they become rejects) is at most 79 %
+ * (quality-files' `MIXED_CONFIDENCE`).
+ */
+export const LOW_CONFIDENCE = 80;
+
 /** How an item came: `detected` with its confidence, or `confirmed`. */
 export function originOf(item: Item<unknown>): { origin: Item<unknown>["origin"]; n?: number } {
   return item.origin === "detected"

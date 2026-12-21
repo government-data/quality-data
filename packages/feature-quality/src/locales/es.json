@@ -1669,6 +1669,7 @@
     "noLayouts": "Aún no hay formatos guardados.",
     "layoutOf": "carpeta {{folder}}, archivos {{pattern}}, {{n}} columnas, guardado por {{by}}",
     "detected": "detectado ({{n}} %)",
+    "detectedLow": "Algunos valores de la muestra no se leen con este tipo: al convertir el archivo serán rechazos. Revísalo.",
     "confirmed": "confirmado",
     "type": "Tipo",
     "point": "Separador decimal",

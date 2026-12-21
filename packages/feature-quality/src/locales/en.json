@@ -1669,6 +1669,7 @@
     "noLayouts": "No saved layouts yet.",
     "layoutOf": "folder {{folder}}, files {{pattern}}, {{n}} columns, saved by {{by}}",
     "detected": "detected ({{n}} %)",
+    "detectedLow": "Some sample values do not read as this type: they become rejects when the file is converted. Check it.",
     "confirmed": "confirmed",
     "type": "Type",
     "point": "Decimal mark",

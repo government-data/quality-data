@@ -84,58 +84,63 @@ const Landed: Component<{
   manages: boolean;
   onDetect: (f: LandedFile) => void;
 }> = (props) => (
-  <table class="qd-table">
-    <thead>
-      <tr>
-        <th>{t("quality:files.folder")}</th>
-        <th>{t("quality:files.name")}</th>
-        <th>{t("quality:files.size")}</th>
-        <th>{t("quality:files.landedAt")}</th>
-        <th />
-      </tr>
-    </thead>
-    <tbody>
-      <For
-        each={props.files}
-        fallback={
-          <tr>
-            <td colSpan={5} class="qd-hint">
-              {t("quality:files.none")}
-            </td>
-          </tr>
-        }
-      >
-        {(f) => (
-          <tr classList={{ "qd-muted": f.state !== "current" }}>
-            <td class="qd-mono">{f.folder}</td>
-            <td>
-              {f.name}{" "}
-              <Show when={f.state !== "current"}>
-                <small class="qd-pill">{t("quality:files.replaced")}</small>
-              </Show>
-            </td>
-            <td class="fk-num">{sizeOf(f.size)}</td>
-            <td>
-              {formatDateTime(f.landed_at)}{" "}
-              <small class="qd-hint">
+  <div class="qd-scroll">
+    <table class="qd-table qd-files-table">
+      <thead>
+        <tr>
+          <th>{t("quality:files.folder")}</th>
+          <th>{t("quality:files.name")}</th>
+          <th>{t("quality:files.size")}</th>
+          <th>{t("quality:files.landedAt")}</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        <For
+          each={props.files}
+          fallback={
+            <tr>
+              <td colSpan={5} class="qd-hint">
+                {t("quality:files.none")}
+              </td>
+            </tr>
+          }
+        >
+          {(f) => (
+            <tr classList={{ "qd-muted": f.state !== "current" }}>
+              <td class="qd-mono">{f.folder}</td>
+              <td class="qd-wrap qd-files-name">
+                {f.name}{" "}
+                <Show when={f.state !== "current"}>
+                  <small class="qd-pill">{t("quality:files.replaced")}</small>
+                </Show>
+              </td>
+              <td class="fk-num">{sizeOf(f.size)}</td>
+              <td class="qd-wrap">
+                {formatDateTime(f.landed_at)}
                 {(() => {
                   const b = byWhom(f.landed_by_email, f.service_account);
-                  return t(`quality:files.${b.key}`, { who: b.who });
+                  const by = t(`quality:files.${b.key}`, { who: b.who });
+                  return (
+                    <small class="qd-hint qd-files-by" title={by}>
+                      {by}
+                    </small>
+                  );
                 })()}
-              </small>
-            </td>
-            <td>
-              <Show when={props.manages && f.state === "current"}>
-                <button type="button" class="fk-btn fk-btn--sm" onClick={() => props.onDetect(f)}>
-                  {t("quality:files.detect")}
-                </button>
-              </Show>
-            </td>
-          </tr>
-        )}
-      </For>
-    </tbody>
-  </table>
+              </td>
+              <td>
+                <Show when={props.manages && f.state === "current"}>
+                  <button type="button" class="fk-btn fk-btn--sm" onClick={() => props.onDetect(f)}>
+                    {t("quality:files.detect")}
+                  </button>
+                </Show>
+              </td>
+            </tr>
+          )}
+        </For>
+      </tbody>
+    </table>
+  </div>
 );
 
 /**
@@ -162,6 +167,7 @@ export const FilesHost: Component = () => (
       return (
         <Modal
           open
+          size="wide"
           title={t("quality:files.title", { source: s.source })}
           onClose={() => setShown(undefined)}
         >

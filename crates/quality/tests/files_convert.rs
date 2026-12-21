@@ -410,3 +410,62 @@ async fn a_snapshot_reads_the_newest_file_and_fails_when_none_arrived() {
         ]
     );
 }
+
+/// A file replaced with the content another file holds (decision 0114,
+/// ruling 11: a file is its name): the replacement is picked, converted
+/// under its own name (its rows' `_file` name it) and recorded as that
+/// name's load; two names with one content in one cut are both loaded.
+#[tokio::test]
+async fn a_file_replaced_with_another_file_s_content_is_loaded_under_its_name() {
+    let f = fixture().await;
+    let first = csv(3);
+    f.layout(&first[..first.len() - BAD.len()]).await;
+    let conv = f.converter(", load: { strategy: incremental }");
+    f.land("movs_20261217.csv", csv(3), 17).await;
+    f.land("movs_20261218.csv", csv(6), 18).await;
+    conv.run("run-1", "movs", day(19)).await.unwrap();
+    f.accept("extract-19", day(19)).await;
+
+    // movs_20261217.csv replaced with movs_20261218.csv's content.
+    f.land("movs_20261217.csv", csv(6), 19).await;
+    let counts = conv.run("run-2", "movs", day(20)).await.unwrap();
+    assert_eq!((counts["files"], counts["loaded"]), (1, 6));
+    assert_eq!(f.picks(day(20)).await, [("movs_20261217.csv".into(), true)]);
+    f.accept("extract-20", day(20)).await;
+    let keys: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, key FROM quality.file_conversions WHERE sha256 = $1 ORDER BY name",
+    )
+    .bind(quality_files_sha(&csv(6)))
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(keys.len(), 2, "one conversion per name: {keys:?}");
+    assert_ne!(keys[0].1, keys[1].1);
+    let reads = quality::files_convert::reads(&f.pool, "movs", day(20))
+        .await
+        .unwrap();
+    let read: Vec<(&str, &str)> = reads
+        .iter()
+        .map(|r| (r.name.as_str(), r.load.as_str()))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("movs_20261218.csv", "extract-19"),
+            ("movs_20261217.csv", "extract-20")
+        ]
+    );
+
+    // Two names landed with one content: both picked and loaded.
+    f.land("movs_20261220.csv", csv(2), 20).await;
+    f.land("movs_20261221.csv", csv(2), 20).await;
+    let counts = conv.run("run-3", "movs", day(21)).await.unwrap();
+    assert_eq!((counts["files"], counts["loaded"]), (2, 4));
+    f.accept("extract-21", day(21)).await;
+    let loads: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM quality.file_loads WHERE load = 'extract-21'")
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(loads, 2);
+}

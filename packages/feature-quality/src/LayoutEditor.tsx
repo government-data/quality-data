@@ -3,6 +3,7 @@ import {
   DATE_FORMATS,
   ENCODINGS,
   filesApi,
+  LOW_CONFIDENCE,
   originOf,
   refusalOf,
   shownSeparator,
@@ -24,8 +25,13 @@ import { t } from "./i18n";
 /** How an item came, beside it: detected with its confidence, or confirmed. */
 const Origin: Component<{ item: Item<unknown> }> = (props) => {
   const o = () => originOf(props.item);
+  const low = () => o().origin === "detected" && (o().n ?? 0) < LOW_CONFIDENCE;
   return (
-    <small class={o().origin === "detected" ? "qd-pill" : "qd-hint"}>
+    <small
+      class={o().origin === "detected" ? "qd-pill" : "qd-hint"}
+      classList={{ "qd-pill--warning": low() }}
+      title={low() ? t("quality:files.detectedLow") : undefined}
+    >
       {o().origin === "detected"
         ? t("quality:files.detected", { n: o().n })
         : t("quality:files.confirmed")}
@@ -123,35 +129,37 @@ const Columns: Component<{
   names: string[];
   onChange: (l: Layout) => void;
 }> = (props) => (
-  <table class="qd-table">
-    <thead>
-      <tr>
-        <th>{t("quality:files.column")}</th>
-        <th>{t("quality:files.trinoName")}</th>
-        <th>{t("quality:files.type")}</th>
-        <th />
-      </tr>
-    </thead>
-    <tbody>
-      <For each={props.layout.columns}>
-        {(c, i) => (
-          <tr>
-            <td>{c.name}</td>
-            <td class="qd-mono">{props.names[i()]}</td>
-            <td>
-              <TypeCell
-                ty={c.type.value}
-                onChange={(ty) => props.onChange(withType(props.layout, i(), ty))}
-              />
-            </td>
-            <td>
-              <Origin item={c.type} />
-            </td>
-          </tr>
-        )}
-      </For>
-    </tbody>
-  </table>
+  <div class="qd-scroll">
+    <table class="qd-table">
+      <thead>
+        <tr>
+          <th>{t("quality:files.column")}</th>
+          <th>{t("quality:files.trinoName")}</th>
+          <th>{t("quality:files.type")}</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        <For each={props.layout.columns}>
+          {(c, i) => (
+            <tr>
+              <td>{c.name}</td>
+              <td class="qd-mono">{props.names[i()]}</td>
+              <td>
+                <TypeCell
+                  ty={c.type.value}
+                  onChange={(ty) => props.onChange(withType(props.layout, i(), ty))}
+                />
+              </td>
+              <td>
+                <Origin item={c.type} />
+              </td>
+            </tr>
+          )}
+        </For>
+      </tbody>
+    </table>
+  </div>
 );
 
 /**

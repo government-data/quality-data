@@ -239,6 +239,7 @@ impl Module for QualityModule {
             migration!("0014_key_checks"),
             migration!("0015_file_sources"),
             migration!("0016_files_rows_and_deletions"),
+            migration!("0017_files_by_name"),
         ]
     }
 
