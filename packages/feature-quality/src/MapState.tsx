@@ -183,8 +183,14 @@ export const OpenMapNote: Component<{ source: string; open?: OpenMap; onLeave: (
               class="fk-btn fk-btn--sm"
               onClick={(e) => {
                 e.preventDefault();
+                // Read before leaving: closing the dialog disposes this
+                // <Match> and the dialog's own <Show>, whose accessors (the
+                // map, and the source through props) then throw a stale
+                // read, so the form never opened.
+                const map = m();
+                const source = props.source;
                 props.onLeave();
-                reviewMap(props.source, m());
+                reviewMap(source, map);
               }}
             >
               {t("quality:mapOpen.reviewShort")}
