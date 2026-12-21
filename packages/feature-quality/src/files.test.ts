@@ -1,0 +1,76 @@
+import { describe, expect, it } from "vitest";
+import {
+  originOf,
+  shownSeparator,
+  sizeOf,
+  typeOf,
+  validName,
+  withEncoding,
+  withSeparator,
+  withType,
+  type Layout,
+} from "./filesApi";
+
+const guess: Layout = {
+  format: {
+    format: "delimited",
+    separator: { value: ";", origin: "detected", confidence: 98 },
+    quote: { value: '"', origin: "detected", confidence: 90 },
+  },
+  encoding: { value: "windows1252", origin: "detected", confidence: 80 },
+  header: { value: true, origin: "detected", confidence: 95 },
+  columns: [
+    {
+      name: "Fecha",
+      type: { value: { kind: "date", format: "dmy" }, origin: "detected", confidence: 99 },
+    },
+    { name: "Valor", type: { value: { kind: "integer" }, origin: "detected", confidence: 70 } },
+  ],
+};
+
+describe("a layout edited by a person", () => {
+  it("confirms only what changed", () => {
+    const l = withType(guess, 1, { kind: "decimal", point: ",", grouping: ".", scale: 2 });
+    expect(l.columns[1].type.origin).toBe("confirmed");
+    expect(l.columns[0].type.origin).toBe("detected");
+    expect(withEncoding(guess, "utf8").encoding).toMatchObject({
+      value: "utf8",
+      origin: "confirmed",
+    });
+  });
+
+  it("reads a tab and an empty separator", () => {
+    expect(withSeparator(guess, "\\t").format.separator.value).toBe("\t");
+    expect(withSeparator(guess, "").format.separator.value).toBeNull();
+    expect(shownSeparator("\t")).toBe("\\t");
+    expect(shownSeparator(null)).toBe("");
+  });
+
+  it("keeps a type of the same kind, else starts a new one", () => {
+    const d = { kind: "decimal", point: ".", grouping: null, scale: 4 } as const;
+    expect(typeOf("decimal", d)).toBe(d);
+    expect(typeOf("text", d)).toEqual({ kind: "text", max_chars: null });
+    expect(typeOf("date", d)).toEqual({ kind: "date", format: "dmy" });
+  });
+
+  it("says how an item came", () => {
+    expect(originOf(guess.header)).toEqual({ origin: "detected", n: 95 });
+    expect(originOf({ value: 1, origin: "confirmed", by: "a", at: "b" })).toEqual({
+      origin: "confirmed",
+    });
+  });
+});
+
+describe("names and sizes", () => {
+  it("takes Trino-safe names only", () => {
+    expect(validName("movimientos_2")).toBe(true);
+    expect(validName("2movs")).toBe(false);
+    expect(validName("Movs")).toBe(false);
+    expect(validName("")).toBe(false);
+  });
+
+  it("says sizes in KiB or MiB", () => {
+    expect(sizeOf(10)).toBe("1 KiB");
+    expect(sizeOf(3 << 20)).toBe("3.0 MiB");
+  });
+});

@@ -112,6 +112,13 @@ data:
       service: dolt
       path: /var/lib/dolt
       critical: true
+    # Files being landed (decision 0114), written here while their SHA-256
+    # is computed, then moved to the lake; and the converter's copies.
+    # Nothing in it outlives a request or a run: not backed up.
+    - name: spool
+      service: server
+      path: /var/spool/quality
+      critical: false
 
 # The key the sources' credentials are sealed with (lost, they are typed
 # again), and Dolt's root and application user's passwords. The server
@@ -154,6 +161,11 @@ permissions:
       description:
         en: "Manage sources"
         es: "Administrar fuentes"
+    - name: quality:LandFiles
+      resource: source
+      description:
+        en: "Land files on a file source"
+        es: "Cargar archivos en una fuente de archivos"
     - name: quality:ViewEtl
       resource: etl
       description:
@@ -252,6 +264,7 @@ permissions:
       actions:
         - quality:ViewSources
         - quality:ManageSources
+        - quality:LandFiles
         - quality:ViewEtl
         - quality:EditEtl
         - quality:ViewDatasets
@@ -278,6 +291,7 @@ permissions:
       actions:
         - quality:ViewSources
         - quality:ManageSources
+        - quality:LandFiles
         - quality:ViewEtl
         - quality:EditEtl
         - quality:ViewDatasets

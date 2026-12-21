@@ -67,6 +67,8 @@ pub struct QualityModule {
     links: Option<Arc<Linker>>,
     /// Campaigns (decision 0098, point 8).
     campaigns: Option<CampaignServices>,
+    /// The lake's objects files land in (decision 0114).
+    lake_files: Option<Arc<dyn crate::files_api::LakeFiles>>,
 }
 
 /// What the sources' routes use: the store, its sealer, and the catalog.
@@ -116,6 +118,14 @@ impl QualityModule {
     #[must_use]
     pub fn with_patterns(mut self, patterns: Patterns) -> Self {
         self.patterns = patterns;
+        self
+    }
+
+    /// With the lake's objects that a file source's files land in
+    /// (decision 0114); without them a landing answers `503`.
+    #[must_use]
+    pub fn with_lake_files(mut self, lake: Arc<dyn crate::files_api::LakeFiles>) -> Self {
+        self.lake_files = Some(lake);
         self
     }
 
@@ -219,6 +229,7 @@ impl Module for QualityModule {
             migration!("0012_dataset_deletions"),
             migration!("0013_jobs_without_engine"),
             migration!("0014_key_checks"),
+            migration!("0015_file_sources"),
         ]
     }
 
@@ -288,6 +299,9 @@ impl Module for QualityModule {
         doc.merge(<campaigns_api::CampaignsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::seed_history::SeedHistoryDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::map_form::api::MapFormDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::files_api::FilesDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::files_layouts_api::LayoutsDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::files_cut_api::CutFilesDoc as utoipa::OpenApi>::openapi());
         doc
     }
 
@@ -355,6 +369,10 @@ impl Module for QualityModule {
         drafts.merge(tests).merge(match &self.sources {
             Some(s) => source_api::routes(s.pool.clone(), s.sealer.clone(), s.catalog.clone())
                 .merge(crate::seed_history::routes(s.pool.clone()))
+                .merge(crate::files_api::routes(
+                    s.pool.clone(),
+                    self.lake_files.clone(),
+                ))
                 .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))
                 .merge(sla_api::routes(s.pool.clone(), s.catalog.clone()))

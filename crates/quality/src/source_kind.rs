@@ -7,8 +7,9 @@
 //! Phase 0 holds today's SQL kinds (PostgreSQL, MySQL, SQL Server, Oracle)
 //! with no change in what they answer: `quality-server`'s
 //! `job_compiler/kinds/tests.rs` compares every answer with the driver
-//! `match`es they replaced. Files (`files`) come in Phase 1 with the
-//! methods that need their types (`before_extract`, `read`).
+//! `match`es they replaced. Phase 1 adds files ([`Files`]): a Hive catalog
+//! over the converted Parquet, a `convert` step before the extract, the
+//! provenance columns and rejects.
 
 use std::collections::BTreeMap;
 
@@ -133,6 +134,13 @@ pub trait SourceKind: Sync {
     fn rejects(&self) -> bool {
         false
     }
+
+    /// The steps a cut runs before its `extract`, by kind name, beyond the
+    /// SQL loads' own (a `fingerprint`): files convert first (decision
+    /// 0114, point 6).
+    fn before_extract(&self) -> &'static [&'static str] {
+        &[]
+    }
 }
 
 /// A Trino connector a source's catalog is made with.
@@ -142,6 +150,8 @@ pub enum Connector {
     Oracle,
     Postgresql,
     Mysql,
+    /// Files: Hive over the converted Parquet (decision 0114, point 1).
+    Hive,
 }
 
 impl Connector {
@@ -158,6 +168,7 @@ impl Connector {
             Self::Oracle => "oracle",
             Self::Postgresql => "postgresql",
             Self::Mysql => "mysql",
+            Self::Hive => "hive",
         }
     }
 }
@@ -394,8 +405,58 @@ impl SourceKind for Oracle {
     }
 }
 
+/// The explorer's levels for files (decision 0114, point 2).
+pub const FILES_TREE: TreeWords = TreeWords {
+    levels: &quality_files::TREE,
+};
+
+/// The step a file source's cut runs before its extract (decision 0114,
+/// point 6), by the quality module's converter engine.
+pub const CONVERT: &str = "convert";
+
+/// The engine the converter registers in the orchestrator.
+pub const CONVERTER_ENGINE: &str = "files";
+
+/// Files landed in the lake (decision 0114): read by Trino's Hive
+/// connector over the Parquet the converter wrote, never in place. Its
+/// catalog's properties are the lake's (`${ENV:…}`), not the source's
+/// fields: [`SourceKind::connection_url`] names the catalog's metastore
+/// folder under the warehouse, which the `catalog` job completes.
+#[derive(Debug, Clone, Copy)]
+pub struct Files;
+
+impl SourceKind for Files {
+    fn driver(&self) -> &'static Driver {
+        &source::FILES
+    }
+    fn connector(&self) -> Connector {
+        Connector::Hive
+    }
+    fn connection_url(&self, _fields: &BTreeMap<String, String>) -> Option<String> {
+        Some(crate::files::METASTORE.into())
+    }
+    fn tree(&self) -> TreeWords {
+        FILES_TREE
+    }
+    fn system_schemas(&self) -> &'static [&'static str] {
+        &["information_schema", "default"]
+    }
+    fn version_counter(&self, _column_type: &str) -> Option<VersionCounter> {
+        None
+    }
+    fn provenance(&self) -> &'static [&'static str] {
+        &quality_files::PROVENANCE
+    }
+    fn rejects(&self) -> bool {
+        true
+    }
+    fn before_extract(&self) -> &'static [&'static str] {
+        &[CONVERT]
+    }
+}
+
 /// Every kind there is, one per entry of [`source::DRIVERS`].
-pub const KINDS: &[&dyn SourceKind] = &[&Postgres, &Mysql, &SqlServer, &Oracle];
+pub const KINDS: &[&dyn SourceKind] = &[&Postgres, &Mysql, &SqlServer, &Oracle, &Files];
 
 /// The kind of the driver `id`, if there is one.
 pub fn kind(id: &str) -> Option<&'static dyn SourceKind> {
@@ -414,12 +475,28 @@ mod tests {
             assert_eq!(k.driver(), d, "{}", d.id);
             assert_eq!(k.fields(), d.fields, "{}", d.id);
         }
-        assert!(kind("files").is_none() && kind("openedge").is_none());
+        assert!(kind("openedge").is_none());
+    }
+
+    #[test]
+    fn files_are_read_through_hive_with_provenance_and_rejects() {
+        let k = kind("files").unwrap();
+        assert_eq!(k.connector(), Connector::Hive);
+        assert_eq!(k.tree().levels, ["source", "folder", "series", "part"]);
+        assert_eq!(k.provenance(), ["_file", "_sheet", "_line", "_offset"]);
+        assert!(k.rejects());
+        assert_eq!(k.before_extract(), ["convert"]);
+        let neither = LoadSupport {
+            fingerprint: false,
+            cdc: false,
+        };
+        assert_eq!(k.loads(), neither);
+        assert_eq!(k.version_counter("bigint"), None);
     }
 
     #[test]
     fn today_s_kinds_read_sql_servers() {
-        for k in KINDS {
+        for k in KINDS.iter().filter(|k| k.id() != "files") {
             assert_eq!(k.tree(), SQL_TREE, "{}", k.id());
             assert!(k.provenance().is_empty() && !k.rejects(), "{}", k.id());
             assert_eq!(Connector::of_driver(k.id()), Some(k.connector()));

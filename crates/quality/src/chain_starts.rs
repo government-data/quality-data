@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::catalog::Catalog;
 use crate::mapping::Mapping;
-use crate::schedules_api::{cut_steps, Step};
+use crate::schedules_api::{before_extract, cut_steps, Step};
 
 /// The kinds a person asks for that run on Trino as a chain of their own.
 pub const ON_DEMAND: &[&str] = &[
@@ -72,6 +72,7 @@ pub fn step_of(kind: &str, dataset: Option<&str>, parameters: &Value) -> Step {
         kind: kind.to_owned(),
         parameters: p,
         setup: None,
+        engine: None,
     }
 }
 
@@ -255,6 +256,7 @@ async fn opened_cuts(
             }
         }
         let mut steps = cut_steps(&dataset, &cut, &mapping, domains);
+        before_extract(pool, &mapping, &mut steps).await?;
         if let Some(setup) = catalog_of_cut(pool, &mapping).await? {
             steps.insert(0, setup);
         }

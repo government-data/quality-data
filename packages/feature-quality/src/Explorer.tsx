@@ -12,6 +12,7 @@ import { RunHost } from "./RunDialog";
 import { mappings } from "./explorerCache";
 import { LakeDatasets } from "./DatasetBranch";
 import { DeclaredBranch } from "./DeclaredBranch";
+import { FilesHost } from "./FilesDialog";
 import { MapDialog } from "./MapDialog";
 import { MapTablesHost } from "./MapTablesDialog";
 import { LakeIcon } from "./NavIcon";
@@ -90,6 +91,7 @@ const InLake: Component<{
   datasets: DatasetOut[];
   query: string;
   manages: boolean;
+  lands: boolean;
   pipelines: boolean;
   maps: boolean;
   onMap: (source: string, table: string) => void;
@@ -103,6 +105,7 @@ const InLake: Component<{
           datasets={props.datasets}
           query={props.query}
           manages={props.manages}
+          lands={props.lands}
           pipelines={props.pipelines}
           maps={props.maps}
           onMap={(table) => props.onMap(source.name, table)}
@@ -170,6 +173,7 @@ export const Explorer: Component = () => {
       <RunHost />
       <MapTablesHost />
       <SourceActionsHost />
+      <FilesHost />
       <NewSource
         manages={manages()}
         campaigns={may(who(), "quality:ViewRules")}
@@ -210,6 +214,7 @@ export const Explorer: Component = () => {
                 datasets={datasets()!}
                 query={query()}
                 manages={manages()}
+                lands={may(who(), "quality:LandFiles")}
                 pipelines={pipelines()}
                 maps={may(who(), "quality:ManageDatasets")}
                 onMap={(source, table) => setMapping({ source, table })}

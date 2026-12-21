@@ -43,6 +43,9 @@ quality-columns.workspace = true
 quality-dimensions.workspace = true
 quality-proposal.workspace = true
 quality-map-writer.workspace = true
+quality-files.workspace = true
+quality-files-parquet.workspace = true
+futures-util.workspace = true
 # The rule editor's messages in the request's language (src/rules_text.rs).
 texts.workspace = true
 schemars.workspace = true
@@ -53,7 +56,7 @@ sha2.workspace = true
 # The queue's gauges in the API's metrics (decision 0071).
 prometheus-client.workspace = true
 # The campaigns' e-mails paced (decision 0098, ruling 6).
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
 
 [dev-dependencies]
 proptest.workspace = true

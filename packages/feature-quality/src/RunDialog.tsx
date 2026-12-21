@@ -2,6 +2,7 @@ import { createResource, createSignal, For, Show, type Component } from "solid-j
 import { Modal, Status } from "@knime-orchestador/feature-kit/ui";
 import { formatNumber } from "@knime-orchestador/i18n";
 import { cutsApi, may } from "./api";
+import { CutFiles } from "./CutFiles";
 import { allSchedules, scheduled, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
@@ -72,6 +73,7 @@ const Cuts: Component<{ dataset: string }> = (props) => {
                   </small>
                 )}
               </Show>
+              <CutFiles dataset={props.dataset} cut={cut.cut} />
               <Show when={cut.failed_at && cut.detail}>
                 <div class="qd-hint qd-run-detail">
                   {t("quality:cuts.engineSaid", { message: cut.detail })}

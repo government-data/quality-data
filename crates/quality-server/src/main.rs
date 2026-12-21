@@ -19,11 +19,15 @@ mod config;
 mod config_release_wiring;
 mod configuration_api;
 mod configuration_decide;
+mod converter_wiring;
 mod core;
 mod database;
 mod events_wiring;
+#[cfg(test)]
+mod files_lab;
 mod grants_wiring;
 mod job_compiler;
+mod lake_files_wiring;
 mod lake_wiring;
 mod language;
 mod metrics_port;

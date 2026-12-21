@@ -30,24 +30,49 @@ impl Statement {
     }
 }
 
-/// What a person holds.
+/// What a person holds, and through a service account's token (decision
+/// 0114, point 4) the account's own statements as a ceiling.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Held {
     pub(crate) everything: bool,
     pub(crate) statements: Vec<Statement>,
+    /// A service account's own statements: `None`, no ceiling (its owner's
+    /// apply, or no service account); `Some([])`, nothing.
+    pub(crate) ceiling: Option<Vec<Statement>>,
 }
 
 impl Held {
-    /// From `/v1/iam/effective`'s answer; `None` if it is not one.
+    /// From `/v1/iam/effective`'s answer; `None` if it is not one. A
+    /// `ceiling` that is neither null nor a list of statements is not one.
     pub(crate) fn from_effective(v: &Value) -> Option<Self> {
+        let ceiling = match v.get("ceiling") {
+            None | Some(Value::Null) => None,
+            Some(c) => Some(serde_json::from_value(c.clone()).ok()?),
+        };
         Some(Self {
             everything: v.get("everything")?.as_bool()?,
             statements: serde_json::from_value(v.get("statements")?.clone()).ok()?,
+            ceiling,
         })
     }
 
-    /// Whether `action` on `resource` is allowed.
+    /// The ceiling as statements a person could hold.
+    fn ceiling(&self) -> Option<Held> {
+        self.ceiling.as_ref().map(|c| Held {
+            everything: false,
+            statements: c.clone(),
+            ceiling: None,
+        })
+    }
+
+    /// Whether `action` on `resource` is allowed: by the statements, and
+    /// by the ceiling when there is one.
     pub(crate) fn can(&self, action: &str, resource: &str) -> bool {
+        self.allows(action, resource) && self.ceiling().is_none_or(|c| c.allows(action, resource))
+    }
+
+    /// Whether `action` on `resource` is allowed by the statements alone.
+    fn allows(&self, action: &str, resource: &str) -> bool {
         if self.everything {
             return true;
         }
@@ -64,8 +89,14 @@ impl Held {
     }
 
     /// Whether `action` is allowed on some resource: some resource an allow
-    /// names is reached by no deny (an explicit deny wins).
+    /// names is reached by no deny (an explicit deny wins), under the
+    /// ceiling's too (each on its own: a route still checks the resource
+    /// with [`Held::can`]).
     pub(crate) fn can_some(&self, action: &str) -> bool {
+        self.some(action) && self.ceiling().is_none_or(|c| c.some(action))
+    }
+
+    fn some(&self, action: &str) -> bool {
         if self.everything {
             return true;
         }
@@ -84,6 +115,10 @@ impl Held {
     /// 0064). Any deny that may reach a resource of the kind (`*`,
     /// `<kind>/x`, `pipe*`, `*/prod`) refuses it.
     pub(crate) fn can_every(&self, action: &str, kind: &str) -> bool {
+        self.every(action, kind) && self.ceiling().is_none_or(|c| c.every(action, kind))
+    }
+
+    fn every(&self, action: &str, kind: &str) -> bool {
         if self.everything {
             return true;
         }
@@ -187,10 +222,43 @@ mod tests {
         assert!(all.can_every("quality:ViewSources", "source"));
         assert!(Held {
             everything: true,
-            statements: vec![]
+            ..Held::default()
         }
         .can("quality:EditRules", "catalog/c"));
         assert!(!Held::default().can_some("quality:EditRules"));
+    }
+
+    #[test]
+    fn a_service_account_s_ceiling_narrows_what_its_owner_holds() {
+        let land = json!({ "effect": "Allow", "actions": ["quality:LandFiles"],
+                           "resources": ["source/ventas"] });
+        let of = |ceiling: Value| {
+            Held::from_effective(&json!({ "everything": true, "statements": [],
+                                          "ceiling": ceiling }))
+            .unwrap()
+        };
+        // No ceiling of its own: the owner's (here everything).
+        let none = of(Value::Null);
+        assert!(none.can("quality:ManageSources", "source/ventas"));
+        // A ceiling: only what it allows too.
+        let narrow = of(json!([land]));
+        assert!(narrow.can("quality:LandFiles", "source/ventas"));
+        assert!(!narrow.can("quality:LandFiles", "source/otra"));
+        assert!(!narrow.can("quality:ManageSources", "source/ventas"));
+        assert!(narrow.can_some("quality:LandFiles") && !narrow.can_some("quality:EditRules"));
+        // An empty ceiling: nothing.
+        let empty = of(json!([]));
+        assert!(!empty.can("quality:LandFiles", "source/ventas"));
+        // The ceiling never widens the owner's.
+        let owner = Held::from_effective(&json!({ "everything": false, "statements": [],
+                                                  "ceiling": [land] }))
+        .unwrap();
+        assert!(!owner.can("quality:LandFiles", "source/ventas"));
+        assert!(
+            Held::from_effective(&json!({ "everything": true, "statements": [],
+                                               "ceiling": "x" }))
+            .is_none()
+        );
     }
 
     #[test]
@@ -314,7 +382,7 @@ mod tests {
             fn the_checks_agree_with_brute_force(
                 st in proptest::collection::vec(statement(), 0..=3),
             ) {
-                let h = Held { everything: false, statements: st.clone() };
+                let h = Held { everything: false, statements: st.clone(), ceiling: None };
                 let all = strings(6);
                 for r in &all {
                     prop_assert_eq!(h.can("q:A", r), can(&st, "q:A", r), "can on {}", r);

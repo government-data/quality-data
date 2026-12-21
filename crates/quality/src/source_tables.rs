@@ -107,6 +107,11 @@ pub(crate) fn listing_from_rows(source: &str, rows: &[Vec<serde_json::Value>]) -
                 .to_string()
         };
         let (schema, name) = (text(0), text(1));
+        // A files part's rejects' table is the platform's, never mapped
+        // (decision 0114, point 8).
+        if name.ends_with(crate::files::REJECTS_TABLE) {
+            continue;
+        }
         let column = SourceColumn {
             name: text(2),
             data_type: text(3),

@@ -61,6 +61,11 @@ quality-store = { path = "crates/quality-store" }
 # runners submit them.
 quality-rules-trino = { path = "crates/quality-rules-trino" }
 quality-jobs = { path = "crates/quality-jobs" }
+# A file in the lake is a source (decision 0114): the pure core of reading
+# one, and AWS SigV4 for the lake's objects (a copy of the core's).
+quality-files = { path = "crates/quality-files" }
+quality-files-parquet = { path = "crates/quality-files-parquet" }
+sigv4 = { path = "crates/sigv4" }
 # Test-only harness (ephemeral Postgres via testcontainers); consumed only
 # from other crates' `[dev-dependencies]`, never a runtime dependency.
 testkit = { path = "crates/testkit" }
@@ -109,6 +114,13 @@ duckdb = { version = "=1.20000.1", features = ["bundled", "parquet"] }
 # OAuth/OIDC crypto helpers: SHA-256 for the PKCE `S256` challenge, and
 # URL-safe base64 for PKCE and for decoding the id_token JWT payload.
 sha2 = "0.10"
+hmac = "0.12"
+# The converter (decision 0114): Parquet written with Arrow's types, the
+# landed files streamed to and from the lake.
+parquet = { version = "60", default-features = false, features = ["arrow", "snap"] }
+arrow-array = "60"
+arrow-schema = "60"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 base64 = "0.22"
 # Verifying the core's machine tokens (EdDSA) and signing the bundles
 # (ES256) with the module's own key (decision 0107).
@@ -144,6 +156,7 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 reqwest = { version = "0.12", default-features = false, features = [
     "rustls-tls",
     "json",
+    "stream",
 ] }
 # Postgres access. `default-features = false` drops the bundled runtime/TLS pair
 # so we choose them explicitly: the Tokio runtime, rustls (ring) for TLS to

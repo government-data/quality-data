@@ -119,7 +119,18 @@ fn background(
     crate::platform_sync::spawn_lake_pause(core.clone());
     let labels = quality::owner_labels::Labels::new(catalog.clone());
     crate::platform_sync::spawn_labels(core.clone(), labels.clone());
-    crate::orchestrator_wiring::spawn(core, pool, catalog);
+    crate::orchestrator_wiring::spawn(core, pool, catalog.clone());
+    let converter = catalog
+        .clone()
+        .map(|catalog| quality::files_convert_run::Converter {
+            pool: pool.clone(),
+            catalog,
+            lake: Arc::new(crate::lake_files_wiring::LakeObjects::over_core(
+                core.clone(),
+            )),
+            spool: quality::files_api::spool_dir(),
+        });
+    crate::converter_wiring::spawn(core, converter);
     if let Some(accounts) = &outside.accounts {
         crate::owners::spawn_notifier(core, pool, accounts.clone(), labels);
     }
