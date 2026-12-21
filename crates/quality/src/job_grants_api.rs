@@ -49,8 +49,10 @@ struct GrantsApi {
     consoles: Option<PgPool>,
 }
 
-/// The grants of the catalogs of databases opened and read by no dataset
-/// yet (decision 0108), so their listing's user reads them.
+/// The grants of the catalogs read by no dataset yet, so their listing's
+/// user reads them: every saved source's own (a source just written, a
+/// files source before its first part is mapped) and the databases
+/// opened in the explorer (decision 0108).
 async fn opened_catalogs(
     pool: &PgPool,
     datasets: &[DatasetJobs],
@@ -59,14 +61,16 @@ async fn opened_catalogs(
         .iter()
         .flat_map(|d| d.sources.iter().map(String::as_str))
         .collect();
-    let opened: Vec<String> =
-        sqlx::query_scalar("SELECT key FROM quality.source_catalogs ORDER BY key")
-            .fetch_all(pool)
-            .await
-            .map_err(|e| {
-                tracing::error!("job grants: the source's catalogs: {e}");
-                refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
-            })?;
+    let opened: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM quality.sources UNION SELECT key FROM quality.source_catalogs
+              ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|e| {
+        tracing::error!("job grants: the source's catalogs: {e}");
+        refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+    })?;
     let opened: Vec<String> = opened
         .into_iter()
         .filter(|k| !read.contains(k.as_str()))
@@ -259,7 +263,7 @@ async fn grants_of(
         with_pending(pool, &mut datasets).await?;
     }
     let mut grants = job_grants(&datasets);
-    // The databases opened and not read by any dataset yet, to list them.
+    // The sources and databases not read by any dataset yet, to list them.
     if let Some(pool) = &api.consoles {
         grants.extend(opened_catalogs(pool, &datasets).await?);
     }
