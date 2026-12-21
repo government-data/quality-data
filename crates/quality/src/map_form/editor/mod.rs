@@ -46,7 +46,8 @@ pub async fn current(catalog: &dyn DraftCatalog, dataset: &str) -> Result<Curren
 }
 
 /// The table's columns in the source's last listing, by name with their
-/// declared type; none when it is not listed.
+/// declared type (a file's provenance columns left out); none when it is
+/// not listed.
 pub async fn listed(
     pool: &PgPool,
     mapping: &Mapping,
@@ -61,6 +62,7 @@ pub async fn listed(
         return Ok(BTreeMap::new());
     };
     let listing = crate::source_tables::view(pool, &key).await?;
+    let driver = crate::source_store::driver_of(pool, &from.source).await?;
     let (schema, name) = from.schema_and_table();
     Ok(listing
         .tables
@@ -72,6 +74,7 @@ pub async fn listed(
         .map(|t| {
             t.columns
                 .into_iter()
+                .filter(|c| !crate::source_kind::is_provenance(driver.as_deref(), &c.name))
                 .map(|c| (c.name, c.data_type))
                 .collect()
         })
