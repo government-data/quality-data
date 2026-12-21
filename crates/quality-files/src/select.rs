@@ -333,19 +333,34 @@ pub fn files_for_cut(
             pick.files.extend(now.last().map(|f| picked(f)))
         }
         LoadStrategy::Incremental | LoadStrategy::Upsert => {
-            let mut seen: BTreeSet<&str> = if reload {
-                BTreeSet::new()
-            } else {
-                earlier.iter().map(|l| l.sha256.as_str()).collect()
-            };
+            // Each content and the names it was loaded or picked under: a
+            // file whose content another name holds is the same content.
+            let mut seen: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+            if !reload {
+                for l in &earlier {
+                    seen.entry(&l.sha256).or_default().insert(&l.name);
+                }
+            }
+            // Each name as loaded last: a name landed again with content it
+            // had before (A, B, then A again) is loaded again, as B's rows
+            // are the ones read until then.
+            let mut last: BTreeMap<&str, &Loaded> = BTreeMap::new();
+            for l in &earlier {
+                let e = last.entry(&l.name).or_insert(l);
+                if (l.cut, l.seq, &l.load) > (e.cut, e.seq, &e.load) {
+                    *e = l;
+                }
+            }
             for f in now {
-                let loaded_as_is = earlier
-                    .iter()
-                    .any(|l| l.name == f.name && l.sha256 == f.sha256);
+                let loaded_as_is = last
+                    .get(f.name.as_str())
+                    .is_some_and(|l| l.sha256 == f.sha256);
                 if loaded_as_is && !reload {
                     continue;
                 }
-                if seen.insert(&f.sha256) {
+                let names = seen.entry(&f.sha256).or_default();
+                if names.iter().all(|n| *n == f.name) {
+                    names.insert(&f.name);
                     pick.files.push(picked(f));
                 } else {
                     pick.same_content.push(f.name.clone());

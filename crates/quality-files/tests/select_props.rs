@@ -127,16 +127,20 @@ proptest! {
         let first_wave = split.index(sorted.len() + 1);
         let mut loaded = Vec::new();
         let mut read: Vec<String> = Vec::new();
+        let mut under: std::collections::BTreeMap<String, BTreeSet<String>> = Default::default();
         for (n, c) in cuts.iter().enumerate() {
             let landed = if n == 0 { &sorted[..first_wave] } else { &sorted[..] };
             let pick = files_for_cut(s, landed, &loaded, day(*c), false).unwrap();
             for p in &pick.files {
                 read.push(p.sha256.clone());
+                under.entry(p.sha256.clone()).or_default().insert(p.name.clone());
             }
             loaded.extend(loads(&pick, day(*c)));
         }
+        // A content is loaded under one name only (again under it when the
+        // name came back to it: A, B, then A).
+        prop_assert!(under.values().all(|n| n.len() == 1), "a content loaded under two names");
         let distinct: BTreeSet<&String> = read.iter().collect();
-        prop_assert_eq!(distinct.len(), read.len(), "a content loaded twice");
         let landed: BTreeSet<&String> = now(&f).iter().map(|a| &a.sha256).collect();
         if cuts.len() > 1 {
             prop_assert!(landed.is_subset(&distinct));
@@ -232,5 +236,39 @@ proptest! {
         prop_assert!(!reload_due(late, None, &l));
         let other_month = (early.year(), early.month()) != (late.year(), late.month());
         prop_assert_eq!(reload_due(late, Some(Reload::Monthly), &l), other_month);
+    }
+}
+
+/// A name landed again with content it had before (A, then B, then A)
+/// is loaded again and read as A: B's rows were the ones read until then.
+#[test]
+fn content_landed_again_is_loaded_and_read_again() {
+    let at = |sha: &str, seq: u64| Arrived {
+        name: "f".into(),
+        sha256: sha.into(),
+        seq,
+    };
+    for s in [LoadStrategy::Incremental, LoadStrategy::Upsert] {
+        let mut landed = vec![at("a", 1)];
+        let mut loaded = loads(
+            &files_for_cut(s, &landed, &[], day(1), false).unwrap(),
+            day(1),
+        );
+        landed.push(at("b", 2));
+        let second = files_for_cut(s, &landed, &loaded, day(2), false).unwrap();
+        assert_eq!(second.files.len(), 1);
+        loaded.extend(loads(&second, day(2)));
+        landed.push(at("a", 3));
+        let third = files_for_cut(s, &landed, &loaded, day(3), false).unwrap();
+        assert_eq!(third.files.len(), 1, "{s:?}: A is loaded again");
+        assert!(third.files[0].correction);
+        loaded.extend(loads(&third, day(3)));
+        let read = files_read(day(3), &loaded);
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].file, file_value("a", "f"));
+        assert_eq!(read[0].cut, day(3));
+        // A later cut: nothing new.
+        let again = files_for_cut(s, &landed, &loaded, day(4), false).unwrap();
+        assert!(again.files.is_empty(), "{s:?}");
     }
 }
