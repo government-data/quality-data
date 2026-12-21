@@ -11,5 +11,11 @@
     "title": "Access denied",
     "body": "You do not have permission to view this page.",
     "back": "Back to start"
+  },
+  "draft": {
+    "title": "Recover what you were editing",
+    "savedAt": "Saved on {{when}}, before your session ended.",
+    "recover": "Recover",
+    "discard": "Discard"
   }
 }

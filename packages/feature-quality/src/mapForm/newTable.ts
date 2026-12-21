@@ -173,3 +173,31 @@ export function counts(s: NewTableState): { fields: number; validations: number 
     validations: mapped.reduce((n, c) => n + Object.keys(c.validations).length, 0),
   };
 }
+
+/**
+ * A kept draft put back into the form (`useDraft`): each column the
+ * proposal still has takes the draft's choices with the proposal as it is
+ * now (the draft keeps none); the table's switches and key as the draft
+ * had them. A column the proposal no longer has is left out.
+ */
+export function restoredState(was: NewTableState, kept: Partial<NewTableState>): NewTableState {
+  const keptColumns = new Map((kept.columns ?? []).map((c) => [c.column, c]));
+  const list = (v: unknown, or: string[]) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : or;
+  const flag = (v: unknown, or: boolean) => (typeof v === "boolean" ? v : or);
+  return {
+    columns: was.columns.map((c) => {
+      const k = keptColumns.get(c.column);
+      return k ? { ...c, ...k, column: c.column, proposal: c.proposal } : c;
+    }),
+    key: list(kept.key, was.key),
+    negatives: list(kept.negatives, was.negatives),
+    dashboard: flag(kept.dashboard, was.dashboard),
+    accuracy: flag(kept.accuracy, was.accuracy),
+    timeliness: flag(kept.timeliness, was.timeliness),
+    ownersField:
+      typeof kept.ownersField === "string" || kept.ownersField === null
+        ? kept.ownersField
+        : was.ownersField,
+  };
+}

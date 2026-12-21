@@ -1,6 +1,7 @@
 import "./quality.css";
 import { createEffect, createResource, createSignal, For, Show, type Component } from "solid-js";
-import { ConfirmDialog, Status } from "@knime-orchestador/feature-kit/ui";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { ConfirmDialog, DraftOffer, Status } from "@knime-orchestador/feature-kit/ui";
 import { rulesApi } from "./api";
 import { refused, Scope, When, type Set } from "./CampaignForm";
 import {
@@ -322,6 +323,29 @@ const busyWhile = (setBusy: (b: boolean) => void) => async (run: () => Promise<v
 };
 
 /**
+ * A stored campaign's values into the form once read; what was typed and
+ * not saved survives the session's end (`useDraft`), counted from once a
+ * stored campaign is read, and only while it may be changed.
+ */
+function campaignForm(
+  id: string | undefined,
+  view: () => CampaignView | undefined,
+  f: () => Form,
+  setF: (f: Form) => void,
+) {
+  const [loaded, setLoaded] = createSignal(!id);
+  createEffect(() => {
+    const v = view();
+    if (v) setF(formOf(v.campaign));
+    if (v?.campaign.state === "draft") setLoaded(true);
+  });
+  return useDraft(buildDraftKey("/quality/campaigns", "campaign", id ?? "new"), f, {
+    ready: loaded,
+    restore: (v) => setF({ ...f(), ...v }),
+  });
+}
+
+/**
  * A campaign in the campaigns' dialog (decision 0098, rulings 5 to 7), by tabs:
  * a new one has its scope and schedule; a stored one also its summary and
  * its notifications. A draft is changed, deleted or approved here (a
@@ -350,10 +374,7 @@ export const CampaignEditor: Component<{
   const set: Set = (key, value) => setF((x) => ({ ...x, [key]: value }));
   const [datasets] = createResource(datasetNames);
   const [view, { refetch }] = createResource(() => props.id, campaignsApi.read);
-  createEffect(() => {
-    const v = view();
-    if (v) setF(formOf(v.campaign));
-  });
+  const kept = campaignForm(props.id, view, f, setF);
   const stored = () => view()?.campaign;
   const draft = () => !props.id || stored()?.state === "draft";
   const editable = () => props.editor && draft();
@@ -371,6 +392,7 @@ export const CampaignEditor: Component<{
         ? await campaignsApi.update(props.id, out.body)
         : await campaignsApi.create(out.body);
       notify(t("quality:campaigns.saved"));
+      await kept.done();
       if (props.id) void refetch();
       props.onChanged(saved.id);
     });
@@ -397,6 +419,7 @@ export const CampaignEditor: Component<{
         current={tab()}
         onChoose={(id) => setTab(id as CampaignTab)}
       />
+      <DraftOffer draft={kept} />
       <form
         class="qd-campaign-dialog"
         onSubmit={(e) => {
@@ -419,7 +442,7 @@ export const CampaignEditor: Component<{
           withdrawable={props.approver && stored()?.state === "approved"}
           busy={busy()}
           onDelete={() => setConfirm("delete")}
-          onClose={props.onClose}
+          onClose={() => void kept.done().then(props.onClose)}
           onApprove={ask}
           onWithdraw={() => setConfirm("withdraw")}
         />

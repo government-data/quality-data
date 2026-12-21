@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { noCatalog, QualityError, type Driver } from "./api";
 import {
   deleteRefusal,
+  draftFields,
   filterTables,
   missing,
   refusalText,
@@ -114,5 +115,19 @@ describe("filterTables", () => {
     ]);
     expect(filterTables(tables, "loans client").map(tableRef)).toEqual(["loans.client_guarantees"]);
     expect(filterTables(tables, "nothing")).toEqual([]);
+  });
+});
+
+describe("draftFields", () => {
+  it("keeps no credential of the driver in a draft", () => {
+    const kept = draftFields(postgres, {
+      host: "db.example",
+      port: "5433",
+      user: "reader",
+      password: "not-kept",
+      stray: "x",
+    });
+    expect(kept).toEqual({ host: "db.example", port: "5433" });
+    expect(draftFields(undefined, { host: "h" })).toEqual({});
   });
 });

@@ -1,12 +1,13 @@
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { useNavigate } from "@solidjs/router";
-import { toast } from "@knime-orchestador/feature-kit/ui";
+import { DraftOffer, toast } from "@knime-orchestador/feature-kit/ui";
 import { drafted, draftsOf, mappingsChanged } from "../explorerCache";
 import { t } from "../i18n";
 import { mapFormApi, type ChangeIn, type MapFormOut } from "./api";
 import { AddedPanel, added } from "./AddedPanel";
 import { ExportChanges } from "./ExportChanges";
-import { subject, withChange, without } from "./changeSet";
+import { subject } from "./changeSet";
+import { editorDraft, editsOf } from "./editorDraft";
 import { NewRow, SaveBar, Toolbar } from "./EditorParts";
 import { closeForm } from "./host";
 import { FieldPanel } from "./FieldPanel";
@@ -191,10 +192,8 @@ export const MapFormEditor: Component<{ dataset: string }> = (props) => {
   const [opened, setOpened] = createSignal<string>();
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
-  const change = (c: ChangeIn) => setChanges((all) => withChange(all, c));
-  const drop = (m: (c: ChangeIn) => boolean) => setChanges((all) => without(all, m));
-  const replace = (was: ChangeIn, next: ChangeIn) =>
-    setChanges((all) => all.map((c) => (c === was ? next : c)));
+  const { change, drop, replace } = editsOf(setChanges);
+  const draft = editorDraft(() => props.dataset, form, changes, setChanges, setEditing);
   const toRules = createToRules(
     () => props.dataset,
     form,
@@ -215,6 +214,7 @@ export const MapFormEditor: Component<{ dataset: string }> = (props) => {
       setOpened(undefined);
       mappingsChanged();
       await refetch();
+      await draft.done();
     } catch (err) {
       setError(refusal(err));
     } finally {
@@ -240,6 +240,7 @@ export const MapFormEditor: Component<{ dataset: string }> = (props) => {
     >
       {(f) => (
         <div class="qd-map-editor">
+          <DraftOffer draft={draft} />
           <Toolbar
             f={f()}
             editing={editing()}
