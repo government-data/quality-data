@@ -43,7 +43,10 @@ pub use select::{
     Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded, NamePattern, Pick, Picked, Reload,
 };
 pub use split::{join, records, split};
-pub use types::{date, kind, ColumnType, DateFormat, Value, DECIMAL_PRECISION};
+pub use types::{
+    confidence, date, kind, ColumnType, DateFormat, Value, DECIMAL_PRECISION, MIXED_CONFIDENCE,
+    TYPE_SHARE,
+};
 
 /// The explorer's levels for a files source, outermost first (decision
 /// 0114, point 2): what server, database, schema and table are for SQL.

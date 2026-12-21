@@ -5,8 +5,8 @@ mod common;
 use common::{bytes, bytes_of, lines, table, Table};
 use proptest::prelude::*;
 use quality_files::{
-    check, convert, detect, line_at, split, ColumnType, FileRef, Item, LayoutCode, Outcome,
-    Records, Value,
+    check, confidence, convert, detect, kind, line_at, split, ColumnType, FileRef, Item,
+    LayoutCode, Outcome, Records, Value, MIXED_CONFIDENCE, TYPE_SHARE,
 };
 
 fn file() -> FileRef {
@@ -151,4 +151,127 @@ proptest! {
         let text = lines(&t).join("\n");
         prop_assert_eq!(recs, quality_files::records(&text, sep, quote, usize::MAX));
     }
+}
+
+/// A detected item's confidence (0 when confirmed).
+fn sure<T>(i: &Item<T>) -> u8 {
+    match i.origin {
+        quality_files::Origin::Detected { confidence } => confidence,
+        _ => 0,
+    }
+}
+
+/// Numbers written as a file writes them: integers, or decimals with `,`.
+fn numbers() -> impl Strategy<Value = (bool, Vec<String>)> {
+    (
+        any::<bool>(),
+        prop::collection::vec((1i64..1_000_000, 0u8..100), 10..200),
+    )
+        .prop_map(|(decimals, v)| {
+            let vals = v
+                .into_iter()
+                .map(|(i, f)| {
+                    if decimals {
+                        format!("{i},{f:02}")
+                    } else {
+                        i.to_string()
+                    }
+                })
+                .collect();
+            (decimals, vals)
+        })
+}
+
+/// Words no type reads.
+fn bad() -> impl Strategy<Value = String> {
+    "[a-zA-Z][a-z -]{0,12}"
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// A numeric column with a few bad values (at most [`TYPE_SHARE`]'s
+    /// complement) is still numeric, less sure the more values it leaves
+    /// out, below 80 % whenever one is left out; with none, as sure as its
+    /// values allow.
+    #[test]
+    fn a_few_bad_values_keep_a_numeric_column(
+        (decimals, mut vals) in numbers(),
+        bads in prop::collection::vec(bad(), 0..20),
+        at in any::<prop::sample::Index>(),
+    ) {
+        // k bad of n + k is at most 10 % (TYPE_SHARE 0.9): 9k <= n.
+        assert!((TYPE_SHARE - 0.9).abs() < 1e-9);
+        let max_bad = vals.len() / 9;
+        let bads: Vec<String> = bads.into_iter().take(max_bad).collect();
+        for b in &bads {
+            vals.insert(at.index(vals.len() + 1), b.clone());
+        }
+        let refs: Vec<&str> = vals.iter().map(String::as_str).collect();
+        let k = kind(&refs);
+        if decimals {
+            prop_assert!(matches!(k.value, ColumnType::Decimal { point: ',', scale: 2, .. }), "{:?}", k);
+        } else {
+            prop_assert_eq!(k.value, ColumnType::Integer);
+        }
+        let c = sure(&k);
+        if bads.is_empty() {
+            prop_assert_eq!(c, 100);
+        } else {
+            prop_assert!(c <= MIXED_CONFIDENCE, "{} with {} bad of {}", c, bads.len(), vals.len());
+            // One more bad value never makes it surer.
+            let mut more = refs.clone();
+            more.push("otro");
+            let k2 = kind(&more);
+            if k2.value == k.value {
+                prop_assert!(sure(&k2) <= c);
+            }
+        }
+    }
+
+    /// Past [`TYPE_SHARE`] bad values the column is text.
+    #[test]
+    fn many_bad_values_make_text((_, vals) in numbers(), extra in 0usize..5) {
+        let n = vals.len();
+        let need = n / 9 + 1 + extra;
+        let mut all: Vec<String> = vals;
+        all.extend((0..need).map(|i| format!("malo {i}")));
+        let refs: Vec<&str> = all.iter().map(String::as_str).collect();
+        prop_assert_eq!(kind(&refs).value, ColumnType::TEXT);
+    }
+
+    /// Confidence never rises as the share read falls.
+    #[test]
+    fn confidence_follows_the_share(a in 0.9f64..=1.0, b in 0.9f64..=1.0, n in 1usize..50) {
+        let (lo, hi) = (a.min(b), a.max(b));
+        prop_assert!(confidence(lo, n) <= confidence(hi, n));
+    }
+}
+
+/// The VM cycle's file: 20 good rows, one `valor` not a number, one short
+/// row. `valor` is a decimal, flagged for review; the bad row becomes a
+/// reject when converted.
+#[test]
+fn a_bad_value_in_the_sample_keeps_the_decimal() {
+    let mut raw = b"documento;nombre;valor;fecha\r\n".to_vec();
+    for i in 1..=20 {
+        raw.extend_from_slice(format!("{i};Ana {i};{},25;18/12/2026\r\n", i + 100).as_bytes());
+    }
+    raw.extend_from_slice(b"21;Ana;no-es-numero;18/12/2026\r\n22;Luis;3,5\r\n");
+    let l = detect(&raw).unwrap();
+    let valor = &l.columns[2];
+    assert!(
+        matches!(
+            valor.ty.value,
+            ColumnType::Decimal {
+                point: ',',
+                scale: 2,
+                ..
+            }
+        ),
+        "{valor:?}"
+    );
+    assert!(sure(&valor.ty) < 80, "{valor:?}");
+    assert_eq!(l.columns[0].ty.value, ColumnType::Integer);
+    assert_eq!(sure(&l.columns[0].ty), 100);
 }
