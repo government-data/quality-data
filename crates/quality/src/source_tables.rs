@@ -10,7 +10,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::firing::queue_job;
-use crate::source::{driver, Engine};
+use crate::source::Engine;
+use crate::source_kind::kind;
 
 /// The job's kind.
 pub const KIND: &str = "tables";
@@ -72,22 +73,16 @@ impl TableListing {
 }
 
 /// The schemas a driver's own catalog lives in, left out of a listing
-/// (decision 0042, point 4; verified by `tools/verify/source_tables.py`).
+/// (its kind's [`crate::source_kind::SourceKind::system_schemas`]); none for a driver there
+/// is no kind of.
 pub fn system_schemas(driver: &str) -> &'static [&'static str] {
-    match driver {
-        "postgres" => &["information_schema", "pg_catalog", "pg_toast"],
-        "mysql" => &["information_schema", "mysql", "performance_schema", "sys"],
-        // The system schemas as first verified (decision 0048).
-        "sqlserver" => &["information_schema", "sys"],
-        "oracle" => &["information_schema"],
-        _ => &[],
-    }
+    kind(driver).map_or(&[], |k| k.system_schemas())
 }
 
 /// Whether a source of this driver can be listed: an engine of this
 /// installation (Trino) reads it.
 pub fn listable(driver_name: &str) -> bool {
-    driver(driver_name).is_some_and(|d| d.engine == Engine::Trino)
+    kind(driver_name).is_some_and(|k| k.driver().engine == Engine::Trino)
 }
 
 /// Queues the listing of `source`.

@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use crate::firing::queue_job;
 use crate::schedules_api::{Setup, Step};
-use crate::source::flag;
+use crate::source_kind::kind;
 
 /// The job's kind.
 pub const KIND: &str = "catalog";
@@ -40,47 +40,10 @@ pub struct Wanted {
 /// The JDBC URL Trino's connector for `driver` reads the source at, from
 /// its fields (never a secret: the user and password go with each
 /// statement as extra credentials); `None` for a driver Trino does not
-/// read or a source without a host. MySQL's names no database: Trino's
-/// connector refuses one in the URL, and lists every database as a schema.
+/// read or a source without a host. Its kind's answer
+/// ([`crate::source_kind::SourceKind::connection_url`]).
 pub fn connection_url(driver: &str, fields: &BTreeMap<String, String>) -> Option<String> {
-    let field = |k: &str| fields.get(k).map(|v| v.trim()).filter(|v| !v.is_empty());
-    let host = field("host")?;
-    let port = |default: u16| field("port").map_or(default.to_string(), str::to_owned);
-    let options = field("options").map(|o| o.trim_start_matches([';', '?', '&']));
-    let query = |url: String| match options {
-        Some(o) if !o.is_empty() => format!("{url}?{o}"),
-        _ => url,
-    };
-    let url = match driver {
-        "postgres" => query(format!(
-            "jdbc:postgresql://{host}:{}/{}",
-            port(5432),
-            field("database")?
-        )),
-        "mysql" => query(format!("jdbc:mysql://{host}:{}", port(3306))),
-        "oracle" => query(format!(
-            "jdbc:oracle:thin:@//{host}:{}/{}",
-            port(1521),
-            field("service")?
-        )),
-        "sqlserver" => {
-            let mut u = format!(
-                "jdbc:sqlserver://{host}:{};databaseName={}",
-                port(1433),
-                field("database")?
-            );
-            if flag(fields, "trust_server_certificate") {
-                u.push_str(";trustServerCertificate=true");
-            }
-            if let Some(o) = options.filter(|o| !o.is_empty()) {
-                u.push(';');
-                u.push_str(o);
-            }
-            u
-        }
-        _ => return None,
-    };
-    Some(url)
+    kind(driver)?.connection_url(fields)
 }
 
 /// The setup's fingerprint: the catalog's properties and the source's
@@ -245,11 +208,7 @@ pub fn in_database(
 ) -> BTreeMap<String, String> {
     let mut out = fields.clone();
     if let Some(db) = database {
-        let field = if driver == "oracle" {
-            "service"
-        } else {
-            "database"
-        };
+        let field = kind(driver).map_or("database", |k| k.database_field());
         out.insert(field.into(), db.into());
     }
     out

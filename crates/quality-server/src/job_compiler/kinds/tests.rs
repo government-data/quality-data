@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use proptest::prelude::*;
 use quality_rules_trino::{ChangeLog, Connector, Counter};
 
-use super::super::{columns, loads};
+use super::super::columns;
 
 /// The choices as they were written before decision 0114, keyed by the
 /// driver's name. Do not edit: they are the reference.
@@ -254,7 +254,19 @@ fn every_known_driver_answers_as_before() {
             "{d}"
         );
         assert_eq!(Connector::of_driver(d), legacy::connector(d), "{d}");
+        assert_eq!(super::lists_databases(d), legacy::lists_databases(d), "{d}");
+        assert_eq!(
+            super::fingerprint_engine(Some(d))
+                .ok()
+                .map(|e| e == quality_jobs::Engine::SqlServer),
+            legacy::fingerprint_sqlserver(Some(d)),
+            "{d}"
+        );
     }
+    assert_eq!(
+        super::fingerprint_engine(None).unwrap_err().0,
+        "fingerprint_not_supported"
+    );
     // Spelled out: the reference itself, for the reader.
     assert_eq!(
         legacy::system_schemas("sqlserver"),
@@ -295,6 +307,16 @@ proptest! {
             legacy::listable(&driver)
         );
         prop_assert_eq!(Connector::of_driver(&driver), legacy::connector(&driver));
+        prop_assert_eq!(
+            super::lists_databases(&driver),
+            legacy::lists_databases(&driver)
+        );
+        prop_assert_eq!(
+            super::fingerprint_engine(Some(&driver))
+                .ok()
+                .map(|e| e == quality_jobs::Engine::SqlServer),
+            legacy::fingerprint_sqlserver(Some(&driver))
+        );
     }
 
     #[test]
@@ -306,7 +328,7 @@ proptest! {
     ) {
         let d = driver.as_deref();
         prop_assert_eq!(
-            loads::change_log(d, &slot).map_err(|e| e.0),
+            super::change_log(d, &slot).map_err(|e| e.0),
             legacy::change_log(d, &slot)
         );
         prop_assert_eq!(
