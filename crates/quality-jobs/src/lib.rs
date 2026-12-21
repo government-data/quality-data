@@ -30,7 +30,7 @@ mod tables;
 mod test_rule;
 
 pub use campaign_progress::{campaign_progress, forget_campaign, CampaignProgressInput};
-pub use catalog::{catalog, CatalogInput};
+pub use catalog::{catalog, catalog_files, CatalogInput};
 pub use console::console;
 pub use derive::{derive, DeriveInput};
 pub use directory::{directory, DirectoryInput};

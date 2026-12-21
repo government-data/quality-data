@@ -225,7 +225,7 @@ pub async fn wanted(pool: &PgPool, key: &str) -> Result<Option<Wanted>, sqlx::Er
             .bind(&target.source)
             .fetch_optional(pool)
             .await?;
-    Ok(row.and_then(|(driver, fields, created_at)| {
+    let Some(mut wanted) = row.and_then(|(driver, fields, created_at)| {
         let fields = in_database(&driver, &fields.0, target.database.as_deref());
         let connection_url = connection_url(&driver, &fields)?;
         Some(Wanted {
@@ -233,7 +233,19 @@ pub async fn wanted(pool: &PgPool, key: &str) -> Result<Option<Wanted>, sqlx::Er
             driver,
             connection_url,
         })
-    }))
+    }) else {
+        return Ok(None);
+    };
+    // A files source's catalog holds a table per part: made again when a
+    // layout is saved or changed (decision 0114, point 7).
+    if wanted.driver == crate::source::FILES.id {
+        let parts = crate::files_layouts::digest(pool, &target.source).await?;
+        wanted.fingerprint = format!(
+            "{:x}",
+            Sha256::digest(format!("{}\n{parts}", wanted.fingerprint).as_bytes())
+        );
+    }
+    Ok(Some(wanted))
 }
 
 /// The `catalog` step that comes first in a chain reading the catalog

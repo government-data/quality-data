@@ -79,6 +79,11 @@ impl AuditTrail for Log {
 }
 
 const LANDER: &[&str] = &["quality:ViewSources", "quality:LandFiles"];
+const MANAGER: &[&str] = &[
+    "quality:ViewSources",
+    "quality:ManageSources",
+    "quality:LandFiles",
+];
 const VIEWER: &[&str] = &["quality:ViewSources", "quality:ManageSources"];
 
 struct Fixture {
@@ -106,6 +111,11 @@ async fn fixture() -> Fixture {
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_files OWNER TO app",
+        "ALTER TABLE quality.source_file_layouts OWNER TO app",
+        "ALTER TABLE quality.jobs OWNER TO app",
+        "GRANT ALL ON ALL TABLES IN SCHEMA quality TO app",
+        "GRANT ALL ON ALL SEQUENCES IN SCHEMA quality TO app",
+        "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA quality TO app",
         "INSERT INTO quality.sources (name, driver, fields, secrets) \
          VALUES ('entregas', 'files', '{}', 'sealed:{}'), \
                 ('base', 'sqlserver', '{\"host\": \"db.example\"}', 'sealed:{}')",
@@ -118,7 +128,7 @@ async fn fixture() -> Fixture {
         .await
         .unwrap();
     let lake = Arc::new(Objects::default());
-    let router = files_api::routes_capped(pool.clone(), Some(lake.clone()), 64);
+    let router = files_api::routes_capped(pool.clone(), Some(lake.clone()), 4096);
     Fixture {
         _db: db,
         pool,
@@ -134,7 +144,7 @@ impl Fixture {
         holds: &[&'static str],
         service_account: Option<&str>,
         uri: &str,
-        body: &str,
+        body: impl Into<Body>,
     ) -> (StatusCode, Value) {
         let caller = Caller::new(
             "00000000-0000-0000-0000-0000000000a1".into(),
@@ -147,7 +157,7 @@ impl Fixture {
         let req = Request::builder()
             .method("PUT")
             .uri(uri)
-            .body(Body::from(body.to_string()))
+            .body(body.into())
             .unwrap();
         self.send(caller, req).await
     }
@@ -168,6 +178,30 @@ impl Fixture {
             status,
             serde_json::from_slice(&bytes).unwrap_or(Value::Null),
         )
+    }
+
+    async fn json(
+        &self,
+        holds: &[&'static str],
+        method: &str,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let caller = Caller::new(
+            "00000000-0000-0000-0000-0000000000a3".into(),
+            None,
+            "192.0.2.1".into(),
+            None,
+            Arc::new(Holds(holds.iter().copied().collect())),
+            self.log.clone(),
+        );
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        self.send(caller, req).await
     }
 
     async fn rows(&self) -> Vec<(String, String, Option<String>)> {
@@ -287,8 +321,8 @@ async fn landing_is_refused_without_the_permission_elsewhere_and_past_the_cap() 
         )
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    let big = "x".repeat(65);
-    let (status, out) = f.put(LANDER, None, URI, &big).await;
+    let big = "x".repeat(4097);
+    let (status, out) = f.put(LANDER, None, URI, big).await;
     assert_eq!(
         (status, out["error"].as_str()),
         (StatusCode::PAYLOAD_TOO_LARGE, Some("file_too_large"))
@@ -320,4 +354,81 @@ async fn the_files_are_listed_to_whoever_views_the_source() {
     assert_eq!(list.len(), 1);
     assert_eq!(list[0]["folder"], "diario");
     assert_eq!(list[0]["state"], "current");
+}
+
+/// A synthetic delivery: Windows-1252 (`ó` as 0xF3), `;`, decimal comma.
+fn delivery() -> Vec<u8> {
+    let mut text = b"nombre;documento;valor;fecha\n".to_vec();
+    for i in 1..=40 {
+        text.extend_from_slice(b"Ram");
+        text.push(0xF3);
+        text.extend_from_slice(format!("n;{i};{i},50;0{}/12/2026\n", 1 + i % 9).as_bytes());
+    }
+    text
+}
+
+#[tokio::test]
+async fn a_layout_is_guessed_saved_confirmed_and_lists_the_source_again() {
+    let f = fixture().await;
+    let (status, _) = f
+        .put(
+            LANDER,
+            None,
+            "/quality/sources/entregas/files/diario/movs_20261220.csv",
+            delivery(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let detect = serde_json::json!({ "folder": "diario", "name": "movs_20261220.csv" });
+    let uri = "/quality/sources/entregas/layouts/detect";
+    let (status, _) = f.json(LANDER, "POST", uri, detect.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, guess) = f.json(MANAGER, "POST", uri, detect).await;
+    assert_eq!(status, StatusCode::OK, "{guess}");
+    assert_eq!(guess["suggestion"]["series"], "movs");
+    assert_eq!(guess["suggestion"]["pattern"], "movs_{yyyymmdd}.csv");
+    assert_eq!(guess["layout"]["encoding"]["value"], "windows1252");
+    assert_eq!(guess["layout"]["encoding"]["origin"], "detected");
+    assert_eq!(
+        guess["columns"],
+        serde_json::json!(["nombre", "documento", "valor", "fecha"])
+    );
+
+    let save = serde_json::json!({
+        "folder": "diario",
+        "pattern": "movs_{yyyymmdd}.csv",
+        "layout": guess["layout"],
+        "detected_from": "movs_20261220.csv",
+    });
+    let uri = "/quality/sources/entregas/layouts/movs/movs";
+    let (status, saved) = f.json(MANAGER, "PUT", uri, save.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["layout"]["header"]["origin"], "confirmed");
+    assert_eq!(saved["fingerprint"].as_str().unwrap().len(), 12);
+    let (status, _) = f.json(MANAGER, "PUT", uri, save).await;
+    assert_eq!(status, StatusCode::OK);
+    let bad =
+        serde_json::json!({ "folder": "diario", "pattern": "{x}", "layout": guess["layout"] });
+    let (status, out) = f.json(MANAGER, "PUT", uri, bad).await;
+    assert_eq!(
+        (status, out["error"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("pattern"))
+    );
+
+    let listings: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM quality.jobs WHERE kind = 'tables' AND parameters->>'source' = 'entregas'",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(listings, 2, "each save lists the source again");
+    let log = f.log.0.lock().unwrap();
+    let layouts: Vec<_> = log
+        .iter()
+        .filter(|(_, e)| e.resource.contains("/layout/"))
+        .collect();
+    assert_eq!(layouts.len(), 2);
+    assert_eq!(layouts[0].1.resource, "source/entregas/layout/movs/movs");
+    assert!(matches!(layouts[0].1.change, Change::Created));
+    assert!(matches!(layouts[1].1.change, Change::Changed));
 }

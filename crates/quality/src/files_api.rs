@@ -86,7 +86,12 @@ pub fn routes_capped(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>, max: u64) -
         .route("/quality/sources/{source}/files/{folder}/{name}", put(land))
         .route("/quality/sources/{source}/files", get(list))
         .layer(axum::extract::DefaultBodyLimit::disable())
-        .with_state(FilesApi { pool, lake, max })
+        .with_state(FilesApi {
+            pool: pool.clone(),
+            lake: lake.clone(),
+            max,
+        })
+        .merge(crate::files_layouts_api::routes(pool, lake))
 }
 
 #[derive(Debug, OpenApi)]
@@ -121,17 +126,17 @@ pub struct Replace {
     pub replace: bool,
 }
 
-fn refuse(status: StatusCode, code: &str) -> Response {
+pub(crate) fn refuse(status: StatusCode, code: &str) -> Response {
     (status, Json(json!({ "error": code }))).into_response()
 }
 
-fn unavailable(what: &str, e: &dyn std::fmt::Display) -> Response {
+pub(crate) fn unavailable(what: &str, e: &dyn std::fmt::Display) -> Response {
     tracing::warn!(error = %e, "files: {what}");
     refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
 }
 
 /// Whether `source` is a saved files source.
-async fn is_files_source(pool: &PgPool, source: &str) -> Result<bool, sqlx::Error> {
+pub(crate) async fn is_files_source(pool: &PgPool, source: &str) -> Result<bool, sqlx::Error> {
     let driver = crate::source_store::driver_of(pool, source).await?;
     Ok(driver.as_deref() == Some(crate::source::FILES.id))
 }

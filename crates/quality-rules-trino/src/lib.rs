@@ -12,6 +12,7 @@ mod distribution;
 mod domains;
 mod extract;
 mod field_quality;
+mod files;
 mod findings;
 mod fingerprint;
 mod gold;
@@ -63,6 +64,7 @@ pub use extract::{
     SYSTEM_TABLES,
 };
 pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS_PER_STATEMENT};
+pub use files::{create_files_catalog, files_part, FilesPart, REJECTS, REJECT_COLUMNS};
 pub use findings::{
     finding_groups, findings, findings_parts, queues, Findings, FINDINGS_TERMS_PER_STATEMENT,
 };

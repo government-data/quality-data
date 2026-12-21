@@ -35,6 +35,8 @@ pub mod entity_lookup_api;
 pub mod field_api;
 pub mod files;
 pub mod files_api;
+pub mod files_layouts;
+pub mod files_layouts_api;
 pub mod files_metrics;
 pub mod firing;
 pub mod form_documents;

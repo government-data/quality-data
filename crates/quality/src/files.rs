@@ -33,6 +33,9 @@ pub const MAX_FILE: u64 = 2 << 30;
 /// The longest file name.
 const MAX_NAME: usize = 200;
 
+/// The suffix of a part's rejects' table in its source's catalog.
+pub const REJECTS_TABLE: &str = "__rejects";
+
 /// The permission to land files on a source (decision 0114, point 4).
 pub const LAND: &str = "quality:LandFiles";
 

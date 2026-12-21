@@ -1,0 +1,282 @@
+//! A files source's layouts (decision 0114, point 7), for the explorer:
+//!
+//! | Route | Does |
+//! |---|---|
+//! | `GET /quality/sources/{source}/layouts` | the parts' saved layouts |
+//! | `POST /quality/sources/{source}/layouts/detect` | `{folder, name}`: a landed file's first bytes guessed as a layout, each item marked detected with its confidence, and the series its name suggests |
+//! | `PUT /quality/sources/{source}/layouts/{series}/{part}` | `{folder, pattern?, layout, detected_from?}`: saved as the person sent it, every item confirmed by them; audited; the source listed again (its catalog remade with the part's table) |
+//!
+//! Reading asks `quality:ViewSources` on the source; detecting and saving,
+//! `quality:ManageSources`. Detection reads the file's first 256 KiB from
+//! the lake; nothing of it is logged.
+
+use std::sync::Arc;
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Extension, Json, Router};
+use contracts::{AuditEntry, Caller, Change};
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use utoipa::{OpenApi, ToSchema};
+
+use crate::files::{self, valid_folder};
+use crate::files_api::{is_files_source, refuse, unavailable, LakeFiles};
+use crate::files_layouts::{self, Saved, Suggestion, ToSave};
+use crate::source_api::{MANAGE, VIEW};
+
+#[derive(Clone)]
+struct Api {
+    pool: PgPool,
+    lake: Option<Arc<dyn LakeFiles>>,
+}
+
+/// The routes.
+pub fn routes(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>) -> Router {
+    Router::new()
+        .route("/quality/sources/{source}/layouts", get(list))
+        .route("/quality/sources/{source}/layouts/detect", post(detect))
+        .route(
+            "/quality/sources/{source}/layouts/{series}/{part}",
+            put(save),
+        )
+        .with_state(Api { pool, lake })
+}
+
+#[derive(Debug, OpenApi)]
+#[openapi(
+    paths(list, detect, save),
+    components(schemas(Saved, Suggestion, DetectIn, Detected, SaveIn)),
+    tags((name = "files", description = "Files landed on a files source (decision 0114)")),
+)]
+pub struct LayoutsDoc;
+
+/// A file to guess a layout from.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DetectIn {
+    pub folder: String,
+    pub name: String,
+}
+
+/// A guess.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Detected {
+    pub suggestion: Suggestion,
+    /// [`quality_files::Layout`], every item detected with its confidence.
+    #[schema(value_type = Object)]
+    pub layout: serde_json::Value,
+    /// Each column's Trino name, in the layout's order.
+    pub columns: Vec<String>,
+}
+
+/// A layout to save.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SaveIn {
+    pub folder: String,
+    /// The series' name pattern (`ventas_{yyyy-mm-dd}.csv`); none: every
+    /// file of the folder.
+    #[serde(default)]
+    pub pattern: Option<String>,
+    #[schema(value_type = Object)]
+    pub layout: serde_json::Value,
+    /// The file it was guessed from.
+    #[serde(default)]
+    pub detected_from: Option<String>,
+}
+
+async fn files_source(pool: &PgPool, source: &str) -> Result<(), Box<Response>> {
+    match is_files_source(pool, source).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Box::new(refuse(StatusCode::NOT_FOUND, "not_found"))),
+        Err(e) => Err(Box::new(unavailable("source", &e))),
+    }
+}
+
+/// The parts' saved layouts.
+#[utoipa::path(
+    get,
+    path = "/quality/sources/{source}/layouts",
+    operation_id = "quality_list_layouts",
+    params(("source" = String, Path, description = "The files source")),
+    responses(
+        (status = 200, description = "Saved layouts", body = Vec<Saved>),
+        (status = 403, description = "May not view the source"),
+    ),
+    tag = "files",
+)]
+async fn list(
+    State(api): State<Api>,
+    Extension(caller): Extension<Caller>,
+    Path(source): Path<String>,
+) -> Response {
+    if !caller.can(VIEW, &format!("source/{source}")) {
+        return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    match files_layouts::saved(&api.pool, &source).await {
+        Ok(s) => Json(s).into_response(),
+        Err(e) => unavailable("layouts", &e),
+    }
+}
+
+/// A landed file's layout, guessed.
+#[utoipa::path(
+    post,
+    path = "/quality/sources/{source}/layouts/detect",
+    operation_id = "quality_detect_layout",
+    params(("source" = String, Path, description = "The files source")),
+    request_body = DetectIn,
+    responses(
+        (status = 200, description = "The guess", body = Detected),
+        (status = 403, description = "May not manage the source"),
+        (status = 404, description = "No such files source or file"),
+        (status = 422, description = "`file_unreadable`: not delimited text"),
+    ),
+    tag = "files",
+)]
+async fn detect(
+    State(api): State<Api>,
+    Extension(caller): Extension<Caller>,
+    Path(source): Path<String>,
+    Json(body): Json<DetectIn>,
+) -> Response {
+    if !caller.can(MANAGE, &format!("source/{source}")) {
+        return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    if let Err(r) = files_source(&api.pool, &source).await {
+        return *r;
+    }
+    let Some(lake) = api.lake.clone() else {
+        return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_not_configured");
+    };
+    let current = match files::current(&api.pool, &source, &body.folder, &body.name).await {
+        Ok(Some(sha)) => sha,
+        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
+        Err(e) => return unavailable("current", &e),
+    };
+    let key = match files::key_of(&api.pool, &source, &body.folder, &body.name, &current).await {
+        Ok(Some(k)) => k,
+        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
+        Err(e) => return unavailable("key", &e),
+    };
+    let sample = match lake
+        .head_bytes(&key, quality_files::SAMPLE_BYTES as u64)
+        .await
+    {
+        Ok(Some(b)) => b,
+        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
+        Err(e) => return unavailable("lake", &e),
+    };
+    let layout = match quality_files::detect(&sample) {
+        Ok(l) => l,
+        Err(code) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, code.code()),
+    };
+    let columns = files_layouts::column_names(&layout.names());
+    Json(Detected {
+        suggestion: files_layouts::suggest(&body.name),
+        layout: serde_json::to_value(&layout).unwrap_or_default(),
+        columns,
+    })
+    .into_response()
+}
+
+/// Saves a part's layout, confirmed by whoever saves it.
+#[utoipa::path(
+    put,
+    path = "/quality/sources/{source}/layouts/{series}/{part}",
+    operation_id = "quality_save_layout",
+    params(
+        ("source" = String, Path, description = "The files source"),
+        ("series" = String, Path, description = "The series (Trino's schema)"),
+        ("part" = String, Path, description = "The part (Trino's table)"),
+    ),
+    request_body = SaveIn,
+    responses(
+        (status = 200, description = "Saved", body = Saved),
+        (status = 403, description = "May not manage the source"),
+        (status = 404, description = "No such files source"),
+        (status = 422, description = "`layout`, `layout_columns`, `layout_column_names`, `pattern`, `name`"),
+    ),
+    tag = "files",
+)]
+async fn save(
+    State(api): State<Api>,
+    Extension(caller): Extension<Caller>,
+    Path((source, series, part)): Path<(String, String, String)>,
+    Json(body): Json<SaveIn>,
+) -> Response {
+    if !caller.can(MANAGE, &format!("source/{source}")) {
+        return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    if let Err(r) = files_source(&api.pool, &source).await {
+        return *r;
+    }
+    if ![&series, &part, &body.folder]
+        .iter()
+        .all(|n| valid_folder(n))
+    {
+        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "name");
+    }
+    let pattern = body.pattern.as_deref().filter(|p| !p.trim().is_empty());
+    if pattern.is_some_and(|p| quality_files::NamePattern::parse(p).is_none()) {
+        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "pattern");
+    }
+    let Ok(mut layout) = serde_json::from_value::<quality_files::Layout>(body.layout) else {
+        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "layout");
+    };
+    if let Some(code) = files_layouts::invalid(&layout) {
+        return refuse(StatusCode::UNPROCESSABLE_ENTITY, code);
+    }
+    layout.confirm_all(&caller.account, &chrono::Utc::now().to_rfc3339());
+    let to_save = ToSave {
+        source: &source,
+        series: &series,
+        part: &part,
+        folder: &body.folder,
+        pattern,
+        layout: &layout,
+        detected_from: body.detected_from.as_deref(),
+        saved_by: &caller.account,
+    };
+    if let Err(r) = store(&api.pool, &caller, &to_save).await {
+        return *r;
+    }
+    tracing::info!(source, series, part, folder = body.folder, "a layout saved");
+    match files_layouts::saved(&api.pool, &source).await {
+        Ok(all) => match all
+            .into_iter()
+            .find(|s| s.series == series && s.part == part)
+        {
+            Some(s) => Json(s).into_response(),
+            None => refuse(StatusCode::NOT_FOUND, "not_found"),
+        },
+        Err(e) => unavailable("layouts", &e),
+    }
+}
+
+/// Saves it, audits it and lists the source again, together.
+async fn store(pool: &PgPool, caller: &Caller, s: &ToSave<'_>) -> Result<(), Box<Response>> {
+    let failed = |e: sqlx::Error| Box::new(unavailable("save", &e));
+    let mut tx = pool.begin().await.map_err(failed)?;
+    let replaced = files_layouts::save(&mut tx, s).await.map_err(failed)?;
+    crate::source_tables::queue(&mut tx, s.source)
+        .await
+        .map_err(failed)?;
+    let entry = AuditEntry {
+        action: MANAGE,
+        resource: format!("source/{}/layout/{}/{}", s.source, s.series, s.part),
+        change: if replaced {
+            Change::Changed
+        } else {
+            Change::Created
+        },
+    };
+    caller
+        .audit(entry)
+        .await
+        .map_err(|e| Box::new(unavailable("audit", &e)))?;
+    tx.commit().await.map_err(failed)
+}
