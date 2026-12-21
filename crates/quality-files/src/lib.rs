@@ -1,0 +1,49 @@
+//! A file in the lake is a source like any other (decision 0114): the pure
+//! core of reading one, with no I/O of its own (bytes, or a reader the shell
+//! passes in).
+//!
+//! - [`detect`]: a layout guessed from a file's first bytes ([`encoding`],
+//!   separator, quote, [`header`], columns and their types via [`kind`]),
+//!   each item marked detected with a confidence for a person to confirm.
+//! - [`check`]: a later file against its saved layout: the [`Plan`] to read
+//!   it, or the typed [`Mismatch`] the cut fails with ([`LayoutCode`]).
+//! - [`Records`] and [`convert`] / [`convert_row`]: records cut from the
+//!   raw bytes and read under the layout, each loaded ([`Row`]) or rejected
+//!   ([`Reject`], [`RejectReason`]) with its [`Provenance`]; [`line_at`]
+//!   finds one again by its offset.
+//! - [`file_date`], [`dated`] and [`files_for_cut`]: which files a cut
+//!   reads.
+//!
+//! Phase 2 (fixed width, Excel) extends [`Format`]; see its notes.
+
+mod codes;
+mod convert;
+mod dates;
+mod detect;
+mod encoding;
+mod layout;
+mod matching;
+mod records;
+mod select;
+mod split;
+mod types;
+
+pub use codes::{LayoutCode, RejectReason};
+pub use convert::{
+    convert, convert_row, Conversion, FileRef, Outcome, Provenance, Reject, Row, Tally, PROVENANCE,
+};
+pub use detect::{detect, header, QUOTE, SAMPLE_BYTES, SAMPLE_RECORDS, SEPARATORS};
+pub use encoding::{encoding, Encoding};
+pub use layout::{Column, Format, Item, Layout, Origin};
+pub use matching::{check, Mismatch, Plan};
+pub use records::{line_at, RawRecord, ReadError, Records, MAX_RECORD};
+pub use select::{
+    dated, file_date, files_for_cut, Arrived, CdcNotSupported, LoadStrategy, Loaded, NamePattern,
+    Pick, Picked,
+};
+pub use split::{join, records, split};
+pub use types::{date, kind, ColumnType, DateFormat, Value, DECIMAL_PRECISION};
+
+/// The explorer's levels for a files source, outermost first (decision
+/// 0114, point 2): what server, database, schema and table are for SQL.
+pub const TREE: [&str; 4] = ["source", "folder", "series", "part"];

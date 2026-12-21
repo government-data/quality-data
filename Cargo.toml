@@ -178,6 +178,8 @@ tower-http = { version = "0.6", features = ["fs"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 chrono-tz = "0.10"
 croner = "3"
+# Decoding Windows-1252 and UTF-16 files (decision 0114; WHATWG's tables).
+encoding_rs = "0.8"
 # Encrypting the system settings' secrets stored in Postgres.
 aes-gcm = "0.11"
 # Random ids in the tests.

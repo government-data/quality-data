@@ -205,7 +205,15 @@
       "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente",
       "type_mismatch": "el tipo de una columna de la fuente no es con el que se hizo su bronze (la fuente lo cambió); el log de la ejecución en el orquestador nombra la columna",
       "source_column_gone": "la fuente ya no tiene una columna que lee el mapeo (el explorador la marca); restáurala en la fuente o quita su campo del mapeo, y vuelve a listar la fuente",
-      "column_not_found": "la fuente ya no tiene una columna que el corte lee (el log de la ejecución en el orquestador la nombra); vuelve a listar la fuente y, si el mapeo aún la lee, restáurala o quita su campo"
+      "column_not_found": "la fuente ya no tiene una columna que el corte lee (el log de la ejecución en el orquestador la nombra); vuelve a listar la fuente y, si el mapeo aún la lee, restáurala o quita su campo",
+      "sheet_gone": "el libro no tiene una hoja que lee el mapeo; restáurala o vuelve a vincular la hoja renombrada desde el formulario de mapeo",
+      "layout_mismatch": "el archivo no está escrito como dice su formato guardado (cambió el separador, la comilla, la codificación o la fila de encabezado); corrige el archivo o vuelve a guardar su formato",
+      "file_width_changed": "el archivo no tiene encabezado y trae otro número de campos por fila que su formato; corrige el archivo o vuelve a guardar su formato",
+      "file_columns_reordered": "el archivo trae las columnas mapeadas en otro orden; escríbelas en el orden del formato o vuelve a guardar su formato",
+      "file_unreadable": "el archivo no se pudo leer en su formato declarado (vacío, no es texto o una comilla nunca se cierra)",
+      "file_limits": "el archivo supera los límites de un libro (tamaño, compresión o celdas); divídelo o guárdalo sin el contenido extra",
+      "file_too_large": "el archivo pasa de 2 GiB; divídelo",
+      "file_not_arrived": "no ha llegado ningún archivo de la serie para la fecha de este corte; súbelo y vuelve a correr el corte"
     }
   },
   "schedules": {
@@ -1611,5 +1619,16 @@
     },
     "addRule": "Añadir regla",
     "addRuleHint": "Abrir el editor en el archivo del campo con una regla nueva, sin guardar"
+  },
+  "files": {
+    "rejects": {
+      "value_not_integer": "el valor no es un número entero",
+      "value_not_decimal": "el valor no es un número decimal como lo escribe el formato (separador decimal, de miles, dígitos tras el separador)",
+      "value_not_date": "el valor no es una fecha real en el formato guardado",
+      "value_too_long": "el valor es más largo de lo que admite su columna",
+      "row_field_count": "la fila trae otro número de campos que el encabezado del archivo",
+      "row_bad_encoding": "la fila tiene caracteres que no son texto en la codificación del archivo",
+      "formula_without_value": "la celda es una fórmula sin valor guardado; abre el libro, recalcula y guárdalo"
+    }
   }
 }

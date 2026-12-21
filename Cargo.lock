@@ -2683,6 +2683,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "quality-files"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "encoding_rs",
+ "proptest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "quality-jobs"
 version = "0.1.0"
 dependencies = [
