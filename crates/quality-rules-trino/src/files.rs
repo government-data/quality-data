@@ -5,9 +5,21 @@
 //! it (`<part>__rejects`). Writes through the catalog are off: only the
 //! converter writes those folders, once per file.
 
-use quality_rules_sql::quote_text;
+use quality_rules_sql::{quote_text, Cut};
 
+use crate::extract::bronze_type;
+use crate::loads::LOAD;
+use crate::read::TablePath;
 use crate::{quoted, Error, Statement};
+
+/// The provenance columns a file's rows carry (decision 0114, point 5),
+/// with their bronze types.
+pub const PROVENANCE_COLUMNS: [(&str, &str); 4] = [
+    ("_file", "VARCHAR"),
+    ("_sheet", "VARCHAR"),
+    ("_line", "BIGINT"),
+    ("_offset", "BIGINT"),
+];
 
 /// The suffix of a part's rejects' table.
 pub const REJECTS: &str = "__rejects";
@@ -112,9 +124,215 @@ pub fn files_part(source: &str, p: &FilesPart<'_>) -> Result<Vec<Statement>, Err
     ])
 }
 
+/// Only the rows of the cut's files: by the objects Trino read them from.
+fn of_files(paths: &[String]) -> Result<String, Error> {
+    if paths.is_empty() {
+        return Ok("false".into());
+    }
+    let mut lits = Vec::with_capacity(paths.len());
+    for p in paths {
+        lits.push(quote_text(p)?);
+    }
+    Ok(format!("\"$path\" IN ({})", lits.join(", ")))
+}
+
+/// A files part's load (decision 0114, point 6): the rows of the cut's
+/// converted files (`paths`, their objects' `s3://` paths) into bronze,
+/// each column cast to bronze's type as an extract does, provenance
+/// included.
+pub fn extract_files(
+    bronze: &TablePath,
+    source: &TablePath,
+    columns: &[(String, String)],
+    (cut, load): (&Cut, &str),
+    paths: &[String],
+) -> Result<Statement, Error> {
+    let mut names = Vec::new();
+    let mut casts = Vec::new();
+    for (n, ty) in columns {
+        let q = quoted(n)?;
+        casts.push(format!("CAST({q} AS {}) AS {q}", bronze_type(ty).0));
+        names.push(q);
+    }
+    Ok(plain(format!(
+        "INSERT INTO {} ({}, cut, {LOAD}) SELECT {}, {}, {} FROM {} WHERE {}",
+        bronze.sql()?,
+        names.join(", "),
+        casts.join(", "),
+        cut.literal(),
+        quote_text(load)?,
+        source.sql()?,
+        of_files(paths)?
+    )))
+}
+
+/// The dataset's rejects' table (decision 0114, point 8), beside bronze:
+/// one text column per source column bronze has (named as in bronze, so
+/// bronze's masks are its own), the provenance, the column and the reason;
+/// by cut and load like bronze.
+pub fn create_rejects(rejects: &TablePath, columns: &[&str]) -> Result<Statement, Error> {
+    let mut defs = Vec::new();
+    for c in columns {
+        defs.push(format!("{} VARCHAR", quoted(c)?));
+    }
+    defs.push(
+        "\"_file\" VARCHAR, \"_sheet\" VARCHAR, \"_line\" BIGINT, \"_offset\" BIGINT, \
+         \"_column\" VARCHAR, \"_reason\" VARCHAR"
+            .into(),
+    );
+    defs.push(format!("cut DATE, {LOAD} VARCHAR"));
+    Ok(plain(format!(
+        "CREATE TABLE IF NOT EXISTS {} ({}) WITH (partitioning = ARRAY['cut', '{LOAD}'])",
+        rejects.sql()?,
+        defs.join(", ")
+    )))
+}
+
+/// The source columns a files mapping reads, as bronze names them (the
+/// listing's names), in the mapping's order, each once.
+pub fn mapped_columns(
+    mapping: &quality::mapping::Mapping,
+    source_columns: &[(String, String)],
+) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for f in mapping.fields.values() {
+        let c = &f.value.column;
+        let listed = source_columns
+            .iter()
+            .find(|(n, _)| quality::mapping::same_name(c, n))
+            .map(|(n, _)| n.clone());
+        if let Some(n) = listed {
+            if !out.contains(&n) {
+                out.push(n);
+            }
+        }
+    }
+    out
+}
+
+/// What a files dataset's `prepare` adds (decision 0114, point 8): its
+/// rejects' table and every mapped column on it; nothing for a dataset
+/// whose source is not files (its listing has no provenance).
+pub fn prepare_rejects(
+    rejects: &TablePath,
+    mapping: &quality::mapping::Mapping,
+    source_columns: &[(String, String)],
+) -> Result<Vec<Statement>, Error> {
+    if !source_columns
+        .iter()
+        .any(|(n, _)| n == PROVENANCE_COLUMNS[0].0)
+    {
+        return Ok(Vec::new());
+    }
+    let cols = mapped_columns(mapping, source_columns);
+    let refs: Vec<&str> = cols.iter().map(String::as_str).collect();
+    let mut out = vec![create_rejects(rejects, &refs)?];
+    for c in &refs {
+        out.push(rejects_add_column(rejects, c)?);
+    }
+    Ok(out)
+}
+
+/// A column added to the rejects' table since it was made.
+pub fn rejects_add_column(rejects: &TablePath, column: &str) -> Result<Statement, Error> {
+    Ok(plain(format!(
+        "ALTER TABLE {} ADD COLUMN IF NOT EXISTS {} VARCHAR",
+        rejects.sql()?,
+        quoted(column)?
+    )))
+}
+
+/// The cut's files' rejects into the dataset's rejects: each mapped
+/// source column's text, the provenance, the column and the reason.
+pub fn insert_rejects(
+    rejects: &TablePath,
+    source_rejects: &TablePath,
+    columns: &[&str],
+    (cut, load): (&Cut, &str),
+    paths: &[String],
+) -> Result<Statement, Error> {
+    let mut names = String::new();
+    for c in columns {
+        names.push_str(&quoted(c)?);
+        names.push_str(", ");
+    }
+    let rest = "\"_file\", \"_sheet\", \"_line\", \"_offset\", \"_column\", \"_reason\"";
+    Ok(plain(format!(
+        "INSERT INTO {} ({names}{rest}, cut, {LOAD}) SELECT {names}{rest}, {}, {} FROM {} WHERE {}",
+        rejects.sql()?,
+        cut.literal(),
+        quote_text(load)?,
+        source_rejects.sql()?,
+        of_files(paths)?
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn path(c: &str, n: &str, t: &str) -> TablePath {
+        TablePath {
+            catalog: c.into(),
+            namespace: n.into(),
+            table: t.into(),
+        }
+    }
+
+    #[test]
+    fn a_files_load_reads_only_the_cut_s_files() {
+        let cut = Cut::parse("2026-12-20").unwrap();
+        let cols = vec![
+            ("valor".to_string(), "decimal(38,2)".to_string()),
+            ("_line".to_string(), "bigint".to_string()),
+        ];
+        let paths = vec!["s3://qd-lake/quality/landing/e/d/conv/m/m/ab-1.parquet".to_string()];
+        let sql = extract_files(
+            &path("lake", "movs_bronze", "movs"),
+            &path("src_e", "m", "m"),
+            &cols,
+            (&cut, "run-1"),
+            &paths,
+        )
+        .unwrap()
+        .sql;
+        assert_eq!(
+            sql,
+            "INSERT INTO \"lake\".\"movs_bronze\".\"movs\" (\"valor\", \"_line\", cut, _load) \
+             SELECT CAST(\"valor\" AS decimal(38,2)) AS \"valor\", CAST(\"_line\" AS bigint) AS \"_line\", \
+             DATE '2026-12-20', 'run-1' FROM \"src_e\".\"m\".\"m\" WHERE \"$path\" IN \
+             ('s3://qd-lake/quality/landing/e/d/conv/m/m/ab-1.parquet')"
+        );
+        let none = extract_files(
+            &path("lake", "b", "t"),
+            &path("src_e", "m", "m"),
+            &cols,
+            (&cut, "r"),
+            &[],
+        )
+        .unwrap()
+        .sql;
+        assert!(none.ends_with("WHERE false"));
+    }
+
+    #[test]
+    fn rejects_land_under_bronze_s_names() {
+        let cut = Cut::parse("2026-12-20").unwrap();
+        let t = path("lake", "movs_bronze", "movs_rejects");
+        let create = create_rejects(&t, &["valor"]).unwrap().sql;
+        assert!(create.contains("\"valor\" VARCHAR, \"_file\" VARCHAR"));
+        let sql = insert_rejects(
+            &t,
+            &path("src_e", "m", "m__rejects"),
+            &["valor"],
+            (&cut, "r"),
+            &["s3://x/r.parquet".to_string()],
+        )
+        .unwrap()
+        .sql;
+        assert!(sql.contains("SELECT \"valor\", \"_file\", \"_sheet\""));
+        assert!(sql.ends_with("WHERE \"$path\" IN ('s3://x/r.parquet')"));
+    }
 
     #[test]
     fn the_catalog_keeps_key_references_and_no_writes() {

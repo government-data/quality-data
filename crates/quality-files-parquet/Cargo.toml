@@ -1,0 +1,25 @@
+[package]
+name = "quality-files-parquet"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# A file converted to Parquet (decision 0114, point 6): the typed rows and
+# the rejects `quality-files` reads, written as the part's Parquet and its
+# rejects' Parquet, with the provenance columns. Writes to any `Write`; no
+# I/O of its own beyond that, no tokio.
+[dependencies]
+quality-files.workspace = true
+parquet.workspace = true
+arrow-array.workspace = true
+arrow-schema.workspace = true
+
+[dev-dependencies]
+bytes = "1"

@@ -66,6 +66,17 @@ pub fn prepare(job: &Job<'_>, input: &PrepareInput<'_>) -> Result<Bundle, Compil
         n += 1;
         steps.done(id, s);
     }
+    // A files dataset's rejects' table, beside bronze (decision 0114).
+    let rejects = crate::files::rejects_table(&on_maint(&input.bronze));
+    let extra = trino::prepare_rejects(&rejects, input.mapping, input.source_columns)?;
+    for (i, s) in extra.into_iter().enumerate() {
+        let id = if i == 0 {
+            "rejects".to_string()
+        } else {
+            format!("rejects_{i}")
+        };
+        steps.done(id, s);
+    }
     Ok(job.bundle(steps))
 }
 

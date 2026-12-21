@@ -64,6 +64,7 @@ quality-jobs = { path = "crates/quality-jobs" }
 # A file in the lake is a source (decision 0114): the pure core of reading
 # one, and AWS SigV4 for the lake's objects (a copy of the core's).
 quality-files = { path = "crates/quality-files" }
+quality-files-parquet = { path = "crates/quality-files-parquet" }
 sigv4 = { path = "crates/sigv4" }
 # Test-only harness (ephemeral Postgres via testcontainers); consumed only
 # from other crates' `[dev-dependencies]`, never a runtime dependency.

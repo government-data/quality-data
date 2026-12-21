@@ -274,6 +274,12 @@ pub fn prepare(
     if mapping.strategy() == LoadStrategy::Cdc {
         bronze_cols.push((DELETED.into(), "BOOLEAN".into()));
     }
+    // A file's rows keep where they came from (decision 0114, point 5).
+    for (p, ty) in crate::files::PROVENANCE_COLUMNS {
+        if source_columns.iter().any(|(n, _)| n == p) {
+            bronze_cols.push((p.into(), ty.into()));
+        }
+    }
     let silver_cols: Vec<(String, String)> = silver_columns(mapping)
         .into_iter()
         .map(|(n, t)| (n, t.to_string()))

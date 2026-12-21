@@ -387,7 +387,7 @@ impl LayerColumns {
 
 /// The columns the platform writes, with no value of the source: the cut,
 /// the load, the derivation's digest, whether the key normalized, a change
-/// deleted. Every other column of bronze and silver is the source's
+/// deleted, a file's provenance. Every other column of bronze and silver is the source's
 /// (decision 0064), `_entity_key` (the normalized key) included.
 pub const PLATFORM_COLUMNS: &[&str] = &[
     "cut",
@@ -395,6 +395,14 @@ pub const PLATFORM_COLUMNS: &[&str] = &[
     crate::layers::DERIVED_BY,
     crate::layers::KEY_NORMALIZED,
     "_deleted",
+    // A file's provenance and its rejects' column and reason (decision
+    // 0114, points 5 and 8): never masked.
+    "_file",
+    "_sheet",
+    "_line",
+    "_offset",
+    "_column",
+    "_reason",
 ];
 
 /// `columns` but the platform's, each named once (case ignored; the first

@@ -15,6 +15,7 @@ mod evaluate_charts;
 mod evaluate_owners;
 mod evaluate_rows;
 mod extract;
+mod files;
 mod fingerprint;
 mod gold;
 mod install;
@@ -40,6 +41,7 @@ pub use evaluate::{
     evaluate, AtSnapshots, EvaluateInput, ReferencePin, INDEX_RULES, INDEX_SUMMARY,
 };
 pub use extract::{extract, ExtractInput};
+pub use files::{extract_files, rejects_table, FilesExtractInput};
 pub use fingerprint::{
     fingerprint, Engine, FingerprintInput, Probe, ADVANCE_SLOT, FINGERPRINTS, MAX_FINGERPRINT_DAYS,
     SOURCE_VERSION,
