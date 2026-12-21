@@ -138,9 +138,16 @@ async fn fixture() -> Fixture {
          VALUES ('core', 'sqlserver', '{}', '{}')",
         "INSERT INTO quality.jobs (id, kind, parameters, state)
          VALUES ('00000000-0000-0000-0000-0000000000f1', 'tables', '{\"source\": \"core\"}', 'done')",
-        // `loans` has a cut extracted and derived; `cards` none.
-        "INSERT INTO quality.cuts (dataset, cut, state, bronze_snapshot, due_at)
-         VALUES ('loans', '2026-12-19', 'done', '42', now())",
+        // `loans` has a cut extracted and derived (its derive run done).
+        "INSERT INTO quality.cuts (dataset, cut, state, due_at)
+         VALUES ('loans', '2026-12-19', 'done', now())",
+        "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
+         VALUES ('r-derive', 'derive', 'loans', '2026-12-19', 'd', 'b', 'quality')",
+        "INSERT INTO quality.job_reports (run, state, report, reported_by)
+         VALUES ('r-derive', 'done', '{}', 'runner')",
+        // `cards` has a cut extracting, not derived yet: no silver.
+        "INSERT INTO quality.cuts (dataset, cut, state, due_at)
+         VALUES ('cards', '2026-12-19', 'extracting', now())",
         "INSERT INTO quality.jobs (id, kind, dataset, parameters, state)
          VALUES ('00000000-0000-0000-0000-0000000000c3', 'map', 'clients',
                  '{\"source\": \"core\", \"table\": \"dbo.clients\"}', 'done')",
