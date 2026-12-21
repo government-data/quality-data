@@ -240,6 +240,60 @@ async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
     assert!(dropped[0].get("setup").is_none());
 }
 
+/// Two listings of one source never run at once: each remakes the
+/// source's catalog first, which dropped it under the other's statements.
+/// The later waits until the earlier is done; another source's does not.
+#[tokio::test]
+async fn a_sources_listings_go_one_at_a_time() {
+    let (_db, app) = app().await;
+    for name in ["core", "other"] {
+        sqlx::query(&format!(
+            "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('{name}', \
+             'postgres', '{{\"host\": \"db\", \"database\": \"{name}\"}}', 'sealed')"
+        ))
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    let mut tx = app.begin().await.unwrap();
+    let first = quality::source_tables::queue(&mut tx, "core")
+        .await
+        .unwrap();
+    let second = quality::source_tables::queue(&mut tx, "core")
+        .await
+        .unwrap();
+    let other = quality::source_tables::queue(&mut tx, "other")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let chains = Started::default();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 2);
+    let handed =
+        |c: &Started| -> Vec<Uuid> { c.0.lock().unwrap().iter().map(|(j, _)| *j).collect() };
+    let started = handed(&chains);
+    assert!(
+        started.contains(&first) && started.contains(&other),
+        "{started:?}"
+    );
+    assert!(!started.contains(&second));
+    // Asked again while the first runs: still waits.
+    sqlx::query("UPDATE quality.jobs SET state = 'running' WHERE id = $1")
+        .bind(first)
+        .execute(&app)
+        .await
+        .unwrap();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 0);
+    // The first done: the second goes.
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(first)
+        .execute(&app)
+        .await
+        .unwrap();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 1);
+    assert!(handed(&chains).contains(&second));
+}
+
 /// A cut opened right after its source changed reads the source as saved:
 /// its chain makes the source's catalog first (a setup the orchestrator
 /// skips while the catalog is the one it last made).
