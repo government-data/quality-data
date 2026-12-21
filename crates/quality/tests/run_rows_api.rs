@@ -447,47 +447,6 @@ async fn a_map_runs_profile_is_kept_for_the_form() {
             .collect::<Vec<_>>(),
         ["client_id", "email"]
     );
-    // A files source's part: its provenance columns are the platform's,
-    // never profiled nor offered as fields (decision 0114, point 5).
-    sqlx::query(
-        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('entregas', 'files', '')",
-    )
-    .execute(&app)
-    .await
-    .unwrap();
-    let part = json!([{ "schema": "movs", "name": "movs", "columns": [
-        { "name": "documento", "data_type": "bigint" },
-        { "name": "_file", "data_type": "varchar" },
-        { "name": "_sheet", "data_type": "varchar" },
-        { "name": "_line", "data_type": "bigint" },
-        { "name": "_offset", "data_type": "bigint" }]}]);
-    sqlx::query(
-        "INSERT INTO quality.source_tables (source, job, asked_at, tables)
-         VALUES ('entregas', gen_random_uuid(), now(), $1)",
-    )
-    .bind(&part)
-    .execute(&app)
-    .await
-    .unwrap();
-    let files_run = "0b9c6a1e-0000-4000-8000-0000000000f1";
-    sqlx::query(
-        "INSERT INTO quality.jobs (id, kind, dataset, parameters) VALUES ($1::uuid, 'map', 'movs', $2)",
-    )
-    .bind(files_run)
-    .bind(json!({ "source": "entregas", "table": "movs.movs" }))
-    .execute(&app)
-    .await
-    .unwrap();
-    let files_job = quality::map_run::job_of(&app, files_run).await.unwrap();
-    assert_eq!(
-        files_job
-            .columns
-            .iter()
-            .map(|c| c.name.as_str())
-            .collect::<Vec<_>>(),
-        ["documento"]
-    );
-
     // sampled, then per column: empty, distinct, lengths, six patterns.
     let row = json!([[40, 0, 40, 1, 2, 0, 0, 40, 0, 40, 0, 0, 40, 17, 22, 40, 0, 0, 0, 0, 0]]);
     let body = json!({ "statement": "profile", "rows": row });
@@ -1131,5 +1090,60 @@ async fn a_fire_waits_for_the_cut_its_rules_read() {
         status(&router).await,
         StatusCode::OK,
         "groups' silver is there"
+    );
+}
+
+/// Decision 0114, point 5: a files source's part has provenance columns,
+/// the platform's: a map never profiles them nor offers them as fields.
+#[tokio::test]
+async fn a_files_maps_job_leaves_the_provenance_out() {
+    let b = bundle("map");
+    let (db, app, _router) = fixture_with(&b, None).await;
+    for sql in [
+        "ALTER TABLE quality.jobs OWNER TO app",
+        "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
+    ] {
+        sqlx::query(sql).execute(&db.pool).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('entregas', 'files', '')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    let part = json!([{ "schema": "movs", "name": "movs", "columns": [
+        { "name": "documento", "data_type": "bigint" },
+        { "name": "_file", "data_type": "varchar" },
+        { "name": "_sheet", "data_type": "varchar" },
+        { "name": "_line", "data_type": "bigint" },
+        { "name": "_offset", "data_type": "bigint" }]}]);
+    sqlx::query(
+        "INSERT INTO quality.source_tables (source, job, asked_at, tables)
+         VALUES ('entregas', gen_random_uuid(), now(), $1)",
+    )
+    .bind(&part)
+    .execute(&app)
+    .await
+    .unwrap();
+    let files_run = "0b9c6a1e-0000-4000-8000-0000000000f1";
+    sqlx::query(
+        "INSERT INTO quality.jobs (id, kind, dataset, parameters) VALUES ($1::uuid, 'map', 'movs', $2)",
+    )
+    .bind(files_run)
+    .bind(json!({ "source": "entregas", "table": "movs.movs" }))
+    .execute(&app)
+    .await
+    .unwrap();
+    let files_job = quality::map_run::job_of(&app, files_run).await.unwrap();
+    assert_eq!(
+        files_job
+            .columns
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>(),
+        ["documento"]
     );
 }
