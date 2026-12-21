@@ -218,7 +218,9 @@ pub struct Landed<'a> {
 }
 
 /// Records an arrival as the file of its name now; the one before it, if
-/// any, as replaced.
+/// any, as replaced. Content the name had before, landed again, takes a
+/// new place in the landed order (`seq`): the file of a name is the one
+/// landed last.
 pub async fn record(pool: &PgPool, l: &Landed<'_>) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query(
@@ -235,7 +237,7 @@ pub async fn record(pool: &PgPool, l: &Landed<'_>) -> Result<(), sqlx::Error> {
             (source, folder, name, sha256, size, key, landed_by, service_account, landed_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (source, folder, name, sha256) DO UPDATE
-            SET state = 'current', key = EXCLUDED.key, landed_by = EXCLUDED.landed_by,
+            SET state = 'current', seq = DEFAULT, key = EXCLUDED.key, landed_by = EXCLUDED.landed_by,
                 service_account = EXCLUDED.service_account, landed_at = EXCLUDED.landed_at",
     )
     .bind(l.source)

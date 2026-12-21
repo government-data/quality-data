@@ -284,6 +284,26 @@ async fn a_file_lands_once_and_is_replaced_only_when_asked() {
         2,
         "the replaced file is kept"
     );
+    drop(log);
+
+    // The first content landed again: the file of its name, landed last
+    // (ordered by seq: what a cut takes as the name's file).
+    let (status, out) = f
+        .put(LANDER, None, &format!("{URI}?replace=true"), FIRST)
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    assert_eq!(out["outcome"], "replaced");
+    assert_eq!(
+        f.rows().await,
+        vec![
+            (
+                "movs_20261220.csv".into(),
+                "replaced".into(),
+                Some("etl-nocturno".into())
+            ),
+            ("movs_20261220.csv".into(), "current".into(), None),
+        ]
+    );
 }
 
 #[tokio::test]
