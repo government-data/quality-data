@@ -1,6 +1,8 @@
 import "./quality.css";
 import { createEffect, createResource, createSignal, on, Show, type Component } from "solid-js";
 import { A, useParams, useSearchParams } from "@solidjs/router";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { DraftOffer } from "@knime-orchestador/feature-kit/ui";
 import { draftsApi, may, me, rulesApi } from "./api";
 import { createChecker } from "./checker";
 import { ruleLine } from "./editor";
@@ -209,6 +211,43 @@ function afterSaving(
   return { onSaved, onDeployed };
 }
 
+/** Back to the file as saved: shown with nothing unsaved. */
+function restoring(
+  saved: () => string | undefined,
+  current: () => OpenFile,
+  put: (yaml: string) => void,
+) {
+  return () => {
+    const yaml = saved();
+    if (yaml === undefined) return;
+    openFiles.type(current(), undefined);
+    put(yaml);
+  };
+}
+
+/**
+ * The text typed and not saved survives the session's end (`useDraft`):
+ * the draft holds it only while it differs from the file as saved, so a
+ * saved or restored file has none.
+ */
+function ruleDraft(
+  file: () => OpenFile,
+  text: () => string | undefined,
+  saved: () => string | undefined,
+  show: (yaml: string) => void,
+) {
+  return useDraft(
+    () => buildDraftKey("/quality/rules", "file", keyOf(file())),
+    () => ({ yaml: text() === saved() ? undefined : text() }),
+    {
+      ready: () => saved() !== undefined,
+      restore: (kept) => {
+        if (typeof kept.yaml === "string") show(kept.yaml);
+      },
+    },
+  );
+}
+
 /**
  * _Rule_ (decision 0019): a rules file in YAML, of `main` or of a draft
  * (`?draft=`), checked as it is typed (lint with its `QR` codes on the
@@ -275,22 +314,20 @@ export const RuleEditorPage: Component = () => {
     },
   );
 
-  const restore = () => {
-    const yaml = saved();
-    if (yaml === undefined) return;
-    openFiles.type(current(), undefined);
+  const restore = restoring(saved, current, (yaml) => {
     setShown(yaml);
     setText(yaml);
     void checker.now(yaml);
-  };
+  });
 
   const tidy = createTidy(text, setShown, checker.check);
-
+  const kept = ruleDraft(current, text, saved, show);
   const { onSaved, onDeployed } = afterSaving(current, () => search.draft, setSearch, refetch);
 
   return (
     <section class="feature qd-page">
       <FileTabs current={current()} />
+      <DraftOffer draft={kept} />
       <EditorHead
         dataset={params.dataset}
         file={params.file}

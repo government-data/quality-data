@@ -477,3 +477,35 @@
   cursor: pointer;
   padding: 0 var(--space-1);
 }
+
+/* The offer of a form's kept draft (DraftOffer). */
+.fk-draft {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-accent, #2f5bd3);
+  border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--color-accent, #2f5bd3) 8%, transparent);
+}
+.fk-draft__icon {
+  flex: none;
+  color: var(--color-accent, #2f5bd3);
+}
+.fk-draft__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.fk-draft__text span {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.fk-draft__actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}

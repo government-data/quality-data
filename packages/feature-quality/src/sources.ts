@@ -36,6 +36,22 @@ export function sourceBody(driver: Driver, values: Record<string, string>): Sour
   return { driver: driver.id, fields, secrets };
 }
 
+/**
+ * The form's values a draft may keep (`useDraft`): every field of `driver`
+ * but its credentials (kind `secret`: user and password alike), and nothing
+ * of a field the driver does not have.
+ */
+export function draftFields(
+  driver: Driver | undefined,
+  values: Record<string, string>,
+): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const f of driver?.fields ?? []) {
+    if (f.kind !== "secret" && values[f.key] !== undefined) kept[f.key] = values[f.key]!;
+  }
+  return kept;
+}
+
 /** The required fields still empty; a secret already set does not count. */
 export function missing(driver: Driver, values: Record<string, string>, set: string[]): string[] {
   return driver.fields

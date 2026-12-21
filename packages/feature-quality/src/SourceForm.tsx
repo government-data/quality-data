@@ -1,5 +1,6 @@
 import { createSignal, For, Show, type Component } from "solid-js";
-import { Modal } from "@knime-orchestador/feature-kit/ui";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { DraftOffer, Modal } from "@knime-orchestador/feature-kit/ui";
 import {
   QualityError,
   sourcesApi,
@@ -9,7 +10,15 @@ import {
   type SourceView,
 } from "./api";
 import { t } from "./i18n";
-import { fieldHint, fieldLabel, missing, refusalText, sourceBody, validName } from "./sources";
+import {
+  draftFields,
+  fieldHint,
+  fieldLabel,
+  missing,
+  refusalText,
+  sourceBody,
+  validName,
+} from "./sources";
 
 /**
  * A source's form (decision 0036): its fields come from the driver catalog,
@@ -45,6 +54,27 @@ export const SourceForm: Component<{
   };
   const set = (key: string, value: string) => setValues({ ...values(), [key]: value });
 
+  // What was typed and not saved survives the session's end; the
+  // credentials (user and password) never leave the browser.
+  const draft = useDraft(
+    buildDraftKey("/quality/sources", "source", from?.name ?? "new"),
+    () => ({ name: name(), driver: driverId(), fields: draftFields(driver(), values()) }),
+    {
+      restore: (kept) => {
+        if (!from && typeof kept.name === "string") setName(kept.name);
+        if (typeof kept.driver === "string" && props.drivers.some((d) => d.id === kept.driver))
+          setDriverId(kept.driver);
+        const fields = (kept.fields ?? {}) as Record<string, unknown>;
+        const text = Object.entries(fields).filter(([, v]) => typeof v === "string");
+        setValues({ ...values(), ...(Object.fromEntries(text) as Record<string, string>) });
+      },
+    },
+  );
+  const cancel = () => {
+    void draft.done();
+    props.onClose();
+  };
+
   const save = async (e: Event) => {
     e.preventDefault();
     const d = driver();
@@ -54,6 +84,7 @@ export const SourceForm: Component<{
     setFailed(undefined);
     try {
       await sourcesApi.put(name(), sourceBody(d, values()));
+      await draft.done();
       props.onSaved(
         t(props.editing ? "quality:sources.updated" : "quality:sources.created", { name: name() }),
         name(),
@@ -69,7 +100,8 @@ export const SourceForm: Component<{
 
   return (
     <Modal open title={from ? from.name : t("quality:sources.new")} onClose={props.onClose}>
-      <form class="qd-form" onSubmit={(e) => void save(e)}>
+      <form ref={draft.attach} class="qd-form" onSubmit={(e) => void save(e)}>
+        <DraftOffer draft={draft} />
         <Show when={props.notice}>{(n) => <p class="qd-hint">{n()}</p>}</Show>
         <Show when={!from}>
           <NameField name={name()} onInput={setName} />
@@ -91,7 +123,7 @@ export const SourceForm: Component<{
         </Show>
         <Notices refusals={refusals()} failed={failed()} lacking={lacking()} />
         <div class="qd-actions">
-          <button type="button" class="fk-btn" onClick={props.onClose}>
+          <button type="button" class="fk-btn" onClick={cancel}>
             {t("quality:common.cancel")}
           </button>
           <button

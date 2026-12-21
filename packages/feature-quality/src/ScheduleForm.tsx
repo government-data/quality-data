@@ -1,6 +1,7 @@
 import { createMemo, createResource, createSignal, Show, type Component } from "solid-js";
 import { A } from "@solidjs/router";
-import { Modal } from "@knime-orchestador/feature-kit/ui";
+import { buildDraftKey, useDraft, type DraftHandle } from "@knime-orchestador/feature-kit";
+import { DraftOffer, Modal } from "@knime-orchestador/feature-kit/ui";
 import { QualityError, rulesApi, schedulesApi, type DatasetOut, type ScheduleOut } from "./api";
 import { propertiesPath } from "./explorer";
 import { loadText } from "./loadText";
@@ -108,6 +109,35 @@ const LoadHint: Component<{ dataset?: DatasetOut; onClose: () => void }> = (prop
 };
 
 /**
+ * What was chosen and not saved survives the session's end (`useDraft`):
+ * the schedule's when and what it fires. Counted from once a new
+ * schedule's zone is the platform's (`ready`).
+ */
+function scheduleDraft(
+  key: string,
+  ready: () => boolean,
+  when: () => When,
+  form: () => Form,
+  put: (when: When, form: Form) => void,
+  onClose: () => void,
+): { draft: DraftHandle; cancel: () => void } {
+  const draft = useDraft(key, () => ({ when: when(), form: form() }), {
+    ready,
+    restore: (kept) => {
+      const w = kept.when as Partial<When> | undefined;
+      const f = kept.form as Partial<Form> | undefined;
+      // The dataset is the node's it is opened from, never the draft's.
+      put({ ...when(), ...w }, { ...form(), ...f, dataset: form().dataset });
+    },
+  });
+  const cancel = () => {
+    void draft.done();
+    onClose();
+  };
+  return { draft, cancel };
+}
+
+/**
  * A schedule's form (decision 0035), as `knime-orchestador`'s: when it
  * fires (once, daily, weekly, monthly from a start, or a cron; a random
  * delay, repetition, expiry), said in words as it is chosen, and what it
@@ -138,14 +168,24 @@ export const ScheduleForm: Component<{
   const setW: SetWhen = (key, value) => setWhen({ ...when(), [key]: value });
   // A new schedule takes the platform's zone once it is known, unless one
   // was chosen meanwhile.
+  const [ready, setReady] = createSignal(!!e || !!zone);
   if (!e && !zone) {
     const first = when().timezone;
     void who()
       .then((m) => {
         if (m.platform_timezone && when().timezone === first) setW("timezone", m.platform_timezone);
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => setReady(true));
   }
+  const { draft, cancel } = scheduleDraft(
+    buildDraftKey("/quality/schedules", "schedule", e ? e.id : `new.${props.dataset}`),
+    ready,
+    when,
+    form,
+    (w, f) => (setWhen(w), setForm(f)),
+    () => props.onClose(),
+  );
   const trigger = createMemo(() => triggerOf(when()));
   const problem = createMemo(() => problemOf(when()));
   const summary = () => problem() ?? describeWhen({ cron: when().cron.trim(), trigger: trigger() });
@@ -163,6 +203,7 @@ export const ScheduleForm: Component<{
         trigger: trigger(),
       });
       await (e ? schedulesApi.update(e.id, body) : schedulesApi.create(body));
+      await draft.done();
       props.onSaved();
     } catch (err) {
       const code =
@@ -180,6 +221,7 @@ export const ScheduleForm: Component<{
   return (
     <Modal open title={e ? describeWhen(e) : t("quality:schedules.new")} onClose={props.onClose}>
       <form class="qd-form qd-sched" onSubmit={(ev) => void save(ev)}>
+        <DraftOffer draft={draft} />
         <WhenFields when={when()} set={setW} />
         <p class="qd-hint">
           {t("quality:schedules.form.dataset")}: <span class="qd-mono">{props.dataset}</span>
@@ -201,7 +243,7 @@ export const ScheduleForm: Component<{
           <span class="qd-sched__summary" classList={{ "qd-sched__summary--bad": !!problem() }}>
             {summary()}
           </span>
-          <button type="button" class="fk-btn" onClick={props.onClose}>
+          <button type="button" class="fk-btn" onClick={cancel}>
             {t("quality:common.cancel")}
           </button>
           <button type="submit" class="fk-btn fk-btn--primary" disabled={!!problem()}>

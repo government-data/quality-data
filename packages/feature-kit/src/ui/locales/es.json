@@ -11,5 +11,11 @@
     "title": "Acceso denegado",
     "body": "No tienes permiso para ver esta página.",
     "back": "Volver al inicio"
+  },
+  "draft": {
+    "title": "Recuperar lo que estabas editando",
+    "savedAt": "Guardado el {{when}}, antes de que se cerrara tu sesión.",
+    "recover": "Recuperar",
+    "discard": "Descartar"
   }
 }
