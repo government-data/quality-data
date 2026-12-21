@@ -126,6 +126,16 @@ pub fn mismatch(file: &str, m: &Mismatch) -> Failed {
     Failed::new(m.code.code(), message)
 }
 
+/// A file's rejects by column and reason, as its conversion's tally keeps
+/// them: `[{column, reason, rows}]`, `column` null for a row-wide reason.
+#[must_use]
+pub fn reasons(counts: &quality_files_parquet::RejectCounts) -> Value {
+    counts
+        .iter()
+        .map(|((column, reason), rows)| json!({ "column": column, "reason": reason, "rows": rows }))
+        .collect()
+}
+
 /// The platform's time zone, UTC until the core said it.
 pub async fn timezone(pool: &PgPool) -> Result<Tz, sqlx::Error> {
     let tz: Option<String> = sqlx::query_scalar("SELECT quality.platform_timezone()")

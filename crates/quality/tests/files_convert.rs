@@ -218,6 +218,52 @@ fn quality_files_sha(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Holds `quality:ViewPipelines` on `pipeline/movs` only, when `sees`.
+struct Sees(bool);
+impl contracts::Access for Sees {
+    fn can(&self, action: &str, resource: &str) -> bool {
+        self.0 && action == "quality:ViewPipelines" && resource == "pipeline/movs"
+    }
+    fn can_some(&self, action: &str) -> bool {
+        self.0 && action == "quality:ViewPipelines"
+    }
+}
+
+struct NoAudit;
+#[async_trait::async_trait]
+impl contracts::AuditTrail for NoAudit {
+    async fn record(&self, _: &contracts::Caller, _: &contracts::AuditEntry) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// `GET …/cuts/{cut}/files` as a caller who sees the pipeline, or not.
+async fn cut_files(pool: &PgPool, cut: &str, sees: bool) -> (u16, serde_json::Value) {
+    use tower::ServiceExt;
+    let caller = contracts::Caller::new(
+        "00000000-0000-0000-0000-0000000000a1".into(),
+        None,
+        "192.0.2.1".into(),
+        None,
+        Arc::new(Sees(sees)),
+        Arc::new(NoAudit),
+    );
+    let req = axum::http::Request::builder()
+        .uri(format!("/quality/datasets/movs/cuts/{cut}/files"))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let res = quality::files_cut_api::routes(pool.clone())
+        .layer(axum::Extension(caller))
+        .oneshot(req)
+        .await
+        .unwrap();
+    let status = res.status().as_u16();
+    let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap_or_default())
+}
+
 fn day(d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 12, d).unwrap()
 }
@@ -240,6 +286,19 @@ async fn an_incremental_cut_converts_the_new_files_once_with_their_rejects() {
     let objects: Vec<String> = f.lake.0.lock().unwrap().keys().cloned().collect();
     assert!(objects.iter().any(|k| k.contains("/conv/movs/movs/")));
     assert!(objects.iter().any(|k| k.contains("/rejects/movs/movs/")));
+
+    // Who sees the pipeline sees the file and its rejects by reason.
+    let (status, files) = cut_files(&f.pool, "2026-12-19", true).await;
+    assert_eq!(status, 200);
+    assert_eq!(files[0]["name"], "movs_20261218.csv");
+    assert_eq!(
+        (files[0]["loaded"].as_u64(), files[0]["rejected"].as_u64()),
+        (Some(20), Some(1))
+    );
+    assert_eq!(files[0]["reasons"][0]["column"], "valor");
+    assert_eq!(files[0]["reasons"][0]["reason"], "value_not_decimal");
+    assert_eq!(cut_files(&f.pool, "2026-12-19", false).await.0, 403);
+    assert_eq!(cut_files(&f.pool, "ayer", true).await.0, 422);
 
     // Run again: the same pick, the conversion not made twice.
     let n = f.lake.0.lock().unwrap().len();

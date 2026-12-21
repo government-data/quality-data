@@ -37,6 +37,7 @@ pub mod files;
 pub mod files_api;
 pub mod files_convert;
 pub mod files_convert_run;
+pub mod files_cut_api;
 pub mod files_layouts;
 pub mod files_layouts_api;
 pub mod files_metrics;

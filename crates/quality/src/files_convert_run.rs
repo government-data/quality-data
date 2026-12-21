@@ -219,7 +219,7 @@ impl Converter {
         };
         let names = files_layouts::column_names(&layout.layout.names());
         let (l, paths) = (layout.layout.clone(), s.clone());
-        let tally =
+        let done =
             tokio::task::spawn_blocking(move || to_parquet(&paths, &l, &plan, &file, &names))
                 .await
                 .map_err(|e| internal("convert", e))??;
@@ -229,6 +229,7 @@ impl Converter {
             p.fingerprint,
         );
         self.put(&key, &s.data).await?;
+        let tally = &done.tally;
         let rejects_key = if tally.rejected > 0 {
             let k = conv_key(
                 &rejects_prefix(p.source, &layout.folder, p.series, p.part),
@@ -244,7 +245,8 @@ impl Converter {
             key,
             rejects_key,
             tally: json!({ "read": tally.read, "loaded": tally.loaded,
-                           "rejected": tally.rejected, "blank": tally.blank }),
+                           "rejected": tally.rejected, "blank": tally.blank,
+                           "reasons": fc::reasons(&done.rejects) }),
         };
         fc::record_conversion(&self.pool, p, (sha256, name), &converted)
             .await
@@ -315,7 +317,7 @@ fn to_parquet(
     plan: &quality_files::Plan,
     file: &FileRef,
     names: &[String],
-) -> Result<quality_files::Tally, Failed> {
+) -> Result<quality_files_parquet::Converted, Failed> {
     use quality_files_parquet::ConvertError;
     let open = |p: &Path| std::fs::File::create(p).map(std::io::BufWriter::new);
     let src = std::fs::File::open(&s.raw).map_err(|e| internal("spool", e))?;

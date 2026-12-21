@@ -11,9 +11,6 @@ use quality_rules_trino::PROVENANCE_COLUMNS;
 
 use super::{columns, database, facts, lake, refused, TrinoJobs};
 
-/// Where the lake's objects are read from by Trino's Hive catalogs.
-const LAKE_URL: &str = "s3://qd-lake";
-
 impl TrinoJobs {
     /// An extract: of a files source's part, or of a database's table.
     pub(super) async fn extract_any(&self, j: Job<'_>) -> Result<Bundle, CompileRefused> {
@@ -92,7 +89,7 @@ impl TrinoJobs {
         .fetch_all(&self.pool)
         .await
         .map_err(database)?;
-        let url = |k: &str| format!("{LAKE_URL}/{k}");
+        let url = |k: &str| format!("s3://{}/{k}", quality::lake::WAREHOUSE);
         let paths = rows.iter().map(|(k, _)| url(k)).collect();
         let rejects = rows
             .iter()

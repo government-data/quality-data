@@ -1,0 +1,153 @@
+//! What a files dataset's cut read (decision 0114, points 6 and 8), for
+//! whoever sees the dataset's pipeline: each file its `convert` step
+//! picked, with its counts, and its rejects by column and reason, the
+//! rows a delivery must correct (names and counts only, never a value).
+//!
+//! | Route | Does |
+//! |---|---|
+//! | `GET /quality/datasets/{dataset}/cuts/{cut}/files` | `[{name, correction, read, loaded, rejected, blank, reasons: [{column, reason, rows}]}]` |
+//!
+//! Asks `quality:ViewPipelines` on `pipeline/<dataset>`, as the cuts' own
+//! list does.
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Extension, Json, Router};
+use contracts::Caller;
+use serde::Serialize;
+use serde_json::Value;
+use sqlx::PgPool;
+use utoipa::{OpenApi, ToSchema};
+
+use crate::files_api::{refuse, unavailable};
+
+/// The routes.
+pub fn routes(pool: PgPool) -> Router {
+    Router::new()
+        .route("/quality/datasets/{dataset}/cuts/{cut}/files", get(files))
+        .with_state(pool)
+}
+
+#[derive(Debug, OpenApi)]
+#[openapi(paths(files), components(schemas(CutFile, RejectReason)))]
+pub struct CutFilesDoc;
+
+/// A file a cut read.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CutFile {
+    pub name: String,
+    /// Its name was read before with other content.
+    pub correction: bool,
+    pub read: u64,
+    pub loaded: u64,
+    pub rejected: u64,
+    pub blank: u64,
+    pub reasons: Vec<RejectReason>,
+}
+
+/// Rejected rows of a column (none: the whole row) for a reason.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RejectReason {
+    pub column: Option<String>,
+    /// `value_not_integer`, `value_not_decimal`, `value_not_date`,
+    /// `value_too_long`, `row_field_count`, `row_bad_encoding`.
+    pub reason: String,
+    pub rows: u64,
+}
+
+/// Reads a conversion's tally.
+fn of_tally(name: String, correction: bool, t: &Value) -> CutFile {
+    let n = |k: &str| t.get(k).and_then(Value::as_u64).unwrap_or(0);
+    let reasons = t
+        .get("reasons")
+        .and_then(Value::as_array)
+        .map(|rs| {
+            rs.iter()
+                .filter_map(|r| {
+                    Some(RejectReason {
+                        column: r.get("column").and_then(Value::as_str).map(str::to_owned),
+                        reason: r.get("reason")?.as_str()?.to_owned(),
+                        rows: r.get("rows")?.as_u64()?,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    CutFile {
+        name,
+        correction,
+        read: n("read"),
+        loaded: n("loaded"),
+        rejected: n("rejected"),
+        blank: n("blank"),
+        reasons,
+    }
+}
+
+/// The files a cut read.
+#[utoipa::path(
+    get,
+    path = "/quality/datasets/{dataset}/cuts/{cut}/files",
+    operation_id = "quality_cut_files",
+    params(
+        ("dataset" = String, Path, description = "The dataset"),
+        ("cut" = String, Path, description = "The cut's date, YYYY-MM-DD"),
+    ),
+    responses(
+        (status = 200, description = "Its files, by name", body = Vec<CutFile>),
+        (status = 403, description = "May not see the dataset's pipeline"),
+        (status = 422, description = "`cut`: not a date"),
+    ),
+    tag = "files",
+)]
+async fn files(
+    State(pool): State<PgPool>,
+    Extension(caller): Extension<Caller>,
+    Path((dataset, cut)): Path<(String, String)>,
+) -> Response {
+    if !caller.can(crate::dataset_api::VIEW, &format!("pipeline/{dataset}")) {
+        return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    let Ok(cut) = cut.parse::<chrono::NaiveDate>() else {
+        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "cut");
+    };
+    let rows: Result<Vec<(String, bool, Option<Value>)>, sqlx::Error> = sqlx::query_as(
+        "SELECT p.name, p.correction, c.tally FROM quality.file_picks p
+           LEFT JOIN quality.file_conversions c ON c.key = p.key
+          WHERE p.dataset = $1 AND p.cut = $2 ORDER BY p.name",
+    )
+    .bind(&dataset)
+    .bind(cut)
+    .fetch_all(&pool)
+    .await;
+    match rows {
+        Ok(rows) => Json(
+            rows.into_iter()
+                .map(|(name, correction, t)| of_tally(name, correction, &t.unwrap_or_default()))
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(e) => unavailable("files", &e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_tally_reads_with_its_reasons() {
+        let t = json!({ "read": 22, "loaded": 20, "rejected": 2, "blank": 0, "reasons": [
+            { "column": null, "reason": "row_field_count", "rows": 1 },
+            { "column": "valor", "reason": "value_not_decimal", "rows": 1 },
+        ]});
+        let f = of_tally("a.csv".into(), false, &t);
+        assert_eq!((f.read, f.loaded, f.rejected), (22, 20, 2));
+        assert_eq!(f.reasons.len(), 2);
+        assert_eq!(f.reasons[1].column.as_deref(), Some("valor"));
+        assert!(of_tally("b".into(), true, &json!(null)).reasons.is_empty());
+    }
+}

@@ -301,6 +301,7 @@ impl Module for QualityModule {
         doc.merge(<crate::map_form::api::MapFormDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_api::FilesDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_layouts_api::LayoutsDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::files_cut_api::CutFilesDoc as utoipa::OpenApi>::openapi());
         doc
     }
 

@@ -41,7 +41,7 @@ fn rows_are_typed_with_their_provenance_and_rejects_keep_the_cell() {
         sheet: None,
     };
     let (mut data, mut rejects) = (Vec::new(), Vec::new());
-    let tally = to_parquet(
+    let done = to_parquet(
         raw.as_slice(),
         &layout,
         &plan,
@@ -51,7 +51,20 @@ fn rows_are_typed_with_their_provenance_and_rejects_keep_the_cell() {
         &mut rejects,
     )
     .unwrap();
+    let tally = &done.tally;
     assert_eq!((tally.read, tally.loaded, tally.rejected), (22, 20, 2));
+    let by: Vec<_> = done
+        .rejects
+        .iter()
+        .map(|((c, r), n)| (c.as_deref(), *r, *n))
+        .collect();
+    assert_eq!(
+        by,
+        [
+            (None, "row_field_count", 1),
+            (Some("valor"), "value_not_decimal", 1)
+        ]
+    );
 
     let batches = read(data);
     let b = &batches[0];

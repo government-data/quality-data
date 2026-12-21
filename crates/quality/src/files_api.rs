@@ -91,7 +91,8 @@ pub fn routes_capped(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>, max: u64) -
             lake: lake.clone(),
             max,
         })
-        .merge(crate::files_layouts_api::routes(pool, lake))
+        .merge(crate::files_layouts_api::routes(pool.clone(), lake))
+        .merge(crate::files_cut_api::routes(pool))
 }
 
 #[derive(Debug, OpenApi)]

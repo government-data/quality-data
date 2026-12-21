@@ -30,6 +30,17 @@ use quality_files::{
     Value, DECIMAL_PRECISION, PROVENANCE,
 };
 
+/// A file's rejects counted by column (none: row-wide) and reason.
+pub type RejectCounts = std::collections::BTreeMap<(Option<String>, &'static str), u64>;
+
+/// What a conversion counted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Converted {
+    pub tally: Tally,
+    /// Its rejects by column (the Trino name) and reason.
+    pub rejects: RejectCounts,
+}
+
 /// Rows per record batch written.
 const BATCH: usize = 8192;
 
@@ -247,6 +258,7 @@ struct RejectBatch {
     column: StringBuilder,
     reason: StringBuilder,
     len: usize,
+    counts: RejectCounts,
 }
 
 impl RejectBatch {
@@ -259,6 +271,7 @@ impl RejectBatch {
             column: StringBuilder::new(),
             reason: StringBuilder::new(),
             len: 0,
+            counts: RejectCounts::new(),
         }
     }
 
@@ -276,9 +289,10 @@ impl RejectBatch {
             }
         }
         self.prov.push(&r.at);
-        self.column
-            .append_option(at.and_then(|i| trino.get(i)).map(String::as_str));
+        let column = at.and_then(|i| trino.get(i)).cloned();
+        self.column.append_option(column.as_deref());
         self.reason.append_value(r.reason.code());
+        *self.counts.entry((column, r.reason.code())).or_default() += 1;
         self.len += 1;
     }
 
@@ -313,7 +327,7 @@ pub fn to_parquet<R: Read, D: Write + Send, J: Write + Send>(
     names: &[String],
     data: D,
     rejects: J,
-) -> Result<Tally, ConvertError> {
+) -> Result<Converted, ConvertError> {
     let ds = data_schema(layout, names);
     let rs = rejects_schema(names);
     let mut dw = ArrowWriter::try_new(data, ds.clone(), Some(properties())).map_err(write_err)?;
@@ -346,7 +360,10 @@ pub fn to_parquet<R: Read, D: Write + Send, J: Write + Send>(
     }
     dw.close().map_err(write_err)?;
     rw.close().map_err(write_err)?;
-    Ok(conversion.tally())
+    Ok(Converted {
+        tally: conversion.tally(),
+        rejects: rb.counts,
+    })
 }
 
 #[cfg(test)]

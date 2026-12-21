@@ -61,9 +61,13 @@ pub fn extract_files(job: &Job<'_>, input: &FilesExtractInput<'_>) -> Result<Bun
         trino::delete_load(&input.bronze, &cut, job.run)?,
         after,
     );
-    steps.delete(
+    // An empty DELETE fails its commit on the lake: only after a count.
+    let earlier = trino::load_rows(&rejects, &cut, job.run)?;
+    let after = steps.bare_count(dataset, job.run, "earlier_rejects", &earlier)?;
+    steps.delete_after(
         "earlier_rejects".into(),
         trino::delete_load(&rejects, &cut, job.run)?,
+        after,
     );
     let at = (&cut, job.run);
     steps.insert(
