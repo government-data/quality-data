@@ -11,6 +11,7 @@
 //! - [`dashboard`]: the dataset's own dashboard, written to gold by a job.
 //! - [`owners`]: the «Tablero de {{owners}}» control.
 //! - [`check`]: a save's files linted as an approval lints them.
+//! - [`key_check`]: how unique a chosen key is, counted in the engine.
 //! - [`api`]: the routes.
 //!
 //! The engine (`quality-proposal`) proposes, the writer
@@ -22,6 +23,7 @@ pub mod choices;
 pub mod dashboard;
 pub mod dto;
 pub mod editor;
+pub mod key_check;
 pub mod owners;
 pub mod publish;
 pub mod sample;

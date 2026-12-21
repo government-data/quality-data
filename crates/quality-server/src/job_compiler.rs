@@ -9,6 +9,7 @@ mod columns;
 mod derive;
 mod directory;
 mod domains;
+mod key_check;
 mod loads;
 mod maintain;
 mod retract;
@@ -195,9 +196,13 @@ impl JobCompiler for TrinoJobs {
             "tables" => self.tables(j, job).await,
             "catalog" => self.catalog(j, job).await,
             quality::bundle::INSTALL => quality_jobs::install(&j).map_err(refused),
-            "records" => self.records(j, job).await,
+            // A map form's key check rides either (decision 0111).
+            "records" | "test_rule" => match self.key_check(&j).await? {
+                Some(check) => self.compile_key_check(j, job, check).await,
+                None if job.kind == "records" => self.records(j, job).await,
+                None => self.test_rule(j).await,
+            },
             "map" => self.map(j, job).await,
-            "test_rule" => self.test_rule(j).await,
             "entity_key" => {
                 let datasets = quality::entity_lookup_api::datasets_of(&self.pool, j.run)
                     .await

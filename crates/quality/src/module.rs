@@ -218,6 +218,7 @@ impl Module for QualityModule {
             migration!("0011_map_discards"),
             migration!("0012_dataset_deletions"),
             migration!("0013_jobs_without_engine"),
+            migration!("0014_key_checks"),
         ]
     }
 

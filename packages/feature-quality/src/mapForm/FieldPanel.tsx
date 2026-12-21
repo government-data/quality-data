@@ -1,9 +1,17 @@
 import { For, Show, type Component } from "solid-js";
 import { t } from "../i18n";
-import type { ChangeIn, FieldOut, MapFormOut, ValidationOut } from "./api";
+import {
+  mapFormApi,
+  type ChangeIn,
+  type FieldOut,
+  type MapFormOut,
+  type ValidationOut,
+} from "./api";
 import { addedRules, keyOf, viewed } from "./changeSet";
 import { Chips } from "./ColumnRow";
 import { DimensionPicker } from "./DimensionPicker";
+import { KeyCheck } from "./KeyCheck";
+import { sameKey } from "./keyCounts";
 import {
   addOnField,
   pendingKind,
@@ -66,6 +74,52 @@ const Rules: Component<{
   </Show>
 );
 
+/**
+ * The field in the key or not: locked when the entity's configuration
+ * governs the dataset; while the key differs from the saved one, how
+ * unique it would be.
+ */
+const KeyChoice: Component<{
+  form: MapFormOut;
+  field: FieldOut;
+  inKey: string[];
+  editable: boolean;
+  change: (c: ChangeIn) => void;
+}> = (props) => {
+  const locked = () => props.form.governed.key;
+  const changed = () => !sameKey(props.inKey, props.form.key);
+  return (
+    <>
+      <label class="qd-check">
+        <input
+          type="checkbox"
+          checked={props.inKey.includes(props.field.field)}
+          disabled={!props.editable || locked()}
+          onChange={(e) =>
+            props.change({
+              op: "set_key",
+              fields: toggled(props.inKey, props.field.field, e.currentTarget.checked),
+            })
+          }
+        />
+        {locked() ? `🔒 ${t("quality:mapForm.col.key")}` : t("quality:mapForm.col.key")}
+        <small class="qd-hint">
+          {" "}
+          {locked()
+            ? t("quality:mapForm.keyGoverned", { by: props.form.governed.key_by ?? "" })
+            : t("quality:mapForm.keyWarning")}
+        </small>
+      </label>
+      <Show when={props.editable && !locked() && changed()}>
+        <KeyCheck
+          keyFields={props.inKey}
+          ask={(key) => mapFormApi.checkDatasetKey(props.form.dataset, key)}
+        />
+      </Show>
+    </>
+  );
+};
+
 /** Description, type, key and negatives: the mapping's own. */
 const Basics: Component<{
   form: MapFormOut;
@@ -101,21 +155,13 @@ const Basics: Component<{
         <small>{t("quality:mapForm.typeLocked")}</small>
       </Show>
     </label>
-    <label class="qd-check">
-      <input
-        type="checkbox"
-        checked={props.inKey.includes(props.field.field)}
-        disabled={!props.editable}
-        onChange={(e) =>
-          props.change({
-            op: "set_key",
-            fields: toggled(props.inKey, props.field.field, e.currentTarget.checked),
-          })
-        }
-      />
-      {t("quality:mapForm.col.key")}
-      <small class="qd-hint"> {t("quality:mapForm.keyWarning")}</small>
-    </label>
+    <KeyChoice
+      form={props.form}
+      field={props.field}
+      inKey={props.inKey}
+      editable={props.editable}
+      change={props.change}
+    />
     <Show when={props.field.negatives_option}>
       <label class="qd-check">
         <input

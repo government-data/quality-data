@@ -6,7 +6,9 @@
 //!   person's choices, its first cut opened;
 //! - `GET`/`POST /quality/datasets/{d}/map-form`: a mapped dataset read as
 //!   the form shows it, and one change set saved on it;
-//! - `PUT /quality/datasets/{d}/dashboard`: the dashboard switch alone.
+//! - `PUT /quality/datasets/{d}/dashboard`: the dashboard switch alone;
+//! - `POST /quality/datasets/{d}/key-check`, `POST /quality/maps/{job}/key-check`
+//!   and `GET /quality/key-checks/{job}`: how unique a chosen key is.
 
 use std::sync::Arc;
 
@@ -29,6 +31,7 @@ use super::dto::{
 use super::editor::changes::ChangeIn;
 use super::editor::read::{FieldOut, MapFormOut, MayOut, RuleOut, SuggestionsOut, UnmappedOut};
 use super::editor::save::{SaveBody, SaveOut};
+use super::key_check::{KeyCheckAsked, KeyCheckBody, KeyCheckOut, KeyCounts};
 use super::publish::{Ports, PublishOut};
 use super::{editor, owners, publish, sample, Refused};
 use crate::draft_api::{DraftCatalog, MANAGE, VIEW};
@@ -56,6 +59,12 @@ pub fn routes(
         .route("/quality/maps/{job}/publish", post(publish_map))
         .route("/quality/datasets/{dataset}/map-form", get(read).post(save))
         .route("/quality/datasets/{dataset}/dashboard", put(dashboard))
+        .route(
+            "/quality/datasets/{dataset}/key-check",
+            post(check_dataset_key),
+        )
+        .route("/quality/maps/{job}/key-check", post(check_map_key))
+        .route("/quality/key-checks/{job}", get(read_key_check))
         .with_state(Api {
             pool,
             catalog,
@@ -67,12 +76,13 @@ pub fn routes(
 /// The routes' OpenAPI paths and schemas.
 #[derive(Debug, OpenApi)]
 #[openapi(
-    paths(proposal_of, publish_map, read, save, dashboard),
+    paths(proposal_of, publish_map, read, save, dashboard, check_dataset_key, check_map_key,
+        read_key_check),
     components(schemas(
         ProposalBody, ProposalOut, ColumnOut, RoleOut, CellOut, ValidationOut, PairOut,
         TimelinessOut, ProposedOwnersOut, Choices, ColumnChoice, PublishOut, MapFormOut, FieldOut,
         RuleOut, SuggestionsOut, UnmappedOut, MayOut, GovernedHere, SaveBody, ChangeIn, SaveOut,
-        DashboardBody
+        DashboardBody, KeyCheckBody, KeyCheckAsked, KeyCheckOut, KeyCounts
     )),
     tags((name = "map-form", description = "The map form: a table's defaults, proposed and accepted")),
 )]
@@ -166,7 +176,7 @@ async fn proposal_of(
     responses((status = 201, body = PublishOut), (status = 401), (status = 403),
         (status = 404, description = "`not_sampled`"),
         (status = 409, description = "`published` or `dataset_exists`"),
-        (status = 422, description = "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"),
+        (status = 422, description = "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"),
         (status = 503)))]
 async fn publish_map(
     State(api): State<Api>,
@@ -213,8 +223,8 @@ async fn read(
     responses((status = 200, body = SaveOut), (status = 401),
         (status = 403, description = "`forbidden`, or `rules_use_field` (`detail` lists the rules)"),
         (status = 404),
-        (status = 409, description = "`stale`, `governed`, `type_locked` or `field_in_use` (`detail` names why)"),
-        (status = 422, description = "`unknown_name`, `write` or `lint`"), (status = 503)))]
+        (status = 409, description = "`stale`, `governed` (a role, `measures` or `key`), `type_locked` or `field_in_use` (`detail` names why)"),
+        (status = 422, description = "`unknown_name`, `key_repeated`, `key_required` (an `upsert` or `cdc` load), `write` or `lint`"), (status = 503)))]
 async fn save(
     State(api): State<Api>,
     Extension(caller): Extension<Caller>,
@@ -254,4 +264,68 @@ async fn dashboard(
         editor::save::save(ports, &caller, &dataset, &body).await
     };
     answer(StatusCode::OK, r.await)
+}
+
+/// Queues a check of how unique `key` (fields) is on the mapped dataset's
+/// newest cut: counts only.
+#[utoipa::path(post, path = "/quality/datasets/{dataset}/key-check",
+    operation_id = "quality_check_dataset_key", tag = "map-form",
+    params(("dataset" = String, Path)), request_body = KeyCheckBody,
+    responses((status = 202, body = KeyCheckAsked), (status = 401),
+        (status = 403, description = "`forbidden`: no `quality:ManageDatasets` on the dataset"),
+        (status = 404),
+        (status = 409, description = "`no_cut` (no cut with silver yet) or `no_silver`"),
+        (status = 422, description = "`key_empty`, `key_repeated` or `unknown_name` (`detail` names it)"),
+        (status = 503)))]
+async fn check_dataset_key(
+    State(api): State<Api>,
+    Extension(caller): Extension<Caller>,
+    Path(dataset): Path<String>,
+    Json(body): Json<KeyCheckBody>,
+) -> Response {
+    let r = super::key_check::ask_dataset(
+        &api.pool,
+        api.catalog.as_ref(),
+        &caller,
+        &dataset,
+        &body.key,
+    )
+    .await;
+    answer(StatusCode::ACCEPTED, r)
+}
+
+/// Queues a check of how unique `key` (columns) is on the sampled map
+/// `job`'s source table: counts only.
+#[utoipa::path(post, path = "/quality/maps/{job}/key-check",
+    operation_id = "quality_check_map_key", tag = "map-form",
+    params(("job" = String, Path)), request_body = KeyCheckBody,
+    responses((status = 202, body = KeyCheckAsked), (status = 401),
+        (status = 403, description = "`forbidden`: no `quality:ManageDatasets` on the dataset or `quality:ViewSources` on the source"),
+        (status = 404, description = "`not_sampled`"),
+        (status = 409, description = "`published`"),
+        (status = 422, description = "`key_empty`, `key_repeated` or `unknown_name` (`detail` names it)")))]
+async fn check_map_key(
+    State(api): State<Api>,
+    Extension(caller): Extension<Caller>,
+    Path(job): Path<Uuid>,
+    Json(body): Json<KeyCheckBody>,
+) -> Response {
+    let r = super::key_check::ask_map(&api.pool, &caller, job, &body.key).await;
+    answer(StatusCode::ACCEPTED, r)
+}
+
+/// A key check's state and, when read, its counts: the asker's only.
+#[utoipa::path(get, path = "/quality/key-checks/{job}", operation_id = "quality_read_key_check",
+    tag = "map-form", params(("job" = String, Path)),
+    responses((status = 200, body = KeyCheckOut), (status = 401),
+        (status = 404, description = "No such check, or another person's")))]
+async fn read_key_check(
+    State(api): State<Api>,
+    Extension(caller): Extension<Caller>,
+    Path(job): Path<Uuid>,
+) -> Response {
+    answer(
+        StatusCode::OK,
+        super::key_check::read(&api.pool, &caller, job).await,
+    )
 }

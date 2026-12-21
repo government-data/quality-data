@@ -21,6 +21,9 @@ export type RuleOut = S["RuleOut"];
 export type UnmappedOut = S["UnmappedOut"];
 export type ChangeIn = S["ChangeIn"];
 export type SaveOut = S["SaveOut"];
+export type KeyCheckAsked = S["KeyCheckAsked"];
+export type KeyCheckOut = S["KeyCheckOut"];
+export type KeyCounts = S["KeyCounts"];
 
 const job = (id: string) => ({ params: { path: { job: id } } });
 const dataset = (name: string) => ({ params: { path: { dataset: name } } });
@@ -49,6 +52,20 @@ export const mapFormApi = {
         headers: csrf(),
       }),
     ),
+  /** Queues how unique `key` (fields) is on the mapped dataset's newest cut. */
+  checkDatasetKey: (name: string, key: string[]) =>
+    done(
+      api.POST("/quality/datasets/{dataset}/key-check", {
+        ...dataset(name),
+        body: { key },
+        headers: csrf(),
+      }),
+    ),
+  /** Queues how unique `key` (columns) is on the map `id`'s source table. */
+  checkMapKey: (id: string, key: string[]) =>
+    done(api.POST("/quality/maps/{job}/key-check", { ...job(id), body: { key }, headers: csrf() })),
+  /** A key check's state and, once read, its counts. */
+  readKeyCheck: (id: string) => done(api.GET("/quality/key-checks/{job}", job(id))),
   /** Registers the dataset's own dashboard, or takes it out. */
   dashboard: (name: string, shown: boolean) =>
     done(

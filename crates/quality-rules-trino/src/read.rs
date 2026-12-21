@@ -15,7 +15,7 @@ pub struct TablePath {
 }
 
 impl TablePath {
-    pub(crate) fn sql(&self) -> Result<String, Error> {
+    pub fn sql(&self) -> Result<String, Error> {
         Ok(format!(
             "{}.{}.{}",
             quoted(&self.catalog)?,

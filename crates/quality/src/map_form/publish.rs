@@ -172,6 +172,8 @@ pub async fn publish(
     if kept.published {
         return Err(Refused::new(StatusCode::CONFLICT, "published"));
     }
+    // A key's parts are distinct (decision 0111).
+    super::key_check::repeated_in(&choices.key)?;
     let catalog = crate::form_documents::catalog(ports.pool)
         .await
         .map_err(internal)?;
