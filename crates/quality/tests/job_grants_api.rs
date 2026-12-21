@@ -242,6 +242,7 @@ async fn console_db() -> (testkit::TestDb, sqlx::PgPool) {
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.dataset_deletions OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
@@ -346,4 +347,56 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         serde_json::json!(quality::job_grants::GOLD_WITHOUT_DATASET)
     );
     assert!(console[3].get("rows").is_none());
+}
+
+/// A source no dataset reads yet (one just written, a files source before
+/// its first part is mapped) is listed by its own user on its own catalog;
+/// one a dataset reads gets that grant once, from the dataset; a database
+/// opened in the explorer, its own.
+#[tokio::test]
+async fn a_source_no_dataset_reads_yet_is_listed_by_its_own_user() {
+    use quality::job_grants_api::routes_with_consoles;
+
+    let (_db, app) = console_db().await;
+    for sql in [
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('core', 'postgres', ''),
+             ('entregas', 'files', '')",
+        "INSERT INTO quality.source_catalogs (key, source, database)
+             VALUES ('core__otra', 'core', 'otra')",
+    ] {
+        sqlx::query(sql).execute(&app).await.unwrap();
+    }
+    let router = routes_with_consoles(Arc::new(Main { fails: false }), Arc::new(Tokens), None, app);
+    let req = Request::get(URI).header("authorization", "Bearer rules-merge");
+    let res = router
+        .oneshot(req.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let out: Value = serde_json::from_slice(&bytes).unwrap();
+    let mut sources: Vec<String> = out["grants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["subject"].as_str().unwrap().starts_with("job_source_"))
+        .map(|g| {
+            format!(
+                "{} {}",
+                g["subject"].as_str().unwrap(),
+                g["namespace"].as_str().unwrap()
+            )
+        })
+        .collect();
+    sources.sort();
+    assert_eq!(
+        sources,
+        [
+            "job_source_core src_core.*",
+            "job_source_core__otra src_core__otra.*",
+            "job_source_entregas src_entregas.*",
+        ]
+    );
 }
