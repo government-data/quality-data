@@ -3,6 +3,7 @@ import { noCatalog, QualityError, type Driver } from "./api";
 import {
   deletedText,
   deleteRefusal,
+  draftFields,
   filterTables,
   missing,
   refusalText,
@@ -130,5 +131,19 @@ describe("a deleted files source", () => {
 
   it("says a name typed wrong", () => {
     expect(deleteRefusal(new QualityError(422, { error: "confirm" }))).toContain("nombre escrito");
+  });
+});
+
+describe("draftFields", () => {
+  it("keeps no credential of the driver in a draft", () => {
+    const kept = draftFields(postgres, {
+      host: "db.example",
+      port: "5433",
+      user: "reader",
+      password: "not-kept",
+      stray: "x",
+    });
+    expect(kept).toEqual({ host: "db.example", port: "5433" });
+    expect(draftFields(undefined, { host: "h" })).toEqual({});
   });
 });

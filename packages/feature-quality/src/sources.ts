@@ -37,6 +37,22 @@ export function sourceBody(driver: Driver, values: Record<string, string>): Sour
   return { driver: driver.id, fields, secrets };
 }
 
+/**
+ * The form's values a draft may keep (`useDraft`): every field of `driver`
+ * but its credentials (kind `secret`: user and password alike), and nothing
+ * of a field the driver does not have.
+ */
+export function draftFields(
+  driver: Driver | undefined,
+  values: Record<string, string>,
+): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const f of driver?.fields ?? []) {
+    if (f.kind !== "secret" && values[f.key] !== undefined) kept[f.key] = values[f.key]!;
+  }
+  return kept;
+}
+
 /** The required fields still empty; a secret already set does not count. */
 export function missing(driver: Driver, values: Record<string, string>, set: string[]): string[] {
   return driver.fields
@@ -101,6 +117,18 @@ export function filterTables(tables: SourceTable[], query: string): SourceTable[
 /** Whether a listing is on its way: queued, running or retrying. */
 export const onItsWay = (l: ListingView | undefined) =>
   l?.state === "listing" || l?.state === "retrying";
+
+/**
+ * Why a source was not saved: its reasons, or one line (a files source of
+ * that name still being deleted, decision 0114).
+ */
+export function saveRefusal(err: unknown): { refusals?: Refusal[]; text?: string } {
+  const body =
+    err instanceof QualityError ? (err.body as { errors?: Refusal[]; error?: string }) : undefined;
+  if (body?.errors) return { refusals: body.errors };
+  if (body?.error === "source_deleting") return { text: t("quality:sources.stillDeleting") };
+  return { text: t("quality:common.saveError") };
+}
 
 /**
  * What a deleted source's notice says: a files source's lake objects

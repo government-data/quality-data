@@ -1,5 +1,6 @@
 import { createSignal, For, onMount, Show, type Component } from "solid-js";
-import { toast } from "@knime-orchestador/feature-kit/ui";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { DraftOffer, toast } from "@knime-orchestador/feature-kit/ui";
 import { mappingsChanged } from "../explorerCache";
 import { t } from "../i18n";
 import { watchMap } from "../mapWatch";
@@ -7,7 +8,15 @@ import { mapFormApi, type ProposalOut } from "./api";
 import { ColumnRow } from "./ColumnRow";
 import { KeyCheck } from "./KeyCheck";
 import type { NewTable } from "./host";
-import { choices, counts, fromProposal, reproposed, toggled, type NewTableState } from "./newTable";
+import {
+  choices,
+  counts,
+  fromProposal,
+  reproposed,
+  restoredState,
+  toggled,
+  type NewTableState,
+} from "./newTable";
 import { refusal } from "./refusal";
 
 /** The table's switches: dashboard, owners' link, accuracy and timeliness. */
@@ -79,6 +88,70 @@ const Head: Component = () => (
   </thead>
 );
 
+/** One row per column of the proposal, as the person leaves it. */
+const Columns: Component<{
+  s: NewTableState;
+  set: (patch: Partial<NewTableState>) => void;
+  propose: (key: string[], negatives: string[]) => void;
+}> = (props) => (
+  <div class="qd-map-fields">
+    <table class="table qd-table qd-map-table">
+      <Head />
+      <tbody>
+        <For each={props.s.columns}>
+          {(c, i) => (
+            <ColumnRow
+              c={c}
+              inKey={props.s.key.includes(c.column)}
+              negatives={props.s.negatives.includes(c.column)}
+              onChange={(next) =>
+                props.set({ columns: props.s.columns.map((x, j) => (j === i() ? next : x)) })
+              }
+              onKey={(on) => props.propose(toggled(props.s.key, c.column, on), props.s.negatives)}
+              onNegatives={(on) =>
+                props.propose(props.s.key, toggled(props.s.negatives, c.column, on))
+              }
+            />
+          )}
+        </For>
+      </tbody>
+    </table>
+  </div>
+);
+
+/**
+ * What the person chose and did not publish survives the session's end
+ * (`useDraft`; the proposal itself is asked again, not kept). A restored
+ * key or "Admite negativos" asks for the proposal again.
+ */
+function newTableDraft(
+  props: { table: NewTable; onClose: () => void },
+  s: () => NewTableState | undefined,
+  setS: (next: NewTableState) => void,
+  propose: (key: string[], negatives: string[]) => Promise<void>,
+) {
+  const key = buildDraftKey("/quality/map", "new", props.table.dataset);
+  const draft = useDraft(key, () => s() ?? {}, {
+    exclude: ["columns.proposal"],
+    // Counted from the first proposal.
+    ready: () => s() !== undefined,
+    restore: (kept) => {
+      const was = s();
+      if (!was) return;
+      const next = restoredState(was, kept as Partial<NewTableState>);
+      setS(next);
+      const same = (a: string[], b: string[]) => a.join("\n") === b.join("\n");
+      if (!same(next.key, was.key) || !same(next.negatives, was.negatives))
+        void propose(next.key, next.negatives);
+    },
+  });
+  const cancel = () => {
+    void draft.done();
+    props.onClose();
+  };
+  return { draft, cancel };
+}
+
 /**
  * A new table's form (decision 0111, point 3): the server's proposal for
  * the map's sample, one row per column, published with what the person
@@ -116,6 +189,8 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
     }
   };
 
+  const { draft, cancel } = newTableDraft(props, s, setS, propose);
+
   const publish = async () => {
     const now = s();
     if (!now) return;
@@ -130,6 +205,7 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
       const shown = toast("success", text, undefined, null);
       mappingsChanged();
       watchMap(props.table.job, out.dataset, props.table.source, props.table.table, shown);
+      await draft.done();
       props.onClose();
     } catch (err) {
       setError(refusal(err));
@@ -141,39 +217,18 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
   return (
     <div class="qd-map-form">
       <p class="qd-hint">{t("quality:mapForm.intro")}</p>
+      <DraftOffer draft={draft} />
       <Show when={p() && s()} fallback={<p>{error() ?? t("quality:mapForm.loading")}</p>}>
         <TableOptions p={p()!} s={s()!} set={set} />
         <KeyCheck
           keyFields={s()!.key}
           ask={(key) => mapFormApi.checkMapKey(props.table.job, key)}
         />
-        <div class="qd-map-fields">
-          <table class="table qd-table qd-map-table">
-            <Head />
-            <tbody>
-              <For each={s()!.columns}>
-                {(c, i) => (
-                  <ColumnRow
-                    c={c}
-                    inKey={s()!.key.includes(c.column)}
-                    negatives={s()!.negatives.includes(c.column)}
-                    onChange={(next) =>
-                      set({ columns: s()!.columns.map((x, j) => (j === i() ? next : x)) })
-                    }
-                    onKey={(on) => void propose(toggled(s()!.key, c.column, on), s()!.negatives)}
-                    onNegatives={(on) =>
-                      void propose(s()!.key, toggled(s()!.negatives, c.column, on))
-                    }
-                  />
-                )}
-              </For>
-            </tbody>
-          </table>
-        </div>
+        <Columns s={s()!} set={set} propose={(k, n) => void propose(k, n)} />
         <Show when={error()}>{(e) => <p class="qd-error">{e()}</p>}</Show>
         <div class="qd-actions">
           <span class="qd-hint">{t("quality:mapForm.summary", counts(s()!))}</span>
-          <button type="button" class="fk-btn" onClick={props.onClose}>
+          <button type="button" class="fk-btn" onClick={cancel}>
             {t("quality:common.cancel")}
           </button>
           <button
