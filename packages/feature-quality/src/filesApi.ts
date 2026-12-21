@@ -107,6 +107,19 @@ export function validName(name: string): boolean {
   return /^[a-z][a-z0-9_]{0,62}$/.test(name);
 }
 
+/**
+ * Who landed a file or saved a layout, as the dialog says it: the
+ * person's e-mail (never the account's id), a service account by its
+ * owner's, or unknown when the platform's accounts could not say.
+ */
+export function byWhom(
+  email: string | null | undefined,
+  serviceAccount?: string | null,
+): { key: "byPerson" | "byServiceAccount" | "byUnknown"; who: string } {
+  if (!email) return { key: "byUnknown", who: "" };
+  return { key: serviceAccount ? "byServiceAccount" : "byPerson", who: email };
+}
+
 /** A file's size, in KiB or MiB. */
 export function sizeOf(bytes: number): string {
   return bytes >= 1 << 20

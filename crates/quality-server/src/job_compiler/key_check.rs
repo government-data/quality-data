@@ -59,7 +59,7 @@ impl TrinoJobs {
                     mapping: &mapping,
                     silver: lake(ns, table),
                     load: load.as_deref(),
-                    across: window_of(across.as_ref(), pieces.as_deref()),
+                    across: window_of(across.as_ref(), pieces.as_ref()),
                     key: &key,
                 };
                 quality_jobs::key_check_silver(&j, &input).map_err(refused)

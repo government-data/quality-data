@@ -135,6 +135,9 @@ pub struct Window<'a> {
     pub key_columns: &'a [String],
     /// A `cdc` load: rows mark deletions.
     pub deletions: bool,
+    /// A files dataset's cut: its loaded files, read by `_file` (decision
+    /// 0114, amended 2026-12-21); `pieces` then unused.
+    pub files: Option<&'a [quality_rules_trino::FilePiece]>,
 }
 
 impl<'a> Window<'a> {
@@ -145,6 +148,7 @@ impl<'a> Window<'a> {
             pieces: self.pieces,
             key: self.key_fields,
             deletions: self.deletions,
+            files: self.files,
         }
     }
 
@@ -155,6 +159,7 @@ impl<'a> Window<'a> {
             pieces: self.pieces,
             key: self.key_columns,
             deletions: self.deletions,
+            files: self.files,
         }
     }
 }

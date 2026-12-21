@@ -336,6 +336,11 @@ pub async fn before_extract(
     let Some(kind) = driver.as_deref().and_then(crate::source_kind::kind) else {
         return Ok(());
     };
+    // A files source has no change log nor version to read before (its
+    // loads are by file, decision 0114 amended 2026-12-21).
+    if kind.id() == crate::source::FILES.id {
+        steps.retain(|s| s.kind != crate::bundle::FINGERPRINT);
+    }
     let Some(at) = steps.iter().position(|s| s.kind == "extract") else {
         return Ok(());
     };

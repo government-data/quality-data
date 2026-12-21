@@ -6,7 +6,9 @@ import { t } from "./i18n";
 /**
  * The files a files dataset's cut read (decision 0114): each with its
  * loaded and rejected rows, and its rejects by column and reason, what the
- * delivery must correct. Nothing for a dataset read from a database.
+ * delivery must correct; those of the cut's newest run, a failed one's
+ * too (a file it did not get to convert says so). Nothing for a dataset
+ * read from a database.
  */
 export const CutFiles: Component<{ dataset: string; cut: string }> = (props) => {
   const [files] = createResource(
@@ -19,11 +21,16 @@ export const CutFiles: Component<{ dataset: string; cut: string }> = (props) => 
         <For each={files()}>
           {(f) => (
             <li>
-              {t("quality:files.cutFile", {
-                name: f.name,
-                loaded: formatNumber(f.loaded),
-                rejected: formatNumber(f.rejected),
-              })}
+              <Show
+                when={f.converted}
+                fallback={t("quality:files.cutFileNotConverted", { name: f.name })}
+              >
+                {t("quality:files.cutFile", {
+                  name: f.name,
+                  loaded: formatNumber(f.loaded),
+                  rejected: formatNumber(f.rejected),
+                })}
+              </Show>
               <Show when={f.correction}>
                 {" "}
                 <small class="qd-pill">{t("quality:files.correction")}</small>

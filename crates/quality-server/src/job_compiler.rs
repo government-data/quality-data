@@ -3,6 +3,7 @@
 //! `quality-jobs`. Kinds not compiled yet are refused as
 //! `kind_not_compiled`.
 
+mod across;
 mod campaigns;
 mod catalog;
 mod columns;
@@ -35,6 +36,8 @@ use quality_jobs::{
 use quality_rules_trino::{Sla, TablePath};
 use quality_store::PgPool;
 
+pub(crate) use across::{pieces_of, window_of};
+
 /// The window method's most distinct values when `QD_EXACT_SORT_LIMIT` is
 /// not set (decision 0090, point 8.3: to be measured per tier).
 const EXACT_SORT_LIMIT: u64 = 1_000_000;
@@ -65,47 +68,6 @@ fn lake(namespace: String, table: String) -> TablePath {
 fn database(e: impl std::fmt::Display) -> CompileRefused {
     tracing::error!("job compile: {e}");
     CompileRefused("internal")
-}
-
-/// An incremental cut's pieces as Trino reads them (decision 0109).
-pub(crate) fn pieces_of(
-    a: Option<&quality::job_inputs::AcrossFacts>,
-) -> Result<Option<Vec<quality_rules_trino::Piece>>, CompileRefused> {
-    let Some(a) = a else {
-        return Ok(None);
-    };
-    let date = |d: chrono::NaiveDate| {
-        quality_rules_trino::Cut::parse(&d.format("%Y-%m-%d").to_string())
-            .map_err(|_| CompileRefused("internal"))
-    };
-    a.pieces
-        .iter()
-        .map(|p| {
-            Ok(quality_rules_trino::Piece {
-                cut: date(p.cut)?,
-                load: p.load.clone(),
-                first: date(p.first)?,
-                until: date(p.until)?,
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
-}
-
-/// The window an incremental cut is read across, over its `pieces`.
-pub(crate) fn window_of<'a>(
-    a: Option<&'a quality::job_inputs::AcrossFacts>,
-    pieces: Option<&'a [quality_rules_trino::Piece]>,
-) -> Option<quality_jobs::Window<'a>> {
-    let a = a?;
-    Some(quality_jobs::Window {
-        field: &a.field,
-        column: &a.column,
-        pieces: pieces?,
-        key_fields: &a.key_fields,
-        key_columns: &a.key_columns,
-        deletions: a.deletions,
-    })
 }
 
 /// How many key ranges an extract reads at once (`QD_EXTRACT_RANGES`,
@@ -325,7 +287,7 @@ impl TrinoJobs {
                 name: &r.name,
                 silver: lake(r.namespace.clone(), r.table.clone()),
                 load: r.load.as_deref(),
-                across: window_of(r.across.as_ref(), p.as_deref()),
+                across: window_of(r.across.as_ref(), p.as_ref()),
             })
             .collect();
         let pieces = pieces_of(f.across.as_ref())?;
@@ -335,7 +297,7 @@ impl TrinoJobs {
             references: &references,
             silver: lake(ns, table),
             load: f.load.as_deref(),
-            across: window_of(f.across.as_ref(), pieces.as_deref()),
+            across: window_of(f.across.as_ref(), pieces.as_ref()),
             key: &f.mapping.key,
             columns: &f.columns,
             each: f.each,
@@ -765,7 +727,7 @@ impl TrinoJobs {
                 name: &r.name,
                 silver: lake(r.namespace.clone(), r.table.clone()),
                 load: r.load.as_deref(),
-                across: window_of(r.across.as_ref(), p.as_deref()),
+                across: window_of(r.across.as_ref(), p.as_ref()),
             })
             .collect();
         let pieces = pieces_of(facts.across.as_ref())?;
@@ -786,7 +748,7 @@ impl TrinoJobs {
             silver,
             bronze: lake(bronze_ns, bronze_table),
             load: facts.load.as_deref(),
-            across: window_of(facts.across.as_ref(), pieces.as_deref()),
+            across: window_of(facts.across.as_ref(), pieces.as_ref()),
             previous: previous.as_deref(),
             bronze_types: &bronze_types,
             rules_commit: &facts.commit,

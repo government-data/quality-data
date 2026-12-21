@@ -31,10 +31,20 @@ use crate::source_api::{MANAGE, VIEW};
 struct Api {
     pool: PgPool,
     lake: Option<Arc<dyn LakeFiles>>,
+    names: Option<Arc<dyn crate::files::AccountNames>>,
 }
 
 /// The routes.
 pub fn routes(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>) -> Router {
+    routes_named(pool, lake, None)
+}
+
+/// [`routes`], whoever saved a layout named by e-mail.
+pub fn routes_named(
+    pool: PgPool,
+    lake: Option<Arc<dyn LakeFiles>>,
+    names: Option<Arc<dyn crate::files::AccountNames>>,
+) -> Router {
     Router::new()
         .route("/quality/sources/{source}/layouts", get(list))
         .route("/quality/sources/{source}/layouts/detect", post(detect))
@@ -42,7 +52,7 @@ pub fn routes(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>) -> Router {
             "/quality/sources/{source}/layouts/{series}/{part}",
             put(save),
         )
-        .with_state(Api { pool, lake })
+        .with_state(Api { pool, lake, names })
 }
 
 #[derive(Debug, OpenApi)]
@@ -117,7 +127,13 @@ async fn list(
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
     match files_layouts::saved(&api.pool, &source).await {
-        Ok(s) => Json(s).into_response(),
+        Ok(mut s) => {
+            let emails = crate::files::emails(api.names.as_deref()).await;
+            for one in &mut s {
+                one.saved_by_email = emails.get(&one.saved_by).cloned();
+            }
+            Json(s).into_response()
+        }
         Err(e) => unavailable("layouts", &e),
     }
 }

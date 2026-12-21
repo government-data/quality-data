@@ -94,10 +94,54 @@ pub struct AcrossFacts {
     pub key_columns: Vec<String>,
     /// A `cdc` load: rows mark deletions.
     pub deletions: bool,
+    /// A files dataset's cut (decision 0114, amended 2026-12-21): its
+    /// loaded files, each read by `_file` from its load, whatever dates
+    /// their rows carry; `pieces` then empty and no day kept.
+    pub files: Option<Vec<quality_files::FileRead>>,
+}
+
+/// A files dataset's incremental or `upsert` cut read across its loads by
+/// file: every loaded file, each name's newest content; with the
+/// mapping's key, each key's rows from the file landed last.
+async fn files_across(
+    pool: &PgPool,
+    mapping: &Mapping,
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<Option<AcrossFacts>, FactsError> {
+    let failed = |e: sqlx::Error| FactsError::Failed(e.to_string());
+    let Some(from) = mapping.from.as_ref() else {
+        return Ok(None);
+    };
+    if !crate::files_convert::strategy(mapping).across()
+        || !crate::files_api::is_files_source(pool, &from.value.source)
+            .await
+            .map_err(failed)?
+    {
+        return Ok(None);
+    }
+    let reads = crate::files_convert::reads(pool, dataset, cut)
+        .await
+        .map_err(failed)?;
+    let key: Option<Vec<(String, String)>> = mapping
+        .key
+        .iter()
+        .map(|k| Some((k.clone(), mapping.fields.get(k)?.value.column.clone())))
+        .collect();
+    let (key_fields, key_columns) = key.unwrap_or_default().into_iter().unzip();
+    Ok(Some(AcrossFacts {
+        field: String::new(),
+        column: String::new(),
+        pieces: Vec::new(),
+        key_fields,
+        key_columns,
+        deletions: false,
+        files: Some(reads),
+    }))
 }
 
 /// `mapping`'s cut read across its loads, when its load is incremental
-/// or keyed (decision 0109).
+/// or keyed (decision 0109); a files dataset's by file.
 pub async fn across_of(
     pool: &PgPool,
     mapping: &Mapping,
@@ -105,6 +149,9 @@ pub async fn across_of(
     cut: NaiveDate,
 ) -> Result<Option<AcrossFacts>, FactsError> {
     let failed = |e: sqlx::Error| FactsError::Failed(e.to_string());
+    if let Some(files) = files_across(pool, mapping, dataset, cut).await? {
+        return Ok(Some(files));
+    }
     if let Some(keyed) = mapping.keyed() {
         let loaded = crate::load_keyed::loaded(pool, dataset, cut)
             .await
@@ -142,6 +189,7 @@ pub async fn across_of(
             key_fields: keyed.key.iter().map(|(f, _)| (*f).to_owned()).collect(),
             key_columns: keyed.key.iter().map(|(_, c)| (*c).to_owned()).collect(),
             deletions: keyed.strategy == crate::mapping::LoadStrategy::Cdc,
+            files: None,
         }));
     }
     let Some(inc) = mapping.incremental() else {
@@ -157,6 +205,7 @@ pub async fn across_of(
         key_fields: Vec::new(),
         key_columns: Vec::new(),
         deletions: false,
+        files: None,
     }))
 }
 

@@ -3749,6 +3749,9 @@
           "403": {
             "description": "May not manage this source"
           },
+          "409": {
+            "description": "`source_deleting`: a deleted files source of that name still has lake objects being removed"
+          },
           "422": {
             "description": "The source does not hold together: every reason",
             "content": {
@@ -3765,7 +3768,7 @@
         "tags": [
           "sources"
         ],
-        "summary": "Deletes the source `name`, unless a dataset's mapping reads it, and\naudits it.",
+        "summary": "Deletes the source `name`, unless a dataset's mapping reads it, and\naudits it. A files source (decision 0114, ruling of 2026-12-21) asks\nits name typed again (`confirm`) and takes its landed files, layouts,\nconversions and lake objects along; asked again while its lake objects\nare still being removed, it tries once more and says how it stands.",
         "operationId": "quality_delete_source",
         "parameters": [
           {
@@ -3778,7 +3781,34 @@
             }
           }
         ],
+        "requestBody": {
+          "description": "A files source's name typed again",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DeleteSource"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
+          "200": {
+            "description": "A files source deleted (or its earlier deletion tried again): its lake objects `done` or `pending`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesSourceDeleted"
+                }
+              }
+            }
+          },
           "204": {
             "description": "Deleted, both versions of its secrets with it"
           },
@@ -3800,6 +3830,9 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "`confirm`: a files source's name not typed again"
           },
           "503": {
             "description": "No catalog to ask which mappings read it"
@@ -5746,6 +5779,7 @@
         "required": [
           "name",
           "correction",
+          "converted",
           "read",
           "loaded",
           "rejected",
@@ -5757,6 +5791,10 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "converted": {
+            "type": "boolean",
+            "description": "Converted by this cut's run; not (yet) when its run failed or\nstopped before it."
           },
           "correction": {
             "type": "boolean",
@@ -6224,6 +6262,15 @@
           "keep",
           "all"
         ]
+      },
+      "DeleteSource": {
+        "type": "object",
+        "description": "A files source's name typed again, to delete it (and its files).",
+        "properties": {
+          "confirm": {
+            "type": "string"
+          }
+        }
       },
       "DeletionOut": {
         "type": "object",
@@ -6891,6 +6938,28 @@
           }
         }
       },
+      "FilesSourceDeleted": {
+        "type": "object",
+        "description": "A files source deleted: what went here, and its lake objects.",
+        "required": [
+          "lake"
+        ],
+        "properties": {
+          "forgotten": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Forgotten"
+              }
+            ]
+          },
+          "lake": {
+            "$ref": "#/components/schemas/LakeRemoval"
+          }
+        }
+      },
       "FindingOut": {
         "type": "object",
         "description": "A lint finding: its `QR` code, how serious, where and what it says.",
@@ -6931,6 +7000,40 @@
           "severity": {
             "type": "string",
             "description": "`error` blocks saving; `warning` does not."
+          }
+        }
+      },
+      "Forgotten": {
+        "type": "object",
+        "description": "What a deletion removed here, counted.",
+        "required": [
+          "files",
+          "layouts",
+          "conversions",
+          "datasets"
+        ],
+        "properties": {
+          "conversions": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The datasets whose picks and loads of its files went."
+          },
+          "files": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "layouts": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -7203,6 +7306,36 @@
           }
         }
       },
+      "LakeRemoval": {
+        "type": "object",
+        "description": "How a deletion's lake stands after an attempt.",
+        "required": [
+          "source",
+          "lake",
+          "objects_removed"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last attempt stopped (no key nor value in it)."
+          },
+          "lake": {
+            "type": "string",
+            "description": "`done`: nothing left under its prefix; `pending`: tried again from\nthe server's minute loop."
+          },
+          "objects_removed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Objects removed so far, over every attempt."
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
       "LandedFile": {
         "type": "object",
         "description": "One arrival, as the explorer lists it.",
@@ -7226,6 +7359,13 @@
           "landed_by": {
             "type": "string",
             "description": "The account (a service account's owner)."
+          },
+          "landed_by_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That account's e-mail, as the platform's accounts say (none when\nthey could not be read or it is gone)."
           },
           "name": {
             "type": "string"
@@ -9187,6 +9327,13 @@
           },
           "saved_by": {
             "type": "string"
+          },
+          "saved_by_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That account's e-mail, when the platform's accounts say."
           },
           "series": {
             "type": "string"

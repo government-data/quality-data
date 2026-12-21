@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  byWhom,
   originOf,
   shownSeparator,
   sizeOf,
@@ -72,5 +73,16 @@ describe("names and sizes", () => {
   it("says sizes in KiB or MiB", () => {
     expect(sizeOf(10)).toBe("1 KiB");
     expect(sizeOf(3 << 20)).toBe("3.0 MiB");
+  });
+});
+
+describe("who landed a file", () => {
+  it("is a person's e-mail, a service account by its owner's, never an account's id", () => {
+    expect(byWhom("ana@entidad.gov")).toEqual({ key: "byPerson", who: "ana@entidad.gov" });
+    expect(byWhom("ana@entidad.gov", "0b8f…")).toEqual({
+      key: "byServiceAccount",
+      who: "ana@entidad.gov",
+    });
+    expect(byWhom(null, "0b8f…")).toEqual({ key: "byUnknown", who: "" });
   });
 });

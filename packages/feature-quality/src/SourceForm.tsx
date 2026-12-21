@@ -1,14 +1,7 @@
 import { createSignal, For, Show, type Component } from "solid-js";
 import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
 import { DraftOffer, Modal } from "@knime-orchestador/feature-kit/ui";
-import {
-  QualityError,
-  sourcesApi,
-  type DeclaredSource,
-  type Driver,
-  type Refusal,
-  type SourceView,
-} from "./api";
+import { sourcesApi, type DeclaredSource, type Driver, type Refusal, type SourceView } from "./api";
 import { t } from "./i18n";
 import {
   draftFields,
@@ -16,6 +9,7 @@ import {
   fieldLabel,
   missing,
   refusalText,
+  saveRefusal,
   sourceBody,
   validName,
 } from "./sources";
@@ -90,9 +84,9 @@ export const SourceForm: Component<{
         name(),
       );
     } catch (err) {
-      const body = err instanceof QualityError ? (err.body as { errors?: Refusal[] }) : undefined;
-      if (body?.errors) setRefusals(body.errors);
-      else setFailed(t("quality:common.saveError"));
+      const why = saveRefusal(err);
+      if (why.refusals) setRefusals(why.refusals);
+      else setFailed(why.text);
     } finally {
       setSaving(false);
     }

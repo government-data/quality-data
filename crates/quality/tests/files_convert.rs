@@ -182,7 +182,20 @@ impl Fixture {
     }
 
     /// The cut's extract, accepted (what `loaded` reads).
+    /// The cut's extract `run` compiled (its files recorded as that load's,
+    /// as the compiler does) and reported done.
     async fn accept(&self, run: &str, cut: NaiveDate) {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, due_at) VALUES ('movs', $1, now()) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(cut)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        quality::files_convert::record_load(&self.pool, ("movs", cut, run))
+            .await
+            .unwrap();
         for sql in [
             "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by) \
              VALUES ($1, 'extract', 'movs', $2, 'd', 'b', 't')",
@@ -326,11 +339,14 @@ async fn an_incremental_cut_converts_the_new_files_once_with_their_rejects() {
         failed.message,
         "file movs_20261220.csv: source_column_gone: valor"
     );
-    sqlx::query("INSERT INTO quality.cuts (dataset, cut, due_at) VALUES ('movs', $1, now())")
-        .bind(day(21))
-        .execute(&f.pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO quality.cuts (dataset, cut, due_at) VALUES ('movs', $1, now()) \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(day(21))
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let (step, class): (Option<String>, Option<String>) = sqlx::query_as(
         "UPDATE quality.cuts SET state = 'failed' WHERE dataset = 'movs' AND cut = $1 \
          RETURNING failed_step, failed_class",

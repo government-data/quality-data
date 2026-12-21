@@ -61,6 +61,41 @@ async fn accounts(core: &Core) -> Result<Vec<(String, String, bool)>, String> {
 
 struct CoreEmails(Arc<Core>);
 
+/// The accounts' e-mails by id for the files lists (decision 0114), read
+/// from the core at most once a minute.
+pub(crate) struct CoreAccountNames {
+    core: Arc<Core>,
+    held: tokio::sync::Mutex<Option<(std::time::Instant, BTreeMap<String, String>)>>,
+}
+
+impl CoreAccountNames {
+    pub(crate) fn new(core: Arc<Core>) -> Self {
+        Self {
+            core,
+            held: tokio::sync::Mutex::new(None),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl quality::files::AccountNames for CoreAccountNames {
+    async fn emails(&self) -> Result<BTreeMap<String, String>, String> {
+        let mut held = self.held.lock().await;
+        if let Some((at, m)) = held.as_ref() {
+            if at.elapsed() < Duration::from_secs(60) {
+                return Ok(m.clone());
+            }
+        }
+        let m: BTreeMap<String, String> = accounts(&self.core)
+            .await?
+            .into_iter()
+            .map(|(id, email, _)| (id, email))
+            .collect();
+        *held = Some((std::time::Instant::now(), m.clone()));
+        Ok(m)
+    }
+}
+
 #[async_trait::async_trait]
 impl Emails for CoreEmails {
     async fn all(&self) -> Result<Vec<(String, String)>, String> {

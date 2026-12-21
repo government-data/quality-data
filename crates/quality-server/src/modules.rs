@@ -74,9 +74,11 @@ pub(crate) fn serving(
     .with_sources(pool.clone(), sealer.clone(), catalog.clone())
     .with_patterns(semantic_patterns()?);
     let quality = match &outside.core {
-        Some(core) => quality.with_lake_files(Arc::new(
-            crate::lake_files_wiring::LakeObjects::over_core(core.clone()),
-        )),
+        Some(core) => quality
+            .with_lake_files(Arc::new(crate::lake_files_wiring::LakeObjects::over_core(
+                core.clone(),
+            )))
+            .with_account_names(Arc::new(crate::owners::CoreAccountNames::new(core.clone()))),
         None => quality,
     };
     let quality = match &outside.links {

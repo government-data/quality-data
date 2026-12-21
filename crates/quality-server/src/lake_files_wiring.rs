@@ -73,6 +73,9 @@ pub(crate) struct LakeObjects {
     http: reqwest::Client,
     source: Source,
     keys: Mutex<Option<Keys>>,
+    /// Keys that may also delete under the landing, asked only to empty a
+    /// deleted files source's prefix (a core that predates them refuses).
+    delete_keys: Mutex<Option<Keys>>,
 }
 
 /// How long before the keys end they are asked again.
@@ -88,6 +91,7 @@ impl LakeObjects {
             http: core.http.clone(),
             source: Source::Core(core),
             keys: Mutex::new(None),
+            delete_keys: Mutex::new(None),
         }
     }
 
@@ -97,12 +101,18 @@ impl LakeObjects {
         Self {
             http,
             source: Source::Fixed,
-            keys: Mutex::new(Some(keys)),
+            keys: Mutex::new(Some(keys.clone())),
+            delete_keys: Mutex::new(Some(keys)),
         }
     }
 
-    async fn keys(&self) -> Result<Keys, String> {
-        let mut held = self.keys.lock().await;
+    /// Keys that write under the landing; with `delete`, delete there too.
+    async fn keys(&self, delete: bool) -> Result<Keys, String> {
+        let mut held = if delete {
+            self.delete_keys.lock().await
+        } else {
+            self.keys.lock().await
+        };
         if let Some(k) = held.as_ref() {
             if k.expires_at - Utc::now() > RENEW_BEFORE {
                 return Ok(k.clone());
@@ -113,7 +123,11 @@ impl LakeObjects {
         else {
             return held.clone().ok_or_else(|| "the lake: no keys".into());
         };
-        let body = json!({ "write_under": quality::files::LANDING });
+        let body = if delete {
+            json!({ "write_under": quality::files::LANDING, "delete": true })
+        } else {
+            json!({ "write_under": quality::files::LANDING })
+        };
         let (_, v) = core
             .call(Method::POST, "/v1/lake/credentials", Some(&body))
             .await
@@ -134,12 +148,53 @@ impl LakeObjects {
         payload: &str,
         extra: &[(&str, &str)],
     ) -> Result<reqwest::RequestBuilder, String> {
-        let keys = self.keys().await?;
-        let path = format!(
-            "/{}/{}",
-            sigv4::encode(&keys.bucket, false),
-            sigv4::encode(key, true)
-        );
+        self.request_with(method, Some(key), &[], payload, extra)
+            .await
+    }
+
+    /// A signed request with keys that may delete under the landing.
+    async fn deleting(&self, key: &str) -> Result<reqwest::RequestBuilder, String> {
+        let keys = self.keys(true).await?;
+        self.signed(
+            &keys,
+            Method::DELETE,
+            Some(key),
+            &[],
+            &sigv4::payload_hash(b""),
+            &[],
+        )
+    }
+
+    /// A signed request for `key` (none: the bucket) with `query`.
+    async fn request_with(
+        &self,
+        method: Method,
+        key: Option<&str>,
+        query: &[(&str, &str)],
+        payload: &str,
+        extra: &[(&str, &str)],
+    ) -> Result<reqwest::RequestBuilder, String> {
+        let keys = self.keys(false).await?;
+        self.signed(&keys, method, key, query, payload, extra)
+    }
+
+    fn signed(
+        &self,
+        keys: &Keys,
+        method: Method,
+        key: Option<&str>,
+        query: &[(&str, &str)],
+        payload: &str,
+        extra: &[(&str, &str)],
+    ) -> Result<reqwest::RequestBuilder, String> {
+        let path = match key {
+            Some(key) => format!(
+                "/{}/{}",
+                sigv4::encode(&keys.bucket, false),
+                sigv4::encode(key, true)
+            ),
+            None => format!("/{}", sigv4::encode(&keys.bucket, false)),
+        };
         let host = sigv4::host(&keys.endpoint).ok_or("the lake: its address")?;
         let mut headers: Vec<(&str, &str)> =
             vec![("host", host.as_str()), ("x-amz-content-sha256", payload)];
@@ -147,18 +202,26 @@ impl LakeObjects {
             headers.push(("x-amz-security-token", t.as_str()));
         }
         headers.extend_from_slice(extra);
-        let signed = sigv4::sign(
+        let request = sigv4::Request {
+            method: method.as_str(),
+            path: &path,
+            query,
+            headers: &headers,
+        };
+        let signed = sigv4::sign_request(
             "s3",
             &keys.access_key,
             &keys.secret_key,
-            method.as_str(),
-            &path,
-            &headers,
+            &request,
             Utc::now(),
         );
+        let url = match query {
+            [] => format!("{}{path}", keys.endpoint),
+            q => format!("{}{path}?{}", keys.endpoint, sigv4::query_string(q)),
+        };
         let mut request = self
             .http
-            .request(method, format!("{}{path}", keys.endpoint))
+            .request(method, url)
             .timeout(CALL_TIMEOUT)
             .header("x-amz-date", signed.date)
             .header("authorization", signed.authorization);
@@ -171,8 +234,36 @@ impl LakeObjects {
     async fn forget_on_403(&self, status: StatusCode) {
         if status == StatusCode::FORBIDDEN && matches!(self.source, Source::Core(_)) {
             *self.keys.lock().await = None;
+            *self.delete_keys.lock().await = None;
         }
     }
+}
+
+/// The keys and the continuation of a `ListObjectsV2` answer (names are
+/// the platform's, `[A-Za-z0-9._/-]`; entities unescaped anyway).
+fn listed(xml: &str) -> (Vec<String>, Option<String>) {
+    let unescape = |s: &str| {
+        s.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&amp;", "&")
+    };
+    let between = |s: &str, tag: &str| -> Vec<String> {
+        let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+        let mut out = Vec::new();
+        let mut rest = s;
+        while let Some(i) = rest.find(&open) {
+            let after = &rest[i + open.len()..];
+            let Some(j) = after.find(&close) else { break };
+            out.push(unescape(&after[..j]));
+            rest = &after[j + close.len()..];
+        }
+        out
+    };
+    let truncated = between(xml, "IsTruncated").first().map(String::as_str) == Some("true");
+    let next = between(xml, "NextContinuationToken").into_iter().next();
+    (between(xml, "Key"), next.filter(|_| truncated))
 }
 
 fn failed(key: &str, e: &reqwest::Error) -> String {
@@ -268,11 +359,71 @@ impl LakeFiles for LakeObjects {
             .map_err(|e| format!("a local copy: {e}"))?;
         Ok(true)
     }
+
+    async fn list_under(
+        &self,
+        prefix: &str,
+        after: Option<&str>,
+    ) -> Result<(Vec<String>, Option<String>), String> {
+        let mut query = vec![("list-type", "2"), ("prefix", prefix)];
+        if let Some(a) = after {
+            query.push(("continuation-token", a));
+        }
+        let response = self
+            .request_with(Method::GET, None, &query, &sigv4::payload_hash(b""), &[])
+            .await?
+            .send()
+            .await
+            .map_err(|e| failed(prefix, &e))?;
+        match response.status() {
+            StatusCode::OK => {
+                let body = response.text().await.map_err(|e| failed(prefix, &e))?;
+                Ok(listed(&body))
+            }
+            s => {
+                self.forget_on_403(s).await;
+                Err(format!("the lake: listing {prefix}: HTTP {}", s.as_u16()))
+            }
+        }
+    }
+
+    async fn delete(&self, key: &str) -> Result<(), String> {
+        let response = self
+            .deleting(key)
+            .await?
+            .send()
+            .await
+            .map_err(|e| failed(key, &e))?;
+        match response.status() {
+            s if s.is_success() || s == StatusCode::NOT_FOUND => Ok(()),
+            s => {
+                self.forget_on_403(s).await;
+                Err(format!("the lake: removing {key}: HTTP {}", s.as_u16()))
+            }
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_listing_reads_its_keys_and_where_it_goes_on() {
+        let xml = "<ListBucketResult><IsTruncated>true</IsTruncated>\
+            <Contents><Key>quality/landing/s/a.csv</Key></Contents>\
+            <Contents><Key>quality/landing/s/b&amp;c.csv</Key></Contents>\
+            <NextContinuationToken>tok</NextContinuationToken></ListBucketResult>";
+        let (keys, next) = listed(xml);
+        assert_eq!(
+            keys,
+            ["quality/landing/s/a.csv", "quality/landing/s/b&c.csv"]
+        );
+        assert_eq!(next.as_deref(), Some("tok"));
+        let (none, end) =
+            listed("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>");
+        assert!(none.is_empty() && end.is_none());
+    }
 
     #[test]
     fn keys_are_never_shown() {

@@ -1,25 +1,30 @@
-//! Properties of a file's date and of the files a cut reads.
+//! Properties of a file's date (provenance only) and of the files a cut
+//! loads and reads (by landed order and content, never by date: the
+//! user's ruling of 2026-12-21).
 
 use std::collections::BTreeSet;
 
 use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use proptest::prelude::*;
 use quality_files::{
-    dated, file_date, files_for_cut, Arrived, LoadStrategy, Loaded, NamePattern, Pick,
+    dated, file_date, file_value, files_for_cut, files_read, loads_read, reload_due, rows_read,
+    Arrived, LoadStrategy, Loaded, NamePattern, Pick, Reload,
 };
 
 fn day(n: i64) -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() + chrono::Days::new(n as u64)
 }
 
-/// A series' files: names `f<i>`, dates over 60 days, a few contents
-/// shared, arrival order shuffled.
+/// A series' files: names `f<i>` (some landed again under an earlier
+/// name), a few contents shared, landed in a shuffled order.
 fn files() -> impl Strategy<Value = Vec<Arrived>> {
-    prop::collection::vec((0i64..60, 0u8..12, any::<u32>()), 0..25).prop_map(|v| {
+    prop::collection::vec((0usize..30, 0u8..12, any::<u32>()), 0..25).prop_map(|v| {
+        let mut seqs = BTreeSet::new();
         v.into_iter()
             .enumerate()
-            .map(|(i, (d, content, seq))| Arrived {
-                name: format!("f{i}"),
+            .filter(|(_, (_, _, seq))| seqs.insert(*seq))
+            .map(|(i, (name, content, seq))| Arrived {
+                name: format!("f{}", name.min(i)),
                 sha256: format!(
                     "sha{content}{}",
                     if content < 6 {
@@ -28,7 +33,6 @@ fn files() -> impl Strategy<Value = Vec<Arrived>> {
                         String::new()
                     }
                 ),
-                date: day(d),
                 seq: u64::from(seq),
             })
             .collect()
@@ -50,8 +54,22 @@ fn loads(pick: &Pick, cut: NaiveDate) -> Vec<Loaded> {
             name: p.name.clone(),
             sha256: p.sha256.clone(),
             cut,
+            load: format!("load-{cut}"),
+            seq: p.seq,
         })
         .collect()
+}
+
+/// Each name's file now: the one landed last.
+fn now(f: &[Arrived]) -> Vec<&Arrived> {
+    let mut by: std::collections::BTreeMap<&str, &Arrived> = Default::default();
+    for a in f {
+        let e = by.entry(&a.name).or_insert(a);
+        if a.seq > e.seq {
+            *e = a;
+        }
+    }
+    by.into_values().collect()
 }
 
 proptest! {
@@ -85,90 +103,134 @@ proptest! {
         prop_assert_eq!(dated(Some(&plain), &name, at, tz), want);
     }
 
-    /// Never a file dated after the cut; snapshot and replace read one at
-    /// most, the newest.
+    /// Snapshot and replace read the file landed last, whatever its name
+    /// says; one at most, none only when nothing landed.
     #[test]
-    fn whole_reads_the_newest_at_most(f in files(), s in whole(), cut in 0i64..60) {
-        let pick = files_for_cut(s, &f, &[], day(cut), None).unwrap();
-        prop_assert!(pick.files.len() <= 1);
-        let due: Vec<&Arrived> = f.iter().filter(|a| a.date <= day(cut)).collect();
-        prop_assert_eq!(pick.files.is_empty(), due.is_empty());
+    fn whole_reads_the_file_landed_last(f in files(), s in whole(), cut in 0i64..60) {
+        let pick = files_for_cut(s, &f, &[], day(cut), false).unwrap();
+        prop_assert_eq!(pick.files.len(), usize::from(!f.is_empty()));
         if let Some(p) = pick.files.first() {
-            let a = f.iter().find(|a| a.name == p.name).unwrap();
-            prop_assert!(due.iter().all(|d| d.date <= a.date));
+            prop_assert_eq!(Some(p.seq), f.iter().map(|a| a.seq).max());
         }
     }
 
-    /// Incremental cuts one after another never read a content twice, and
-    /// together read every content arrived by the last one.
+    /// Incremental cuts one after another never load a content twice, and
+    /// together load every file's current content landed by the last one
+    /// (a late file included), whatever their names or dates.
     #[test]
-    fn incremental_cuts_partition_the_files(f in files(), s in incremental(), mut cuts in prop::collection::vec(0i64..60, 1..8)) {
+    fn incremental_cuts_load_every_file_once(f in files(), s in incremental(), mut cuts in prop::collection::vec(0i64..60, 1..8), split in any::<prop::sample::Index>()) {
         cuts.sort();
         cuts.dedup();
+        // Files land in two waves: the second after the first cut.
+        let mut sorted = f.clone();
+        sorted.sort_by_key(|a| a.seq);
+        let first_wave = split.index(sorted.len() + 1);
         let mut loaded = Vec::new();
         let mut read: Vec<String> = Vec::new();
-        for c in &cuts {
-            let pick = files_for_cut(s, &f, &loaded, day(*c), None).unwrap();
+        for (n, c) in cuts.iter().enumerate() {
+            let landed = if n == 0 { &sorted[..first_wave] } else { &sorted[..] };
+            let pick = files_for_cut(s, landed, &loaded, day(*c), false).unwrap();
             for p in &pick.files {
-                prop_assert!(f.iter().any(|a| a.name == p.name && a.date <= day(*c)));
                 read.push(p.sha256.clone());
             }
             loaded.extend(loads(&pick, day(*c)));
         }
         let distinct: BTreeSet<&String> = read.iter().collect();
-        prop_assert_eq!(distinct.len(), read.len(), "a content read twice");
-        let last = day(*cuts.last().unwrap());
-        let arrived: BTreeSet<&String> = f.iter().filter(|a| a.date <= last).map(|a| &a.sha256).collect();
-        prop_assert_eq!(distinct, arrived);
+        prop_assert_eq!(distinct.len(), read.len(), "a content loaded twice");
+        let landed: BTreeSet<&String> = now(&f).iter().map(|a| &a.sha256).collect();
+        if cuts.len() > 1 {
+            prop_assert!(landed.is_subset(&distinct));
+        }
     }
 
     /// Running a cut again (later loads present) picks the same.
     #[test]
     fn a_cut_run_again_picks_the_same(f in files(), s in prop_oneof![incremental(), whole()], a in 0i64..60, b in 0i64..60) {
         let (first, later) = (a.min(b), a.max(b) + 1);
-        let pick = files_for_cut(s, &f, &[], day(first), None).unwrap();
+        let pick = files_for_cut(s, &f, &[], day(first), false).unwrap();
         let mut loaded = loads(&pick, day(first));
-        let next = files_for_cut(s, &f, &loaded, day(later), None).unwrap();
+        let next = files_for_cut(s, &f, &loaded, day(later), false).unwrap();
         loaded.extend(loads(&next, day(later)));
-        prop_assert_eq!(files_for_cut(s, &f, &loaded, day(first), None).unwrap(), pick);
+        prop_assert_eq!(files_for_cut(s, &f, &loaded, day(first), false).unwrap(), pick);
     }
 
-    /// With the same loads, a later cut reads at least what an earlier one
-    /// reads (incremental), or a file no older (snapshot).
+    /// A reload loads every file's current content again, once each.
     #[test]
-    fn later_cuts_read_no_less(f in files(), a in 0i64..60, b in 0i64..60) {
-        let (early, late) = (day(a.min(b)), day(a.max(b)));
-        let names = |p: Pick| p.files.into_iter().map(|x| x.name).collect::<BTreeSet<_>>();
-        let e = names(files_for_cut(LoadStrategy::Incremental, &f, &[], early, None).unwrap());
-        let l = names(files_for_cut(LoadStrategy::Incremental, &f, &[], late, None).unwrap());
-        prop_assert!(e.is_subset(&l));
-        let date = |p: Pick| p.files.first().and_then(|x| f.iter().find(|a| a.name == x.name)).map(|a| a.date);
-        let se = date(files_for_cut(LoadStrategy::Snapshot, &f, &[], early, None).unwrap());
-        let sl = date(files_for_cut(LoadStrategy::Snapshot, &f, &[], late, None).unwrap());
-        prop_assert!(se <= sl);
+    fn a_reload_loads_every_file(f in files(), s in incremental()) {
+        let first = files_for_cut(s, &f, &[], day(1), false).unwrap();
+        let loaded = loads(&first, day(1));
+        let again = files_for_cut(s, &f, &loaded, day(40), true).unwrap();
+        let shas: BTreeSet<&str> = again.files.iter().map(|p| p.sha256.as_str()).collect();
+        prop_assert_eq!(shas.len(), again.files.len());
+        let landed: BTreeSet<&str> = now(&f).iter().map(|a| a.sha256.as_str()).collect();
+        prop_assert_eq!(shas, landed);
     }
 
-    /// A file replaced under its name is read once more, as a correction.
+    /// A cut reads every loaded name once, its content loaded last; a file
+    /// landed again under its name (`replace=true`) retires exactly that
+    /// name's earlier rows once loaded, the others unchanged.
     #[test]
-    fn a_replaced_file_is_read_again(f in files(), s in prop_oneof![incremental(), whole()], pick in any::<prop::sample::Index>()) {
+    fn a_replaced_file_retires_exactly_its_own_rows(f in files(), s in incremental(), pick in any::<prop::sample::Index>()) {
         prop_assume!(!f.is_empty());
-        let i = pick.index(f.len());
-        let cut = day(60);
-        let mut f = f;
-        let only = vec![f[i].clone()];
-        let first = files_for_cut(s, &only, &[], cut, None).unwrap();
-        prop_assert_eq!(first.files.len(), 1);
-        let loaded = loads(&first, day(59));
-        f[i].sha256 = "replaced".into();
-        f[i].seq += 1;
-        let again = files_for_cut(s, &[f[i].clone()], &loaded, cut, None).unwrap();
-        prop_assert_eq!(again.files.len(), 1);
-        prop_assert!(again.files[0].correction);
-        let later = loads(&again, cut);
-        let all: Vec<Loaded> = loaded.into_iter().chain(later).collect();
-        let third = files_for_cut(s, &[f[i].clone()], &all, day(61), None).unwrap();
-        if matches!(s, LoadStrategy::Incremental | LoadStrategy::Upsert) {
-            prop_assert!(third.files.is_empty());
+        let first = files_for_cut(s, &f, &[], day(1), false).unwrap();
+        let loaded = loads(&first, day(1));
+        let before = files_read(day(1), &loaded);
+        let names: BTreeSet<&str> = before.iter().map(|r| r.name.as_str()).collect();
+        prop_assert_eq!(names.len(), before.len());
+        prop_assume!(!before.is_empty());
+        let victim = before[pick.index(before.len())].clone();
+        let mut landed = f.clone();
+        let top = landed.iter().map(|a| a.seq).max().unwrap_or(0);
+        landed.push(Arrived { name: victim.name.clone(), sha256: "replaced".into(), seq: top + 1 });
+        let second = files_for_cut(s, &landed, &loaded, day(2), false).unwrap();
+        prop_assert_eq!(second.files.len(), 1);
+        prop_assert!(second.files[0].correction);
+        let all: Vec<Loaded> = loaded.iter().cloned().chain(loads(&second, day(2))).collect();
+        let after = files_read(day(2), &all);
+        prop_assert_eq!(after.len(), before.len());
+        for r in &after {
+            if r.name == victim.name {
+                prop_assert_eq!(&r.file, &file_value("replaced", &victim.name));
+                prop_assert_eq!(r.cut, day(2));
+            } else {
+                prop_assert!(before.contains(r));
+            }
         }
+        // The earlier cut, read again, still reads what it read.
+        prop_assert_eq!(&files_read(day(1), &all), &before);
+        // Its load is still read (the others' rows), unless it held the
+        // replaced file alone.
+        let used = loads_read(&after);
+        prop_assert_eq!(used.contains(&(day(1), format!("load-{}", day(1)))), before.len() > 1);
+    }
+
+    /// With a key, each key's rows come from the file landed last that
+    /// holds it, all of that file's rows of the key; without, every row.
+    #[test]
+    fn the_file_landed_last_wins_a_key(orders in prop::collection::btree_set(0u64..1000, 1..6), rows in prop::collection::vec((0usize..6, 0u8..5), 0..40)) {
+        let orders: Vec<u64> = orders.into_iter().collect();
+        let reads: Vec<_> = orders.iter().enumerate().map(|(i, o)| quality_files::FileRead {
+            cut: day(0), load: "l".into(), name: format!("n{i}"), file: format!("s/n{i}"), order: *o,
+        }).collect();
+        let rows: Vec<(String, u8)> = rows.into_iter().map(|(f, k)| (format!("s/n{}", f % (orders.len() + 1)), k)).collect();
+        let all = rows_read(&reads, &rows, false);
+        prop_assert!(all.iter().all(|(f, _)| reads.iter().any(|r| &r.file == f)));
+        let keyed = rows_read(&reads, &rows, true);
+        let order = |f: &str| reads.iter().find(|r| r.file == f).map(|r| r.order);
+        for (f, k) in &all {
+            let best = all.iter().filter(|(_, k2)| k2 == k).filter_map(|(f2, _)| order(f2)).max();
+            prop_assert_eq!(keyed.iter().any(|(f2, k2)| f2 == f && k2 == k), order(f) == best);
+        }
+    }
+
+    /// A reload is due on the first cut of a period with earlier loads.
+    #[test]
+    fn a_reload_is_due_once_a_period(a in 0i64..200, b in 0i64..200) {
+        let (early, late) = (day(a.min(b)), day(a.max(b)));
+        let l = vec![Loaded { name: "x".into(), sha256: "s".into(), cut: early, load: "l".into(), seq: 1 }];
+        prop_assert!(!reload_due(early, Some(Reload::Monthly), &[]));
+        prop_assert!(!reload_due(late, None, &l));
+        let other_month = (early.year(), early.month()) != (late.year(), late.month());
+        prop_assert_eq!(reload_due(late, Some(Reload::Monthly), &l), other_month);
     }
 }

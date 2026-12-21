@@ -40,6 +40,9 @@ pub struct CutFile {
     pub name: String,
     /// Its name was read before with other content.
     pub correction: bool,
+    /// Converted by this cut's run; not (yet) when its run failed or
+    /// stopped before it.
+    pub converted: bool,
     pub read: u64,
     pub loaded: u64,
     pub rejected: u64,
@@ -58,7 +61,7 @@ pub struct RejectReason {
 }
 
 /// Reads a conversion's tally.
-fn of_tally(name: String, correction: bool, t: &Value) -> CutFile {
+fn of_tally(name: String, correction: bool, converted: bool, t: &Value) -> CutFile {
     let n = |k: &str| t.get(k).and_then(Value::as_u64).unwrap_or(0);
     let reasons = t
         .get("reasons")
@@ -78,6 +81,7 @@ fn of_tally(name: String, correction: bool, t: &Value) -> CutFile {
     CutFile {
         name,
         correction,
+        converted,
         read: n("read"),
         loaded: n("loaded"),
         rejected: n("rejected"),
@@ -85,6 +89,9 @@ fn of_tally(name: String, correction: bool, t: &Value) -> CutFile {
         reasons,
     }
 }
+
+/// A pick's name, correction, whether converted, and its tally.
+type PickRow = (String, bool, bool, Option<Value>);
 
 /// The files a cut read.
 #[utoipa::path(
@@ -113,8 +120,10 @@ async fn files(
     let Ok(cut) = cut.parse::<chrono::NaiveDate>() else {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "cut");
     };
-    let rows: Result<Vec<(String, bool, Option<Value>)>, sqlx::Error> = sqlx::query_as(
-        "SELECT p.name, p.correction, c.tally FROM quality.file_picks p
+    // The picks are the newest convert run's, done or failed: a failed
+    // cut lists its own run's files.
+    let rows: Result<Vec<PickRow>, sqlx::Error> = sqlx::query_as(
+        "SELECT p.name, p.correction, p.key IS NOT NULL, c.tally FROM quality.file_picks p
            LEFT JOIN quality.file_conversions c ON c.key = p.key
           WHERE p.dataset = $1 AND p.cut = $2 ORDER BY p.name",
     )
@@ -125,7 +134,9 @@ async fn files(
     match rows {
         Ok(rows) => Json(
             rows.into_iter()
-                .map(|(name, correction, t)| of_tally(name, correction, &t.unwrap_or_default()))
+                .map(|(name, correction, converted, t)| {
+                    of_tally(name, correction, converted, &t.unwrap_or_default())
+                })
                 .collect::<Vec<_>>(),
         )
         .into_response(),
@@ -144,10 +155,12 @@ mod tests {
             { "column": null, "reason": "row_field_count", "rows": 1 },
             { "column": "valor", "reason": "value_not_decimal", "rows": 1 },
         ]});
-        let f = of_tally("a.csv".into(), false, &t);
+        let f = of_tally("a.csv".into(), false, true, &t);
         assert_eq!((f.read, f.loaded, f.rejected), (22, 20, 2));
         assert_eq!(f.reasons.len(), 2);
         assert_eq!(f.reasons[1].column.as_deref(), Some("valor"));
-        assert!(of_tally("b".into(), true, &json!(null)).reasons.is_empty());
+        assert!(of_tally("b".into(), true, false, &json!(null))
+            .reasons
+            .is_empty());
     }
 }

@@ -22,7 +22,7 @@ use sqlx::PgPool;
 use crate::catalog::Catalog;
 use crate::files::{conv_key, key_of, part_prefix, rejects_prefix};
 use crate::files_api::LakeFiles;
-use crate::files_convert::{self as fc, Converted, Failed, PartOf, Picked};
+use crate::files_convert::{self as fc, Converted, Failed, PartOf};
 use crate::files_layouts::{self, PartLayout};
 use crate::mapping::Mapping;
 
@@ -104,6 +104,12 @@ impl Converter {
     }
 
     async fn convert(&self, run: &str, dataset: &str, cut: NaiveDate) -> Result<Counts, Failed> {
+        let at = (dataset, cut, run);
+        // An earlier run's picks go first: a run that fails before it picks
+        // shows none, not the earlier run's.
+        fc::record_picks(&self.pool, at, &[])
+            .await
+            .map_err(|e| internal("picks", e))?;
         let mapping = self.mapping(dataset).await?;
         let from = mapping
             .from
@@ -119,13 +125,10 @@ impl Converter {
             .ok_or_else(|| {
                 Failed::new("layout_not_saved", format!("{series}.{part} has no layout"))
             })?;
-        let tz = fc::timezone(&self.pool)
-            .await
-            .map_err(|e| internal("timezone", e))?;
         let landed = fc::landings(&self.pool, source, &layout.folder)
             .await
             .map_err(|e| internal("files", e))?;
-        let arrived = fc::arrived(layout.pattern.as_deref(), &landed, tz);
+        let arrived = fc::arrived(layout.pattern.as_deref(), &landed);
         let loaded = fc::loaded(&self.pool, dataset, cut)
             .await
             .map_err(|e| internal("loads", e))?;
@@ -133,6 +136,9 @@ impl Converter {
         for name in &pick.same_content {
             tracing::info!(run, dataset, %cut, file = name, "a file skipped: its content was read");
         }
+        fc::record_picks(&self.pool, at, &pick.files)
+            .await
+            .map_err(|e| internal("picks", e))?;
         let p = PartOf {
             source,
             series,
@@ -140,24 +146,17 @@ impl Converter {
             fingerprint: &layout.fingerprint,
         };
         let mut counts = Counts::new();
-        let mut picks = Vec::new();
         for f in &pick.files {
             let converted = self.one(run, p, &layout, (&f.name, &f.sha256)).await?;
             for k in ["read", "loaded", "rejected", "blank"] {
                 let n = converted.tally.get(k).and_then(serde_json::Value::as_u64);
                 *counts.entry(k.into()).or_default() += n.unwrap_or(0);
             }
-            picks.push(Picked {
-                name: f.name.clone(),
-                sha256: f.sha256.clone(),
-                correction: f.correction,
-                converted,
-            });
+            fc::record_converted(&self.pool, at, &f.sha256, &converted)
+                .await
+                .map_err(|e| internal("picks", e))?;
         }
-        counts.insert("files".into(), picks.len() as u64);
-        fc::record_picks(&self.pool, (dataset, cut, run), &picks)
-            .await
-            .map_err(|e| internal("picks", e))?;
+        counts.insert("files".into(), pick.files.len() as u64);
         Ok(counts)
     }
 

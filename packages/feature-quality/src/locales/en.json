@@ -124,7 +124,13 @@
     },
     "link": "Link a database",
     "unverified": "Tables its datasets read, not checked until its credentials are written.",
-    "notListed": "not listed"
+    "notListed": "not listed",
+    "filesDeleteBody": "Its landed files, saved layouts, conversions and catalog go; a new source by the same name starts empty.",
+    "filesDeleteLake": "Its objects in the lake (files, converted Parquet, rejects) are removed by the server; if the lake does not answer, it tries again until done.",
+    "filesDeleted": "Source {{name}} deleted, with its {{count}} lake objects.",
+    "filesDeletedPending": "Source {{name}} deleted; its lake objects are still being removed ({{count}} so far) and the server tries again every minute.",
+    "confirmRefused": "Not deleted: the name typed is not the source's.",
+    "stillDeleting": "A files source by that name was deleted and the server is still removing its lake objects; try again in a few minutes."
   },
   "cron": {
     "daily": "Every day at {{time}}",
@@ -1709,6 +1715,17 @@
       "row_field_count": "the row has another number of fields than the file's header",
       "row_bad_encoding": "the row has characters that are not text in the file's encoding",
       "formula_without_value": "the cell is a formula with no saved value; open the workbook, recalculate and save it"
-    }
+    },
+    "byPerson": "by {{who}}",
+    "byServiceAccount": "by a service account of {{who}}",
+    "byUnknown": "by an account that is gone",
+    "cutFileNotConverted": "{{name}}: not converted",
+    "why": {
+      "source_column_gone": "the file {{file}} no longer has the column {{columns}} the mapping reads; deliver the file with that column (tick «Replace» when landing it) or save its layout again and take its field out of the mapping",
+      "layout_mismatch": "the file {{file}} is not written as its saved layout says (separator, quote, encoding or header row changed); fix the file or save its layout again",
+      "file_width_changed": "the file {{file}} has no header and another number of fields per row than its layout; fix the file or save its layout again",
+      "file_columns_reordered": "the file {{file}} has the columns {{columns}} in another order; write them in the layout's order or save its layout again"
+    },
+    "unknownAccount": "an account that is gone"
   }
 }

@@ -41,6 +41,7 @@ pub mod files_cut_api;
 pub mod files_layouts;
 pub mod files_layouts_api;
 pub mod files_metrics;
+pub mod files_source_delete;
 pub mod firing;
 pub mod form_documents;
 pub mod gold_install;

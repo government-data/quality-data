@@ -1,7 +1,15 @@
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { Modal } from "@knime-orchestador/feature-kit/ui";
 import { formatDateTime } from "@knime-orchestador/i18n";
-import { filesApi, refusalOf, sizeOf, validName, type Detected, type LandedFile } from "./filesApi";
+import {
+  byWhom,
+  filesApi,
+  refusalOf,
+  sizeOf,
+  validName,
+  type Detected,
+  type LandedFile,
+} from "./filesApi";
 import { listingsChanged } from "./explorerCache";
 import { LayoutEditor } from "./LayoutEditor";
 import { t } from "./i18n";
@@ -109,7 +117,12 @@ const Landed: Component<{
             <td class="fk-num">{sizeOf(f.size)}</td>
             <td>
               {formatDateTime(f.landed_at)}{" "}
-              <small class="qd-hint">{f.service_account ?? f.landed_by}</small>
+              <small class="qd-hint">
+                {(() => {
+                  const b = byWhom(f.landed_by_email, f.service_account);
+                  return t(`quality:files.${b.key}`, { who: b.who });
+                })()}
+              </small>
             </td>
             <td>
               <Show when={props.manages && f.state === "current"}>
@@ -195,7 +208,7 @@ export const FilesHost: Component = () => (
                       folder: l.folder,
                       pattern: l.pattern || "*",
                       n: l.columns.length,
-                      by: l.saved_by,
+                      by: l.saved_by_email ?? t("quality:files.unknownAccount"),
                     })}
                   </small>
                 </li>

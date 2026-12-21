@@ -56,6 +56,22 @@ pub trait LakeFiles: Send + Sync {
     /// Copies `key` to the file at `path`; `false` if there is no such
     /// object.
     async fn get_file(&self, key: &str, path: &FsPath) -> Result<bool, String>;
+    /// The keys under `prefix`, a page at a time from `after` (a listing's
+    /// continuation), with where the next page starts. A deleted files
+    /// source's objects are found so.
+    async fn list_under(
+        &self,
+        prefix: &str,
+        after: Option<&str>,
+    ) -> Result<(Vec<String>, Option<String>), String> {
+        let _ = (prefix, after);
+        Err("the lake: listing not available".into())
+    }
+    /// Removes `key` (none there: done).
+    async fn delete(&self, key: &str) -> Result<(), String> {
+        let _ = key;
+        Err("the lake: removal not available".into())
+    }
 }
 
 /// Where uploads are written while their SHA-256 is computed, before the
@@ -73,15 +89,35 @@ struct FilesApi {
     lake: Option<Arc<dyn LakeFiles>>,
     /// The largest file taken: [`MAX_FILE`] but in tests.
     max: u64,
+    /// Who landed a file, named by e-mail.
+    names: Option<Arc<dyn files::AccountNames>>,
 }
 
 /// The routes; without the lake's objects a landing is `503`.
 pub fn routes(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>) -> Router {
-    routes_capped(pool, lake, MAX_FILE)
+    routes_named(pool, lake, None)
+}
+
+/// [`routes`], whoever landed a file or saved a layout named by e-mail.
+pub fn routes_named(
+    pool: PgPool,
+    lake: Option<Arc<dyn LakeFiles>>,
+    names: Option<Arc<dyn files::AccountNames>>,
+) -> Router {
+    routes_with(pool, lake, MAX_FILE, names)
 }
 
 /// The routes, taking files of at most `max` bytes (tests).
 pub fn routes_capped(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>, max: u64) -> Router {
+    routes_with(pool, lake, max, None)
+}
+
+fn routes_with(
+    pool: PgPool,
+    lake: Option<Arc<dyn LakeFiles>>,
+    max: u64,
+    names: Option<Arc<dyn files::AccountNames>>,
+) -> Router {
     Router::new()
         .route("/quality/sources/{source}/files/{folder}/{name}", put(land))
         .route("/quality/sources/{source}/files", get(list))
@@ -90,8 +126,13 @@ pub fn routes_capped(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>, max: u64) -
             pool: pool.clone(),
             lake: lake.clone(),
             max,
+            names: names.clone(),
         })
-        .merge(crate::files_layouts_api::routes(pool.clone(), lake))
+        .merge(crate::files_layouts_api::routes_named(
+            pool.clone(),
+            lake,
+            names,
+        ))
         .merge(crate::files_cut_api::routes(pool))
 }
 
@@ -358,7 +399,13 @@ async fn list(
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
     match files::list(&api.pool, &source).await {
-        Ok(f) => Json(f).into_response(),
+        Ok(mut f) => {
+            let emails = files::emails(api.names.as_deref()).await;
+            for one in &mut f {
+                one.landed_by_email = emails.get(&one.landed_by).cloned();
+            }
+            Json(f).into_response()
+        }
         Err(e) => unavailable("list", &e),
     }
 }

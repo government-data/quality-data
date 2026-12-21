@@ -11,8 +11,9 @@
 //!   raw bytes and read under the layout, each loaded ([`Row`]) or rejected
 //!   ([`Reject`], [`RejectReason`]) with its [`Provenance`]; [`line_at`]
 //!   finds one again by its offset.
-//! - [`file_date`], [`dated`] and [`files_for_cut`]: which files a cut
-//!   reads.
+//! - [`files_for_cut`] and [`files_read`]: which files a cut loads and
+//!   which loaded rows it reads, by landed order and content only;
+//!   [`file_date`] and [`dated`] say a file's date, for display.
 //!
 //! Phase 2 (fixed width, Excel) extends [`Format`]; see its notes.
 
@@ -38,8 +39,8 @@ pub use layout::{Column, Format, Item, Layout, Origin};
 pub use matching::{check, Mismatch, Plan};
 pub use records::{line_at, RawRecord, ReadError, Records, MAX_RECORD};
 pub use select::{
-    dated, file_date, files_for_cut, Arrived, CdcNotSupported, LoadStrategy, Loaded, NamePattern,
-    Pick, Picked,
+    dated, file_date, file_value, files_for_cut, files_read, loads_read, reload_due, rows_read,
+    Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded, NamePattern, Pick, Picked, Reload,
 };
 pub use split::{join, records, split};
 pub use types::{date, kind, ColumnType, DateFormat, Value, DECIMAL_PRECISION};

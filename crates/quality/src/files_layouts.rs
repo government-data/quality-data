@@ -178,6 +178,8 @@ pub struct Saved {
     pub columns: Vec<String>,
     pub detected_from: Option<String>,
     pub saved_by: String,
+    /// That account's e-mail, when the platform's accounts say.
+    pub saved_by_email: Option<String>,
     #[schema(value_type = String, format = DateTime)]
     pub saved_at: DateTime<Utc>,
 }
@@ -221,6 +223,7 @@ pub async fn saved(pool: &PgPool, source: &str) -> Result<Vec<Saved>, sqlx::Erro
                     columns,
                     detected_from,
                     saved_by: by,
+                    saved_by_email: None,
                     saved_at: at,
                 }
             },
