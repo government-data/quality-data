@@ -46,6 +46,13 @@ pub const ON_DEMAND: &[&str] = &[
 /// may leave the older value).
 pub const ONE_PER_DATASET: &[&str] = &[crate::map_form::dashboard::JOB_KIND];
 
+/// The on-demand kinds handed over one per source at a time (its
+/// `source` parameter): a source's listing remakes its catalog first, and
+/// two at once (two layouts saved in a row, a source saved twice) dropped
+/// the catalog under the other's statements (`CATALOG_NOT_FOUND`). The
+/// later one waits, then makes the catalog as saved by then.
+pub const ONE_PER_SOURCE: &[&str] = &[crate::source_tables::KIND, crate::source_catalog::KIND];
+
 /// The most jobs handed over in one round.
 const ROUND: i64 = 50;
 
@@ -94,6 +101,7 @@ pub async fn hand_over(
 async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Error> {
     let kinds: Vec<String> = ON_DEMAND.iter().map(|k| (*k).to_owned()).collect();
     let serial: Vec<String> = ONE_PER_DATASET.iter().map(|k| (*k).to_owned()).collect();
+    let per_source: Vec<String> = ONE_PER_SOURCE.iter().map(|k| (*k).to_owned()).collect();
     let jobs: Vec<(Uuid, String, Option<String>, Value)> = sqlx::query_as(
         "SELECT j.id, j.kind, j.dataset, j.parameters FROM quality.jobs j
           WHERE j.kind = ANY($1) AND j.state = 'queued'
@@ -104,19 +112,33 @@ async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Erro
                  WHERE o.kind = j.kind AND o.dataset = j.dataset AND o.id <> j.id
                    AND o.state IN ('queued', 'running')
                    AND o.created_at > now() - interval '1 hour'))
+            AND NOT (j.kind = ANY($4) AND EXISTS (
+                SELECT 1 FROM quality.jobs o JOIN quality.chain_starts c ON c.job = o.id
+                 WHERE o.kind = ANY($4) AND o.id <> j.id
+                   AND o.parameters->>'source' = j.parameters->>'source'
+                   AND o.state IN ('queued', 'running')
+                   AND o.created_at > now() - interval '1 hour'))
           ORDER BY j.created_at LIMIT $2",
     )
     .bind(&kinds)
     .bind(ROUND)
     .bind(&serial)
+    .bind(&per_source)
     .fetch_all(pool)
     .await?;
     let mut started = 0;
     // One per dataset in this round too: the oldest goes first.
     let mut handed: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    let mut sources: std::collections::HashSet<String> = std::collections::HashSet::new();
     for (id, kind, dataset, parameters) in jobs {
         if let (true, Some(d)) = (ONE_PER_DATASET.contains(&kind.as_str()), dataset.as_ref()) {
             if !handed.insert((kind.clone(), d.clone())) {
+                continue;
+            }
+        }
+        let source = parameters.get("source").and_then(Value::as_str);
+        if let (true, Some(s)) = (ONE_PER_SOURCE.contains(&kind.as_str()), source) {
+            if !sources.insert(s.to_owned()) {
                 continue;
             }
         }
@@ -313,7 +335,11 @@ mod tests {
                 "{kind}: on demand, or started otherwise (not both)"
             );
         }
-        for kind in ON_DEMAND.iter().chain(ONE_PER_DATASET) {
+        for kind in ON_DEMAND
+            .iter()
+            .chain(ONE_PER_DATASET)
+            .chain(ONE_PER_SOURCE)
+        {
             assert!(
                 crate::queue_ready::KINDS.contains(kind),
                 "{kind}: the queue allows it"
@@ -323,6 +349,12 @@ mod tests {
             assert!(
                 ON_DEMAND.contains(kind),
                 "{kind}: one per dataset, so on demand"
+            );
+        }
+        for kind in ONE_PER_SOURCE {
+            assert!(
+                ON_DEMAND.contains(kind),
+                "{kind}: one per source, so on demand"
             );
         }
     }
