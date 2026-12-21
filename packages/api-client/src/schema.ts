@@ -268,6 +268,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/datasets/{dataset}/cuts/{cut}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The files a cut read. */
+        get: operations["quality_cut_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/datasets/{dataset}/dashboard": {
         parameters: {
             query?: never;
@@ -1312,6 +1329,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The files landed on a source. */
+        get: operations["quality_list_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/files/{folder}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Lands a file on a files source. */
+        put: operations["quality_land_file"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/layouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The parts' saved layouts. */
+        get: operations["quality_list_layouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/layouts/detect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A landed file's layout, guessed. */
+        post: operations["quality_detect_layout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/layouts/{series}/{part}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves a part's layout, confirmed by whoever saves it. */
+        put: operations["quality_save_layout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1661,6 +1763,21 @@ export interface components {
             more: boolean;
             rows: (string | null)[][];
         };
+        /** @description A file a cut read. */
+        CutFile: {
+            /** Format: int64 */
+            blank: number;
+            /** @description Its name was read before with other content. */
+            correction: boolean;
+            /** Format: int64 */
+            loaded: number;
+            name: string;
+            /** Format: int64 */
+            read: number;
+            reasons: components["schemas"]["RejectReason"][];
+            /** Format: int64 */
+            rejected: number;
+        };
         /** @description A dataset's cut, as the screen shows it. */
         CutOut: {
             /** @description `YYYY-MM-DD`. */
@@ -1885,6 +2002,19 @@ export interface components {
             field: string;
             reads: string[];
         };
+        /** @description A file to guess a layout from. */
+        DetectIn: {
+            folder: string;
+            name: string;
+        };
+        /** @description A guess. */
+        Detected: {
+            /** @description Each column's Trino name, in the layout's order. */
+            columns: string[];
+            /** @description [`quality_files::Layout`], every item detected with its confidence. */
+            layout: Record<string, never>;
+            suggestion: components["schemas"]["Suggestion"];
+        };
         /** @description The directory to choose a campaign's owners from. */
         Directory: {
             groups: components["schemas"]["Group"][];
@@ -2030,6 +2160,10 @@ export interface components {
             /** @description A rules file's name, or `mapping` for the dataset's mapping. */
             file: string;
         };
+        /** @description A refusal: its code. */
+        FilesRefusal: {
+            error: string;
+        };
         /** @description A lint finding: its `QR` code, how serious, where and what it says. */
         FindingOut: {
             code: string;
@@ -2133,6 +2267,32 @@ export interface components {
              * @description The records holding them.
              */
             repeated_records: number;
+        };
+        /** @description One arrival, as the explorer lists it. */
+        LandedFile: {
+            folder: string;
+            /** Format: date-time */
+            landed_at: string;
+            /** @description The account (a service account's owner). */
+            landed_by: string;
+            name: string;
+            /** @description The service account whose token landed it, if one did. */
+            service_account?: string | null;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+            /** @description `current`, or `replaced` by a later arrival of the same name. */
+            state: string;
+        };
+        /** @description A landing's answer. */
+        LandedOut: {
+            folder: string;
+            name: string;
+            /** @description `landed`, `replaced` or `unchanged`. */
+            outcome: string;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
         };
         /**
          * @description Why a change is refused: `forbidden`, `not_found`, `owner` or
@@ -2585,6 +2745,17 @@ export interface components {
         Refusals: {
             errors: components["schemas"]["Refusal"][];
         };
+        /** @description Rejected rows of a column (none: the whole row) for a reason. */
+        RejectReason: {
+            column?: string | null;
+            /**
+             * @description `value_not_integer`, `value_not_decimal`, `value_not_date`,
+             *     `value_too_long`, `row_field_count`, `row_bad_encoding`.
+             */
+            reason: string;
+            /** Format: int64 */
+            rows: number;
+        };
         /** @description A reference of the table's global rules. */
         RelationOut: {
             /** @description The other table and its key. */
@@ -2759,6 +2930,18 @@ export interface components {
             /** @description `main`'s commit the form read. */
             expected: string;
         };
+        /** @description A layout to save. */
+        SaveIn: {
+            /** @description The file it was guessed from. */
+            detected_from?: string | null;
+            folder: string;
+            layout: Record<string, never>;
+            /**
+             * @description The series' name pattern (`ventas_{yyyy-mm-dd}.csv`); none: every
+             *     file of the folder.
+             */
+            pattern?: string | null;
+        };
         /** @description What a save did. */
         SaveOut: {
             /** @description `main`'s commit after it, when it wrote there. */
@@ -2769,6 +2952,26 @@ export interface components {
             draft?: string | null;
             mapping_changed: boolean;
             rules_changed: string[];
+        };
+        /** @description A saved layout, as the explorer shows it. */
+        Saved: {
+            /** @description Each column's Trino name, in the layout's order. */
+            columns: string[];
+            detected_from?: string | null;
+            fingerprint: string;
+            folder: string;
+            /**
+             * @description [`quality_files::Layout`] as JSON: each item's value and whether it
+             *     was detected (with its confidence) or confirmed (by whom, when).
+             */
+            layout: Record<string, never>;
+            part: string;
+            /** @description The series' name pattern; empty: every file of the folder. */
+            pattern?: string | null;
+            /** Format: date-time */
+            saved_at: string;
+            saved_by: string;
+            series: string;
         };
         /** @description The draft saved on. */
         SavedOut: {
@@ -3005,6 +3208,15 @@ export interface components {
             secrets: string[];
             /** @description When the current secrets were written (RFC 3339). */
             secrets_set_at: string;
+        };
+        /**
+         * @description What a landed file's name suggests: its series (and part, the same for
+         *     a text file), and a name pattern with the date it carries, if any.
+         */
+        Suggestion: {
+            part: string;
+            pattern: string;
+            series: string;
         };
         /** @description What the defaults would add to a field, offered unchecked. */
         SuggestionsOut: {
@@ -4019,6 +4231,45 @@ export interface operations {
                 content?: never;
             };
             /** @description `cut_invalid`: not a `YYYY-MM-DD` date */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_cut_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The dataset */
+                dataset: string;
+                /** @description The cut's date, YYYY-MM-DD */
+                cut: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its files, by name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CutFile"][];
+                };
+            };
+            /** @description May not see the dataset's pipeline */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `cut`: not a date */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7504,6 +7755,250 @@ export interface operations {
                 content?: never;
             };
             /** @description Its driver is read by no engine here (`engine`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_list_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The files landed, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LandedFile"][];
+                };
+            };
+            /** @description May not view the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_land_file: {
+        parameters: {
+            query?: {
+                /** @description Replace other content under the name */
+                replace?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+                /** @description Its landing folder */
+                folder: string;
+                /** @description The file's name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description The same content was there */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LandedOut"];
+                };
+            };
+            /** @description Landed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LandedOut"];
+                };
+            };
+            /** @description May not land files on the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such files source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description file_exists: other content under the name */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesRefusal"];
+                };
+            };
+            /** @description file_too_large: over 2 GiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesRefusal"];
+                };
+            };
+            /** @description file_name: not a name a file may have */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesRefusal"];
+                };
+            };
+        };
+    };
+    quality_list_layouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved layouts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"][];
+                };
+            };
+            /** @description May not view the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_detect_layout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DetectIn"];
+            };
+        };
+        responses: {
+            /** @description The guess */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detected"];
+                };
+            };
+            /** @description May not manage the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such files source or file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `file_unreadable`: not delimited text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_save_layout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+                /** @description The series (Trino's schema) */
+                series: string;
+                /** @description The part (Trino's table) */
+                part: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveIn"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description May not manage the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such files source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `layout`, `layout_columns`, `layout_column_names`, `pattern`, `name` */
             422: {
                 headers: {
                     [name: string]: unknown;

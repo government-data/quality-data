@@ -183,7 +183,8 @@
       "extract": "Falló al extraer",
       "evaluate": "Falló al evaluar",
       "derive": "Falló al derivar",
-      "fingerprint": "Falló al leer la fuente antes de extraer"
+      "fingerprint": "Falló al leer la fuente antes de extraer",
+      "convert": "Falló al convertir los archivos"
     },
     "engineSaid": "El motor dijo: {{message}}",
     "why": {
@@ -213,7 +214,12 @@
       "file_unreadable": "el archivo no se pudo leer en su formato declarado (vacío, no es texto o una comilla nunca se cierra)",
       "file_limits": "el archivo supera los límites de un libro (tamaño, compresión o celdas); divídelo o guárdalo sin el contenido extra",
       "file_too_large": "el archivo pasa de 2 GiB; divídelo",
-      "file_not_arrived": "no ha llegado ningún archivo de la serie para la fecha de este corte; súbelo y vuelve a correr el corte"
+      "file_not_arrived": "no ha llegado ningún archivo de la serie para la fecha de este corte; súbelo y vuelve a correr el corte",
+      "layout_not_saved": "la parte de archivos que el mapeo lee no tiene formato guardado",
+      "lake_unavailable": "el lago no respondió al leer o escribir los archivos; se puede correr de nuevo",
+      "converter_unavailable": "el convertidor de archivos no pudo trabajar ahora; se puede correr de nuevo",
+      "no_mapping": "el dataset no tiene mapeo en main",
+      "parameters_invalid": "el paso recibió parámetros que no entiende"
     }
   },
   "schedules": {
@@ -1621,6 +1627,80 @@
     "addRuleHint": "Abrir el editor en el archivo del campo con una regla nueva, sin guardar"
   },
   "files": {
+    "menu": "Archivos y formatos",
+    "title": "Archivos de {{source}}",
+    "folder": "Carpeta",
+    "file": "Archivo",
+    "replace": "Reemplazar si ya hay otro contenido con ese nombre",
+    "land": "Subir",
+    "outcome": {
+      "landed": "{{name}} quedó en el lago.",
+      "replaced": "{{name}} reemplazó al anterior; el próximo corte lo lee como corrección.",
+      "unchanged": "{{name}} ya estaba con el mismo contenido: nada cambió."
+    },
+    "refused": {
+      "file_exists": "Ya hay un archivo con ese nombre y otro contenido: marca «Reemplazar» para subirlo encima.",
+      "file_too_large": "El archivo pasa de 2 GiB.",
+      "file_name": "El nombre del archivo no se admite (solo letras, números, punto, guion y guion bajo).",
+      "name": "El nombre no se admite: minúsculas, números y guion bajo, empezando por una letra.",
+      "pattern": "El patrón de nombres no se entiende.",
+      "layout": "El formato no es válido.",
+      "forbidden": "No tienes permiso para esto en esta fuente.",
+      "not_found": "La fuente no existe o no es de archivos.",
+      "file_not_found": "El archivo ya no está.",
+      "lake_not_configured": "El lago de la plataforma aún no está listo.",
+      "unavailable": "No se pudo ahora; inténtalo de nuevo.",
+      "file_unreadable": "El archivo no se pudo leer como texto delimitado.",
+      "file_limits": "El archivo pasa los límites de lectura (columnas o largo de línea)."
+    },
+    "name": "Nombre",
+    "size": "Tamaño",
+    "landedAt": "Llegó",
+    "none": "Aún no hay archivos.",
+    "replaced": "reemplazado",
+    "detect": "Detectar formato",
+    "layouts": "Formatos guardados",
+    "noLayouts": "Aún no hay formatos guardados.",
+    "layoutOf": "carpeta {{folder}}, archivos {{pattern}}, {{n}} columnas, guardado por {{by}}",
+    "detected": "detectado ({{n}} %)",
+    "confirmed": "confirmado",
+    "type": "Tipo",
+    "point": "Separador decimal",
+    "comma": "coma",
+    "dot": "punto",
+    "dateFormat": "Formato de fecha",
+    "kinds": {
+      "integer": "entero",
+      "decimal": "decimal",
+      "date": "fecha",
+      "text": "texto"
+    },
+    "dates": {
+      "dmy": "día/mes/año",
+      "iso": "año-mes-día",
+      "compact": "aaaammdd"
+    },
+    "layoutHint": "Formato detectado en {{file}}: revisa cada dato; al guardar queda confirmado y su tabla aparece en el explorador para mapearla.",
+    "series": "Serie (esquema)",
+    "part": "Parte (tabla)",
+    "pattern": "Patrón de nombres",
+    "encoding": "Codificación",
+    "encodings": {
+      "utf8": "UTF-8",
+      "utf8_bom": "UTF-8 con BOM",
+      "utf16_le": "UTF-16 LE",
+      "utf16_be": "UTF-16 BE",
+      "windows1252": "Windows-1252"
+    },
+    "separator": "Separador",
+    "header": "Primera fila es encabezado",
+    "column": "Columna",
+    "trinoName": "Nombre en Trino",
+    "badName": "La serie y la parte: minúsculas, números y guion bajo, empezando por una letra.",
+    "saveLayout": "Guardar formato",
+    "cutFile": "{{name}}: {{loaded}} filas cargadas, {{rejected}} rechazadas",
+    "correction": "corrección",
+    "wholeRow": "fila completa",
     "rejects": {
       "value_not_integer": "el valor no es un número entero",
       "value_not_decimal": "el valor no es un número decimal como lo escribe el formato (separador decimal, de miles, dígitos tras el separador)",

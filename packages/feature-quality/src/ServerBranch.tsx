@@ -32,6 +32,12 @@ function listsAgain(source: () => string, database: () => string | undefined = (
   return [refused, again] as const;
 }
 
+/** A source's own menu items (its files too, for whoever lands them). */
+const ownMenu = (
+  p: { source: SourceView; manages: boolean; lands?: boolean; onChanged: () => void },
+  again: () => Promise<void>,
+) => sourceMenu(p.source, p.manages, () => void again(), p.onChanged, p.lands);
+
 /**
  * A server of the lake (decision 0043): its listing, asked for when opened
  * and again while it is on its way; its database, schemas and tables, each
@@ -43,6 +49,8 @@ export const ServerBranch: Component<{
   datasets: DatasetOut[];
   query: string;
   manages: boolean;
+  /** May land files (`quality:LandFiles`): a files source's menu offers its files. */
+  lands?: boolean;
   pipelines: boolean;
   /** May map a table (`quality:ManageDatasets`): its databases and schemas offer _Map tables_. */
   maps: boolean;
@@ -73,7 +81,7 @@ export const ServerBranch: Component<{
         openMenu(e, [
           // A source with no database level: its tables are mapped from here.
           ...(database ? [] : mapsIn()),
-          ...sourceMenu(props.source, props.manages, () => void again(), props.onChanged),
+          ...ownMenu(props, again),
         ])
       }
       menuButton

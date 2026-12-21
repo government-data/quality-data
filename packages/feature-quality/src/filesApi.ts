@@ -1,0 +1,171 @@
+/**
+ * A files source (decision 0114): its landed files, its parts' layouts
+ * (guessed from a file, confirmed and saved by a person) and the files a
+ * cut read. The layout is edited here as the API carries it; the helpers
+ * are pure.
+ */
+
+import type { components } from "@knime-orchestador/api-client";
+import { api, csrf, done, QualityError } from "./apiCore";
+
+export type LandedFile = components["schemas"]["LandedFile"];
+export type SavedLayout = components["schemas"]["Saved"];
+export type CutFile = components["schemas"]["CutFile"];
+export type Suggestion = components["schemas"]["Suggestion"];
+
+/** An item of a layout: its value, detected (with a confidence) or confirmed. */
+export interface Item<T> {
+  value: T;
+  origin: "detected" | "confirmed";
+  confidence?: number;
+  by?: string;
+  at?: string;
+}
+
+export type ColumnType =
+  | { kind: "integer" }
+  | { kind: "decimal"; point: string; grouping: string | null; scale: number }
+  | { kind: "date"; format: "dmy" | "iso" | "compact" }
+  | { kind: "text"; max_chars: number | null };
+
+export type TypeKind = ColumnType["kind"];
+
+export interface Layout {
+  format: { format: "delimited"; separator: Item<string | null>; quote: Item<string | null> };
+  encoding: Item<string>;
+  header: Item<boolean>;
+  columns: { name: string; type: Item<ColumnType> }[];
+}
+
+/** A guess: the series its name suggests, the layout, each column's Trino name. */
+export interface Detected {
+  suggestion: Suggestion;
+  layout: Layout;
+  columns: string[];
+}
+
+export const ENCODINGS = ["utf8", "utf8_bom", "utf16_le", "utf16_be", "windows1252"] as const;
+export const TYPE_KINDS: TypeKind[] = ["integer", "decimal", "date", "text"];
+export const DATE_FORMATS = ["dmy", "iso", "compact"] as const;
+
+/** An item a person set: no longer a guess (the server writes who and when on save). */
+function set<T>(value: T): Item<T> {
+  return { value, origin: "confirmed", by: "", at: "" };
+}
+
+/** A column's type of `kind`, keeping what the old type said when it can. */
+export function typeOf(kind: TypeKind, old: ColumnType): ColumnType {
+  if (kind === old.kind) return old;
+  switch (kind) {
+    case "integer":
+      return { kind };
+    case "decimal":
+      return { kind, point: ",", grouping: null, scale: 2 };
+    case "date":
+      return { kind, format: "dmy" };
+    case "text":
+      return { kind, max_chars: null };
+  }
+}
+
+/** The layout with column `i`'s type changed. */
+export function withType(layout: Layout, i: number, ty: ColumnType): Layout {
+  return {
+    ...layout,
+    columns: layout.columns.map((c, j) => (j === i ? { ...c, type: set(ty) } : c)),
+  };
+}
+
+/** The layout with its separator, encoding or header changed. */
+export function withSeparator(layout: Layout, separator: string): Layout {
+  const value = separator === "\\t" ? "\t" : separator.slice(0, 1) || null;
+  return { ...layout, format: { ...layout.format, separator: set(value) } };
+}
+
+export function withEncoding(layout: Layout, encoding: string): Layout {
+  return { ...layout, encoding: set(encoding) };
+}
+
+export function withHeader(layout: Layout, header: boolean): Layout {
+  return { ...layout, header: set(header) };
+}
+
+/** How an item came: `detected` with its confidence, or `confirmed`. */
+export function originOf(item: Item<unknown>): { origin: Item<unknown>["origin"]; n?: number } {
+  return item.origin === "detected"
+    ? { origin: "detected", n: item.confidence ?? 0 }
+    : { origin: "confirmed" };
+}
+
+/** The separator as a person reads it (a tab as `\t`). */
+export function shownSeparator(s: string | null): string {
+  return s === "\t" ? "\\t" : (s ?? "");
+}
+
+/** Whether `name` may be a folder, series or part (Trino's schemas and tables). */
+export function validName(name: string): boolean {
+  return /^[a-z][a-z0-9_]{0,62}$/.test(name);
+}
+
+/** A file's size, in KiB or MiB. */
+export function sizeOf(bytes: number): string {
+  return bytes >= 1 << 20
+    ? `${(bytes / (1 << 20)).toFixed(1)} MiB`
+    : `${Math.max(1, Math.round(bytes / 1024))} KiB`;
+}
+
+const enc = encodeURIComponent;
+
+export const filesApi = {
+  list: (source: string) =>
+    done(api.GET("/quality/sources/{source}/files", { params: { path: { source } } })),
+  layouts: (source: string) =>
+    done(api.GET("/quality/sources/{source}/layouts", { params: { path: { source } } })),
+  detect: async (source: string, folder: string, name: string) =>
+    (await done(
+      api.POST("/quality/sources/{source}/layouts/detect", {
+        params: { path: { source } },
+        body: { folder, name },
+        headers: csrf(),
+      }),
+    )) as unknown as Detected,
+  save: (
+    source: string,
+    series: string,
+    part: string,
+    body: { folder: string; pattern: string; layout: Layout; detected_from?: string },
+  ) =>
+    done(
+      api.PUT("/quality/sources/{source}/layouts/{series}/{part}", {
+        params: { path: { source, series, part } },
+        body: { ...body, layout: body.layout as unknown as Record<string, never> },
+        headers: csrf(),
+      }),
+    ),
+  cutFiles: (dataset: string, cut: string) =>
+    done(
+      api.GET("/quality/datasets/{dataset}/cuts/{cut}/files", {
+        params: { path: { dataset, cut } },
+      }),
+    ),
+  /** Lands `file` in `folder`; `replace`: over other content under its name. */
+  land: async (source: string, folder: string, file: File, replace: boolean) => {
+    const res = await fetch(
+      `/quality/api/quality/sources/${enc(source)}/files/${enc(folder)}/${enc(file.name)}?replace=${replace}`,
+      {
+        method: "PUT",
+        credentials: "include",
+        headers: { ...csrf(), "content-type": "application/octet-stream" },
+        body: file,
+      },
+    );
+    const body: unknown = await res.json().catch(() => undefined);
+    if (!res.ok) throw new QualityError(res.status, body);
+    return body as components["schemas"]["LandedOut"];
+  },
+};
+
+/** A refusal's code, if the API sent one. */
+export function refusalOf(e: unknown): string | undefined {
+  return e instanceof QualityError ? (e.body as { error?: string } | undefined)?.error : undefined;
+}

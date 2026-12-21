@@ -2827,3 +2827,17 @@ a.qd-rule-add:hover span {
 .qd-kept-notice p {
   margin: 0.25rem 0 0.5rem;
 }
+
+/* A files source's files and layouts (decision 0114). */
+.qd-files-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+.qd-files-layout {
+  border-top: 1px solid var(--fk-border, currentColor);
+  margin-top: 1rem;
+  padding-top: 0.5rem;
+}

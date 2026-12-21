@@ -1,6 +1,7 @@
 import { createResource, createSignal, lazy, Show, type Component } from "solid-js";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { sourcesApi, type DeclaredSource, type SourceView } from "./api";
+import { openFiles } from "./FilesDialog";
 import { t } from "./i18n";
 import { warn } from "./Notify";
 import { SourceForm } from "./SourceForm";
@@ -97,10 +98,17 @@ export function sourceMenu(
   manages: boolean,
   listAgain: () => void,
   onChanged: () => void,
+  lands = false,
 ): MenuItem[] {
   const seed = { label: t("quality:seed.menu"), run: () => setSeeding(source.name) };
-  if (!manages) return [seed];
+  // A files source (decision 0114): its files landed, its layouts saved.
+  const files =
+    source.driver === "files" && (lands || manages)
+      ? [{ label: t("quality:files.menu"), run: () => openFiles(source.name, lands, manages) }]
+      : [];
+  if (!manages) return [...files, seed];
   return [
+    ...files,
     { label: t("quality:explorer.listAgain"), run: listAgain },
     { label: t("quality:common.edit"), run: () => setEditing({ source, onChanged }) },
     { label: t("quality:common.delete"), run: () => setDeleting({ source, onChanged }) },

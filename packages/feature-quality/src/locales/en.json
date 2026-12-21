@@ -183,7 +183,8 @@
       "extract": "Failed extracting",
       "evaluate": "Failed evaluating",
       "derive": "Failed deriving",
-      "fingerprint": "Failed reading the source before extracting"
+      "fingerprint": "Failed reading the source before extracting",
+      "convert": "Failed converting the files"
     },
     "engineSaid": "The engine said: {{message}}",
     "why": {
@@ -213,7 +214,12 @@
       "file_unreadable": "the file could not be read as its declared format (empty, not text, or a quote never closed)",
       "file_limits": "the file exceeds the workbook limits (size, compression or cells); split it or save it without the extra content",
       "file_too_large": "the file is over 2 GiB; split it",
-      "file_not_arrived": "no file of the series has arrived for this cut's date; upload it, then run the cut again"
+      "file_not_arrived": "no file of the series has arrived for this cut's date; upload it, then run the cut again",
+      "layout_not_saved": "the files part the mapping reads has no saved layout",
+      "lake_unavailable": "the lake did not answer while reading or writing the files; it can run again",
+      "converter_unavailable": "the files converter could not work now; it can run again",
+      "no_mapping": "the dataset has no mapping on main",
+      "parameters_invalid": "the step got parameters it does not understand"
     }
   },
   "schedules": {
@@ -1621,6 +1627,80 @@
     "addRuleHint": "Open the editor on the field's file with a new rule, unsaved"
   },
   "files": {
+    "menu": "Files and layouts",
+    "title": "Files of {{source}}",
+    "folder": "Folder",
+    "file": "File",
+    "replace": "Replace if other content has that name",
+    "land": "Upload",
+    "outcome": {
+      "landed": "{{name}} is in the lake.",
+      "replaced": "{{name}} replaced the earlier one; the next cut reads it as a correction.",
+      "unchanged": "{{name}} was already there with the same content: nothing changed."
+    },
+    "refused": {
+      "file_exists": "A file with that name and other content is there: tick “Replace” to upload over it.",
+      "file_too_large": "The file is over 2 GiB.",
+      "file_name": "That file name is not accepted (letters, digits, dot, dash and underscore only).",
+      "name": "That name is not accepted: lowercase letters, digits and underscore, starting with a letter.",
+      "pattern": "The name pattern cannot be read.",
+      "layout": "The layout is not valid.",
+      "forbidden": "You may not do this on this source.",
+      "not_found": "The source does not exist or is not a files source.",
+      "file_not_found": "The file is gone.",
+      "lake_not_configured": "The platform's lake is not ready yet.",
+      "unavailable": "Not possible now; try again.",
+      "file_unreadable": "The file could not be read as delimited text.",
+      "file_limits": "The file is past the reading limits (columns or line length)."
+    },
+    "name": "Name",
+    "size": "Size",
+    "landedAt": "Landed",
+    "none": "No files yet.",
+    "replaced": "replaced",
+    "detect": "Detect layout",
+    "layouts": "Saved layouts",
+    "noLayouts": "No saved layouts yet.",
+    "layoutOf": "folder {{folder}}, files {{pattern}}, {{n}} columns, saved by {{by}}",
+    "detected": "detected ({{n}} %)",
+    "confirmed": "confirmed",
+    "type": "Type",
+    "point": "Decimal mark",
+    "comma": "comma",
+    "dot": "dot",
+    "dateFormat": "Date format",
+    "kinds": {
+      "integer": "integer",
+      "decimal": "decimal",
+      "date": "date",
+      "text": "text"
+    },
+    "dates": {
+      "dmy": "day/month/year",
+      "iso": "year-month-day",
+      "compact": "yyyymmdd"
+    },
+    "layoutHint": "Layout detected in {{file}}: check each item; saving confirms it and lists its table in the explorer, to map it.",
+    "series": "Series (schema)",
+    "part": "Part (table)",
+    "pattern": "Name pattern",
+    "encoding": "Encoding",
+    "encodings": {
+      "utf8": "UTF-8",
+      "utf8_bom": "UTF-8 with BOM",
+      "utf16_le": "UTF-16 LE",
+      "utf16_be": "UTF-16 BE",
+      "windows1252": "Windows-1252"
+    },
+    "separator": "Separator",
+    "header": "First row is a header",
+    "column": "Column",
+    "trinoName": "Name in Trino",
+    "badName": "Series and part: lowercase letters, digits and underscore, starting with a letter.",
+    "saveLayout": "Save layout",
+    "cutFile": "{{name}}: {{loaded}} rows loaded, {{rejected}} rejected",
+    "correction": "correction",
+    "wholeRow": "whole row",
     "rejects": {
       "value_not_integer": "the value is not an integer",
       "value_not_decimal": "the value is not a decimal number as the layout writes it (decimal mark, thousands mark, digits after the mark)",

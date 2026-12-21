@@ -897,6 +897,56 @@
         }
       }
     },
+    "/quality/datasets/{dataset}/cuts/{cut}/files": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The files a cut read.",
+        "operationId": "quality_cut_files",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "description": "The dataset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cut",
+            "in": "path",
+            "description": "The cut's date, YYYY-MM-DD",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its files, by name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CutFile"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not see the dataset's pipeline"
+          },
+          "422": {
+            "description": "`cut`: not a date"
+          }
+        }
+      }
+    },
     "/quality/datasets/{dataset}/dashboard": {
       "put": {
         "tags": [
@@ -4295,6 +4345,322 @@
           }
         }
       }
+    },
+    "/quality/sources/{source}/files": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The files landed on a source.",
+        "operationId": "quality_list_files",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files landed, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LandedFile"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not view the source"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/files/{folder}/{name}": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Lands a file on a files source.",
+        "operationId": "quality_land_file",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "folder",
+            "in": "path",
+            "description": "Its landing folder",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The file's name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "replace",
+            "in": "query",
+            "description": "Replace other content under the name",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The same content was there",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandedOut"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Landed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LandedOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not land files on the source"
+          },
+          "404": {
+            "description": "No such files source"
+          },
+          "409": {
+            "description": "file_exists: other content under the name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesRefusal"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "file_too_large: over 2 GiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesRefusal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "file_name: not a name a file may have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesRefusal"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/layouts": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The parts' saved layouts.",
+        "operationId": "quality_list_layouts",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved layouts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Saved"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not view the source"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/layouts/detect": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "A landed file's layout, guessed.",
+        "operationId": "quality_detect_layout",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DetectIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The guess",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Detected"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not manage the source"
+          },
+          "404": {
+            "description": "No such files source or file"
+          },
+          "422": {
+            "description": "`file_unreadable`: not delimited text"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/layouts/{series}/{part}": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Saves a part's layout, confirmed by whoever saves it.",
+        "operationId": "quality_save_layout",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "description": "The series (Trino's schema)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "description": "The part (Trino's table)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Saved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not manage the source"
+          },
+          "404": {
+            "description": "No such files source"
+          },
+          "422": {
+            "description": "`layout`, `layout_columns`, `layout_column_names`, `pattern`, `name`"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5374,6 +5740,54 @@
           }
         }
       },
+      "CutFile": {
+        "type": "object",
+        "description": "A file a cut read.",
+        "required": [
+          "name",
+          "correction",
+          "read",
+          "loaded",
+          "rejected",
+          "blank",
+          "reasons"
+        ],
+        "properties": {
+          "blank": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "correction": {
+            "type": "boolean",
+            "description": "Its name was read before with other content."
+          },
+          "loaded": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "read": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RejectReason"
+            }
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "CutOut": {
         "type": "object",
         "description": "A dataset's cut, as the screen shows it.",
@@ -5940,6 +6354,48 @@
           }
         }
       },
+      "DetectIn": {
+        "type": "object",
+        "description": "A file to guess a layout from.",
+        "required": [
+          "folder",
+          "name"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Detected": {
+        "type": "object",
+        "description": "A guess.",
+        "required": [
+          "suggestion",
+          "layout",
+          "columns"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each column's Trino name, in the layout's order."
+          },
+          "layout": {
+            "type": "object",
+            "description": "[`quality_files::Layout`], every item detected with its confidence."
+          },
+          "suggestion": {
+            "$ref": "#/components/schemas/Suggestion"
+          }
+        }
+      },
       "Directory": {
         "type": "object",
         "description": "The directory to choose a campaign's owners from.",
@@ -6423,6 +6879,18 @@
           }
         }
       },
+      "FilesRefusal": {
+        "type": "object",
+        "description": "A refusal: its code.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
       "FindingOut": {
         "type": "object",
         "description": "A lint finding: its `QR` code, how serious, where and what it says.",
@@ -6732,6 +7200,84 @@
             "type": "integer",
             "format": "int64",
             "description": "The records holding them."
+          }
+        }
+      },
+      "LandedFile": {
+        "type": "object",
+        "description": "One arrival, as the explorer lists it.",
+        "required": [
+          "folder",
+          "name",
+          "sha256",
+          "size",
+          "state",
+          "landed_at",
+          "landed_by"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "landed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "landed_by": {
+            "type": "string",
+            "description": "The account (a service account's owner)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "service_account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The service account whose token landed it, if one did."
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "description": "`current`, or `replaced` by a later arrival of the same name."
+          }
+        }
+      },
+      "LandedOut": {
+        "type": "object",
+        "description": "A landing's answer.",
+        "required": [
+          "folder",
+          "name",
+          "sha256",
+          "size",
+          "outcome"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`landed`, `replaced` or `unchanged`."
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
           }
         }
       },
@@ -8003,6 +8549,31 @@
           }
         }
       },
+      "RejectReason": {
+        "type": "object",
+        "description": "Rejected rows of a column (none: the whole row) for a reason.",
+        "required": [
+          "reason",
+          "rows"
+        ],
+        "properties": {
+          "column": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "`value_not_integer`, `value_not_decimal`, `value_not_date`,\n`value_too_long`, `row_field_count`, `row_bad_encoding`."
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "RelationOut": {
         "type": "object",
         "description": "A reference of the table's global rules.",
@@ -8492,6 +9063,37 @@
         },
         "additionalProperties": false
       },
+      "SaveIn": {
+        "type": "object",
+        "description": "A layout to save.",
+        "required": [
+          "folder",
+          "layout"
+        ],
+        "properties": {
+          "detected_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file it was guessed from."
+          },
+          "folder": {
+            "type": "string"
+          },
+          "layout": {
+            "type": "object"
+          },
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The series' name pattern (`ventas_{yyyy-mm-dd}.csv`); none: every\nfile of the folder."
+          }
+        },
+        "additionalProperties": false
+      },
       "SaveOut": {
         "type": "object",
         "description": "What a save did.",
@@ -8529,6 +9131,65 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "Saved": {
+        "type": "object",
+        "description": "A saved layout, as the explorer shows it.",
+        "required": [
+          "series",
+          "part",
+          "folder",
+          "layout",
+          "fingerprint",
+          "columns",
+          "saved_by",
+          "saved_at"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Each column's Trino name, in the layout's order."
+          },
+          "detected_from": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "layout": {
+            "type": "object",
+            "description": "[`quality_files::Layout`] as JSON: each item's value and whether it\nwas detected (with its confidence) or confirmed (by whom, when)."
+          },
+          "part": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The series' name pattern; empty: every file of the folder."
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "saved_by": {
+            "type": "string"
+          },
+          "series": {
+            "type": "string"
           }
         }
       },
@@ -9133,6 +9794,26 @@
           }
         }
       },
+      "Suggestion": {
+        "type": "object",
+        "description": "What a landed file's name suggests: its series (and part, the same for\na text file), and a name pattern with the date it carries, if any.",
+        "required": [
+          "series",
+          "part",
+          "pattern"
+        ],
+        "properties": {
+          "part": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "series": {
+            "type": "string"
+          }
+        }
+      },
       "SuggestionsOut": {
         "type": "object",
         "description": "What the defaults would add to a field, offered unchecked.",
@@ -9561,6 +10242,10 @@
     {
       "name": "map-form",
       "description": "The map form: a table's defaults, proposed and accepted"
+    },
+    {
+      "name": "files",
+      "description": "Files landed on a files source (decision 0114)"
     }
   ]
 }
