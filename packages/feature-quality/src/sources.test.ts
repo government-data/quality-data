@@ -4,9 +4,12 @@ import {
   deletedText,
   deleteRefusal,
   draftFields,
+  driverLabel,
+  fieldLabel,
   filterTables,
   missing,
   refusalText,
+  shownFields,
   sourceBody,
   tableRef,
   validName,
@@ -145,5 +148,34 @@ describe("draftFields", () => {
     });
     expect(kept).toEqual({ host: "db.example", port: "5433" });
     expect(draftFields(undefined, { host: "h" })).toEqual({});
+  });
+});
+
+describe("a files source in the form", () => {
+  const files: Driver = {
+    id: "files",
+    engine: "trino",
+    default_port: null,
+    fields: [
+      { key: "description", kind: "text", required: false },
+      { key: "retention_days", kind: "port", required: false },
+    ],
+  };
+
+  it("names the driver by what it is, the servers by product and engine", () => {
+    expect(driverLabel(files)).toBe("Archivos subidos a la plataforma (CSV, TXT)");
+    expect(driverLabel(postgres)).toBe("PostgreSQL · Lectura con Trino");
+    expect(driverLabel({ ...postgres, id: "duck" })).toBe("duck · Lectura con Trino");
+  });
+
+  it("labels its fields and hides the retention nothing applies yet", () => {
+    expect(fieldLabel("description")).toBe("Descripción");
+    expect(shownFields(files).map((f) => f.key)).toEqual(["description"]);
+    expect(shownFields(postgres)).toEqual(postgres.fields);
+  });
+
+  it("still sends a stored retention back on save", () => {
+    const body = sourceBody(files, { description: "Entregas", retention_days: "90" });
+    expect(body.fields).toEqual({ description: "Entregas", retention_days: "90" });
   });
 });

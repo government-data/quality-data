@@ -73,14 +73,40 @@ export function fieldLabel(key: string): string {
     "options",
     "owner",
     "trust_server_certificate",
+    "description",
+    "retention_days",
   ];
   return known.includes(key) ? t(`quality:sources.field.${key}`) : key;
 }
 
 /** A field's hint in the person's language, if it has one. */
 export function fieldHint(key: string): string | undefined {
-  const known = ["owner", "trust_server_certificate"];
+  const known = ["owner", "trust_server_certificate", "description"];
   return known.includes(key) ? t(`quality:sources.fieldHint.${key}`) : undefined;
+}
+
+/**
+ * Fields the API takes but the form does not show: a files source's
+ * `retention_days` is kept, and nothing applies it yet (decision 0114,
+ * retention is phase 2). A stored value still goes back on save.
+ */
+const HIDDEN = ["retention_days"];
+
+/** The fields of `driver` the form shows. */
+export function shownFields(driver: Driver): Driver["fields"] {
+  return driver.fields.filter((f) => !HIDDEN.includes(f.key));
+}
+
+/**
+ * A driver as the engine select names it: the product and who reads it for
+ * a server ("SQL Server · Lectura con Trino"), what it is for the files
+ * landed in the platform; an unknown driver by its id and engine.
+ */
+export function driverLabel(driver: Driver): string {
+  if (driver.id === "files") return t("quality:sources.driverName.files");
+  const known = ["postgres", "mysql", "sqlserver", "oracle"];
+  const name = known.includes(driver.id) ? t(`quality:sources.driverName.${driver.id}`) : driver.id;
+  return `${name} · ${t(`quality:sources.engine.${driver.engine}`)}`;
 }
 
 /** A refusal of the API as a text. */

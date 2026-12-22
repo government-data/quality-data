@@ -5,11 +5,13 @@ import { sourcesApi, type DeclaredSource, type Driver, type Refusal, type Source
 import { t } from "./i18n";
 import {
   draftFields,
+  driverLabel,
   fieldHint,
   fieldLabel,
   missing,
   refusalText,
   saveRefusal,
+  shownFields,
   sourceBody,
   validName,
 } from "./sources";
@@ -103,14 +105,11 @@ export const SourceForm: Component<{
         <label class="qd-field">
           <span>{t("quality:sources.driver")}</span>
           <select value={driverId()} onChange={(e) => setDriverId(e.currentTarget.value)}>
-            <For each={props.drivers}>
-              {(d) => (
-                <option
-                  value={d.id}
-                >{`${d.id} · ${t(`quality:sources.engine.${d.engine}`)}`}</option>
-              )}
-            </For>
+            <For each={props.drivers}>{(d) => <option value={d.id}>{driverLabel(d)}</option>}</For>
           </select>
+          <Show when={driverId() === "files"}>
+            <small>{t("quality:sources.filesHint")}</small>
+          </Show>
         </label>
         <Show when={driver()}>
           {(d) => <DriverFields driver={d()} values={values()} stored={stored()} onInput={set} />}
@@ -167,7 +166,7 @@ const DriverFields: Component<{
   stored: string[];
   onInput: (key: string, value: string) => void;
 }> = (props) => (
-  <For each={props.driver.fields}>
+  <For each={shownFields(props.driver)}>
     {(f) => (
       <Show
         when={f.kind !== "flag"}
