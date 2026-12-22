@@ -110,7 +110,7 @@ impl Converter {
         let at = (dataset, cut, run);
         // An earlier run's picks go first: a run that fails before it picks
         // shows none, not the earlier run's.
-        fc::record_picks(&self.pool, at, &[])
+        fc::record_picks(&self.pool, at, None, &[])
             .await
             .map_err(|e| internal("picks", e))?;
         let mapping = self.mapping(dataset).await?;
@@ -153,7 +153,7 @@ impl Converter {
             tracing::info!(run, dataset, %cut, file = f.name,
                 "a file gone from its bucket before it was read: left out");
         }
-        fc::record_picks(&self.pool, at, &pick.files)
+        fc::record_picks(&self.pool, at, Some(source), &pick.files)
             .await
             .map_err(|e| internal("picks", e))?;
         let p = PartOf {

@@ -255,8 +255,8 @@ pub async fn record_load(
         .execute(&mut *tx)
         .await?;
     sqlx::query(
-        "INSERT INTO quality.file_loads (dataset, cut, load, name, sha256, seq)
-         SELECT dataset, cut, $3, name, sha256, coalesce(seq, 0) FROM quality.file_picks
+        "INSERT INTO quality.file_loads (dataset, cut, load, name, sha256, seq, source)
+         SELECT dataset, cut, $3, name, sha256, coalesce(seq, 0), source FROM quality.file_picks
           WHERE dataset = $1 AND cut = $2 AND key IS NOT NULL",
     )
     .bind(dataset)
@@ -348,10 +348,12 @@ pub async fn record_conversion(
 }
 
 /// The cut's picks now, the run's, before any is converted (an earlier
-/// run's go): a run that fails shows its own files.
+/// run's go): a run that fails shows its own files. `source` is the
+/// source they came from (none for an empty list).
 pub async fn record_picks(
     pool: &PgPool,
     (dataset, cut, run): (&str, NaiveDate, &str),
+    source: Option<&str>,
     picks: &[quality_files::Picked],
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
@@ -363,8 +365,8 @@ pub async fn record_picks(
     for p in picks {
         sqlx::query(
             "INSERT INTO quality.file_picks
-                (dataset, cut, run, name, sha256, seq, correction)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING",
+                (dataset, cut, run, name, sha256, seq, correction, source)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING",
         )
         .bind(dataset)
         .bind(cut)
@@ -373,6 +375,7 @@ pub async fn record_picks(
         .bind(&p.sha256)
         .bind(i64::try_from(p.seq).unwrap_or(i64::MAX))
         .bind(p.correction)
+        .bind(source)
         .execute(&mut *tx)
         .await?;
     }
