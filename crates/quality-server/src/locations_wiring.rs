@@ -117,7 +117,12 @@ impl Locations for CoreLocations {
         let test_holder = format!("test/{}", source.name);
         let lake = matches!(location, Location::Lake { .. });
         if lake {
-            self.claim_as(&test_holder, bucket, prefix).await?;
+            if let Err(f) = self.claim_as(&test_holder, bucket, prefix).await {
+                // A refused test leaves no request behind (a bucket not
+                // marked keeps the claim as one).
+                let _ = self.release_as(&test_holder).await;
+                return Err(f);
+            }
         }
         let opened = self.reader(&location, &merged);
         let probed = match opened {

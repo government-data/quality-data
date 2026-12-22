@@ -77,7 +77,7 @@
       "mysql": "MySQL",
       "sqlserver": "SQL Server",
       "oracle": "Oracle",
-      "files": "Files uploaded to the platform (CSV, TXT)"
+      "files": "Files (CSV, TXT)"
     },
     "filesHint": "Choose where its files are: uploaded to the platform, in a data bucket of the lake, or in an S3-compatible store.",
     "created": "Source {{name}} created.",

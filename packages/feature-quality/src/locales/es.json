@@ -77,7 +77,7 @@
       "mysql": "MySQL",
       "sqlserver": "SQL Server",
       "oracle": "Oracle",
-      "files": "Archivos subidos a la plataforma (CSV, TXT)"
+      "files": "Archivos (CSV, TXT)"
     },
     "filesHint": "Elige dónde están sus archivos: subidos a la plataforma, en un bucket de datos del lago o en un almacén compatible con S3.",
     "created": "Fuente {{name}} creada.",
@@ -1806,9 +1806,9 @@
     "rereading": "Leyendo el archivo de nuevo…",
     "bucket": {
       "title": "Dónde están los archivos",
-      "readsFrom": "Se leen en su sitio de {{where}}; la plataforma no escribe en él. Cada corte lista el prefijo.",
-      "lake": "el bucket de datos {{bucket}}",
-      "s3": "el bucket {{bucket}} de un almacén compatible con S3",
+      "readsFrom": "Se leen en su sitio, {{where}}; la plataforma no escribe en él. Cada corte lista el prefijo.",
+      "lake": "en el bucket de datos {{bucket}}",
+      "s3": "en el bucket {{bucket}} de un almacén compatible con S3",
       "prefix": ", prefijo {{prefix}}",
       "listNow": "Listar ahora",
       "listing": "Listando…",

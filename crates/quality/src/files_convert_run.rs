@@ -335,9 +335,12 @@ impl Converter {
         .await
         .map_err(|e| {
             tracing::warn!(run, source, "the converter: listing the bucket: {e}");
+            // Why, as the files dialog's test says it: keys refused, no
+            // such bucket, certificate, or not reached.
+            let f = crate::files_location::classify_text(&e);
             Failed::new(
-                "location_unreachable",
-                "the source's bucket could not be listed",
+                f.code(),
+                format!("the source's bucket could not be listed ({})", f.code()),
             )
         })?;
         Ok(files)
