@@ -38,6 +38,9 @@ struct SourceApi {
     catalog: Option<Arc<dyn Catalog>>,
     /// A files source's objects, removed when it is deleted.
     lake: Option<Arc<dyn LakeFiles>>,
+    /// A files source's claim on a data bucket, made when it is saved and
+    /// released when it is deleted (never its bucket's files).
+    locations: Option<Arc<dyn crate::files_location::Locations>>,
 }
 
 /// `GET /quality/drivers`, `GET /quality/sources`,
@@ -54,6 +57,17 @@ pub fn routes_with_lake(
     catalog: Option<Arc<dyn Catalog>>,
     lake: Option<Arc<dyn LakeFiles>>,
 ) -> Router {
+    routes_full(pool, sealer, catalog, (lake, None))
+}
+
+/// [`routes_with_lake`], a files source's data bucket claimed when saved
+/// and released when deleted.
+pub fn routes_full(
+    pool: PgPool,
+    sealer: Arc<dyn Sealer>,
+    catalog: Option<Arc<dyn Catalog>>,
+    (lake, locations): crate::files_api::Stores,
+) -> Router {
     Router::new()
         .route("/quality/drivers", get(drivers))
         .route("/quality/sources", get(list))
@@ -67,6 +81,7 @@ pub fn routes_with_lake(
             sealer,
             catalog,
             lake,
+            locations,
         })
 }
 
@@ -125,6 +140,8 @@ pub enum FieldKindOut {
     Port,
     Flag,
     Secret,
+    /// A PEM certificate: several lines.
+    Pem,
 }
 
 fn driver_out(d: &Driver) -> DriverOut {
@@ -141,6 +158,7 @@ fn driver_out(d: &Driver) -> DriverOut {
                 FieldKind::Port => FieldKindOut::Port,
                 FieldKind::Flag => FieldKindOut::Flag,
                 FieldKind::Secret => FieldKindOut::Secret,
+                FieldKind::Pem => FieldKindOut::Pem,
             },
             required: f.required,
         })
@@ -340,6 +358,9 @@ async fn put_source(
         None => Vec::new(),
     };
     tables_api::list_after_save(&api.pool, &name, &body.driver, &mapped).await;
+    if source.driver == crate::source::FILES.id {
+        claim_after_save(&api, &name).await;
+    }
     let entry = AuditEntry {
         action: MANAGE,
         resource,
@@ -349,6 +370,35 @@ async fn put_source(
         Ok(()) if change == Change::Created => StatusCode::CREATED.into_response(),
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => internal(&format!("audit: {e}")),
+    }
+}
+
+/// A files source over a data bucket claims it (a bucket not marked yet:
+/// the source waits for it, claimed when it is read); any other location
+/// releases an earlier claim.
+async fn claim_after_save(api: &SourceApi, name: &str) {
+    let Some(l) = &api.locations else {
+        return;
+    };
+    let location = crate::files_location::location_of(&api.pool, name)
+        .await
+        .unwrap_or(quality_files::location::Location::Landing);
+    match &location {
+        quality_files::location::Location::Lake { bucket, prefix } => {
+            if let Err(f) = crate::files_location::claim(l.as_ref(), name, bucket, prefix).await {
+                tracing::info!(
+                    source = name,
+                    bucket,
+                    error = f.code(),
+                    "a files source waits for its data bucket"
+                );
+            }
+        }
+        _ => {
+            if let Err(e) = l.release(name).await {
+                tracing::warn!(source = name, "a files source's claim not released: {e}");
+            }
+        }
     }
 }
 
@@ -494,6 +544,15 @@ async fn delete_source(
     }
     // Its Trino catalogs go with it (decisions 0090, point 7.5, and 0108).
     crate::source_catalog::drop_after_delete(&api.pool, &keys).await;
+    // Its claim on a data bucket: released; the bucket's files stay.
+    if let (true, Some(l)) = (files, &api.locations) {
+        if let Err(e) = l.release(&name).await {
+            tracing::warn!(
+                source = name,
+                "a deleted files source's claim not released: {e}"
+            );
+        }
+    }
     let entry = AuditEntry {
         action: MANAGE,
         resource,

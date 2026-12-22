@@ -2861,3 +2861,32 @@ a.qd-rule-add:hover span {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A files source's location (decision 0114, amendment of 2026-12-22). */
+.qd-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: 1px solid var(--fk-border, rgba(127, 127, 127, 0.35));
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem 0.75rem;
+  margin: 0;
+}
+.qd-fieldset > legend {
+  padding-inline: 0.25rem;
+  font-weight: 600;
+}
+.qd-radio {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.qd-actions--start {
+  justify-content: flex-start;
+}
+.qd-files-bucket {
+  margin-block: 0.5rem;
+}
+.qd-files-bucket p {
+  margin: 0.25rem 0;
+}

@@ -631,6 +631,33 @@
         }
       }
     },
+    "/quality/data-buckets": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The lake's data buckets.",
+        "operationId": "quality_data_buckets",
+        "responses": {
+          "200": {
+            "description": "The data buckets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataBucketsOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not manage sources"
+          },
+          "503": {
+            "description": "`location_unavailable`"
+          }
+        }
+      }
+    },
     "/quality/datasets": {
       "get": {
         "tags": [
@@ -4417,6 +4444,139 @@
         }
       }
     },
+    "/quality/sources/{source}/files/list": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Lists the saved source's bucket now, recording what changed.",
+        "operationId": "quality_list_files_location",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Listing"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not manage the source"
+          },
+          "404": {
+            "description": "No such files source"
+          },
+          "409": {
+            "description": "`location_landing`: its files are uploaded, not listed"
+          },
+          "422": {
+            "description": "The bucket could not be read: its code"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/files/listing": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Where the source's files are and its newest listing.",
+        "operationId": "quality_files_listing",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its location and newest listing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not view the source"
+          },
+          "404": {
+            "description": "No such files source"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/files/test": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Lists the location the form writes, once; nothing recorded.",
+        "operationId": "quality_test_files_location",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The source's name (saved or not)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocationIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reached: what is right under the prefix",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Probe"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not manage the source"
+          },
+          "422": {
+            "description": "`location_denied`, `location_not_found`, `location_unreachable`, `location_tls`, `not_a_data_bucket`, `location_invalid`"
+          },
+          "503": {
+            "description": "`location_unavailable`"
+          }
+        }
+      }
+    },
     "/quality/sources/{source}/files/{folder}/{name}": {
       "put": {
         "tags": [
@@ -4505,7 +4665,7 @@
             "description": "No such files source"
           },
           "409": {
-            "description": "file_exists: other content under the name",
+            "description": "file_exists: other content under the name; location_read_only: the source's files are in a bucket, not uploaded",
             "content": {
               "application/json": {
                 "schema": {
@@ -5937,6 +6097,21 @@
         },
         "additionalProperties": false
       },
+      "DataBucketsOut": {
+        "type": "object",
+        "description": "The data buckets.",
+        "required": [
+          "buckets"
+        ],
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "DatabaseView": {
         "type": "object",
         "description": "A database of a source's server, as the explorer shows it.",
@@ -6789,7 +6964,8 @@
           "text",
           "port",
           "flag",
-          "secret"
+          "secret",
+          "pem"
         ]
       },
       "FieldOut": {
@@ -7400,12 +7576,21 @@
           "sha256",
           "size",
           "state",
+          "origin",
           "landed_at",
           "landed_by"
         ],
         "properties": {
           "folder": {
             "type": "string"
+          },
+          "gone_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was found gone from the bucket."
           },
           "landed_at": {
             "type": "string",
@@ -7425,6 +7610,10 @@
           "name": {
             "type": "string"
           },
+          "origin": {
+            "type": "string",
+            "description": "`landed` through the platform, or `listed` from the source's bucket."
+          },
           "service_account": {
             "type": [
               "string",
@@ -7441,7 +7630,7 @@
           },
           "state": {
             "type": "string",
-            "description": "`current`, or `replaced` by a later arrival of the same name."
+            "description": "`current`, `replaced` by a later arrival of the same name, or\n`gone` from its source's bucket (its loaded rows kept)."
           }
         }
       },
@@ -7476,6 +7665,42 @@
           }
         }
       },
+      "LastListing": {
+        "type": "object",
+        "description": "The newest listing of `source`, if it had one.",
+        "required": [
+          "listed_at",
+          "counts",
+          "skipped"
+        ],
+        "properties": {
+          "counts": {
+            "type": "object"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "listed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "run": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "LinkRefusal": {
         "type": "object",
         "description": "Why a change is refused: `forbidden`, `not_found`, `owner` or\n`groups`.",
@@ -7485,6 +7710,112 @@
         "properties": {
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "Listing": {
+        "type": "object",
+        "description": "A listing's outcome, as the files dialog shows it.",
+        "required": [
+          "new",
+          "changed",
+          "gone",
+          "back",
+          "unchanged",
+          "skipped",
+          "folders",
+          "gone_names",
+          "vanished"
+        ],
+        "properties": {
+          "back": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "integer",
+            "description": "Folders under the prefix (not read).",
+            "minimum": 0
+          },
+          "gone": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "gone_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names gone now."
+          },
+          "new": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Objects whose name cannot be a file's, by name (at most 50)."
+          },
+          "unchanged": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "vanished": {
+            "type": "integer",
+            "description": "Objects that vanished between the listing and their read.",
+            "minimum": 0
+          }
+        }
+      },
+      "ListingOut": {
+        "type": "object",
+        "description": "Where a source's files are, and its newest listing.",
+        "required": [
+          "location",
+          "uploads",
+          "waiting"
+        ],
+        "properties": {
+          "bucket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LastListing"
+              }
+            ]
+          },
+          "location": {
+            "type": "string",
+            "description": "`landing`, `lake` or `s3`."
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploads": {
+            "type": "boolean",
+            "description": "Whether files may be uploaded to it (the landing only)."
+          },
+          "waiting": {
+            "type": "boolean",
+            "description": "Its lake bucket is not a data bucket yet: it waits for an\nadministrator to mark it in Settings → Lake."
           }
         }
       },
@@ -7665,6 +7996,44 @@
           "field": {
             "type": "string",
             "description": "A mapped field of type date (a source date or timestamp)."
+          }
+        }
+      },
+      "LocationFailure": {
+        "type": "string",
+        "description": "Why a location could not be read: its code (es/en texts in the UI).",
+        "enum": [
+          "location_denied",
+          "location_not_found",
+          "location_unreachable",
+          "location_tls",
+          "not_a_data_bucket",
+          "location_invalid",
+          "location_unavailable"
+        ]
+      },
+      "LocationIn": {
+        "type": "object",
+        "description": "A location as the form writes it.",
+        "properties": {
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "secrets": {
+            "type": "object",
+            "description": "Left out: the saved ones.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
@@ -8405,6 +8774,29 @@
           },
           "income": {
             "type": "string"
+          }
+        }
+      },
+      "Probe": {
+        "type": "object",
+        "description": "What a test of a location found: the objects and folders right under\nits prefix (a first page).",
+        "required": [
+          "objects",
+          "folders",
+          "more"
+        ],
+        "properties": {
+          "folders": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More than a page under it."
+          },
+          "objects": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

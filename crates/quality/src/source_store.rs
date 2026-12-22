@@ -145,6 +145,7 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             merged.secrets.entry(key.clone()).or_insert(value.clone());
         }
     }
+    merged.drop_unused_secrets();
     let driver = merged.validate().map_err(StoreError::Invalid)?;
     // A driver's secrets only: a field the new driver does not have goes.
     merged

@@ -48,6 +48,8 @@ pub(crate) struct Outside {
     /// The owner links and a campaign's accounts, over the core's.
     pub(crate) links: Option<Arc<Linker>>,
     pub(crate) accounts: Option<Arc<dyn Accounts>>,
+    /// Files sources' buckets (decision 0114, amendment of 2026-12-22).
+    pub(crate) locations: Option<Arc<dyn quality::files_location::Locations>>,
 }
 
 /// The module with the services its routes use: the sources' secrets
@@ -79,6 +81,10 @@ pub(crate) fn serving(
                 core.clone(),
             )))
             .with_account_names(Arc::new(crate::owners::CoreAccountNames::new(core.clone()))),
+        None => quality,
+    };
+    let quality = match &outside.locations {
+        Some(l) => quality.with_locations(l.clone()),
         None => quality,
     };
     let quality = match &outside.links {
@@ -181,7 +187,7 @@ fn patterns_from(json: Option<String>) -> Result<Patterns, Box<dyn std::error::E
 
 /// The sources' secrets sealed with the module's key (its `sealing-key`
 /// secret), as the core seals its settings with its own.
-struct BoxSealer(SecretBox);
+pub(crate) struct BoxSealer(pub(crate) SecretBox);
 
 impl Sealer for BoxSealer {
     fn seal(&self, plain: &str) -> Result<String, String> {

@@ -31,6 +31,7 @@ mod lake_files_wiring;
 mod lake_wiring;
 mod language;
 mod layers_wiring;
+mod locations_wiring;
 mod metrics_port;
 mod metrics_wiring;
 mod modules;

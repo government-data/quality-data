@@ -163,7 +163,7 @@ describe("a files source in the form", () => {
   };
 
   it("names the driver by what it is, the servers by product and engine", () => {
-    expect(driverLabel(files)).toBe("Archivos subidos a la plataforma (CSV, TXT)");
+    expect(driverLabel(files)).toBe("Archivos (CSV, TXT)");
     expect(driverLabel(postgres)).toBe("PostgreSQL · Lectura con Trino");
     expect(driverLabel({ ...postgres, id: "duck" })).toBe("duck · Lectura con Trino");
   });

@@ -88,6 +88,8 @@ describe("who landed a file", () => {
       who: "ana@entidad.gov",
     });
     expect(byWhom(null, "0b8f…")).toEqual({ key: "byUnknown", who: "" });
+    expect(byWhom(null, null, "listed")).toEqual({ key: "byListing", who: "" });
+    expect(byWhom("a@x.test", null, "landed")).toEqual({ key: "byPerson", who: "a@x.test" });
   });
 });
 

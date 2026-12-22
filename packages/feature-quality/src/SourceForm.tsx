@@ -2,6 +2,8 @@ import { createSignal, For, Show, type Component } from "solid-js";
 import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
 import { DraftOffer, Modal } from "@knime-orchestador/feature-kit/ui";
 import { sourcesApi, type DeclaredSource, type Driver, type Refusal, type SourceView } from "./api";
+import { FilesLocation } from "./FilesLocation";
+import { placeMissing } from "./filesLocation";
 import { t } from "./i18n";
 import {
   draftFields,
@@ -46,7 +48,9 @@ export const SourceForm: Component<{
   const stored = () => props.editing?.secrets ?? [];
   const lacking = () => {
     const d = driver();
-    return d ? missing(d, values(), stored()) : [];
+    if (!d) return [];
+    const location = d.id === "files" ? placeMissing(values(), stored()) : [];
+    return [...missing(d, values(), stored()), ...location];
   };
   const set = (key: string, value: string) => setValues({ ...values(), [key]: value });
 
@@ -113,6 +117,9 @@ export const SourceForm: Component<{
         </label>
         <Show when={driver()}>
           {(d) => <DriverFields driver={d()} values={values()} stored={stored()} onInput={set} />}
+        </Show>
+        <Show when={driverId() === "files"}>
+          <FilesLocation source={name()} values={values()} stored={stored()} onValues={setValues} />
         </Show>
         <Notices refusals={refusals()} failed={failed()} lacking={lacking()} />
         <div class="qd-actions">

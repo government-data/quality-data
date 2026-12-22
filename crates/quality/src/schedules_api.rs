@@ -164,6 +164,14 @@ async fn fire_waits(
         tracing::debug!(schedule = %id, dataset, "its fire waits for gold's install");
         return Err(refused(StatusCode::TOO_EARLY, "waits_for_gold"));
     }
+    // A files source over a lake bucket not marked as a data bucket yet
+    // (decision 0114, amendment of 2026-12-22): it waits, not fails.
+    if let Some(source) = api.source_of(dataset).await {
+        if crate::files_location::waiting(&source) {
+            tracing::debug!(schedule = %id, dataset, source, "its fire waits for its data bucket");
+            return Err(refused(StatusCode::TOO_EARLY, "waits_for_data_bucket"));
+        }
+    }
     let date = cut_date(fire_at, timezone)
         .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
     if let Some(other) = api.waits_for(dataset, date, fire_at).await? {
@@ -377,6 +385,13 @@ impl Api {
         crate::cut_order::waits_for(&self.pool, catalog, dataset, &snapshot, cut, at)
             .await
             .map_err(internal)
+    }
+
+    /// The source `dataset`'s mapping reads, if it reads one.
+    async fn source_of(&self, dataset: &str) -> Option<String> {
+        let catalog = self.services.catalog.as_deref()?;
+        let snapshot = catalog.snapshot(dataset).await.ok()??;
+        Some(Mapping::parse(&snapshot.mapping).ok()?.from?.value.source)
     }
 
     async fn mapping(&self, dataset: &str) -> Result<(Mapping, bool), Refusal> {

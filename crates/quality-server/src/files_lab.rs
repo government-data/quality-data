@@ -321,6 +321,7 @@ impl Lab {
                 }),
                 lake: objects.clone(),
                 spool: std::env::temp_dir(),
+                locations: None,
             },
             pool,
             objects,
