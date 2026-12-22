@@ -1776,6 +1776,7 @@
     },
     "byPerson": "by {{who}}",
     "byServiceAccount": "by a service account of {{who}}",
+    "byListing": "found by listing the bucket",
     "byUnknown": "by an account that is gone",
     "cutFileNotConverted": "{{name}}: not converted",
     "why": {

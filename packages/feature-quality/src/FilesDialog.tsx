@@ -133,7 +133,7 @@ const Landed: Component<{
               <td class="qd-wrap">
                 {formatDateTime(f.landed_at)}
                 {(() => {
-                  const b = byWhom(f.landed_by_email, f.service_account);
+                  const b = byWhom(f.landed_by_email, f.service_account, f.origin);
                   const by = t(`quality:files.${b.key}`, { who: b.who });
                   return (
                     <small class="qd-hint qd-files-by" title={by}>
