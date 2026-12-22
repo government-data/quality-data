@@ -19,6 +19,10 @@
 //!   platform reads (Excel, Parquet, an archive, other binary): refused at
 //!   landing.
 //!
+//! - [`location`]: where a source's raw files are (the landing, a data
+//!   bucket of the lake, an S3-compatible store) and what a listing of
+//!   it changed.
+//!
 //! Phase 2 (fixed width, Excel) extends [`Format`]; see its notes.
 
 mod codes;
@@ -27,6 +31,7 @@ mod dates;
 mod detect;
 mod encoding;
 mod layout;
+pub mod location;
 mod matching;
 mod records;
 mod select;
@@ -47,8 +52,9 @@ pub use layout::{Column, Format, Item, Layout, Origin};
 pub use matching::{check, Mismatch, Plan};
 pub use records::{line_at, RawRecord, ReadError, Records, MAX_RECORD};
 pub use select::{
-    dated, file_date, file_value, files_for_cut, files_read, loads_read, reload_due, rows_read,
-    Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded, NamePattern, Pick, Picked, Reload,
+    dated, file_date, file_value, files_for_cut, files_read, loads_read, readable_only, reload_due,
+    rows_read, Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded, NamePattern, Pick, Picked,
+    Reload,
 };
 pub use sniff::{binary_format, BinaryFormat, SNIFF_BYTES};
 pub use split::{join, records, split};

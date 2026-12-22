@@ -271,8 +271,14 @@ impl Fixture {
             ("sha256", _) => SHA_B,
             _ => source,
         };
+        // `movs_3`'s rows are another source's (counted apart).
+        let others = if column == "sha256" {
+            " AND dataset <> 'movs_3'"
+        } else {
+            ""
+        };
         sqlx::query_scalar(&format!(
-            "SELECT count(*) FROM quality.{table} WHERE {column} = $1"
+            "SELECT count(*) FROM quality.{table} WHERE {column} = $1{others}"
         ))
         .bind(value)
         .fetch_one(&self.pool)
@@ -311,6 +317,22 @@ async fn a_files_source_goes_with_its_files_rows_and_lake_objects_only_when_type
         assert_eq!(f.count(t, "entregas").await, 1, "{t}");
     }
 
+    // Another source's dataset read a file of the same name and content as
+    // one of `entregas`: it is that source's, and stays.
+    for sql in [
+        format!(
+            "INSERT INTO quality.file_picks (dataset, cut, run, name, sha256, key, seq, source) \
+             VALUES ('movs_3', '2026-12-20', 'r3', 'movs_1.csv', '{SHA_A}', \
+                     'quality/landing/entregas_2/conv/{SHA_A}.parquet', 3, 'entregas_2')"
+        ),
+        format!(
+            "INSERT INTO quality.file_loads (dataset, cut, load, name, sha256, seq, source) \
+             VALUES ('movs_3', '2026-12-20', 'r3', 'movs_1.csv', '{SHA_A}', 3, 'entregas_2')"
+        ),
+    ] {
+        sqlx::query(&sql).execute(&f.pool).await.unwrap();
+    }
+
     let (status, body) = f
         .call("DELETE", uri, Some(json!({ "confirm": "entregas" })))
         .await;
@@ -325,6 +347,16 @@ async fn a_files_source_goes_with_its_files_rows_and_lake_objects_only_when_type
         assert_eq!(f.count(t, "entregas").await, 0, "{t}");
         // Its neighbour's rows stay.
         assert_eq!(f.count(t, "entregas_2").await, 1, "{t}");
+    }
+    // A dataset of another source holding the same file keeps its picks and loads.
+    for t in ["file_picks", "file_loads"] {
+        let n: i64 = sqlx::query_scalar(&format!(
+            "SELECT count(*) FROM quality.{t} WHERE dataset = 'movs_3'"
+        ))
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 1, "{t}");
     }
     assert_eq!(
         f.keys(),

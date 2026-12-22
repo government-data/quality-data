@@ -40,6 +40,8 @@ pub mod files_convert_run;
 pub mod files_cut_api;
 pub mod files_layouts;
 pub mod files_layouts_api;
+pub mod files_location;
+pub mod files_location_api;
 pub mod files_metrics;
 pub mod files_source_delete;
 pub mod firing;

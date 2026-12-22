@@ -52,12 +52,15 @@ pub async fn forget(
     by: &str,
 ) -> Result<Forgotten, sqlx::Error> {
     let under = format!("{}%", prefix(source));
-    // Only its own files' picks and loads: a dataset that once read it and
-    // now reads another source keeps that one's.
-    let of_source = "EXISTS (SELECT 1 FROM quality.source_files f
-                      WHERE f.source = $2 AND f.name = t.name AND f.sha256 = t.sha256)";
+    // Only its own picks and loads: another source holding a file of the
+    // same name and content keeps its datasets' (rows from before the
+    // source was recorded are matched by name and content).
+    let of_source = "(t.source = $2 OR (t.source IS NULL AND EXISTS (
+                      SELECT 1 FROM quality.source_files f
+                       WHERE f.source = $2 AND f.name = t.name AND f.sha256 = t.sha256)))";
     let datasets: Vec<String> = sqlx::query_scalar(&format!(
-        "SELECT DISTINCT dataset FROM quality.file_picks t WHERE t.key LIKE $1 OR {of_source}
+        "SELECT DISTINCT dataset FROM quality.file_picks t
+          WHERE (t.source IS NULL AND t.key LIKE $1) OR {of_source}
          UNION
          SELECT DISTINCT dataset FROM quality.file_loads t WHERE {of_source}
          ORDER BY 1"
@@ -67,7 +70,8 @@ pub async fn forget(
     .fetch_all(&mut **tx)
     .await?;
     sqlx::query(&format!(
-        "DELETE FROM quality.file_picks t WHERE t.key LIKE $1 OR {of_source}"
+        "DELETE FROM quality.file_picks t
+          WHERE (t.source IS NULL AND t.key LIKE $1) OR {of_source}"
     ))
     .bind(&under)
     .bind(source)
@@ -90,6 +94,12 @@ pub async fn forget(
         .execute(&mut **tx)
         .await?
         .rows_affected();
+    // Its bucket's listings (a source over a bucket): its files there are
+    // never touched, only quality's own records of them.
+    sqlx::query("DELETE FROM quality.source_listings WHERE source = $1")
+        .bind(source)
+        .execute(&mut **tx)
+        .await?;
     let files = sqlx::query("DELETE FROM quality.source_files WHERE source = $1")
         .bind(source)
         .execute(&mut **tx)

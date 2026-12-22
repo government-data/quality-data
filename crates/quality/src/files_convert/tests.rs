@@ -19,6 +19,7 @@ fn landing(name: &str, sha: char, seq: i64) -> Landing {
         sha256: sha.to_string().repeat(64),
         seq,
         landed_at: "2026-12-20T03:00:00Z".parse().unwrap(),
+        gone: false,
     }
 }
 

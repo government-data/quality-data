@@ -68,6 +68,19 @@ pub fn sign_request(
     request: &Request,
     now: DateTime<Utc>,
 ) -> Signed {
+    sign_request_in(REGION, service, access, secret, request, now)
+}
+
+/// [`sign_request`] for a store in `region` (an S3-compatible store a
+/// files source names, decision 0114).
+pub fn sign_request_in(
+    region: &str,
+    service: &str,
+    access: &str,
+    secret: &str,
+    request: &Request,
+    now: DateTime<Utc>,
+) -> Signed {
     let Request {
         method,
         path,
@@ -97,13 +110,13 @@ pub fn sign_request(
     let query = query_string(query);
     let canonical =
         format!("{method}\n{path}\n{query}\n{canonical_headers}\n{names}\n{payload_hash}");
-    let scope = format!("{day}/{REGION}/{service}/aws4_request");
+    let scope = format!("{day}/{region}/{service}/aws4_request");
     let to_sign = format!(
         "AWS4-HMAC-SHA256\n{date}\n{scope}\n{}",
         hex(&Sha256::digest(canonical.as_bytes()))
     );
     let mut key = hmac(format!("AWS4{secret}").as_bytes(), day.as_bytes());
-    for part in [REGION, service, "aws4_request"] {
+    for part in [region, service, "aws4_request"] {
         key = hmac(&key, part.as_bytes());
     }
     let signature = hex(&hmac(&key, to_sign.as_bytes()));

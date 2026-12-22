@@ -12,6 +12,8 @@ import {
   type LandedFile,
 } from "./filesApi";
 import { listingsChanged } from "./explorerCache";
+import { BucketListing } from "./BucketListing";
+import { locationApi } from "./filesLocation";
 import { LayoutEditor } from "./LayoutEditor";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
@@ -122,14 +124,16 @@ const Landed: Component<{
               <td class="qd-wrap qd-files-name">
                 {f.name}{" "}
                 <Show when={f.state !== "current"}>
-                  <small class="qd-pill">{t("quality:files.replaced")}</small>
+                  <small class="qd-pill">
+                    {f.state === "gone" ? t("quality:files.gone") : t("quality:files.replaced")}
+                  </small>
                 </Show>
               </td>
               <td class="fk-num">{sizeOf(f.size)}</td>
               <td class="qd-wrap">
                 {formatDateTime(f.landed_at)}
                 {(() => {
-                  const b = byWhom(f.landed_by_email, f.service_account);
+                  const b = byWhom(f.landed_by_email, f.service_account, f.origin);
                   const by = t(`quality:files.${b.key}`, { who: b.who });
                   return (
                     <small class="qd-hint qd-files-by" title={by}>
@@ -164,6 +168,8 @@ export const FilesHost: Component = () => (
     {(s) => {
       const [files, { refetch }] = createResource(() => filesApi.list(s.source));
       const [layouts, { refetch: again }] = createResource(() => filesApi.layouts(s.source));
+      const [where, { refetch: relist }] = createResource(() => locationApi.listing(s.source));
+      const inBucket = () => where()?.uploads === false;
       const [guess, setGuess] = createSignal<{ file: LandedFile; detected: Detected }>();
       const [refused, setRefused] = createSignal<string>();
       const detect = async (f: LandedFile) => {
@@ -181,8 +187,21 @@ export const FilesHost: Component = () => (
           title={t("quality:files.title", { source: s.source })}
           onClose={() => setShown(undefined)}
         >
-          <Show when={s.lands}>
+          <Show when={s.lands && where() && !inBucket()}>
             <Upload source={s.source} onLanded={() => void refetch()} />
+          </Show>
+          <Show when={inBucket() && where()}>
+            {(l) => (
+              <BucketListing
+                source={s.source}
+                listing={l()}
+                manages={s.manages}
+                onListed={() => {
+                  void relist();
+                  void refetch();
+                }}
+              />
+            )}
           </Show>
           <LoadFailed when={files.error || layouts.error} />
           <Landed files={files() ?? []} manages={s.manages} onDetect={(f) => void detect(f)} />

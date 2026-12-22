@@ -51,12 +51,23 @@
       "owner": "Propietario (esquema)",
       "trust_server_certificate": "Confiar en el certificado del servidor",
       "description": "Descripción",
-      "retention_days": "Días de retención"
+      "retention_days": "Días de retención",
+      "location": "Dónde están los archivos",
+      "bucket": "Bucket",
+      "prefix": "Prefijo",
+      "endpoint": "Endpoint",
+      "region": "Región",
+      "ca": "CA (PEM)",
+      "access_key": "Access key",
+      "secret_key": "Secret key"
     },
     "fieldHint": {
       "owner": "Vacío: el usuario conectado. Oracle guarda en mayúsculas los nombres sin comillas.",
       "trust_server_certificate": "Aceptar el certificado del servidor sin verificarlo (un servidor autofirmado).",
-      "description": "Qué traen estos archivos y quién los entrega."
+      "description": "Qué traen estos archivos y quién los entrega.",
+      "prefix": "La carpeta del bucket donde están los archivos; vacío: la raíz. Solo se leen los archivos de ese nivel.",
+      "endpoint": "La URL del almacén compatible con S3, p. ej. https://s3.entidad.gov.co.",
+      "ca": "Solo si el almacén usa un certificado de una CA propia."
     },
     "engine": {
       "trino": "Lectura con Trino"
@@ -66,9 +77,9 @@
       "mysql": "MySQL",
       "sqlserver": "SQL Server",
       "oracle": "Oracle",
-      "files": "Archivos subidos a la plataforma (CSV, TXT)"
+      "files": "Archivos (CSV, TXT)"
     },
-    "filesHint": "No se leen de un bucket: al guardar la fuente, en su «Archivos y formatos» se suben los CSV o TXT (o una cuenta de servicio los envía por PUT). Quedan en el lago de la plataforma, en la carpeta propia de la fuente.",
+    "filesHint": "Elige dónde están sus archivos: subidos a la plataforma, en un bucket de datos del lago o en un almacén compatible con S3.",
     "created": "Fuente {{name}} creada.",
     "updated": "Fuente {{name}} actualizada.",
     "deleted": "Fuente {{name}} eliminada.",
@@ -141,7 +152,32 @@
     "filesDeleted": "Fuente {{name}} eliminada, con sus {{count}} objetos del lago.",
     "filesDeletedPending": "Fuente {{name}} eliminada; sus objetos del lago se siguen borrando ({{count}} hasta ahora) y el servidor lo intenta de nuevo cada minuto.",
     "confirmRefused": "No se eliminó: el nombre escrito no es el de la fuente.",
-    "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; inténtalo en unos minutos."
+    "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; inténtalo en unos minutos.",
+    "location": {
+      "landing": "Subidos a la plataforma",
+      "lake": "Un bucket de datos del lago",
+      "s3": "Un almacén compatible con S3",
+      "landingHint": "Se suben en «Archivos y formatos» (o una cuenta de servicio los envía por PUT) y quedan en la carpeta propia de la fuente en el lago.",
+      "lakeHint": "Se leen en su sitio, sin escribir nada en el bucket. Solo los buckets que un administrador marcó como de datos en Configuración → Lago.",
+      "s3Hint": "Se leen en su sitio con la access key de la fuente (guardada cifrada; nunca se muestra). Basta una key de solo lectura.",
+      "pickBucket": "Elige un bucket",
+      "noBuckets": "No hay buckets de datos: un administrador los marca en Configuración → Lago.",
+      "bucketsFailed": "No se pudieron leer los buckets de datos.",
+      "test": "Probar conexión",
+      "testing": "Probando…",
+      "reached": "Conectó: {{objects}} archivos y {{folders}} carpetas bajo el prefijo{{more}}.",
+      "more": " (y más)",
+      "failure": {
+        "location_denied": "El almacén negó el acceso: revisa la access key y su permiso de lectura sobre el bucket y el prefijo.",
+        "location_not_found": "El bucket no existe en ese almacén.",
+        "location_unreachable": "No se pudo llegar al almacén: revisa el endpoint y que la plataforma lo alcance.",
+        "location_tls": "El certificado del almacén no es de confianza: escribe la CA que lo firmó.",
+        "not_a_data_bucket": "Ese bucket no está marcado como de datos: un administrador lo marca en Configuración → Lago.",
+        "location_invalid": "Falta un dato de la ubicación o no es válido.",
+        "location_unavailable": "La plataforma no puede leer buckets ahora; inténtalo de nuevo.",
+        "other": "No se pudo probar la ubicación."
+      }
+    }
   },
   "cron": {
     "daily": "Todos los días a las {{time}}",
@@ -236,7 +272,15 @@
       "lake_unavailable": "el lago no respondió al leer o escribir los archivos; se puede correr de nuevo",
       "converter_unavailable": "el convertidor de archivos no pudo trabajar ahora; se puede correr de nuevo",
       "no_mapping": "el dataset no tiene mapeo en main",
-      "parameters_invalid": "el paso recibió parámetros que no entiende"
+      "parameters_invalid": "el paso recibió parámetros que no entiende",
+      "file_gone": "el archivo más reciente ya no está en el bucket y ningún corte lo había leído",
+      "waits_for_data_bucket": "el bucket de la fuente aún no está marcado como de datos; un administrador lo marca en Configuración → Lago y el corte sigue",
+      "location_denied": "el almacén de la fuente negó el acceso; revisa su access key",
+      "location_not_found": "el bucket de la fuente no existe",
+      "location_unreachable": "no se pudo listar el bucket de la fuente; se puede correr de nuevo",
+      "location_tls": "el certificado del almacén de la fuente no es de confianza; escribe su CA en la fuente",
+      "location_invalid": "la ubicación de la fuente está incompleta",
+      "location_unavailable": "la plataforma no pudo leer el bucket de la fuente ahora; se puede correr de nuevo"
     }
   },
   "schedules": {
@@ -1732,13 +1776,15 @@
     },
     "byPerson": "por {{who}}",
     "byServiceAccount": "por una cuenta de servicio de {{who}}",
+    "byListing": "encontrado al listar el bucket",
     "byUnknown": "por una cuenta que ya no está",
     "cutFileNotConverted": "{{name}}: no se llegó a convertir",
     "why": {
       "source_column_gone": "el archivo {{file}} ya no trae la columna {{columns}} que lee el mapeo; entrega el archivo con esa columna (marca «Reemplazar» al subirlo) o vuelve a guardar el formato y quita su campo del mapeo",
       "layout_mismatch": "el archivo {{file}} no está escrito como dice su formato guardado (cambió el separador, la comilla, la codificación o la fila de encabezado); corrige el archivo o vuelve a guardar su formato",
       "file_width_changed": "el archivo {{file}} no tiene encabezado y trae otro número de campos por fila que su formato; corrige el archivo o vuelve a guardar su formato",
-      "file_columns_reordered": "el archivo {{file}} trae las columnas {{columns}} en otro orden; escríbelas en el orden del formato o vuelve a guardar su formato"
+      "file_columns_reordered": "el archivo {{file}} trae las columnas {{columns}} en otro orden; escríbelas en el orden del formato o vuelve a guardar su formato",
+      "file_gone": "el archivo {{file}} ya no está en el bucket y ningún corte lo había leído; vuelve a ponerlo en el bucket o deja que llegue el siguiente"
     },
     "unknownAccount": "una cuenta que ya no está",
     "formats": {
@@ -1758,6 +1804,24 @@
       "fixed_width": "El archivo parece de ancho fijo (campos en posiciones fijas, rellenos con espacios). Ese formato aún no se admite: pide el archivo con un separador (por ejemplo ; o ,)."
     },
     "oneColumn": "Sí, el archivo tiene una sola columna: leer cada línea completa como un valor.",
-    "rereading": "Leyendo el archivo de nuevo…"
+    "rereading": "Leyendo el archivo de nuevo…",
+    "bucket": {
+      "title": "Dónde están los archivos",
+      "readsFrom": "Se leen en su sitio, {{where}}; la plataforma no escribe en él. Cada corte lista el prefijo.",
+      "lake": "en el bucket de datos {{bucket}}",
+      "s3": "en el bucket {{bucket}} de un almacén compatible con S3",
+      "prefix": ", prefijo {{prefix}}",
+      "listNow": "Listar ahora",
+      "listing": "Listando…",
+      "never": "Aún no se ha listado.",
+      "last": "Último listado {{at}}: {{new}} nuevos, {{changed}} cambiados, {{gone}} ya no están, {{back}} volvieron, {{unchanged}} sin cambios.",
+      "lastFailed": "El último listado ({{at}}) falló: {{why}}",
+      "goneNames": "Ya no están en el bucket: {{names}}. Sus filas ya cargadas se conservan.",
+      "skipped": "Omitidos por su nombre: {{names}}.",
+      "folders": "{{n}} subcarpetas bajo el prefijo no se leen.",
+      "waiting": "El bucket {{bucket}} aún no está marcado como de datos: la fuente espera a que un administrador lo marque en Configuración → Lago. Sus cortes esperan; no fallan.",
+      "noUpload": "Los archivos de esta fuente están en un bucket: se agregan o cambian ahí, no se suben aquí."
+    },
+    "gone": "ya no está en el bucket"
   }
 }

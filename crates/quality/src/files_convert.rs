@@ -82,6 +82,9 @@ pub struct Landing {
     pub sha256: String,
     pub seq: i64,
     pub landed_at: DateTime<Utc>,
+    /// Gone from its source's bucket (decision 0114, amendment of
+    /// 2026-12-22).
+    pub gone: bool,
 }
 
 /// The folder's files the part's series groups (by its name pattern, the
@@ -153,8 +156,8 @@ pub async fn landings(
     source: &str,
     folder: &str,
 ) -> Result<Vec<Landing>, sqlx::Error> {
-    let rows: Vec<(String, String, i64, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT name, sha256, seq, landed_at FROM quality.source_files
+    let rows: Vec<(String, String, i64, DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT name, sha256, seq, landed_at, state = 'gone' FROM quality.source_files
           WHERE source = $1 AND folder = $2 ORDER BY seq",
     )
     .bind(source)
@@ -163,13 +166,35 @@ pub async fn landings(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(name, sha256, seq, landed_at)| Landing {
+        .map(|(name, sha256, seq, landed_at, gone)| Landing {
             name,
             sha256,
             seq,
             landed_at,
+            gone,
         })
         .collect())
+}
+
+/// The files of a part converted under its layout `fingerprint`, by name
+/// and content: a file gone from its bucket is still read from them.
+pub async fn converted(
+    pool: &PgPool,
+    source: &str,
+    (series, part): (&str, &str),
+    fingerprint: &str,
+) -> Result<std::collections::BTreeSet<(String, String)>, sqlx::Error> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, sha256 FROM quality.file_conversions
+          WHERE source = $1 AND series = $2 AND part = $3 AND fingerprint = $4",
+    )
+    .bind(source)
+    .bind(series)
+    .bind(part)
+    .bind(fingerprint)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// The files the accepted loads of `dataset`'s cuts up to `cut`
@@ -230,8 +255,8 @@ pub async fn record_load(
         .execute(&mut *tx)
         .await?;
     sqlx::query(
-        "INSERT INTO quality.file_loads (dataset, cut, load, name, sha256, seq)
-         SELECT dataset, cut, $3, name, sha256, coalesce(seq, 0) FROM quality.file_picks
+        "INSERT INTO quality.file_loads (dataset, cut, load, name, sha256, seq, source)
+         SELECT dataset, cut, $3, name, sha256, coalesce(seq, 0), source FROM quality.file_picks
           WHERE dataset = $1 AND cut = $2 AND key IS NOT NULL",
     )
     .bind(dataset)
@@ -323,10 +348,12 @@ pub async fn record_conversion(
 }
 
 /// The cut's picks now, the run's, before any is converted (an earlier
-/// run's go): a run that fails shows its own files.
+/// run's go): a run that fails shows its own files. `source` is the
+/// source they came from (none for an empty list).
 pub async fn record_picks(
     pool: &PgPool,
     (dataset, cut, run): (&str, NaiveDate, &str),
+    source: Option<&str>,
     picks: &[quality_files::Picked],
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
@@ -338,8 +365,8 @@ pub async fn record_picks(
     for p in picks {
         sqlx::query(
             "INSERT INTO quality.file_picks
-                (dataset, cut, run, name, sha256, seq, correction)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING",
+                (dataset, cut, run, name, sha256, seq, correction, source)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING",
         )
         .bind(dataset)
         .bind(cut)
@@ -348,6 +375,7 @@ pub async fn record_picks(
         .bind(&p.sha256)
         .bind(i64::try_from(p.seq).unwrap_or(i64::MAX))
         .bind(p.correction)
+        .bind(source)
         .execute(&mut *tx)
         .await?;
     }

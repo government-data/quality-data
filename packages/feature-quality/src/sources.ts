@@ -15,6 +15,7 @@ import {
   type SourceBody,
   type SourceTable,
 } from "./api";
+import { LOCATION_KEYS } from "./filesLocation";
 import { t } from "./i18n";
 
 /** What a mapping may call a source. */
@@ -75,22 +76,25 @@ export function fieldLabel(key: string): string {
     "trust_server_certificate",
     "description",
     "retention_days",
+    ...LOCATION_KEYS,
   ];
   return known.includes(key) ? t(`quality:sources.field.${key}`) : key;
 }
 
 /** A field's hint in the person's language, if it has one. */
 export function fieldHint(key: string): string | undefined {
-  const known = ["owner", "trust_server_certificate", "description"];
+  const known = ["owner", "trust_server_certificate", "description", "prefix", "endpoint", "ca"];
   return known.includes(key) ? t(`quality:sources.fieldHint.${key}`) : undefined;
 }
 
 /**
- * Fields the API takes but the form does not show: a files source's
- * `retention_days` is kept, and nothing applies it yet (decision 0114,
- * retention is phase 2). A stored value still goes back on save.
+ * Fields the API takes but the driver's list does not show: a files
+ * source's `retention_days` is taken and ignored (decision 0114, amended
+ * 2026-12-22: quality never deletes raw files by age; a bucket's lifecycle
+ * does), and its location, which has a form of its own (`FilesLocation`).
+ * A stored retention still goes back on save.
  */
-const HIDDEN = ["retention_days"];
+const HIDDEN = ["retention_days", ...LOCATION_KEYS];
 
 /** The fields of `driver` the form shows. */
 export function shownFields(driver: Driver): Driver["fields"] {

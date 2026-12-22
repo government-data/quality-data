@@ -51,12 +51,23 @@
       "owner": "Owner (schema)",
       "trust_server_certificate": "Trust the server certificate",
       "description": "Description",
-      "retention_days": "Retention days"
+      "retention_days": "Retention days",
+      "location": "Where the files are",
+      "bucket": "Bucket",
+      "prefix": "Prefix",
+      "endpoint": "Endpoint",
+      "region": "Region",
+      "ca": "CA (PEM)",
+      "access_key": "Access key",
+      "secret_key": "Secret key"
     },
     "fieldHint": {
       "owner": "Empty: the connected user. Oracle stores unquoted names in upper case.",
       "trust_server_certificate": "Accept the server certificate without verifying it (a self-signed server).",
-      "description": "What these files hold and who delivers them."
+      "description": "What these files hold and who delivers them.",
+      "prefix": "The bucket folder the files are in; empty: the root. Only the files at that level are read.",
+      "endpoint": "The S3-compatible store's URL, e.g. https://s3.entity.gov.",
+      "ca": "Only if the store uses a certificate from its own CA."
     },
     "engine": {
       "trino": "Read by Trino"
@@ -66,9 +77,9 @@
       "mysql": "MySQL",
       "sqlserver": "SQL Server",
       "oracle": "Oracle",
-      "files": "Files uploaded to the platform (CSV, TXT)"
+      "files": "Files (CSV, TXT)"
     },
-    "filesHint": "They are not read from a bucket: once the source is saved, its “Files and layouts” takes the CSV or TXT uploads (or a service account PUTs them). They land in the platform's lake, in the source's own folder.",
+    "filesHint": "Choose where its files are: uploaded to the platform, in a data bucket of the lake, or in an S3-compatible store.",
     "created": "Source {{name}} created.",
     "updated": "Source {{name}} updated.",
     "deleted": "Source {{name}} deleted.",
@@ -141,7 +152,32 @@
     "filesDeleted": "Source {{name}} deleted, with its {{count}} lake objects.",
     "filesDeletedPending": "Source {{name}} deleted; its lake objects are still being removed ({{count}} so far) and the server tries again every minute.",
     "confirmRefused": "Not deleted: the name typed is not the source's.",
-    "stillDeleting": "A files source by that name was deleted and the server is still removing its lake objects; try again in a few minutes."
+    "stillDeleting": "A files source by that name was deleted and the server is still removing its lake objects; try again in a few minutes.",
+    "location": {
+      "landing": "Uploaded to the platform",
+      "lake": "A data bucket of the lake",
+      "s3": "An S3-compatible store",
+      "landingHint": "Uploaded in \"Files and layouts\" (or sent by PUT by a service account); kept in the source's own folder in the lake.",
+      "lakeHint": "Read in place; nothing is written into the bucket. Only buckets an administrator marked as data buckets in Settings → Lake.",
+      "s3Hint": "Read in place with the source's access key (stored encrypted; never shown). A read-only key is enough.",
+      "pickBucket": "Choose a bucket",
+      "noBuckets": "There are no data buckets: an administrator marks them in Settings → Lake.",
+      "bucketsFailed": "The data buckets could not be read.",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "reached": "Connected: {{objects}} files and {{folders}} folders under the prefix{{more}}.",
+      "more": " (and more)",
+      "failure": {
+        "location_denied": "The store denied access: check the access key and its read permission on the bucket and prefix.",
+        "location_not_found": "The bucket does not exist in that store.",
+        "location_unreachable": "The store could not be reached: check the endpoint and that the platform can reach it.",
+        "location_tls": "The store's certificate is not trusted: enter the CA that signed it.",
+        "not_a_data_bucket": "That bucket is not marked as a data bucket: an administrator marks it in Settings → Lake.",
+        "location_invalid": "A location value is missing or not valid.",
+        "location_unavailable": "The platform cannot read buckets now; try again.",
+        "other": "The location could not be tested."
+      }
+    }
   },
   "cron": {
     "daily": "Every day at {{time}}",
@@ -236,7 +272,15 @@
       "lake_unavailable": "the lake did not answer while reading or writing the files; it can run again",
       "converter_unavailable": "the files converter could not work now; it can run again",
       "no_mapping": "the dataset has no mapping on main",
-      "parameters_invalid": "the step got parameters it does not understand"
+      "parameters_invalid": "the step got parameters it does not understand",
+      "file_gone": "the newest file is no longer in the bucket and no cut had read it",
+      "waits_for_data_bucket": "the source's bucket is not marked as a data bucket yet; an administrator marks it in Settings → Lake and the cut goes on",
+      "location_denied": "the source's store denied access; check its access key",
+      "location_not_found": "the source's bucket does not exist",
+      "location_unreachable": "the source's bucket could not be listed; it can be run again",
+      "location_tls": "the source's store certificate is not trusted; enter its CA in the source",
+      "location_invalid": "the source's location is incomplete",
+      "location_unavailable": "the platform could not read the source's bucket now; it can be run again"
     }
   },
   "schedules": {
@@ -1732,13 +1776,15 @@
     },
     "byPerson": "by {{who}}",
     "byServiceAccount": "by a service account of {{who}}",
+    "byListing": "found by listing the bucket",
     "byUnknown": "by an account that is gone",
     "cutFileNotConverted": "{{name}}: not converted",
     "why": {
       "source_column_gone": "the file {{file}} no longer has the column {{columns}} the mapping reads; deliver the file with that column (tick «Replace» when landing it) or save its layout again and take its field out of the mapping",
       "layout_mismatch": "the file {{file}} is not written as its saved layout says (separator, quote, encoding or header row changed); fix the file or save its layout again",
       "file_width_changed": "the file {{file}} has no header and another number of fields per row than its layout; fix the file or save its layout again",
-      "file_columns_reordered": "the file {{file}} has the columns {{columns}} in another order; write them in the layout's order or save its layout again"
+      "file_columns_reordered": "the file {{file}} has the columns {{columns}} in another order; write them in the layout's order or save its layout again",
+      "file_gone": "file {{file}} is no longer in the bucket and no cut had read it; put it back in the bucket or let the next one arrive"
     },
     "unknownAccount": "an account that is gone",
     "formats": {
@@ -1758,6 +1804,24 @@
       "fixed_width": "The file looks fixed-width (fields at fixed positions, padded with spaces). That format is not supported yet: ask for the file with a separator (for example ; or ,)."
     },
     "oneColumn": "Yes, the file has a single column: read each whole line as one value.",
-    "rereading": "Reading the file again…"
+    "rereading": "Reading the file again…",
+    "bucket": {
+      "title": "Where the files are",
+      "readsFrom": "Read in place from {{where}}; the platform writes nothing there. Each cut lists the prefix.",
+      "lake": "the data bucket {{bucket}}",
+      "s3": "the bucket {{bucket}} of an S3-compatible store",
+      "prefix": ", prefix {{prefix}}",
+      "listNow": "List now",
+      "listing": "Listing…",
+      "never": "Not listed yet.",
+      "last": "Last listing {{at}}: {{new}} new, {{changed}} changed, {{gone}} gone, {{back}} back, {{unchanged}} unchanged.",
+      "lastFailed": "The last listing ({{at}}) failed: {{why}}",
+      "goneNames": "No longer in the bucket: {{names}}. Their loaded rows are kept.",
+      "skipped": "Skipped by their name: {{names}}.",
+      "folders": "{{n}} sub-folders under the prefix are not read.",
+      "waiting": "The bucket {{bucket}} is not marked as a data bucket yet: the source waits for an administrator to mark it in Settings → Lake. Its cuts wait; they do not fail.",
+      "noUpload": "This source's files are in a bucket: they are added or changed there, not uploaded here."
+    },
+    "gone": "no longer in the bucket"
   }
 }

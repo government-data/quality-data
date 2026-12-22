@@ -165,12 +165,15 @@ export function validName(name: string): boolean {
 /**
  * Who landed a file or saved a layout, as the dialog says it: the
  * person's e-mail (never the account's id), a service account by its
- * owner's, or unknown when the platform's accounts could not say.
+ * owner's, unknown when the platform's accounts could not say, or the
+ * bucket's listing for a file found where the source reads in place.
  */
 export function byWhom(
   email: string | null | undefined,
   serviceAccount?: string | null,
-): { key: "byPerson" | "byServiceAccount" | "byUnknown"; who: string } {
+  origin?: string | null,
+): { key: "byPerson" | "byServiceAccount" | "byUnknown" | "byListing"; who: string } {
+  if (origin === "listed") return { key: "byListing", who: "" };
   if (!email) return { key: "byUnknown", who: "" };
   return { key: serviceAccount ? "byServiceAccount" : "byPerson", who: email };
 }

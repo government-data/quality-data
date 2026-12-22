@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 use chrono::{Datelike, NaiveDate, TimeZone, Utc};
 use proptest::prelude::*;
 use quality_files::{
-    dated, file_date, file_value, files_for_cut, files_read, loads_read, reload_due, rows_read,
-    Arrived, LoadStrategy, Loaded, NamePattern, Pick, Reload,
+    dated, file_date, file_value, files_for_cut, files_read, loads_read, readable_only, reload_due,
+    rows_read, Arrived, LoadStrategy, Loaded, NamePattern, Pick, Reload,
 };
 
 fn day(n: i64) -> NaiveDate {
@@ -314,5 +314,74 @@ fn a_file_replaced_with_another_file_s_content_is_loaded() {
         let twins = [at("c.csv", "z", 1), at("d.csv", "z", 2)];
         let pick = files_for_cut(s, &twins, &[], day(1), false).unwrap();
         assert_eq!(pick.files.len(), 2, "{s:?}");
+    }
+}
+
+/// A file a bucket's lifecycle expired is not a correction (the user's
+/// ruling of 2026-12-22): its loaded rows stay read; a gone file never
+/// loaded is left out of an incremental pick; a snapshot keeps it (the
+/// cut fails `file_gone` rather than read an older file as the table).
+#[test]
+fn a_gone_file_keeps_its_rows_and_is_never_a_correction() {
+    let at = |name: &str, sha: &str, seq: u64| Arrived {
+        name: name.into(),
+        sha256: sha.into(),
+        seq,
+    };
+    let gone = |p: &quality_files::Picked| p.name == "b.csv" || p.name == "c.csv";
+    for s in [LoadStrategy::Incremental, LoadStrategy::Upsert] {
+        let landed = vec![at("a.csv", "x", 1), at("b.csv", "y", 2)];
+        let first = files_for_cut(s, &landed, &[], day(1), false).unwrap();
+        let loaded = loads(&first, day(1));
+        // b.csv expired from the bucket, c.csv landed and expired before
+        // any cut read it.
+        let mut later = landed.clone();
+        later.push(at("c.csv", "z", 3));
+        let pick = files_for_cut(s, &later, &loaded, day(2), false).unwrap();
+        let (kept, left) = readable_only(s, pick, gone);
+        assert!(kept.files.is_empty(), "{s:?}");
+        assert_eq!(left.len(), 1);
+        let read: Vec<String> = files_read(day(2), &loaded)
+            .into_iter()
+            .map(|r| r.file)
+            .collect();
+        assert_eq!(read, [file_value("x", "a.csv"), file_value("y", "b.csv")]);
+        // A reload leaves the gone one out: its earlier load is still read.
+        let reload = files_for_cut(s, &later, &loaded, day(3), true).unwrap();
+        let (kept, _) = readable_only(s, reload, gone);
+        assert_eq!(kept.files.len(), 1);
+        let mut all = loaded.clone();
+        all.extend(loads(&kept, day(3)));
+        assert_eq!(files_read(day(3), &all).len(), 2);
+    }
+    let snap = files_for_cut(
+        LoadStrategy::Snapshot,
+        &[at("b.csv", "y", 2)],
+        &[],
+        day(1),
+        false,
+    )
+    .unwrap();
+    let (kept, left) = readable_only(LoadStrategy::Snapshot, snap, gone);
+    assert_eq!((kept.files.len(), left.len()), (1, 0));
+}
+
+proptest! {
+    /// What `readable_only` keeps is part of the pick and, across loads,
+    /// never a file that cannot be read.
+    #[test]
+    fn readable_only_keeps_a_part_of_the_pick(f in files(), mask in any::<u64>()) {
+        for s in [LoadStrategy::Incremental, LoadStrategy::Snapshot] {
+            let pick = files_for_cut(s, &f, &[], day(1), false).unwrap();
+            let bad = |p: &quality_files::Picked| mask >> (p.seq % 64) & 1 == 1;
+            let (kept, left) = readable_only(s, pick.clone(), bad);
+            prop_assert_eq!(kept.files.len() + left.len(), pick.files.len());
+            for k in &kept.files {
+                prop_assert!(pick.files.contains(k));
+                if s.across() {
+                    prop_assert!(!bad(k));
+                }
+            }
+        }
     }
 }

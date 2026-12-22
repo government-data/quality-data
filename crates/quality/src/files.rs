@@ -154,8 +154,14 @@ pub struct LandedFile {
     pub name: String,
     pub sha256: String,
     pub size: i64,
-    /// `current`, or `replaced` by a later arrival of the same name.
+    /// `current`, `replaced` by a later arrival of the same name, or
+    /// `gone` from its source's bucket (its loaded rows kept).
     pub state: String,
+    /// `landed` through the platform, or `listed` from the source's bucket.
+    pub origin: String,
+    /// When it was found gone from the bucket.
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub gone_at: Option<DateTime<Utc>>,
     #[schema(value_type = String, format = DateTime)]
     pub landed_at: DateTime<Utc>,
     /// The account (a service account's owner).
@@ -290,9 +296,12 @@ pub async fn list(pool: &PgPool, source: &str) -> Result<Vec<LandedFile>, sqlx::
         DateTime<Utc>,
         String,
         Option<String>,
+        String,
+        Option<DateTime<Utc>>,
     );
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT folder, name, sha256, size, state, landed_at, landed_by, service_account
+        "SELECT folder, name, sha256, size, state, landed_at, landed_by, service_account,
+                origin, gone_at
            FROM quality.source_files WHERE source = $1
           ORDER BY landed_at DESC, name LIMIT 5000",
     )
@@ -302,18 +311,29 @@ pub async fn list(pool: &PgPool, source: &str) -> Result<Vec<LandedFile>, sqlx::
     Ok(rows
         .into_iter()
         .map(
-            |(folder, name, sha256, size, state, landed_at, landed_by, service_account)| {
-                LandedFile {
-                    folder,
-                    name,
-                    sha256,
-                    size,
-                    state,
-                    landed_at,
-                    landed_by,
-                    landed_by_email: None,
-                    service_account,
-                }
+            |(
+                folder,
+                name,
+                sha256,
+                size,
+                state,
+                landed_at,
+                landed_by,
+                service_account,
+                origin,
+                gone_at,
+            )| LandedFile {
+                folder,
+                name,
+                sha256,
+                size,
+                state,
+                origin,
+                gone_at,
+                landed_at,
+                landed_by,
+                landed_by_email: None,
+                service_account,
             },
         )
         .collect())
@@ -337,6 +357,154 @@ pub async fn key_of(
     .bind(sha256)
     .fetch_optional(pool)
     .await
+}
+
+/// A file of a source's bucket as quality last listed it (decision 0114,
+/// amendment of 2026-12-22): each name's newest row, current or gone.
+pub async fn known_listed(
+    pool: &PgPool,
+    source: &str,
+    folder: &str,
+) -> Result<Vec<quality_files::location::Known>, sqlx::Error> {
+    type Row = (String, i64, Option<String>, Option<DateTime<Utc>>, String);
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT DISTINCT ON (name) name, size, etag, modified_at, state
+           FROM quality.source_files
+          WHERE source = $1 AND folder = $2 AND state IN ('current', 'gone')
+          ORDER BY name, seq DESC",
+    )
+    .bind(source)
+    .bind(folder)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(name, size, etag, modified, state)| quality_files::location::Known {
+                name,
+                size: u64::try_from(size).unwrap_or(0),
+                etag: etag.unwrap_or_default(),
+                modified: modified.map(listed_time).unwrap_or_default(),
+                gone: state == "gone",
+            },
+        )
+        .collect())
+}
+
+/// A listed object's time as compared: RFC 3339 in UTC, milliseconds.
+#[must_use]
+pub fn listed_time(at: DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+/// A file read from its source's bucket.
+#[derive(Debug, Clone)]
+pub struct ListedFile<'a> {
+    pub source: &'a str,
+    pub folder: &'a str,
+    pub name: &'a str,
+    /// The object's key in its bucket.
+    pub key: &'a str,
+    pub sha256: &'a str,
+    pub size: u64,
+    pub etag: &'a str,
+    pub modified: Option<DateTime<Utc>>,
+}
+
+/// Records a file read from its source's bucket: the same content as the
+/// name's file now only updates what the object is (ETag, size, time);
+/// other content is the name's new file, the one before it replaced (a
+/// correction for the next cut, as an upload with `replace`). `true` when
+/// it is a new file.
+pub async fn record_listed(pool: &PgPool, f: &ListedFile<'_>) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let size = i64::try_from(f.size).unwrap_or(i64::MAX);
+    let same: Option<uuid::Uuid> = sqlx::query_scalar(
+        "SELECT id FROM quality.source_files
+          WHERE source = $1 AND folder = $2 AND name = $3 AND sha256 = $4
+            AND state IN ('current', 'gone')",
+    )
+    .bind(f.source)
+    .bind(f.folder)
+    .bind(f.name)
+    .bind(f.sha256)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(id) = same {
+        sqlx::query(
+            "UPDATE quality.source_files
+                SET state = 'current', gone_at = NULL, key = $2, size = $3, etag = $4,
+                    modified_at = $5
+              WHERE id = $1",
+        )
+        .bind(id)
+        .bind(f.key)
+        .bind(size)
+        .bind(f.etag)
+        .bind(f.modified)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE quality.source_files SET state = 'replaced'
+          WHERE source = $1 AND folder = $2 AND name = $3 AND state IN ('current', 'gone')",
+    )
+    .bind(f.source)
+    .bind(f.folder)
+    .bind(f.name)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO quality.source_files
+            (source, folder, name, sha256, size, key, landed_by, origin, etag, modified_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'listing', 'listed', $7, $8)
+         ON CONFLICT (source, folder, name, sha256) DO UPDATE
+            SET state = 'current', seq = DEFAULT, key = EXCLUDED.key, size = EXCLUDED.size,
+                landed_at = now(), origin = 'listed', etag = EXCLUDED.etag,
+                modified_at = EXCLUDED.modified_at, gone_at = NULL",
+    )
+    .bind(f.source)
+    .bind(f.folder)
+    .bind(f.name)
+    .bind(f.sha256)
+    .bind(size)
+    .bind(f.key)
+    .bind(f.etag)
+    .bind(f.modified)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(true)
+}
+
+/// The files of `names` gone from the source's bucket (or back in it as
+/// they were, `back`): their newest row's state; nothing else changes.
+pub async fn mark_gone(
+    pool: &PgPool,
+    source: &str,
+    folder: &str,
+    names: &[String],
+    back: bool,
+) -> Result<u64, sqlx::Error> {
+    if names.is_empty() {
+        return Ok(0);
+    }
+    let sql = if back {
+        "UPDATE quality.source_files SET state = 'current', gone_at = NULL
+          WHERE source = $1 AND folder = $2 AND name = ANY($3) AND state = 'gone'"
+    } else {
+        "UPDATE quality.source_files SET state = 'gone', gone_at = now()
+          WHERE source = $1 AND folder = $2 AND name = ANY($3) AND state = 'current'"
+    };
+    let done = sqlx::query(sql)
+        .bind(source)
+        .bind(folder)
+        .bind(names)
+        .execute(pool)
+        .await?;
+    Ok(done.rows_affected())
 }
 
 #[cfg(test)]
