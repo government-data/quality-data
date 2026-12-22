@@ -150,6 +150,7 @@ pub(crate) fn serving(
                 sealer,
                 catalog,
                 log,
+                layers: Arc::new(crate::layers_wiring::CoreLayers(core.clone())),
             },
         ),
         None => quality,

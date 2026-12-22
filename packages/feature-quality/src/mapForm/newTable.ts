@@ -32,6 +32,8 @@ export interface NewTableState {
   accuracy: boolean;
   timeliness: boolean;
   ownersField: string | null;
+  /** Where its layers go: `qd-lake` or a data bucket marked for layers. */
+  bucket: string;
 }
 
 /** A column as proposed: mapped, its checked roles, its cells and its validations. */
@@ -59,6 +61,7 @@ export function fromProposal(p: ProposalOut): NewTableState {
     accuracy: true,
     timeliness: true,
     ownersField: p.owners?.proposed ?? null,
+    bucket: bucketFor(p),
   };
 }
 
@@ -146,6 +149,7 @@ export function choices(s: NewTableState): Choices {
     accuracy: s.accuracy,
     timeliness: s.timeliness,
     owners_field: s.ownersField,
+    bucket: s.bucket,
     columns: mapped.map((c) => {
       const proposed = new Map(c.proposal.validations.map((v) => [v.id, v.severity]));
       const severities = Object.fromEntries(
@@ -199,5 +203,17 @@ export function restoredState(was: NewTableState, kept: Partial<NewTableState>):
       typeof kept.ownersField === "string" || kept.ownersField === null
         ? kept.ownersField
         : was.ownersField,
+    bucket: typeof kept.bucket === "string" ? kept.bucket : was.bucket,
   };
+}
+
+/**
+ * The bucket the form holds for `p`: the fixed one (`bucket_only`: the
+ * files source's data bucket, or where a dataset of that name lives),
+ * else `wanted` when `p` offers it, else `qd-lake`.
+ */
+export function bucketFor(p: ProposalOut, wanted?: string | null): string {
+  if (p.bucket_only) return p.bucket_only;
+  if (wanted && p.buckets.includes(wanted)) return wanted;
+  return p.buckets[0] ?? "qd-lake";
 }

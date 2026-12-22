@@ -453,6 +453,7 @@
         "roleType": "The field {{field}} cannot hold the role {{role}}: an updated date is a date, an outlier amount or a drift variable a number, an active field and an owner's code, group or e-mail text",
         "activeValues": "The field {{field}} lists active_values only if it holds the role active, and the role active needs them, none blank",
         "ownerDimension": "The field {{field}} holds the role owner, so it must also hold the role dimension",
+        "bucket": "The bucket {{bucket}} cannot hold a dataset's layers: it must be qd-lake or a data bucket (3 to 63 of a-z, 0-9 and -), not qd-… nor maint…",
         "ownerKey": "The field {{field}} holds an owner's group or e-mail, so the dataset's key must be one field, the owner code",
         "owners": "The owners' directory section is not valid at {{field}}: the key must be one field, the owner code, and each label a word of 1 to 40 characters without markup",
         "noColumn": "The source {{source}} has no column {{column}}"

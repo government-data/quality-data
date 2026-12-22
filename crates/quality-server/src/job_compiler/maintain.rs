@@ -15,7 +15,10 @@ impl TrinoJobs {
             .await
             .map_err(facts)?;
         let Some(dataset) = j.dataset else {
-            return quality_jobs::maintain_gold(&j, &found).map_err(refused);
+            let buckets = quality::dataset_buckets::catalogs(&self.pool)
+                .await
+                .map_err(super::database)?;
+            return quality_jobs::maintain_gold(&j, &found, &buckets).map_err(refused);
         };
         let (mapping, commit) = self.mapping(dataset).await?;
         // The loads its load strategy no longer reads go as superseded

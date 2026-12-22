@@ -69,6 +69,13 @@ fn more(c: &Choices, fields: &BTreeMap<String, String>) -> Vec<Edit> {
     if !c.dashboard {
         out.push(Edit::SetDashboard(false));
     }
+    if let Some(b) = c
+        .bucket
+        .as_deref()
+        .filter(|b| *b != crate::layers_bucket::PLATFORM)
+    {
+        out.push(Edit::SetBucket(Some(b.to_string())));
+    }
     out
 }
 
@@ -207,6 +214,21 @@ pub async fn publish(
     let errors = super::check::errors(&files.mapping, &files.rules);
     if !errors.is_empty() {
         return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "lint").with_all(errors));
+    }
+    // Where its layers go (decision 0114, layers per bucket): a bucket
+    // marked for layers, its files source's own, never another than where
+    // a dataset of that name lives.
+    if let Ok(mapping) = crate::mapping::Mapping::parse(&files.mapping) {
+        if let Err(e) = crate::dataset_buckets::may_map(ports.pool, &mapping)
+            .await
+            .map_err(internal)?
+        {
+            let status = match e {
+                crate::layers_bucket::BucketRefused::Fixed => StatusCode::CONFLICT,
+                _ => StatusCode::UNPROCESSABLE_ENTITY,
+            };
+            return Err(Refused::new(status, e.code()));
+        }
     }
     if !sample::published(ports.pool, job).await.map_err(internal)? {
         return Err(Refused::new(StatusCode::CONFLICT, "published"));

@@ -87,6 +87,10 @@ pub enum Change {
     SetKey(Vec<String>),
     /// `true` removes the line (absent = shown).
     SetDashboard(bool),
+    /// The bucket the dataset's layers live in (decision 0114, layers per
+    /// bucket); `None` removes the line (absent = `qd-lake`). Written when
+    /// the dataset is first mapped only.
+    SetBucket(Option<String>),
     /// A proposed validation into the field's own file.
     AddRule {
         field: String,
@@ -275,6 +279,10 @@ fn mapping_change(m: &mut mapping_edit::MappingText, change: &Change) -> Result<
             m.set_top("key", value.as_deref())?;
         }
         Change::SetDashboard(shown) => m.set_top("dashboard", (!shown).then_some("false"))?,
+        Change::SetBucket(bucket) => {
+            let quoted = bucket.as_deref().map(text::quoted);
+            m.set_top("bucket", quoted.as_deref())?;
+        }
         _ => {}
     }
     Ok(())

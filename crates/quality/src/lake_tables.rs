@@ -91,25 +91,29 @@ pub async fn view(pool: &PgPool) -> Result<ListingView, sqlx::Error> {
 
 /// Lists the lake from `catalog`: every namespace's tables by name, at
 /// most [`MAX_TABLES`], each with its columns from its metadata.
-pub async fn list(catalog: &dyn TableCatalog) -> Result<LakeListing, String> {
-    let warehouse = lake::WAREHOUSE;
-    let mut namespaces = catalog.namespaces(warehouse).await?;
-    namespaces.sort();
+/// `buckets`: the layers buckets, listed after `qd-lake` (decision 0114,
+/// layers per bucket; a dataset's schemas are in one bucket only).
+pub async fn list(catalog: &dyn TableCatalog, buckets: &[String]) -> Result<LakeListing, String> {
     let mut named = Vec::new();
     let mut truncated = false;
-    'all: for ns in namespaces {
-        let mut tables = catalog.tables(warehouse, &ns).await?;
-        tables.sort();
-        for t in tables {
-            if named.len() == MAX_TABLES {
-                truncated = true;
-                break 'all;
+    let warehouses = std::iter::once(lake::WAREHOUSE).chain(buckets.iter().map(String::as_str));
+    'all: for warehouse in warehouses {
+        let mut namespaces = catalog.namespaces(warehouse).await?;
+        namespaces.sort();
+        for ns in namespaces {
+            let mut tables = catalog.tables(warehouse, &ns).await?;
+            tables.sort();
+            for t in tables {
+                if named.len() == MAX_TABLES {
+                    truncated = true;
+                    break 'all;
+                }
+                named.push((warehouse, ns.clone(), t));
             }
-            named.push((ns.clone(), t));
         }
     }
     let mut tables = Vec::with_capacity(named.len());
-    for (ns, t) in named {
+    for (warehouse, ns, t) in named {
         // A table dropped since it was listed is left out.
         let Some(columns) = catalog.columns(warehouse, &ns, &t).await? else {
             continue;
@@ -176,7 +180,10 @@ async fn refresh(State(api): State<Api>, Extension(caller): Extension<Caller>) -
     let Some(catalog) = api.tables.clone() else {
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_not_configured");
     };
-    let listing = match list(catalog.as_ref()).await {
+    let buckets = crate::gold_install::installed_layers(&api.pool)
+        .await
+        .unwrap_or_default();
+    let listing = match list(catalog.as_ref(), &buckets).await {
         Ok(l) => l,
         Err(e) => {
             tracing::warn!("lake tables: listing: {e}");

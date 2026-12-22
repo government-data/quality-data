@@ -60,6 +60,11 @@ pub struct Choices {
     pub timeliness: bool,
     /// The field linked to the owners' dashboard, if any.
     pub owners_field: Option<String>,
+    /// The bucket the dataset's layers live in (decision 0114, layers per
+    /// bucket): a data bucket marked for layers, or `qd-lake` / absent for
+    /// the platform's. Never changed after.
+    #[serde(default)]
+    pub bucket: Option<String>,
 }
 
 fn on() -> bool {

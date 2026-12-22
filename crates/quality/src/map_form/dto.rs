@@ -119,6 +119,12 @@ pub struct ProposalOut {
     pub owners: Option<ProposedOwnersOut>,
     /// "Quality · <Tabla>": the dashboard the switch registers.
     pub dashboard_title: String,
+    /// Where the dataset's layers may go (decision 0114, layers per
+    /// bucket): `qd-lake` first, then each data bucket marked for layers.
+    pub buckets: Vec<String>,
+    /// The one bucket it may go to, when it is set already: its files
+    /// source's data bucket, or where a dataset of that name lives.
+    pub bucket_only: Option<String>,
 }
 
 /// The dashboard's title for a table (`DemoDB.dbo.ClientesDemo` →
@@ -257,6 +263,8 @@ pub fn proposal(
     language: Language,
 ) -> ProposalOut {
     ProposalOut {
+        buckets: vec![crate::layers_bucket::PLATFORM.to_string()],
+        bucket_only: None,
         columns: p
             .columns
             .iter()

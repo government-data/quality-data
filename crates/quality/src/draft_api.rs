@@ -269,10 +269,23 @@ async fn approve(
         .await
         .map_err(unavailable)?
         .ok_or(Refused(StatusCode::NOT_FOUND, "not_found"))?;
-    let reads = Mapping::parse(&files.mapping)
-        .ok()
-        .and_then(|m| m.from)
-        .map(|f| f.value.source);
+    let parsed = Mapping::parse(&files.mapping).ok();
+    // A mapping never moves its dataset's layers to another bucket, and
+    // puts a new one only in a bucket marked for layers (decision 0114,
+    // layers per bucket).
+    if let (Some(pool), Some(m)) = (&api.sources, &parsed) {
+        if let Err(e) = crate::dataset_buckets::may_map(pool, m)
+            .await
+            .map_err(|e| unavailable(e.to_string()))?
+        {
+            let status = match e {
+                crate::layers_bucket::BucketRefused::Fixed => StatusCode::CONFLICT,
+                _ => StatusCode::UNPROCESSABLE_ENTITY,
+            };
+            return Err(Refused(status, e.code()));
+        }
+    }
+    let reads = parsed.and_then(|m| m.from).map(|f| f.value.source);
     let uncompiled = compiled(api.drafts.as_ref(), &dataset, &files).await?;
     let owners = owners_problem(api.drafts.as_ref(), &dataset, &files).await?;
     let mut out = review(branch.clone(), files);

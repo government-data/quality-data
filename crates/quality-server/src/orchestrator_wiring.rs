@@ -151,6 +151,7 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
         }
     });
     let (core, pool) = (core.clone(), pool.clone());
+    let layers = crate::layers_wiring::CoreLayers(core.clone());
     let lake: std::sync::Arc<dyn quality::files_api::LakeFiles> = std::sync::Arc::new(
         crate::lake_files_wiring::LakeObjects::over_core(core.clone()),
     );
@@ -178,8 +179,23 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
             }
             match core.get("/v1/modules").await {
                 Ok(v) => {
-                    if let Some(version) = due(&v["modules"]) {
-                        match quality::gold_install::queue_if_due(&pool, &version).await {
+                    // The layers buckets go into what gold is installed for
+                    // (decision 0114, layers per bucket); not known now, no
+                    // install is queued this minute.
+                    let layers = quality::layers_install::LakeLayers::buckets(&layers).await;
+                    if let Err(e) = &layers {
+                        tracing::warn!("gold's install: {e}");
+                    }
+                    let catalogs = quality_jobs::layers_layout();
+                    let due = layers.ok().and_then(|l| {
+                        let v = due(&v["modules"])?;
+                        Some((
+                            quality::layers_install::version(&v, &l, &catalogs),
+                            quality::layers_install::parameters(&l, &catalogs),
+                        ))
+                    });
+                    if let Some((version, params)) = due {
+                        match quality::gold_install::queue_if_due(&pool, &version, &params).await {
                             Ok(Some(job)) => tracing::info!(%job, version, "gold's install queued"),
                             Ok(None) => {}
                             Err(e) => tracing::warn!("queueing gold's install: {e}"),

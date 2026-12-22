@@ -4,6 +4,7 @@ import { badge, keyOf, touchesRules, viewed, withChange, withoutField } from "./
 import { addAddress, draftOf, rulesAddress } from "./fieldRules";
 import { addOnField, removeOnField, type AddableOut } from "./dimensions";
 import {
+  bucketFor,
   choices,
   counts,
   fromProposal,
@@ -75,6 +76,8 @@ const proposal = (): ProposalOut => ({
   timeliness: null,
   owners: null,
   dashboard_title: "Quality · Clientes",
+  buckets: ["qd-lake", "datos-a"],
+  bucket_only: null,
 });
 
 describe("a new table's form", () => {
@@ -88,6 +91,15 @@ describe("a new table's form", () => {
     expect(c.columns[0]?.validations).toEqual(["MAP-Nit-required"]);
     expect(c.columns[0]?.severities).toEqual({});
     expect(counts(s)).toEqual({ fields: 2, validations: 2 });
+  });
+
+  it("sends the bucket chosen, qd-lake first, and keeps a fixed one", () => {
+    expect(choices(fromProposal(proposal())).bucket).toBe("qd-lake");
+    expect(bucketFor(proposal(), "datos-a")).toBe("datos-a");
+    expect(bucketFor(proposal(), "otro")).toBe("qd-lake");
+    const fixed = { ...proposal(), bucket_only: "datos-b" };
+    expect(fromProposal(fixed).bucket).toBe("datos-b");
+    expect(bucketFor(fixed, "datos-a")).toBe("datos-b");
   });
 
   it("sends only the severities changed and leaves out unmapped columns", () => {

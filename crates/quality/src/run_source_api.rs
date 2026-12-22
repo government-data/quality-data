@@ -57,6 +57,9 @@ pub struct RunSourceServices {
     pub sealer: Arc<dyn Sealer>,
     pub catalog: Arc<dyn Catalog>,
     pub log: Arc<dyn IssueLog>,
+    /// The layers buckets' query-engine keys, for gold's install only
+    /// (decision 0114, layers per bucket).
+    pub layers: Arc<dyn crate::layers_install::LakeLayers>,
 }
 
 impl fmt::Debug for RunSourceServices {
@@ -199,9 +202,43 @@ async fn findings_key_of(
             tracing::error!(%job, "findings key: {e}");
             refused(StatusCode::INTERNAL_SERVER_ERROR, "internal")
         })?;
-    tracing::info!(%job, kind, "findings key given");
+    let mut current = BTreeMap::from([(crate::gold_install::FINDINGS_KEY.to_string(), key)]);
+    // Each layers bucket of the install's parameters, in their order: its
+    // query-engine key as `layers_<i>_access` / `_secret`, the
+    // placeholders its catalogs carry; each recorded first.
+    let (this, _) = crate::gold_install::layers_of(&api.pool, &job.to_string())
+        .await
+        .map_err(|e| {
+            tracing::error!(%job, "an install's layers: {e}");
+            refused(StatusCode::INTERNAL_SERVER_ERROR, "internal")
+        })?;
+    let (layers, _) = crate::layers_install::of_parameters(&this);
+    for (i, l) in layers.iter().enumerate() {
+        job_sources::record(
+            Some(api.services.log.as_ref()),
+            job,
+            kind,
+            actor,
+            headers,
+            &format!("secret/layers/{}", l.bucket),
+        )
+        .await
+        .map_err(|status| refused(status, "not_recorded"))?;
+        let keys = api
+            .services
+            .layers
+            .engine_keys(&l.bucket)
+            .await
+            .map_err(|e| {
+                tracing::error!(%job, bucket = l.bucket, "a layers bucket's keys: {e}");
+                refused(StatusCode::BAD_GATEWAY, "layers_keys_unavailable")
+            })?;
+        current.insert(format!("layers_{}_access", i + 1), keys.access_key);
+        current.insert(format!("layers_{}_secret", i + 1), keys.secret_key);
+    }
+    tracing::info!(%job, kind, layers = layers.len(), "findings key given");
     Ok(Json(SourceSecrets {
-        current: BTreeMap::from([(crate::gold_install::FINDINGS_KEY.to_string(), key)]),
+        current,
         previous: None,
     }))
 }

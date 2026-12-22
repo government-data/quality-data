@@ -5,10 +5,12 @@ import { mappingsChanged } from "../explorerCache";
 import { t } from "../i18n";
 import { watchMap } from "../mapWatch";
 import { mapFormApi, type ProposalOut } from "./api";
+import { BucketChoice } from "./BucketChoice";
 import { ColumnRow } from "./ColumnRow";
 import { KeyCheck } from "./KeyCheck";
 import type { NewTable } from "./host";
 import {
+  bucketFor,
   choices,
   counts,
   fromProposal,
@@ -26,6 +28,7 @@ const TableOptions: Component<{
   set: (patch: Partial<NewTableState>) => void;
 }> = (props) => (
   <div class="qd-form-options">
+    <BucketChoice p={props.p} bucket={props.s.bucket} set={(bucket) => props.set({ bucket })} />
     <label class="qd-check">
       <input
         type="checkbox"
@@ -197,7 +200,8 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
     setBusy(true);
     setError(undefined);
     try {
-      const out = await mapFormApi.publish(props.table.job, choices(now));
+      const bucket = bucketFor(p()!, now.bucket);
+      const out = await mapFormApi.publish(props.table.job, choices({ ...now, bucket }));
       const text = t(`quality:mapForm.published.${out.rules === "live" ? "live" : "draft"}`, {
         dataset: out.dataset,
       });

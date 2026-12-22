@@ -240,6 +240,7 @@ impl Module for QualityModule {
             migration!("0015_file_sources"),
             migration!("0016_files_rows_and_deletions"),
             migration!("0017_files_by_name"),
+            migration!("0020_dataset_buckets"),
         ]
     }
 

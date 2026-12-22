@@ -1658,6 +1658,12 @@ export interface components {
         Choices: {
             /** @description Keep accuracy's pairs and timeliness as proposed. */
             accuracy?: boolean;
+            /**
+             * @description The bucket the dataset's layers live in (decision 0114, layers per
+             *     bucket): a data bucket marked for layers, or `qd-lake` / absent for
+             *     the platform's. Never changed after.
+             */
+            bucket?: string | null;
             columns: components["schemas"]["ColumnChoice"][];
             /** @description Register the dataset's own dashboard (default on). */
             dashboard?: boolean;
@@ -2709,6 +2715,16 @@ export interface components {
         /** @description The whole proposal. */
         ProposalOut: {
             accuracy: components["schemas"]["PairOut"][];
+            /**
+             * @description The one bucket it may go to, when it is set already: its files
+             *     source's data bucket, or where a dataset of that name lives.
+             */
+            bucket_only?: string | null;
+            /**
+             * @description Where the dataset's layers may go (decision 0114, layers per
+             *     bucket): `qd-lake` first, then each data bucket marked for layers.
+             */
+            buckets: string[];
             columns: components["schemas"]["ColumnOut"][];
             /** @description "Quality · <Tabla>": the dashboard the switch registers. */
             dashboard_title: string;

@@ -5466,6 +5466,13 @@
             "type": "boolean",
             "description": "Keep accuracy's pairs and timeliness as proposed."
           },
+          "bucket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bucket the dataset's layers live in (decision 0114, layers per\nbucket): a data bucket marked for layers, or `qd-lake` / absent for\nthe platform's. Never changed after."
+          },
           "columns": {
             "type": "array",
             "items": {
@@ -8432,7 +8439,8 @@
           "columns",
           "key",
           "accuracy",
-          "dashboard_title"
+          "dashboard_title",
+          "buckets"
         ],
         "properties": {
           "accuracy": {
@@ -8440,6 +8448,20 @@
             "items": {
               "$ref": "#/components/schemas/PairOut"
             }
+          },
+          "bucket_only": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The one bucket it may go to, when it is set already: its files\nsource's data bucket, or where a dataset of that name lives."
+          },
+          "buckets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where the dataset's layers may go (decision 0114, layers per\nbucket): `qd-lake` first, then each data bucket marked for layers."
           },
           "columns": {
             "type": "array",

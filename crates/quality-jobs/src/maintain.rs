@@ -9,7 +9,10 @@
 //!   gold's tables optimized, by cut where a table is partitioned by cut,
 //!   each under its table's lock.
 
+use std::collections::BTreeMap;
+
 use quality::bundle::Bundle;
+use quality::layers_bucket::{relocate, Catalogs, Placement};
 use quality::maintain_run::MaintainFacts;
 use quality_rules_trino::{self as trino, Cut, TablePath, DETAILS, REMEDIATION_SLAS, RUN_SUMMARY};
 
@@ -80,17 +83,35 @@ pub fn maintain(job: &Job<'_>, input: &MaintainInput<'_>) -> Result<Bundle, Comp
 /// Gold's `maintain`: per dataset with accepted cuts, `run_summary`,
 /// `remediation_slas` and `job_counts` once (partitioned by dataset), and
 /// each detail table once per cut (partitioned by cut too).
-pub fn maintain_gold(job: &Job<'_>, facts: &MaintainFacts) -> Result<Bundle, CompileError> {
+pub fn maintain_gold(
+    job: &Job<'_>,
+    facts: &MaintainFacts,
+    buckets: &BTreeMap<String, Catalogs>,
+) -> Result<Bundle, CompileError> {
     if job.dataset.is_some() {
         return Err(CompileError::Incomplete("no_dataset"));
     }
     let mut steps = Steps::default();
     let mut n = 0;
+    // A dataset's gold rows are in its bucket's gold (decision 0114,
+    // layers per bucket): optimized there, locked by that table's name.
     let mut add = |steps: &mut Steps, table: &str, dataset: &str, c: Option<&Cut>| {
         n += 1;
-        let lock = Some(format!("lake.quality_gold.{table}"));
-        trino::optimize_gold(table, dataset, c)
-            .map(|s| steps.optimize(format!("gold_{n}"), s, lock))
+        let own = buckets
+            .get(dataset)
+            .cloned()
+            .unwrap_or_else(Catalogs::platform);
+        let lock = Some(format!("{}.quality_gold.{table}", own.lake));
+        let place = Placement {
+            own,
+            others: BTreeMap::new(),
+        };
+        trino::optimize_gold(table, dataset, c).map(|s| {
+            let s = trino::Statement {
+                sql: relocate(&s.sql, &place),
+            };
+            steps.optimize(format!("gold_{n}"), s, lock)
+        })
     };
     let mut datasets: Vec<&str> = facts.cuts.iter().map(|(d, _)| d.as_str()).collect();
     datasets.sort_unstable();
@@ -218,7 +239,7 @@ mod tests {
             cuts: vec![("loans".into(), date(31))],
             ..MaintainFacts::default()
         };
-        let b = maintain_gold(&job(None), &facts).unwrap();
+        let b = maintain_gold(&job(None), &facts, &BTreeMap::new()).unwrap();
         assert_eq!(b.statements.len(), 3 + DETAILS.len());
         assert_eq!(
             b.statements[0].lock.as_deref(),
@@ -232,10 +253,33 @@ mod tests {
             detail.lock,
             Some(format!("lake.quality_gold.{}", DETAILS[0].name))
         );
-        assert!(maintain_gold(&job(Some("loans")), &facts).is_err());
-        assert!(maintain_gold(&job(None), &MaintainFacts::default())
-            .unwrap()
-            .statements
-            .is_empty());
+        assert!(maintain_gold(&job(Some("loans")), &facts, &BTreeMap::new()).is_err());
+        assert!(
+            maintain_gold(&job(None), &MaintainFacts::default(), &BTreeMap::new())
+                .unwrap()
+                .statements
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_bucketed_dataset_s_gold_is_optimized_in_its_bucket() {
+        let facts = MaintainFacts {
+            cuts: vec![("loans".into(), date(31)), ("cards".into(), date(31))],
+            ..MaintainFacts::default()
+        };
+        let buckets: BTreeMap<String, Catalogs> =
+            [("loans".to_string(), Catalogs::of(Some("datos-a")).unwrap())].into();
+        let b = maintain_gold(&job(None), &facts, &buckets).unwrap();
+        for s in &b.statements {
+            let lock = s.lock.as_deref().unwrap();
+            if s.sql.contains("'loans'") {
+                assert!(s.sql.contains("\"lake_maint_datos_a\".\"quality_gold\""));
+                assert!(lock.starts_with("lake_datos_a.quality_gold."));
+            } else {
+                assert!(s.sql.contains("\"lake_maint\".\"quality_gold\""));
+                assert!(lock.starts_with("lake.quality_gold."));
+            }
+        }
     }
 }

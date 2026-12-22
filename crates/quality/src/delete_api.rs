@@ -18,7 +18,7 @@ use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::catalog::Catalog;
-use crate::lake::{self, TableCatalog};
+use crate::lake::TableCatalog;
 use crate::layers;
 use crate::mapping::Mapping;
 use crate::refusal::refuse;
@@ -80,8 +80,15 @@ pub(crate) async fn drop_from_lake(
     let Some(lake) = lake else {
         return Ok(false);
     };
+    // In its dataset's bucket (decision 0114, layers per bucket).
+    let warehouse = crate::dataset_buckets::warehouse_of(pool, namespace)
+        .await
+        .map_err(|e| {
+            tracing::error!("delete: the dataset's bucket: {e}");
+            (StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+        })?;
     let dropped = lake
-        .drop_table(lake::WAREHOUSE, namespace, table)
+        .drop_table(&warehouse, namespace, table)
         .await
         .map_err(|e| {
             tracing::error!("delete: lake: {e}");
@@ -213,7 +220,14 @@ async fn delete_namespace(
     let Some(lake) = &api.lake else {
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "catalog_unavailable");
     };
-    let tables = match lake.tables(lake::WAREHOUSE, &namespace).await {
+    let warehouse = match crate::dataset_buckets::warehouse_of(&api.pool, &namespace).await {
+        Ok(w) => w,
+        Err(e) => {
+            tracing::error!("delete: the dataset's bucket: {e}");
+            return refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+        }
+    };
+    let tables = match lake.tables(&warehouse, &namespace).await {
         Ok(t) if t.is_empty() => return refuse(StatusCode::NOT_FOUND, "not_found"),
         Ok(t) => t,
         Err(e) => {

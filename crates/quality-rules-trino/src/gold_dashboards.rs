@@ -17,8 +17,21 @@ fn plain(sql: String) -> Statement {
 }
 
 /// The table and its view, made at the install.
-pub(crate) fn install() -> Vec<Statement> {
+pub(crate) fn install(others: &[String]) -> Vec<Statement> {
+    let cols: Vec<String> = ["dataset", "\"shown\"", "\"title\"", "\"updated_at\""]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let [table, view] = install_own();
+    let view_name = format!("v_{DATASET_DASHBOARDS}");
     vec![
+        table,
+        crate::gold_views::with_buckets(view, &view_name, &cols, others),
+    ]
+}
+
+fn install_own() -> [Statement; 2] {
+    [
         plain(format!(
             "CREATE TABLE IF NOT EXISTS {GOLD}.\"{DATASET_DASHBOARDS}\" (dataset VARCHAR, \
              \"shown\" BOOLEAN, \"title\" VARCHAR, \"updated_at\" TIMESTAMP(6) WITH TIME ZONE)"
@@ -79,7 +92,7 @@ mod tests {
             .unwrap()
             .sql
             .ends_with("WHERE dataset = 'x'"));
-        let all = install();
+        let all = install(&[]);
         assert!(all[1].sql.contains("SECURITY INVOKER"));
     }
 }

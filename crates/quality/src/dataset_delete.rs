@@ -355,6 +355,15 @@ pub async fn retry_gold(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
     .bind(RETRACT)
     .execute(&mut *tx)
     .await?;
+    // Its gold rows gone, a dataset deleted for good leaves its bucket: its
+    // name may be mapped again anywhere (decision 0114, layers per bucket).
+    sqlx::query(
+        "DELETE FROM quality.dataset_buckets b USING quality.dataset_deletions d
+          WHERE d.dataset = b.dataset AND d.mode = 'all' AND d.gold_done_at IS NOT NULL
+            AND b.chosen_at < d.deleted_at",
+    )
+    .execute(&mut *tx)
+    .await?;
     let due: Vec<String> = sqlx::query_scalar(
         "WITH d AS (
              SELECT DISTINCT ON (dataset) dataset, deleted_at

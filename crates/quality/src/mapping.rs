@@ -52,6 +52,11 @@ pub struct Mapping {
     /// <Tabla>` (decision 0111, point 5); absent = true.
     #[serde(default)]
     pub dashboard: Option<bool>,
+    /// The bucket its layers live in (decision 0114, layers per bucket): a
+    /// data bucket marked for layers; absent = the platform's `qd-lake`.
+    /// Chosen when first mapped, never changed after.
+    #[serde(default)]
+    pub bucket: Option<String>,
 }
 
 impl Mapping {
@@ -343,6 +348,11 @@ pub enum MappingError {
     Owners {
         field: String,
     },
+    /// `bucket` names no bucket that could hold layers (decision 0114,
+    /// layers per bucket).
+    Bucket {
+        bucket: String,
+    },
 }
 
 impl Mapping {
@@ -361,6 +371,11 @@ impl Mapping {
     }
 
     fn check(&self) -> Result<(), MappingError> {
+        if let Some(b) = &self.bucket {
+            if crate::layers_bucket::Catalogs::of(Some(b)).is_none() {
+                return Err(MappingError::Bucket { bucket: b.clone() });
+            }
+        }
         if let Some(field) = self.key.iter().find(|k| !self.fields.contains_key(*k)) {
             return Err(MappingError::UnknownKey {
                 field: field.clone(),

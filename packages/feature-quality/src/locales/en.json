@@ -1469,6 +1469,10 @@
     },
     "exampleLead": "E.g.:",
     "dashboard": "Register the dashboard «{{title}}»",
+    "bucket": "Where its layers live",
+    "bucketPlatform": "qd-lake (the platform's lake)",
+    "bucketHint": "Bronze, silver, rejects and its gold stay in this bucket. It does not change later.",
+    "bucketFixed": "Fixed: the source reads files from this bucket, or a dataset of this name already lives there.",
     "dashboardHint": "A copy of the «Calidad de los datos» dashboard fixed on this dataset.",
     "owners": "{{Owners}}' dashboard",
     "ownersHint": "The field whose value is the {{owner}}'s code in the directory {{directory}}.",
@@ -1584,6 +1588,9 @@
       "boolean": "Yes/No"
     },
     "refused": {
+      "bucket_not_layers": "That bucket is not marked for layers (Settings → Lake), or the platform has not made its catalogs yet: wait a minute or choose another.",
+      "bucket_fixed": "This dataset's layers are in another bucket already: its bucket does not change.",
+      "bucket_not_location": "The source reads its files from a data bucket: the dataset goes to that same bucket.",
       "not_sampled": "No sample is kept for that map.",
       "published": "That map was published already.",
       "dataset_exists": "A dataset of that name exists.",

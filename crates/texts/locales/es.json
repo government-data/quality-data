@@ -453,6 +453,7 @@
         "roleType": "El campo {{field}} no puede tener el rol {{role}}: la fecha de actualización es una fecha, el monto de atípicos y las variables de deriva son números, el campo de activos y el código, el grupo o el correo del responsable son texto",
         "activeValues": "El campo {{field}} lista active_values solo si tiene el rol active, y el rol active los necesita, ninguno en blanco",
         "ownerDimension": "El campo {{field}} tiene el rol owner, así que también debe tener el rol dimension",
+        "bucket": "El bucket {{bucket}} no puede tener las capas de un conjunto: debe ser qd-lake o un bucket de datos (3 a 63 de a-z, 0-9 y -), ni qd-… ni maint…",
         "ownerKey": "El campo {{field}} tiene el grupo o el correo del responsable, así que la llave del conjunto debe ser un solo campo, el código del responsable",
         "owners": "La sección del directorio de responsables no es válida en {{field}}: la llave debe ser un solo campo, el código del responsable, y cada etiqueta una palabra de 1 a 40 caracteres sin marcas",
         "noColumn": "La fuente {{source}} no tiene la columna {{column}}"
