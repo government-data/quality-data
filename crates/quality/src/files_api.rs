@@ -72,6 +72,23 @@ pub trait LakeFiles: Send + Sync {
         let _ = key;
         Err("the lake: removal not available".into())
     }
+    /// The objects right under `prefix` with their size, ETag and time,
+    /// and the folders below it, a page at a time from `after` (a files
+    /// source's bucket, decision 0114, amendment of 2026-12-22).
+    async fn list_objects(&self, prefix: &str, after: Option<&str>) -> Result<ObjectPage, String> {
+        let _ = (prefix, after);
+        Err("the store: listing not available".into())
+    }
+}
+
+/// A page of a bucket's listing, one level under a prefix.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ObjectPage {
+    pub objects: Vec<quality_files::location::Listed>,
+    /// The folders right under the prefix (their full prefixes).
+    pub folders: Vec<String>,
+    /// Where the next page starts.
+    pub next: Option<String>,
 }
 
 /// Where uploads are written while their SHA-256 is computed, before the
@@ -93,6 +110,12 @@ struct FilesApi {
     names: Option<Arc<dyn files::AccountNames>>,
 }
 
+/// The module's lake objects and the adapter to files sources' buckets.
+pub type Stores = (
+    Option<Arc<dyn LakeFiles>>,
+    Option<Arc<dyn crate::files_location::Locations>>,
+);
+
 /// The routes; without the lake's objects a landing is `503`.
 pub fn routes(pool: PgPool, lake: Option<Arc<dyn LakeFiles>>) -> Router {
     routes_named(pool, lake, None)
@@ -104,7 +127,17 @@ pub fn routes_named(
     lake: Option<Arc<dyn LakeFiles>>,
     names: Option<Arc<dyn files::AccountNames>>,
 ) -> Router {
-    routes_with(pool, lake, MAX_FILE, names)
+    routes_with(pool, (lake, None), MAX_FILE, names)
+}
+
+/// [`routes_named`], with the adapter to files sources' buckets (a
+/// layout detected from a file there).
+pub fn routes_full(
+    pool: PgPool,
+    stores: Stores,
+    names: Option<Arc<dyn files::AccountNames>>,
+) -> Router {
+    routes_with(pool, stores, MAX_FILE, names)
 }
 
 /// The routes, taking files of at most `max` bytes (tests).
@@ -114,12 +147,12 @@ pub fn routes_capped(
     max: u64,
     names: Option<Arc<dyn files::AccountNames>>,
 ) -> Router {
-    routes_with(pool, lake, max, names)
+    routes_with(pool, (lake, None), max, names)
 }
 
 fn routes_with(
     pool: PgPool,
-    lake: Option<Arc<dyn LakeFiles>>,
+    (lake, locations): Stores,
     max: u64,
     names: Option<Arc<dyn files::AccountNames>>,
 ) -> Router {
@@ -133,9 +166,9 @@ fn routes_with(
             max,
             names: names.clone(),
         })
-        .merge(crate::files_layouts_api::routes_named(
+        .merge(crate::files_layouts_api::routes_located(
             pool.clone(),
-            lake,
+            (lake, locations),
             names,
         ))
         .merge(crate::files_cut_api::routes(pool))
@@ -209,7 +242,7 @@ pub(crate) async fn is_files_source(pool: &PgPool, source: &str) -> Result<bool,
         (status = 200, description = "The same content was there", body = LandedOut),
         (status = 403, description = "May not land files on the source"),
         (status = 404, description = "No such files source"),
-        (status = 409, description = "file_exists: other content under the name", body = FilesRefusal),
+        (status = 409, description = "file_exists: other content under the name; location_read_only: the source's files are in a bucket, not uploaded", body = FilesRefusal),
         (status = 413, description = "file_too_large: over 2 GiB", body = FilesRefusal),
         (status = 415, description = "file_format_not_supported: by its content, not delimited text (Excel, Parquet, an archive, other binary); `format` names it", body = FilesRefusal),
         (status = 422, description = "file_name: not a name a file may have", body = FilesRefusal),
@@ -230,6 +263,13 @@ async fn land(
     match is_files_source(&api.pool, &source).await {
         Ok(true) => {}
         Ok(false) => return refuse(StatusCode::NOT_FOUND, "not_found"),
+        Err(e) => return unavailable("source", &e),
+    }
+    // Quality never writes into a bucket it does not own (decision 0114,
+    // amendment of 2026-12-22): a source over a bucket is filled there.
+    match crate::files_location::location_of(&api.pool, &source).await {
+        Ok(l) if l.takes_uploads() => {}
+        Ok(_) => return refuse(StatusCode::CONFLICT, "location_read_only"),
         Err(e) => return unavailable("source", &e),
     }
     let Some(name) = files::file_name(&raw_name).filter(|_| files::valid_folder(&folder)) else {

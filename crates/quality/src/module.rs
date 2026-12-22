@@ -70,6 +70,8 @@ pub struct QualityModule {
     /// The lake's objects files land in (decision 0114).
     lake_files: Option<Arc<dyn crate::files_api::LakeFiles>>,
     account_names: Option<Arc<dyn crate::files::AccountNames>>,
+    /// Files sources' buckets (decision 0114, amendment of 2026-12-22).
+    locations: Option<Arc<dyn crate::files_location::Locations>>,
 }
 
 /// What the sources' routes use: the store, its sealer, and the catalog.
@@ -134,6 +136,15 @@ impl QualityModule {
     #[must_use]
     pub fn with_lake_files(mut self, lake: Arc<dyn crate::files_api::LakeFiles>) -> Self {
         self.lake_files = Some(lake);
+        self
+    }
+
+    /// With the adapter to files sources' buckets (decision 0114,
+    /// amendment of 2026-12-22); without it a source over a bucket is not
+    /// read.
+    #[must_use]
+    pub fn with_locations(mut self, l: Arc<dyn crate::files_location::Locations>) -> Self {
+        self.locations = Some(l);
         self
     }
 
@@ -240,6 +251,7 @@ impl Module for QualityModule {
             migration!("0015_file_sources"),
             migration!("0016_files_rows_and_deletions"),
             migration!("0017_files_by_name"),
+            migration!("0018_files_locations"),
         ]
     }
 
@@ -310,6 +322,7 @@ impl Module for QualityModule {
         doc.merge(<crate::seed_history::SeedHistoryDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::map_form::api::MapFormDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_api::FilesDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::files_location_api::LocationDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_layouts_api::LayoutsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_cut_api::CutFilesDoc as utoipa::OpenApi>::openapi());
         doc
@@ -377,17 +390,21 @@ impl Module for QualityModule {
             None => drafts,
         };
         drafts.merge(tests).merge(match &self.sources {
-            Some(s) => source_api::routes_with_lake(
+            Some(s) => source_api::routes_full(
                 s.pool.clone(),
                 s.sealer.clone(),
                 s.catalog.clone(),
-                self.lake_files.clone(),
+                (self.lake_files.clone(), self.locations.clone()),
             )
             .merge(crate::seed_history::routes(s.pool.clone()))
-            .merge(crate::files_api::routes_named(
+            .merge(crate::files_api::routes_full(
                 s.pool.clone(),
-                self.lake_files.clone(),
+                (self.lake_files.clone(), self.locations.clone()),
                 self.account_names.clone(),
+            ))
+            .merge(crate::files_location_api::routes(
+                s.pool.clone(),
+                self.locations.clone(),
             ))
             .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
             .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))

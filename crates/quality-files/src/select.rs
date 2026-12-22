@@ -359,6 +359,27 @@ pub fn files_for_cut(
     Ok(pick)
 }
 
+/// A pick without the files that can no longer be read (decision 0114,
+/// amendment of 2026-12-22): a file gone from its bucket (a lifecycle
+/// expired it) and never converted. Gone is not a correction: rows loaded
+/// before stay and are read as before. `incremental` / `upsert` leave such
+/// a file out (nothing of it to load; on a reload its earlier load is
+/// still the newest of its name); `snapshot` / `replace` keep it, so the
+/// cut fails `file_gone` rather than read an older file as the table. The
+/// files left out are given back, for the run's log. Pure.
+pub fn readable_only(
+    strategy: LoadStrategy,
+    pick: Pick,
+    unreadable: impl Fn(&Picked) -> bool,
+) -> (Pick, Vec<Picked>) {
+    if !strategy.across() {
+        return (pick, Vec::new());
+    }
+    let (left, kept): (Vec<Picked>, Vec<Picked>) =
+        pick.files.into_iter().partition(|p| unreadable(p));
+    (Pick { files: kept }, left)
+}
+
 /// The value of a row's `_file`: its content and the name it came under.
 #[must_use]
 pub fn file_value(sha256: &str, name: &str) -> String {

@@ -50,12 +50,23 @@ pub(crate) async fn serve() -> Result<(), Failure> {
         crate::owners::CoreAccounts::new(c, l) as Arc<dyn quality::campaigns::accounts::Accounts>
     });
     let people = people.map(|p| p.with_links(links.clone()));
+    let sealer: Arc<dyn quality::source_store::Sealer> = Arc::new(crate::modules::BoxSealer(
+        SecretBox::from_secret(SEALING_KEY)?,
+    ));
+    let locations = core.clone().map(|core| {
+        Arc::new(crate::locations_wiring::CoreLocations {
+            core,
+            pool: pool.clone(),
+            sealer,
+        }) as Arc<dyn quality::files_location::Locations>
+    });
     let outside = crate::modules::Outside {
         core: core.clone(),
         bundle_key: BundleKey::from_env()?.map(Arc::new),
         callers: quality::orchestrator_callers::Provider::default(),
         links,
         accounts,
+        locations,
     };
     let modules = crate::modules::serving(
         &pool,
@@ -129,8 +140,21 @@ fn background(
                 core.clone(),
             )),
             spool: quality::files_api::spool_dir(),
+            locations: outside.locations.clone(),
         });
     crate::converter_wiring::spawn(core, converter);
+    if let Some(locations) = outside.locations.clone() {
+        let pool = pool.clone();
+        tokio::spawn(async move {
+            loop {
+                if let Err(e) = quality::files_location::claim_all(&pool, locations.as_ref()).await
+                {
+                    tracing::warn!("claiming files sources' data buckets: {e}");
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            }
+        });
+    }
     if let Some(accounts) = &outside.accounts {
         crate::owners::spawn_notifier(core, pool, accounts.clone(), labels);
     }

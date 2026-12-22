@@ -32,6 +32,7 @@ struct Api {
     pool: PgPool,
     lake: Option<Arc<dyn LakeFiles>>,
     names: Option<Arc<dyn crate::files::AccountNames>>,
+    locations: Option<Arc<dyn crate::files_location::Locations>>,
 }
 
 /// The routes.
@@ -45,6 +46,15 @@ pub fn routes_named(
     lake: Option<Arc<dyn LakeFiles>>,
     names: Option<Arc<dyn crate::files::AccountNames>>,
 ) -> Router {
+    routes_located(pool, (lake, None), names)
+}
+
+/// [`routes_named`], a layout detected from a file in a source's bucket.
+pub fn routes_located(
+    pool: PgPool,
+    (lake, locations): crate::files_api::Stores,
+    names: Option<Arc<dyn crate::files::AccountNames>>,
+) -> Router {
     Router::new()
         .route("/quality/sources/{source}/layouts", get(list))
         .route("/quality/sources/{source}/layouts/detect", post(detect))
@@ -52,7 +62,12 @@ pub fn routes_named(
             "/quality/sources/{source}/layouts/{series}/{part}",
             put(save),
         )
-        .with_state(Api { pool, lake, names })
+        .with_state(Api {
+            pool,
+            lake,
+            names,
+            locations,
+        })
 }
 
 #[derive(Debug, OpenApi)]
@@ -220,8 +235,17 @@ async fn detect(
     let Some(name) = files::file_name(&body.name) else {
         return refuse(StatusCode::NOT_FOUND, "file_not_found");
     };
-    let Some(lake) = api.lake.clone() else {
-        return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_not_configured");
+    let raw = crate::files_location::raw_store(
+        api.locations.as_ref(),
+        api.lake.as_ref(),
+        &api.pool,
+        &source,
+    )
+    .await;
+    let lake = match raw {
+        Ok(Some(lake)) => lake,
+        Ok(None) => return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_not_configured"),
+        Err(f) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, f.code()),
     };
     let current = match files::current(&api.pool, &source, &body.folder, &name).await {
         Ok(Some(sha)) => sha,

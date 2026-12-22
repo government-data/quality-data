@@ -32,6 +32,52 @@ struct File {
     driver: String,
     #[serde(default)]
     fields: BTreeMap<String, Scalar>,
+    /// A files source's location (decision 0114, amendment of
+    /// 2026-12-22): `{bucket, prefix}`, a data bucket of the lake, or with
+    /// `endpoint` (and `region`, `ca`) a bucket of an S3-compatible store
+    /// whose access key the administrator writes on the installation.
+    #[serde(default)]
+    location: Option<LocationIn>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LocationIn {
+    bucket: String,
+    #[serde(default)]
+    prefix: Option<String>,
+    #[serde(default)]
+    endpoint: Option<String>,
+    #[serde(default)]
+    region: Option<String>,
+    #[serde(default)]
+    ca: Option<String>,
+}
+
+impl LocationIn {
+    /// The source's fields it says.
+    fn fields(self) -> Vec<(String, String)> {
+        let kind = if self.endpoint.is_some() {
+            "s3"
+        } else {
+            "lake"
+        };
+        let mut out = vec![
+            ("location".to_string(), kind.to_string()),
+            ("bucket".to_string(), self.bucket),
+        ];
+        for (k, v) in [
+            ("prefix", self.prefix),
+            ("endpoint", self.endpoint),
+            ("region", self.region),
+            ("ca", self.ca),
+        ] {
+            if let Some(v) = v.filter(|v| !v.is_empty()) {
+                out.push((k.to_string(), v));
+            }
+        }
+        out
+    }
 }
 
 /// A field's value as YAML writes it: `1433` and `true` as well as text.
@@ -60,14 +106,21 @@ pub fn declare(s: &SourceIn) -> Result<Declared, String> {
     let at = |why: String| format!("catalog/sources/{}.yaml: {why}", s.name);
     let file: File = serde_saphyr::from_str(&s.yaml)
         .map_err(|_| at("not a source's declaration (driver, fields)".into()))?;
+    let mut fields: BTreeMap<String, String> = file
+        .fields
+        .into_iter()
+        .map(|(k, v)| (k, v.text()))
+        .collect();
+    if let Some(location) = file.location {
+        if file.driver != crate::source::FILES.id {
+            return Err(at("location: only a files source's".into()));
+        }
+        fields.extend(location.fields());
+    }
     let source = Source {
         name: s.name.clone(),
         driver: file.driver,
-        fields: file
-            .fields
-            .into_iter()
-            .map(|(k, v)| (k, v.text()))
-            .collect(),
+        fields,
         secrets: BTreeMap::new(),
     };
     if let Err(errors) = source.validate() {
@@ -93,4 +146,33 @@ pub fn declare(s: &SourceIn) -> Result<Declared, String> {
         driver: source.driver,
         fields: source.fields,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn declared(yaml: &str) -> Result<Declared, String> {
+        declare(&SourceIn {
+            name: "entregas".into(),
+            yaml: yaml.into(),
+        })
+    }
+
+    #[test]
+    fn a_files_source_declares_its_location_never_its_keys() {
+        let lake = declared("driver: files\nlocation: {bucket: files, prefix: ventas/}\n").unwrap();
+        assert_eq!(lake.fields["location"], "lake");
+        assert_eq!(lake.fields["bucket"], "files");
+        assert_eq!(lake.fields["prefix"], "ventas/");
+        // An S3-compatible store: its keys are written on the installation.
+        let s3 = declared(
+            "driver: files\nlocation: {endpoint: 'https://s3.example', bucket: entregas}\n",
+        )
+        .unwrap();
+        assert_eq!(s3.fields["location"], "s3");
+        assert!(declared("driver: files\nlocation: {bucket: qd-lake}\n").is_err());
+        assert!(declared("driver: postgres\nlocation: {bucket: files}\n").is_err());
+        assert!(declared("driver: files\nlocation: {bucket: files, secret_key: x}\n").is_err());
+    }
 }

@@ -34,6 +34,9 @@ pub struct Converter {
     pub lake: Arc<dyn LakeFiles>,
     /// Where files are copied while converted.
     pub spool: PathBuf,
+    /// A source's raw files out of the landing (decision 0114, amendment
+    /// of 2026-12-22): its bucket, listed at the step's start.
+    pub locations: Option<Arc<dyn crate::files_location::Locations>>,
 }
 
 /// A run's counts: files picked, records read, loaded, rejected.
@@ -119,6 +122,7 @@ impl Converter {
             return Err(Failed::new("source_table_has_no_schema", "no series named"));
         };
         let source = from.value.source.as_str();
+        let raw = self.raw_files(run, source).await?;
         let layout = files_layouts::part(&self.pool, source, series, part)
             .await
             .map_err(|e| internal("layout", e))?
@@ -133,6 +137,22 @@ impl Converter {
             .await
             .map_err(|e| internal("loads", e))?;
         let pick = fc::choose(&mapping, &arrived, &loaded, cut)?;
+        let gone: std::collections::BTreeSet<(&str, &str)> = landed
+            .iter()
+            .filter(|l| l.gone)
+            .map(|l| (l.name.as_str(), l.sha256.as_str()))
+            .collect();
+        let converted = fc::converted(&self.pool, source, (series, part), &layout.fingerprint)
+            .await
+            .map_err(|e| internal("conversions", e))?;
+        let (pick, left) = quality_files::readable_only(fc::strategy(&mapping), pick, |p| {
+            gone.contains(&(p.name.as_str(), p.sha256.as_str()))
+                && !converted.contains(&(p.name.clone(), p.sha256.clone()))
+        });
+        for f in &left {
+            tracing::info!(run, dataset, %cut, file = f.name,
+                "a file gone from its bucket before it was read: left out");
+        }
         fc::record_picks(&self.pool, at, &pick.files)
             .await
             .map_err(|e| internal("picks", e))?;
@@ -144,7 +164,16 @@ impl Converter {
         };
         let mut counts = Counts::new();
         for f in &pick.files {
-            let converted = self.one(run, p, &layout, (&f.name, &f.sha256)).await?;
+            let is_gone = gone.contains(&(f.name.as_str(), f.sha256.as_str()));
+            let converted = self
+                .one(
+                    run,
+                    (p, raw.as_ref()),
+                    &layout,
+                    (&f.name, &f.sha256),
+                    is_gone,
+                )
+                .await?;
             for k in ["read", "loaded", "rejected", "blank"] {
                 let n = converted.tally.get(k).and_then(serde_json::Value::as_u64);
                 *counts.entry(k.into()).or_default() += n.unwrap_or(0);
@@ -162,9 +191,10 @@ impl Converter {
     async fn one(
         &self,
         run: &str,
-        p: PartOf<'_>,
+        (p, raw_files): (PartOf<'_>, &dyn LakeFiles),
         layout: &PartLayout,
         (name, sha256): (&str, &str),
+        gone: bool,
     ) -> Result<Converted, Failed> {
         if let Some(c) = fc::conversion(&self.pool, p, (sha256, name))
             .await
@@ -172,12 +202,7 @@ impl Converter {
         {
             return Ok(c);
         }
-        let not_there = || {
-            Failed::new(
-                "file_not_arrived",
-                format!("file {name} is not in the lake"),
-            )
-        };
+        let not_there = || gone_or_missing(name, gone);
         let raw = key_of(&self.pool, p.source, &layout.folder, name, sha256)
             .await
             .map_err(|e| internal("files", e))?
@@ -185,7 +210,7 @@ impl Converter {
         let stem = self.spool.join(format!("convert-{run}-{sha256}"));
         let paths = Spooled::new(&stem);
         let result = self
-            .convert_file(p, layout, (name, sha256), &raw, &paths)
+            .convert_file((p, raw_files), layout, (name, sha256, gone), &raw, &paths)
             .await;
         paths.remove().await;
         result
@@ -193,17 +218,14 @@ impl Converter {
 
     async fn convert_file(
         &self,
-        p: PartOf<'_>,
+        (p, raw_files): (PartOf<'_>, &dyn LakeFiles),
         layout: &PartLayout,
-        (name, sha256): (&str, &str),
+        (name, sha256, gone): (&str, &str, bool),
         raw: &str,
         s: &Spooled,
     ) -> Result<Converted, Failed> {
-        if !self.lake.get_file(raw, &s.raw).await.map_err(lake_failed)? {
-            return Err(Failed::new(
-                "file_not_arrived",
-                format!("file {name} is not in the lake"),
-            ));
+        if !raw_files.get_file(raw, &s.raw).await.map_err(lake_failed)? {
+            return Err(gone_or_missing(name, gone));
         }
         let head = read_head(&s.raw).map_err(|e| internal("spool", e))?;
         let plan =
@@ -261,6 +283,77 @@ impl Converter {
             .await
             .map_err(lake_failed)?;
         Ok(())
+    }
+}
+
+impl Converter {
+    /// The store `source`'s raw files are read from: the landing's, or its
+    /// location's, listed now (what changed recorded before the pick).
+    async fn raw_files(&self, run: &str, source: &str) -> Result<Arc<dyn LakeFiles>, Failed> {
+        use crate::files_location::{location_of, refresh, Opened};
+        use quality_files::location::Location;
+        let location = location_of(&self.pool, source)
+            .await
+            .map_err(|e| internal("source", e))?;
+        if location.takes_uploads() {
+            return Ok(self.lake.clone());
+        }
+        let Some(locations) = &self.locations else {
+            return Err(Failed::new(
+                "location_unavailable",
+                "the source's bucket cannot be read here",
+            ));
+        };
+        if let Location::Lake { bucket, prefix } = &location {
+            if crate::files_location::claim(locations.as_ref(), source, bucket, prefix)
+                .await
+                .is_err_and(|f| f == crate::files_location::LocationFailure::NotADataBucket)
+            {
+                return Err(Failed::new(
+                    "waits_for_data_bucket",
+                    format!("the source's bucket {bucket} is not a data bucket yet"),
+                ));
+            }
+        }
+        let opened = locations.open(source).await.map_err(|f| {
+            Failed::new(
+                f.code(),
+                format!("the source's bucket could not be read ({})", f.code()),
+            )
+        })?;
+        let Opened::At { location, files } = opened else {
+            return Ok(self.lake.clone());
+        };
+        refresh(
+            &self.pool,
+            source,
+            &location,
+            files.as_ref(),
+            &self.spool,
+            (Some(run), None),
+        )
+        .await
+        .map_err(|e| {
+            tracing::warn!(run, source, "the converter: listing the bucket: {e}");
+            Failed::new(
+                "location_unreachable",
+                "the source's bucket could not be listed",
+            )
+        })?;
+        Ok(files)
+    }
+}
+
+/// A file not read: gone from its bucket (a lifecycle expired it) before
+/// it was ever converted, or not where it was recorded.
+fn gone_or_missing(name: &str, gone: bool) -> Failed {
+    if gone {
+        Failed::new("file_gone", format!("file {name}: file_gone"))
+    } else {
+        Failed::new(
+            "file_not_arrived",
+            format!("file {name} is not in the lake"),
+        )
     }
 }
 

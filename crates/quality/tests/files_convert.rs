@@ -178,6 +178,7 @@ impl Fixture {
             catalog: Arc::new(Movs(load)),
             lake: self.lake.clone(),
             spool: std::env::temp_dir(),
+            locations: None,
         }
     }
 

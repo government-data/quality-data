@@ -30,6 +30,12 @@ pub(crate) struct Keys {
     expires_at: DateTime<Utc>,
     bucket: String,
     endpoint: String,
+    #[serde(default = "default_region")]
+    region: String,
+}
+
+fn default_region() -> String {
+    sigv4::REGION.to_string()
 }
 
 fn far() -> DateTime<Utc> {
@@ -57,13 +63,24 @@ impl Keys {
             expires_at: far(),
             bucket: bucket.into(),
             endpoint: endpoint.trim_end_matches('/').into(),
+            region: default_region(),
         }
     }
 }
 
 /// Where keys come from.
 enum Source {
+    /// The module's landing in the warehouse.
     Core(Arc<Core>),
+    /// A data bucket of the lake, read-only under a claimed prefix
+    /// (`POST /v1/lake/data-credentials`).
+    Data {
+        core: Arc<Core>,
+        bucket: String,
+        prefix: String,
+    },
+    /// An S3-compatible store with a source's own keys, never asked again.
+    External,
     #[cfg(test)]
     Fixed,
 }
@@ -95,6 +112,46 @@ impl LakeObjects {
         }
     }
 
+    /// A data bucket of the lake under `prefix` (claimed), read-only.
+    pub(crate) fn over_data(core: Arc<Core>, bucket: &str, prefix: &str) -> Self {
+        Self {
+            http: core.http.clone(),
+            source: Source::Data {
+                core,
+                bucket: bucket.to_string(),
+                prefix: prefix.to_string(),
+            },
+            keys: Mutex::new(None),
+            delete_keys: Mutex::new(None),
+        }
+    }
+
+    /// A bucket of an S3-compatible store at `endpoint` with a source's
+    /// own keys, through `http` (the store's CA trusted, no machine
+    /// certificate).
+    pub(crate) fn external(
+        http: reqwest::Client,
+        place: (&str, &str, &str),
+        keys: (&str, &str),
+    ) -> Self {
+        let (endpoint, region, bucket) = place;
+        let keys = Keys {
+            access_key: keys.0.to_string(),
+            secret_key: keys.1.to_string(),
+            session_token: None,
+            expires_at: far(),
+            bucket: bucket.to_string(),
+            endpoint: endpoint.trim_end_matches('/').to_string(),
+            region: region.to_string(),
+        };
+        Self {
+            http,
+            source: Source::External,
+            keys: Mutex::new(Some(keys)),
+            delete_keys: Mutex::new(None),
+        }
+    }
+
     /// With fixed keys (a lab, tests).
     #[cfg(test)]
     pub(crate) fn fixed(http: reqwest::Client, keys: Keys) -> Self {
@@ -118,10 +175,28 @@ impl LakeObjects {
                 return Ok(k.clone());
             }
         }
-        #[cfg_attr(not(test), allow(irrefutable_let_patterns))]
-        let Source::Core(core) = &self.source
-        else {
-            return held.clone().ok_or_else(|| "the lake: no keys".into());
+        if let Source::Data {
+            core,
+            bucket,
+            prefix,
+        } = &self.source
+        {
+            if delete {
+                return Err("a data bucket is never written".into());
+            }
+            let body = json!({ "bucket": bucket, "prefix": prefix });
+            let (_, v) = core
+                .call(Method::POST, "/v1/lake/data-credentials", Some(&body))
+                .await
+                .map_err(|e| format!("the data bucket's keys: {e}"))?;
+            let mut keys: Keys = serde_json::from_value(v)
+                .map_err(|_| "the data bucket's keys: their shape".to_string())?;
+            keys.endpoint = keys.endpoint.trim_end_matches('/').to_string();
+            *held = Some(keys.clone());
+            return Ok(keys);
+        }
+        let Source::Core(core) = &self.source else {
+            return held.clone().ok_or_else(|| "the store: no keys".into());
         };
         let body = if delete {
             json!({ "write_under": quality::files::LANDING, "delete": true })
@@ -208,7 +283,8 @@ impl LakeObjects {
             query,
             headers: &headers,
         };
-        let signed = sigv4::sign_request(
+        let signed = sigv4::sign_request_in(
+            &keys.region,
             "s3",
             &keys.access_key,
             &keys.secret_key,
@@ -232,7 +308,9 @@ impl LakeObjects {
     }
 
     async fn forget_on_403(&self, status: StatusCode) {
-        if status == StatusCode::FORBIDDEN && matches!(self.source, Source::Core(_)) {
+        if status == StatusCode::FORBIDDEN
+            && matches!(self.source, Source::Core(_) | Source::Data { .. })
+        {
             *self.keys.lock().await = None;
             *self.delete_keys.lock().await = None;
         }
@@ -266,11 +344,67 @@ fn listed(xml: &str) -> (Vec<String>, Option<String>) {
     (between(xml, "Key"), next.filter(|_| truncated))
 }
 
+/// A `ListObjectsV2` answer with a delimiter: each object's key, size,
+/// ETag (without its quotes) and time, the folders, and where the next
+/// page starts.
+fn listed_objects(xml: &str) -> quality::files_api::ObjectPage {
+    let unescape = |s: &str| {
+        s.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace("&#34;", "\"")
+            .replace("&amp;", "&")
+    };
+    let between = |s: &str, tag: &str| -> Vec<String> {
+        let (open, close) = (format!("<{tag}>"), format!("</{tag}>"));
+        let mut out = Vec::new();
+        let mut rest = s;
+        while let Some(i) = rest.find(&open) {
+            let after = &rest[i + open.len()..];
+            let Some(j) = after.find(&close) else { break };
+            out.push(after[..j].to_string());
+            rest = &after[j + close.len()..];
+        }
+        out
+    };
+    let first = |s: &str, tag: &str| between(s, tag).into_iter().next().unwrap_or_default();
+    let objects = between(xml, "Contents")
+        .iter()
+        .map(|c| quality_files::location::Listed {
+            key: unescape(&first(c, "Key")),
+            size: first(c, "Size").trim().parse().unwrap_or(0),
+            etag: unescape(&first(c, "ETag")).trim_matches('"').to_string(),
+            modified: first(c, "LastModified"),
+        })
+        .collect();
+    let folders = between(xml, "CommonPrefixes")
+        .iter()
+        .map(|c| unescape(&first(c, "Prefix")))
+        .collect();
+    let truncated = first(xml, "IsTruncated") == "true";
+    let next = between(xml, "NextContinuationToken").into_iter().next();
+    quality::files_api::ObjectPage {
+        objects,
+        folders,
+        next: next.filter(|_| truncated),
+    }
+}
+
+/// Why a store's listing failed, as a source's test names it.
+pub(crate) fn classify(e: &str) -> quality::files_location::LocationFailure {
+    quality::files_location::classify_text(e)
+}
+
 fn failed(key: &str, e: &reqwest::Error) -> String {
-    format!(
-        "the lake: {key}: {}",
-        e.to_string().replace(['\n', '\r'], " ")
-    )
+    let mut text = e.to_string();
+    let mut cause = std::error::Error::source(e);
+    while let Some(c) = cause {
+        text.push_str(": ");
+        text.push_str(&c.to_string());
+        cause = c.source();
+    }
+    format!("the lake: {key}: {}", text.replace(['\n', '\r'], " "))
 }
 
 #[async_trait::async_trait]
@@ -387,6 +521,43 @@ impl LakeFiles for LakeObjects {
         }
     }
 
+    async fn list_objects(
+        &self,
+        prefix: &str,
+        after: Option<&str>,
+    ) -> Result<quality::files_api::ObjectPage, String> {
+        let mut query = vec![("list-type", "2"), ("prefix", prefix), ("delimiter", "/")];
+        if let Some(a) = after {
+            query.push(("continuation-token", a));
+        }
+        let response = self
+            .request_with(Method::GET, None, &query, &sigv4::payload_hash(b""), &[])
+            .await?
+            .send()
+            .await
+            .map_err(|e| failed(prefix, &e))?;
+        match response.status() {
+            StatusCode::OK => {
+                let body = response.text().await.map_err(|e| failed(prefix, &e))?;
+                Ok(listed_objects(&body))
+            }
+            s => {
+                self.forget_on_403(s).await;
+                let body = response.text().await.unwrap_or_default();
+                let code = body
+                    .split("<Code>")
+                    .nth(1)
+                    .and_then(|r| r.split("</Code>").next())
+                    .unwrap_or_default()
+                    .to_string();
+                Err(format!(
+                    "the store: listing {prefix}: HTTP {} {code}",
+                    s.as_u16()
+                ))
+            }
+        }
+    }
+
     async fn delete(&self, key: &str) -> Result<(), String> {
         let response = self
             .deleting(key)
@@ -423,6 +594,46 @@ mod tests {
         let (none, end) =
             listed("<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>");
         assert!(none.is_empty() && end.is_none());
+    }
+
+    #[test]
+    fn a_detailed_listing_reads_sizes_etags_times_and_folders() {
+        let xml = "<ListBucketResult><IsTruncated>false</IsTruncated>\
+            <Contents><Key>p/a.csv</Key><LastModified>2026-12-22T10:00:00.000Z</LastModified>\
+            <ETag>&quot;abc&quot;</ETag><Size>12</Size></Contents>\
+            <CommonPrefixes><Prefix>p/sub/</Prefix></CommonPrefixes></ListBucketResult>";
+        let page = listed_objects(xml);
+        assert_eq!(page.objects.len(), 1);
+        let o = &page.objects[0];
+        assert_eq!(
+            (o.key.as_str(), o.size, o.etag.as_str()),
+            ("p/a.csv", 12, "abc")
+        );
+        assert_eq!(o.modified, "2026-12-22T10:00:00.000Z");
+        assert_eq!(page.folders, ["p/sub/"]);
+        assert!(page.next.is_none());
+    }
+
+    #[test]
+    fn failures_are_named_for_the_form() {
+        use quality::files_location::LocationFailure as F;
+        assert_eq!(classify("HTTP 403 AccessDenied"), F::LocationDenied);
+        assert_eq!(
+            classify("the store: listing p/: HTTP 404 NoSuchBucket"),
+            F::LocationNotFound
+        );
+        assert_eq!(
+            classify("core answered 422 not_a_data_bucket"),
+            F::NotADataBucket
+        );
+        assert_eq!(
+            classify("invalid peer certificate: UnknownIssuer"),
+            F::LocationTls
+        );
+        assert_eq!(
+            classify("error sending request: connection refused"),
+            F::LocationUnreachable
+        );
     }
 
     #[test]

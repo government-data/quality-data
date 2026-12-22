@@ -90,6 +90,12 @@ pub async fn forget(
         .execute(&mut **tx)
         .await?
         .rows_affected();
+    // Its bucket's listings (a source over a bucket): its files there are
+    // never touched, only quality's own records of them.
+    sqlx::query("DELETE FROM quality.source_listings WHERE source = $1")
+        .bind(source)
+        .execute(&mut **tx)
+        .await?;
     let files = sqlx::query("DELETE FROM quality.source_files WHERE source = $1")
         .bind(source)
         .execute(&mut **tx)

@@ -196,6 +196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/data-buckets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The lake's data buckets. */
+        get: operations["quality_data_buckets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/datasets": {
         parameters: {
             query?: never;
@@ -1349,6 +1366,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/files/list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lists the saved source's bucket now, recording what changed. */
+        post: operations["quality_list_files_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/files/listing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the source's files are and its newest listing. */
+        get: operations["quality_files_listing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/files/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Lists the location the form writes, once; nothing recorded. */
+        post: operations["quality_test_files_location"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{source}/files/{folder}/{name}": {
         parameters: {
             query?: never;
@@ -1828,6 +1896,10 @@ export interface components {
         DashboardBody: {
             shown: boolean;
         };
+        /** @description The data buckets. */
+        DataBucketsOut: {
+            buckets: string[];
+        };
         /** @description A database of a source's server, as the explorer shows it. */
         DatabaseView: {
             name: string;
@@ -2140,7 +2212,7 @@ export interface components {
             field: string;
         };
         /** @enum {string} */
-        FieldKindOut: "text" | "port" | "flag" | "secret";
+        FieldKindOut: "text" | "port" | "flag" | "secret" | "pem";
         /** @description A mapped field. */
         FieldOut: {
             /** @description Every dimension that may be added, from the catalog. */
@@ -2335,6 +2407,11 @@ export interface components {
         /** @description One arrival, as the explorer lists it. */
         LandedFile: {
             folder: string;
+            /**
+             * Format: date-time
+             * @description When it was found gone from the bucket.
+             */
+            gone_at?: string | null;
             /** Format: date-time */
             landed_at: string;
             /** @description The account (a service account's owner). */
@@ -2345,12 +2422,17 @@ export interface components {
              */
             landed_by_email?: string | null;
             name: string;
+            /** @description `landed` through the platform, or `listed` from the source's bucket. */
+            origin: string;
             /** @description The service account whose token landed it, if one did. */
             service_account?: string | null;
             sha256: string;
             /** Format: int64 */
             size: number;
-            /** @description `current`, or `replaced` by a later arrival of the same name. */
+            /**
+             * @description `current`, `replaced` by a later arrival of the same name, or
+             *     `gone` from its source's bucket (its loaded rows kept).
+             */
             state: string;
         };
         /** @description A landing's answer. */
@@ -2363,12 +2445,52 @@ export interface components {
             /** Format: int64 */
             size: number;
         };
+        /** @description The newest listing of `source`, if it had one. */
+        LastListing: {
+            counts: Record<string, never>;
+            error?: string | null;
+            /** Format: date-time */
+            listed_at: string;
+            run?: string | null;
+            skipped: string[];
+        };
         /**
          * @description Why a change is refused: `forbidden`, `not_found`, `owner` or
          *     `groups`.
          */
         LinkRefusal: {
             error: string;
+        };
+        /** @description A listing's outcome, as the files dialog shows it. */
+        Listing: {
+            back: number;
+            changed: number;
+            /** @description Folders under the prefix (not read). */
+            folders: number;
+            gone: number;
+            /** @description Names gone now. */
+            gone_names: string[];
+            new: number;
+            /** @description Objects whose name cannot be a file's, by name (at most 50). */
+            skipped: string[];
+            unchanged: number;
+            /** @description Objects that vanished between the listing and their read. */
+            vanished: number;
+        };
+        /** @description Where a source's files are, and its newest listing. */
+        ListingOut: {
+            bucket?: string | null;
+            last?: null | components["schemas"]["LastListing"];
+            /** @description `landing`, `lake` or `s3`. */
+            location: string;
+            prefix?: string | null;
+            /** @description Whether files may be uploaded to it (the landing only). */
+            uploads: boolean;
+            /**
+             * @description Its lake bucket is not a data bucket yet: it waits for an
+             *     administrator to mark it in Settings → Lake.
+             */
+            waiting: boolean;
         };
         /** @description The listing job queued. */
         ListingQueued: {
@@ -2441,6 +2563,21 @@ export interface components {
             days: number;
             /** @description A mapped field of type date (a source date or timestamp). */
             field: string;
+        };
+        /**
+         * @description Why a location could not be read: its code (es/en texts in the UI).
+         * @enum {string}
+         */
+        LocationFailure: "location_denied" | "location_not_found" | "location_unreachable" | "location_tls" | "not_a_data_bucket" | "location_invalid" | "location_unavailable";
+        /** @description A location as the form writes it. */
+        LocationIn: {
+            fields?: {
+                [key: string]: string;
+            };
+            /** @description Left out: the saved ones. */
+            secrets?: {
+                [key: string]: string;
+            };
         };
         /**
          * @description A change on `main` to one file: the commit that made it, and the file
@@ -2698,6 +2835,16 @@ export interface components {
         PairOut: {
             expenses: string;
             income: string;
+        };
+        /**
+         * @description What a test of a location found: the objects and folders right under
+         *     its prefix (a first page).
+         */
+        Probe: {
+            folders: number;
+            /** @description More than a page under it. */
+            more: boolean;
+            objects: number;
         };
         /** @description The choices so far that change what is proposed. */
         ProposalBody: {
@@ -4026,6 +4173,40 @@ export interface operations {
                 content?: never;
             };
             /** @description `audit_unavailable`: the view could not be audited, nothing shown */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_data_buckets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The data buckets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataBucketsOut"];
+                };
+            };
+            /** @description May not manage sources */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `location_unavailable` */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7892,6 +8073,142 @@ export interface operations {
             };
         };
     };
+    quality_list_files_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Listing"];
+                };
+            };
+            /** @description May not manage the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such files source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `location_landing`: its files are uploaded, not listed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The bucket could not be read: its code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_files_listing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Its location and newest listing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingOut"];
+                };
+            };
+            /** @description May not view the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such files source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_test_files_location: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's name (saved or not) */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocationIn"];
+            };
+        };
+        responses: {
+            /** @description Reached: what is right under the prefix */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Probe"];
+                };
+            };
+            /** @description May not manage the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `location_denied`, `location_not_found`, `location_unreachable`, `location_tls`, `not_a_data_bucket`, `location_invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `location_unavailable` */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_land_file: {
         parameters: {
             query?: {
@@ -7947,7 +8264,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description file_exists: other content under the name */
+            /** @description file_exists: other content under the name; location_read_only: the source's files are in a bucket, not uploaded */
             409: {
                 headers: {
                     [name: string]: unknown;

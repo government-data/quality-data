@@ -82,6 +82,9 @@ pub struct Landing {
     pub sha256: String,
     pub seq: i64,
     pub landed_at: DateTime<Utc>,
+    /// Gone from its source's bucket (decision 0114, amendment of
+    /// 2026-12-22).
+    pub gone: bool,
 }
 
 /// The folder's files the part's series groups (by its name pattern, the
@@ -153,8 +156,8 @@ pub async fn landings(
     source: &str,
     folder: &str,
 ) -> Result<Vec<Landing>, sqlx::Error> {
-    let rows: Vec<(String, String, i64, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT name, sha256, seq, landed_at FROM quality.source_files
+    let rows: Vec<(String, String, i64, DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT name, sha256, seq, landed_at, state = 'gone' FROM quality.source_files
           WHERE source = $1 AND folder = $2 ORDER BY seq",
     )
     .bind(source)
@@ -163,13 +166,35 @@ pub async fn landings(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(name, sha256, seq, landed_at)| Landing {
+        .map(|(name, sha256, seq, landed_at, gone)| Landing {
             name,
             sha256,
             seq,
             landed_at,
+            gone,
         })
         .collect())
+}
+
+/// The files of a part converted under its layout `fingerprint`, by name
+/// and content: a file gone from its bucket is still read from them.
+pub async fn converted(
+    pool: &PgPool,
+    source: &str,
+    (series, part): (&str, &str),
+    fingerprint: &str,
+) -> Result<std::collections::BTreeSet<(String, String)>, sqlx::Error> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, sha256 FROM quality.file_conversions
+          WHERE source = $1 AND series = $2 AND part = $3 AND fingerprint = $4",
+    )
+    .bind(source)
+    .bind(series)
+    .bind(part)
+    .bind(fingerprint)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// The files the accepted loads of `dataset`'s cuts up to `cut`
