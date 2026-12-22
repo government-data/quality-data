@@ -15,6 +15,10 @@
 //!   which loaded rows it reads, by landed order and content only;
 //!   [`file_date`] and [`dated`] say a file's date, for display.
 //!
+//! - [`binary_format`]: what a landed file is when it is not text the
+//!   platform reads (Excel, Parquet, an archive, other binary): refused at
+//!   landing.
+//!
 //! Phase 2 (fixed width, Excel) extends [`Format`]; see its notes.
 
 mod codes;
@@ -26,6 +30,7 @@ mod layout;
 mod matching;
 mod records;
 mod select;
+mod sniff;
 mod split;
 mod types;
 
@@ -33,7 +38,10 @@ pub use codes::{LayoutCode, RejectReason};
 pub use convert::{
     convert, convert_row, Conversion, FileRef, Outcome, Provenance, Reject, Row, Tally, PROVENANCE,
 };
-pub use detect::{detect, header, QUOTE, SAMPLE_BYTES, SAMPLE_RECORDS, SEPARATORS};
+pub use detect::{
+    detect, detect_with, header, looks_fixed_width, Hints, QUOTE, SAMPLE_BYTES, SAMPLE_RECORDS,
+    SEPARATORS,
+};
 pub use encoding::{encoding, Encoding};
 pub use layout::{Column, Format, Item, Layout, Origin};
 pub use matching::{check, Mismatch, Plan};
@@ -42,6 +50,7 @@ pub use select::{
     dated, file_date, file_value, files_for_cut, files_read, loads_read, reload_due, rows_read,
     Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded, NamePattern, Pick, Picked, Reload,
 };
+pub use sniff::{binary_format, BinaryFormat, SNIFF_BYTES};
 pub use split::{join, records, split};
 pub use types::{
     confidence, date, kind, ColumnType, DateFormat, Value, DECIMAL_PRECISION, MIXED_CONFIDENCE,

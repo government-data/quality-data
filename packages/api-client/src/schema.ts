@@ -2014,10 +2014,19 @@ export interface components {
             field: string;
             reads: string[];
         };
-        /** @description A file to guess a layout from. */
+        /**
+         * @description A file to guess a layout from, and what a person already set (the
+         *     dialog's header switch reads the file again with it).
+         */
         DetectIn: {
+            /** @description `utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`. */
+            encoding?: string | null;
             folder: string;
+            /** @description Whether the first record names the columns. */
+            header?: boolean | null;
             name: string;
+            /** @description One character; empty: one field per line. */
+            separator?: string | null;
         };
         /** @description A guess. */
         Detected: {
@@ -2025,6 +2034,12 @@ export interface components {
             columns: string[];
             /** @description [`quality_files::Layout`], every item detected with its confidence. */
             layout: Record<string, never>;
+            /**
+             * @description What the person should know before confirming: `no_separator` (one
+             *     column per line) and, beside it, `fixed_width` (fields padded to
+             *     fixed positions, not read yet).
+             */
+            notes: string[];
             suggestion: components["schemas"]["Suggestion"];
         };
         /** @description The directory to choose a campaign's owners from. */
@@ -2172,9 +2187,14 @@ export interface components {
             /** @description A rules file's name, or `mapping` for the dataset's mapping. */
             file: string;
         };
-        /** @description A refusal: its code. */
+        /**
+         * @description A refusal: its code, and for `file_format_not_supported` the format
+         *     the file's content is (`xlsx`, `xls`, `ods`, `parquet`, `zip`, `gzip`,
+         *     `7z`, `rar`, `pdf`, `binary`).
+         */
         FilesRefusal: {
             error: string;
+            format?: string | null;
         };
         /** @description A files source deleted: what went here, and its lake objects. */
         FilesSourceDeleted: {
@@ -7945,6 +7965,15 @@ export interface operations {
                     "application/json": components["schemas"]["FilesRefusal"];
                 };
             };
+            /** @description file_format_not_supported: by its content, not delimited text (Excel, Parquet, an archive, other binary); `format` names it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FilesRefusal"];
+                };
+            };
             /** @description file_name: not a name a file may have */
             422: {
                 headers: {
@@ -8025,7 +8054,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `file_unreadable`: not delimited text */
+            /** @description `file_format_not_supported`: Excel, Parquet, an archive or other binary (`format`) */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `file_unreadable`: not delimited text; `separator`: more than one character */
             422: {
                 headers: {
                     [name: string]: unknown;

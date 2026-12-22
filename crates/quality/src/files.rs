@@ -30,8 +30,12 @@ pub const METASTORE: &str = LANDING;
 /// The largest file landed (ruling 9): 2 GiB.
 pub const MAX_FILE: u64 = 2 << 30;
 
-/// The longest file name.
+/// The longest file name, in characters.
 const MAX_NAME: usize = 200;
+
+/// The longest file name, in UTF-8 bytes: an object key's part, well under
+/// S3's 1024 with the landing's prefix.
+const MAX_NAME_BYTES: usize = 400;
 
 /// The suffix of a part's rejects' table in its source's catalog.
 pub const REJECTS_TABLE: &str = "__rejects";
@@ -39,15 +43,33 @@ pub const REJECTS_TABLE: &str = "__rejects";
 /// The permission to land files on a source (decision 0114, point 4).
 pub const LAND: &str = "quality:LandFiles";
 
-/// Whether `name` may be a landed file's: 1 to 200 of `A-Z a-z 0-9 . _ -`,
-/// not starting with a dot (so never `.` nor `..`).
+/// A landed file's name as kept: `raw` in Unicode NFC, when it may be
+/// one. Letters and digits of any script (accents, `ñ`), spaces and
+/// `. _ - ( )`; 1 to 200 characters (400 bytes); never a leading or
+/// trailing space, a leading dot, nor `..` (so never `.` nor `..`); never
+/// `/`, `\`, a control character or any other sign. Such a name is safe
+/// as an object key's last part (percent-encoded when signed), as Trino's
+/// `_file` value and in SQL text (no quote), in the audit's resource and,
+/// percent-encoded, in a URL's path.
+#[must_use]
+pub fn file_name(raw: &str) -> Option<String> {
+    use unicode_normalization::UnicodeNormalization;
+    let name: String = raw.nfc().collect();
+    let allowed = |c: char| c.is_alphanumeric() || matches!(c, ' ' | '.' | '_' | '-' | '(' | ')');
+    let ok = (1..=MAX_NAME).contains(&name.chars().count())
+        && name.len() <= MAX_NAME_BYTES
+        && name.chars().all(allowed)
+        && !name.starts_with(['.', ' '])
+        && !name.ends_with(' ')
+        && !name.contains("..");
+    ok.then_some(name)
+}
+
+/// Whether `name` is a landed file's name as kept ([`file_name`] gives it
+/// back unchanged: valid and already in NFC).
 #[must_use]
 pub fn valid_file_name(name: &str) -> bool {
-    (1..=MAX_NAME).contains(&name.len())
-        && !name.starts_with('.')
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    file_name(name).as_deref() == Some(name)
 }
 
 /// Whether `name` may be a folder, series or part: as a source's name, 1
@@ -323,8 +345,17 @@ mod tests {
     use proptest::prelude::*;
 
     #[test]
-    fn a_file_name_is_plain_and_never_climbs_out() {
-        for ok in ["ventas_2026-12-20.csv", "a", "A-b_c.TXT", "x.y.z"] {
+    fn a_file_name_is_a_real_world_one_and_never_climbs_out() {
+        for ok in [
+            "ventas_2026-12-20.csv",
+            "a",
+            "A-b_c.TXT",
+            "x.y.z",
+            "Reporte Clientes (1).csv",
+            "Año 2026 - ñandú.csv",
+            "Información Bogotá.txt",
+            "数据.csv",
+        ] {
             assert!(valid_file_name(ok), "{ok}");
         }
         for bad in [
@@ -333,13 +364,37 @@ mod tests {
             "..",
             ".hidden",
             "a/b",
-            "a b",
-            "ñ.csv",
             "a\\b",
+            " a.csv",
+            "a.csv ",
+            "a..csv",
+            "a\tb",
+            "a\nb",
+            "a\u{7f}b",
+            "a'b.csv",
+            "a%2Fb",
+            "a;b",
+            "a:b",
+            "a?b",
+            "a#b",
+            "a*b",
             &"x".repeat(201),
+            &"ñ".repeat(201),
         ] {
             assert!(!valid_file_name(bad), "{bad:?}");
+            assert_eq!(file_name(bad), None, "{bad:?}");
         }
+        // 200 characters of two bytes each fit; the bytes' cap is 400.
+        assert!(valid_file_name(&"ñ".repeat(200)));
+        assert!(!valid_file_name(&"数".repeat(200)));
+    }
+
+    #[test]
+    fn a_name_is_kept_in_nfc() {
+        let decomposed = "Bogota\u{301}.csv";
+        assert!(!valid_file_name(decomposed));
+        assert_eq!(file_name(decomposed).as_deref(), Some("Bogotá.csv"));
+        assert!(valid_file_name("Bogotá.csv"));
     }
 
     #[test]
@@ -370,9 +425,25 @@ mod tests {
 
     proptest! {
         #[test]
-        fn a_valid_name_has_no_separator_nor_climb(n in "[A-Za-z0-9._/ -]{0,12}") {
-            if valid_file_name(&n) {
-                prop_assert!(!n.contains('/') && !n.contains(' ') && n != "." && n != "..");
+        fn a_valid_name_has_no_separator_nor_climb(n in "[A-Za-z0-9._/ \\\\()ñá:'%-]{0,12}") {
+            if let Some(kept) = file_name(&n) {
+                prop_assert!(!kept.contains('/') && !kept.contains('\\') && !kept.contains(".."));
+                prop_assert!(kept != "." && kept.trim() == kept && !kept.starts_with('.'));
+                prop_assert!(!kept.contains(['\'', '%', ':']));
+                prop_assert!(valid_file_name(&kept));
+            }
+        }
+
+        /// Whatever it is written with, a kept name is NFC and kept again
+        /// unchanged; its object key is under its folder's `raw/`, one part.
+        #[test]
+        fn a_kept_name_is_stable_and_one_key_part(n in "\\PC{1,30}") {
+            if let Some(kept) = file_name(&n) {
+                prop_assert_eq!(file_name(&kept), Some(kept.clone()));
+                let at = DateTime::parse_from_rfc3339("2026-12-20T10:00:00Z").unwrap().with_timezone(&Utc);
+                let key = raw_key("s", "f", &kept, &"a".repeat(64), at);
+                prop_assert_eq!(key.rsplit_once('/').map(|(_, n)| n), Some(kept.as_str()));
+                prop_assert!(key.split('/').all(|p| p != ".." && p != "."));
             }
         }
     }

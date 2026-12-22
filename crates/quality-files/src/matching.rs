@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use crate::codes::LayoutCode;
 use crate::detect::{header, names, sample_records};
-use crate::encoding::{encoding, sample_text};
+use crate::encoding::{encoding, sample_text, Encoding};
 use crate::layout::Layout;
 use crate::types::ColumnType;
 
@@ -67,8 +67,13 @@ impl Mismatch {
     }
 }
 
-/// Checks a later file's first bytes against the saved layout.
+/// Checks a later file's first bytes against the saved layout. An empty
+/// file (no byte, or a BOM and empty lines only) has no rows and no header
+/// to check: it loads none.
 pub fn check(saved: &Layout, sample: &[u8]) -> Result<Plan, Mismatch> {
+    if empty(sample) {
+        return Ok(Plan::of(saved));
+    }
     let enc = saved.encoding.value;
     let found = encoding(sample).value;
     let body = sample.strip_prefix(found.bom()).unwrap_or(sample);
@@ -94,6 +99,25 @@ pub fn check(saved: &Layout, sample: &[u8]) -> Result<Plan, Mismatch> {
     };
     plan.drift = drift(saved, &plan, body);
     Ok(plan)
+}
+
+/// Nothing but a BOM and empty lines (`\n` or `\r\n` each), in any
+/// encoding the platform reads: no record for [`crate::Records`] to cut.
+fn empty(sample: &[u8]) -> bool {
+    let (enc, body) = [Encoding::Utf16Le, Encoding::Utf16Be, Encoding::Utf8Bom]
+        .into_iter()
+        .find_map(|e| sample.strip_prefix(e.bom()).map(|b| (e, b)))
+        .unwrap_or((Encoding::Utf8, sample));
+    if body.len() % enc.unit() != 0 {
+        return false;
+    }
+    let units: Vec<u16> = (0..body.len())
+        .step_by(enc.unit())
+        .map(|i| enc.unit_at(body, i))
+        .collect();
+    units
+        .split(|u| *u == u16::from(b'\n'))
+        .all(|line| line.is_empty() || line == [u16::from(b'\r')])
 }
 
 fn separator_changed(saved: &Layout, width: usize) -> bool {

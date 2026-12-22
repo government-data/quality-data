@@ -22,7 +22,7 @@
     "declaredNote": "Configuration {{version}} declares it: write its credentials to read it.",
     "complete": "Write credentials",
     "title": "Sources",
-    "subtitle": "The databases datasets are extracted from. Their credentials are stored encrypted and never shown.",
+    "subtitle": "The databases and file folders datasets are extracted from. Credentials are stored encrypted and never shown.",
     "new": "New source",
     "empty": "No sources yet.",
     "col": {
@@ -122,7 +122,7 @@
       "refresh": "Refresh",
       "refused": "The tables could not be asked for again."
     },
-    "link": "Link a database",
+    "link": "Link data",
     "unverified": "Tables its datasets read, not checked until its credentials are written.",
     "notListed": "not listed",
     "filesDeleteBody": "Its landed files, saved layouts, conversions and catalog go; a new source by the same name starts empty.",
@@ -217,7 +217,7 @@
       "layout_mismatch": "the file is not written as its saved layout says (separator, quote, encoding or header row changed); fix the file or save its layout again",
       "file_width_changed": "the file has no header and another number of fields per row than its layout; fix the file or save its layout again",
       "file_columns_reordered": "the file has the mapped columns in another order; write them in the layout's order or save its layout again",
-      "file_unreadable": "the file could not be read as its declared format (empty, not text, or a quote never closed)",
+      "file_unreadable": "the file could not be read as its declared format (not text, or a quote never closed)",
       "file_limits": "the file exceeds the workbook limits (size, compression or cells); split it or save it without the extra content",
       "file_too_large": "the file is over 2 GiB; split it",
       "file_not_arrived": "no file of the series has arrived for this cut's date; upload it, then run the cut again",
@@ -1647,7 +1647,7 @@
     "refused": {
       "file_exists": "A file with that name and other content is there: tick “Replace” to upload over it.",
       "file_too_large": "The file is over 2 GiB.",
-      "file_name": "That file name is not accepted (letters, digits, dot, dash and underscore only).",
+      "file_name": "That file name is not accepted: letters (accents and ñ included), digits, spaces and . _ - ( ); no / or \\\\, no space at the start or end, no “..”, up to 200 characters.",
       "name": "That name is not accepted: lowercase letters, digits and underscore, starting with a letter.",
       "pattern": "The name pattern cannot be read.",
       "layout": "The layout is not valid.",
@@ -1656,8 +1656,10 @@
       "file_not_found": "The file is gone.",
       "lake_not_configured": "The platform's lake is not ready yet.",
       "unavailable": "Not possible now; try again.",
-      "file_unreadable": "The file could not be read as delimited text.",
-      "file_limits": "The file is past the reading limits (columns or line length)."
+      "file_unreadable": "The file could not be read as delimited text (it is empty or not text).",
+      "file_limits": "The file is past the reading limits (columns or line length).",
+      "file_format_not_supported": "{{format}} is not supported: for now only delimited text files are read (CSV, TSV or TXT with a separator). Excel and Parquet are not supported yet: export the sheet as CSV.",
+      "separator": "The separator must be a single character."
     },
     "name": "Name",
     "size": "Size",
@@ -1727,6 +1729,24 @@
       "file_width_changed": "the file {{file}} has no header and another number of fields per row than its layout; fix the file or save its layout again",
       "file_columns_reordered": "the file {{file}} has the columns {{columns}} in another order; write them in the layout's order or save its layout again"
     },
-    "unknownAccount": "an account that is gone"
+    "unknownAccount": "an account that is gone",
+    "formats": {
+      "xlsx": "An Excel workbook (.xlsx)",
+      "xls": "An Excel 97–2003 workbook (.xls)",
+      "ods": "An OpenDocument spreadsheet (.ods)",
+      "parquet": "A Parquet file",
+      "zip": "A ZIP archive",
+      "gzip": "A gzip archive",
+      "7z": "A 7z archive",
+      "rar": "A RAR archive",
+      "pdf": "A PDF",
+      "binary": "A binary file (not text)"
+    },
+    "notes": {
+      "no_separator": "No separator was found: each whole line is read as a single column (col_1).",
+      "fixed_width": "The file looks fixed-width (fields at fixed positions, padded with spaces). That format is not supported yet: ask for the file with a separator (for example ; or ,)."
+    },
+    "oneColumn": "Yes, the file has a single column: read each whole line as one value.",
+    "rereading": "Reading the file again…"
   }
 }

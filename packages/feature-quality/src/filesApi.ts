@@ -37,11 +37,59 @@ export interface Layout {
   columns: { name: string; type: Item<ColumnType> }[];
 }
 
-/** A guess: the series its name suggests, the layout, each column's Trino name. */
+/**
+ * A guess: the series its name suggests, the layout, each column's Trino
+ * name, and notes before confirming it (`no_separator`, `fixed_width`).
+ */
 export interface Detected {
   suggestion: Suggestion;
   layout: Layout;
   columns: string[];
+  notes: string[];
+}
+
+/** What a person already set, for the file to be read again with it. */
+export interface Hints {
+  encoding?: string;
+  /** One character; `""`: one field per line. */
+  separator?: string;
+  header?: boolean;
+}
+
+/** The hints a layout gives with its header switched to `header`. */
+export function hintsFor(layout: Layout, header: boolean): Hints {
+  return {
+    encoding: layout.encoding.value,
+    separator: layout.format.separator.value ?? "",
+    header,
+  };
+}
+
+/**
+ * The layout read again with `hints` (the header switched): its columns as
+ * the server named and typed them; what the person set stays confirmed.
+ */
+export function reread(before: Layout, again: Layout): Layout {
+  return {
+    ...again,
+    encoding: set(before.encoding.value),
+    format: { ...again.format, separator: set(before.format.separator.value) },
+    header: set(again.header.value),
+  };
+}
+
+/**
+ * Whether a guess may be saved as it is: a file read with no separator
+ * (one column per line, or fixed width) only once the person says it has
+ * a single column.
+ */
+export function mayConfirm(notes: string[], oneColumn: boolean): boolean {
+  return !notes.includes("no_separator") || oneColumn;
+}
+
+/** A file's name as the server keeps it (Unicode NFC: `á` one character). */
+export function landedName(name: string): string {
+  return name.normalize("NFC");
 }
 
 export const ENCODINGS = ["utf8", "utf8_bom", "utf16_le", "utf16_be", "windows1252"] as const;
@@ -141,11 +189,11 @@ export const filesApi = {
     done(api.GET("/quality/sources/{source}/files", { params: { path: { source } } })),
   layouts: (source: string) =>
     done(api.GET("/quality/sources/{source}/layouts", { params: { path: { source } } })),
-  detect: async (source: string, folder: string, name: string) =>
+  detect: async (source: string, folder: string, name: string, hints: Hints = {}) =>
     (await done(
       api.POST("/quality/sources/{source}/layouts/detect", {
         params: { path: { source } },
-        body: { folder, name },
+        body: { folder, name, ...hints },
         headers: csrf(),
       }),
     )) as unknown as Detected,
@@ -171,7 +219,7 @@ export const filesApi = {
   /** Lands `file` in `folder`; `replace`: over other content under its name. */
   land: async (source: string, folder: string, file: File, replace: boolean) => {
     const res = await fetch(
-      `/quality/api/quality/sources/${enc(source)}/files/${enc(folder)}/${enc(file.name)}?replace=${replace}`,
+      `/quality/api/quality/sources/${enc(source)}/files/${enc(folder)}/${enc(landedName(file.name))}?replace=${replace}`,
       {
         method: "PUT",
         credentials: "include",
@@ -188,4 +236,11 @@ export const filesApi = {
 /** A refusal's code, if the API sent one. */
 export function refusalOf(e: unknown): string | undefined {
   return e instanceof QualityError ? (e.body as { error?: string } | undefined)?.error : undefined;
+}
+
+/** A refusal's format (`file_format_not_supported`: `xlsx`, `parquet`…), if the API sent one. */
+export function formatOf(e: unknown): string | undefined {
+  return e instanceof QualityError
+    ? (e.body as { format?: string } | undefined)?.format
+    : undefined;
 }

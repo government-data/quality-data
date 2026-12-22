@@ -160,10 +160,14 @@ pub struct LandedOut {
     pub outcome: &'static str,
 }
 
-/// A refusal: its code.
+/// A refusal: its code, and for `file_format_not_supported` the format
+/// the file's content is (`xlsx`, `xls`, `ods`, `parquet`, `zip`, `gzip`,
+/// `7z`, `rar`, `pdf`, `binary`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FilesRefusal {
     pub error: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
 }
 
 /// `?replace=true`.
@@ -207,6 +211,7 @@ pub(crate) async fn is_files_source(pool: &PgPool, source: &str) -> Result<bool,
         (status = 404, description = "No such files source"),
         (status = 409, description = "file_exists: other content under the name", body = FilesRefusal),
         (status = 413, description = "file_too_large: over 2 GiB", body = FilesRefusal),
+        (status = 415, description = "file_format_not_supported: by its content, not delimited text (Excel, Parquet, an archive, other binary); `format` names it", body = FilesRefusal),
         (status = 422, description = "file_name: not a name a file may have", body = FilesRefusal),
     ),
     tag = "files",
@@ -214,7 +219,7 @@ pub(crate) async fn is_files_source(pool: &PgPool, source: &str) -> Result<bool,
 async fn land(
     State(api): State<FilesApi>,
     Extension(caller): Extension<Caller>,
-    Path((source, folder, name)): Path<(String, String, String)>,
+    Path((source, folder, raw_name)): Path<(String, String, String)>,
     Query(q): Query<Replace>,
     headers: HeaderMap,
     body: Body,
@@ -227,9 +232,9 @@ async fn land(
         Ok(false) => return refuse(StatusCode::NOT_FOUND, "not_found"),
         Err(e) => return unavailable("source", &e),
     }
-    if !files::valid_folder(&folder) || !files::valid_file_name(&name) {
+    let Some(name) = files::file_name(&raw_name).filter(|_| files::valid_folder(&folder)) else {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "file_name");
-    }
+    };
     let declared = headers
         .get(axum::http::header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
@@ -245,6 +250,18 @@ async fn land(
         Err(Spool::TooLarge) => return refuse(StatusCode::PAYLOAD_TOO_LARGE, "file_too_large"),
         Err(Spool::Failed(e)) => return unavailable("spool", &e),
     };
+    if let Some(format) = quality_files::binary_format(&spooled.head) {
+        let _ = tokio::fs::remove_file(&spooled.path).await;
+        tracing::info!(
+            source,
+            folder,
+            file = name,
+            format = format.code(),
+            "a file refused: not delimited text"
+        );
+        let body = json!({ "error": "file_format_not_supported", "format": format.code() });
+        return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(body)).into_response();
+    }
     let out = land_spooled(&api, &caller, &lake, (&source, &folder, &name), &spooled, q).await;
     let _ = tokio::fs::remove_file(&spooled.path).await;
     out
@@ -335,12 +352,14 @@ async fn land_spooled(
     }
 }
 
-/// A body written to disk, with its size and SHA-256.
+/// A body written to disk, with its size, SHA-256 and first bytes (up to
+/// [`quality_files::SNIFF_BYTES`], what it is told by).
 #[derive(Debug)]
 pub struct Spooled {
     pub path: PathBuf,
     pub size: u64,
     pub sha256: String,
+    pub head: Vec<u8>,
 }
 
 /// Why a body was not spooled.
@@ -357,7 +376,7 @@ pub async fn spool(body: Body, dir: &FsPath, max: u64) -> Result<Spooled, Spool>
     let path = dir.join(format!("landing-{}.part", uuid::Uuid::new_v4()));
     let failed = |e: std::io::Error| Spool::Failed(e.to_string());
     let mut file = tokio::fs::File::create(&path).await.map_err(failed)?;
-    let (mut size, mut hash) = (0u64, Sha256::new());
+    let (mut size, mut hash, mut head) = (0u64, Sha256::new(), Vec::new());
     let mut stream = body.into_data_stream();
     let result = async {
         while let Some(chunk) = stream.next().await {
@@ -367,6 +386,8 @@ pub async fn spool(body: Body, dir: &FsPath, max: u64) -> Result<Spooled, Spool>
                 return Err(Spool::TooLarge);
             }
             hash.update(&chunk);
+            let room = quality_files::SNIFF_BYTES.saturating_sub(head.len());
+            head.extend_from_slice(&chunk[..room.min(chunk.len())]);
             file.write_all(&chunk).await.map_err(failed)?;
         }
         file.flush().await.map_err(failed)
@@ -380,6 +401,7 @@ pub async fn spool(body: Body, dir: &FsPath, max: u64) -> Result<Spooled, Spool>
         path,
         size,
         sha256: format!("{:x}", hash.finalize()),
+        head,
     })
 }
 
@@ -428,6 +450,7 @@ mod tests {
             Err(Spool::TooLarge)
         ));
         assert_eq!(s.size, 8);
+        assert_eq!(s.head, b"a;b\n1;2\n");
         assert_eq!(
             s.sha256,
             format!("{:x}", Sha256::digest(b"a;b\n1;2\n".as_slice()))

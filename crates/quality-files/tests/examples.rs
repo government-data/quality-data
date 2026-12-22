@@ -184,8 +184,19 @@ fn a_later_file_is_checked_against_the_layout() {
         b"TipoDoc;NumDoc;Nombre;FechaNac;Saldo;Ciudad\r\nCC;01;Ana;01/01/2000;1,00;Cali\r\n"
     )
     .is_ok());
-    // An empty file has no header.
-    assert_eq!(check(&l, b"").unwrap_err().code, LayoutCode::FileUnreadable);
+    // An empty file (no byte, or a BOM and blank lines) loads no row.
+    for empty in [&b""[..], b"\xEF\xBB\xBF", b"\r\n\r\n"] {
+        let plan = check(&l, empty).expect("an empty file matches");
+        let f = file();
+        let mut conv = convert(empty, &l, &plan, &f);
+        assert!(conv.by_ref().next().is_none());
+        assert_eq!((conv.tally().read, conv.tally().loaded), (0, 0));
+    }
+    // A header with no rows below matches too.
+    let only = b"TipoDoc;NumDoc;Nombre;FechaNac;Saldo;Ciudad\r\n";
+    let plan = check(&l, only).expect("a header alone matches");
+    let f = file();
+    assert!(convert(&only[..], &l, &plan, &f).next().is_none());
 }
 
 #[test]
@@ -335,4 +346,45 @@ fn a_layout_is_saved_and_read_back() {
         serde_json::from_str::<quality_files::Layout>(&json).unwrap(),
         l
     );
+}
+
+/// The first file of a series may be its header alone: its names, not
+/// `col_N`; a lone row of data stays a row.
+#[test]
+fn a_header_alone_is_a_header() {
+    let l = detect(b"tipo_documento,numero_documento,nombres,fecha_nacimiento\n").unwrap();
+    assert!(l.header.value);
+    assert_eq!(
+        l.names(),
+        [
+            "tipo_documento",
+            "numero_documento",
+            "nombres",
+            "fecha_nacimiento"
+        ]
+    );
+    let row = detect(b"CC,1020304050,Ana,1990-05-01\n").unwrap();
+    assert!(!row.header.value);
+    assert_eq!(row.names(), ["col_1", "col_2", "col_3", "col_4"]);
+}
+
+/// Fixed-width text has no separator: one column, and said so.
+#[test]
+fn fixed_width_text_is_told_apart() {
+    let mut raw = String::new();
+    for i in 1..=30 {
+        raw.push_str(&format!(
+            "{i:010}20261101{:012}DEBITO SUCURSAL    {:>15}0012{:<40}\n",
+            i * 7,
+            format!("{i}.50"),
+            "Pago de servicios"
+        ));
+    }
+    let l = detect(raw.as_bytes()).unwrap();
+    assert_eq!(l.delimiters().0, None);
+    assert_eq!(l.columns.len(), 1);
+    assert!(quality_files::looks_fixed_width(raw.as_bytes()));
+    // A list of codes, one per line, is one column but not fixed width.
+    let codes = "codigo\n0012\n0345\n0999\n";
+    assert!(!quality_files::looks_fixed_width(codes.as_bytes()));
 }

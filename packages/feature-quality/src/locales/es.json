@@ -22,7 +22,7 @@
     "declaredNote": "La configuración {{version}} la declara: escribe sus credenciales para leerla.",
     "complete": "Escribir credenciales",
     "title": "Fuentes",
-    "subtitle": "Las bases de datos de donde se extraen los datasets. Sus credenciales se guardan cifradas y nunca se muestran.",
+    "subtitle": "Las bases de datos y carpetas de archivos de donde se extraen los datasets. Las credenciales se guardan cifradas y nunca se muestran.",
     "new": "Nueva fuente",
     "empty": "Aún no hay fuentes.",
     "col": {
@@ -122,7 +122,7 @@
       "refresh": "Actualizar",
       "refused": "No se pudieron pedir de nuevo las tablas."
     },
-    "link": "Vincular una base de datos",
+    "link": "Vincular datos",
     "unverified": "Tablas que leen sus datasets, sin verificar hasta que se escriban sus credenciales.",
     "notListed": "sin listar",
     "filesDeleteBody": "Se borran sus archivos subidos, sus formatos guardados, sus conversiones y su catálogo; una fuente nueva con el mismo nombre empieza vacía.",
@@ -217,7 +217,7 @@
       "layout_mismatch": "el archivo no está escrito como dice su formato guardado (cambió el separador, la comilla, la codificación o la fila de encabezado); corrige el archivo o vuelve a guardar su formato",
       "file_width_changed": "el archivo no tiene encabezado y trae otro número de campos por fila que su formato; corrige el archivo o vuelve a guardar su formato",
       "file_columns_reordered": "el archivo trae las columnas mapeadas en otro orden; escríbelas en el orden del formato o vuelve a guardar su formato",
-      "file_unreadable": "el archivo no se pudo leer en su formato declarado (vacío, no es texto o una comilla nunca se cierra)",
+      "file_unreadable": "el archivo no se pudo leer en su formato declarado (no es texto o una comilla nunca se cierra)",
       "file_limits": "el archivo supera los límites de un libro (tamaño, compresión o celdas); divídelo o guárdalo sin el contenido extra",
       "file_too_large": "el archivo pasa de 2 GiB; divídelo",
       "file_not_arrived": "no ha llegado ningún archivo de la serie para la fecha de este corte; súbelo y vuelve a correr el corte",
@@ -1647,7 +1647,7 @@
     "refused": {
       "file_exists": "Ya hay un archivo con ese nombre y otro contenido: marca «Reemplazar» para subirlo encima.",
       "file_too_large": "El archivo pasa de 2 GiB.",
-      "file_name": "El nombre del archivo no se admite (solo letras, números, punto, guion y guion bajo).",
+      "file_name": "El nombre del archivo no se admite: letras (con tildes y ñ), números, espacios y . _ - ( ); sin / ni \\\\, sin espacio al inicio ni al final, sin «..», hasta 200 caracteres.",
       "name": "El nombre no se admite: minúsculas, números y guion bajo, empezando por una letra.",
       "pattern": "El patrón de nombres no se entiende.",
       "layout": "El formato no es válido.",
@@ -1656,8 +1656,10 @@
       "file_not_found": "El archivo ya no está.",
       "lake_not_configured": "El lago de la plataforma aún no está listo.",
       "unavailable": "No se pudo ahora; inténtalo de nuevo.",
-      "file_unreadable": "El archivo no se pudo leer como texto delimitado.",
-      "file_limits": "El archivo pasa los límites de lectura (columnas o largo de línea)."
+      "file_unreadable": "El archivo no se pudo leer como texto delimitado (está vacío o no es texto).",
+      "file_limits": "El archivo pasa los límites de lectura (columnas o largo de línea).",
+      "file_format_not_supported": "No se admite {{format}}: por ahora solo se leen archivos de texto delimitado (CSV, TSV o TXT con separador). Excel y Parquet aún no se admiten: exporta la hoja como CSV.",
+      "separator": "El separador debe ser un solo carácter."
     },
     "name": "Nombre",
     "size": "Tamaño",
@@ -1727,6 +1729,24 @@
       "file_width_changed": "el archivo {{file}} no tiene encabezado y trae otro número de campos por fila que su formato; corrige el archivo o vuelve a guardar su formato",
       "file_columns_reordered": "el archivo {{file}} trae las columnas {{columns}} en otro orden; escríbelas en el orden del formato o vuelve a guardar su formato"
     },
-    "unknownAccount": "una cuenta que ya no está"
+    "unknownAccount": "una cuenta que ya no está",
+    "formats": {
+      "xlsx": "un libro de Excel (.xlsx)",
+      "xls": "un libro de Excel 97–2003 (.xls)",
+      "ods": "una hoja de cálculo OpenDocument (.ods)",
+      "parquet": "un archivo Parquet",
+      "zip": "un archivo comprimido ZIP",
+      "gzip": "un archivo comprimido gzip",
+      "7z": "un archivo comprimido 7z",
+      "rar": "un archivo comprimido RAR",
+      "pdf": "un PDF",
+      "binary": "un archivo binario (no es texto)"
+    },
+    "notes": {
+      "no_separator": "No se encontró un separador: cada línea se lee completa como una sola columna (col_1).",
+      "fixed_width": "El archivo parece de ancho fijo (campos en posiciones fijas, rellenos con espacios). Ese formato aún no se admite: pide el archivo con un separador (por ejemplo ; o ,)."
+    },
+    "oneColumn": "Sí, el archivo tiene una sola columna: leer cada línea completa como un valor.",
+    "rereading": "Leyendo el archivo de nuevo…"
   }
 }

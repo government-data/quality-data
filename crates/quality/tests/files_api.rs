@@ -473,3 +473,123 @@ async fn a_layout_is_guessed_saved_confirmed_and_lists_the_source_again() {
     assert!(matches!(layouts[0].1.change, Change::Created));
     assert!(matches!(layouts[1].1.change, Change::Changed));
 }
+
+#[tokio::test]
+async fn a_real_world_name_lands_in_nfc_and_a_binary_is_refused_by_content() {
+    let f = fixture().await;
+    // "Información Bogotá (1).csv", sent decomposed and percent-encoded.
+    let sent = "Informacio%CC%81n%20Bogota%CC%81%20(1).csv";
+    let uri = format!("/quality/sources/entregas/files/diario/{sent}");
+    let (status, out) = f.put(LANDER, None, &uri, FIRST).await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    assert_eq!(out["name"], "Información Bogotá (1).csv");
+    let rows = f.rows().await;
+    assert_eq!(rows[0].0, "Información Bogotá (1).csv");
+    let keys: Vec<String> = f.lake.0.lock().unwrap().keys().cloned().collect();
+    assert!(keys[0].ends_with("/Información Bogotá (1).csv"), "{keys:?}");
+    // The same name written precomposed is the same file.
+    let uri = "/quality/sources/entregas/files/diario/Informaci%C3%B3n%20Bogot%C3%A1%20(1).csv";
+    let (status, out) = f.put(LANDER, None, uri, FIRST).await;
+    assert_eq!(
+        (status, out["outcome"].as_str()),
+        (StatusCode::OK, Some("unchanged"))
+    );
+    for bad in [
+        "a%2Fb.csv",
+        "%20a.csv",
+        "a.csv%20",
+        "a..csv",
+        "a%09b.csv",
+        "a'b.csv",
+    ] {
+        let uri = format!("/quality/sources/entregas/files/diario/{bad}");
+        let (status, out) = f.put(LANDER, None, &uri, FIRST).await;
+        assert_eq!(
+            (status, out["error"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some("file_name")),
+            "{bad}"
+        );
+    }
+    // A workbook named .csv, a Parquet file, a binary: refused, named.
+    let xlsx = [
+        &b"PK\x03\x04\x14\x00\x06\x00"[..],
+        b"[Content_Types].xml",
+        b"xl/workbook.xml",
+    ]
+    .concat();
+    for (name, body, format) in [
+        ("clientes.csv", xlsx, "xlsx"),
+        (
+            "movimientos.parquet",
+            b"PAR1\x15\x04\x15\x80".to_vec(),
+            "parquet",
+        ),
+        ("datos.txt", b"id;v\n1;\x00\x01\x02\n".to_vec(), "binary"),
+    ] {
+        let uri = format!("/quality/sources/entregas/files/diario/{name}");
+        let (status, out) = f.put(LANDER, None, &uri, body).await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{name}");
+        assert_eq!(out["error"], "file_format_not_supported");
+        assert_eq!(out["format"], format);
+    }
+    assert_eq!(f.rows().await.len(), 1, "nothing refused was kept");
+    assert_eq!(f.lake.0.lock().unwrap().len(), 1);
+    // An empty file is text: it lands.
+    let uri = "/quality/sources/entregas/files/diario/vacio.csv";
+    let (status, _) = f.put(LANDER, None, uri, Vec::<u8>::new()).await;
+    assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn the_header_switch_reads_the_file_again_and_fixed_width_is_said() {
+    let f = fixture().await;
+    let header_only = "tipo_documento,numero_documento,nombres\n";
+    let uri = "/quality/sources/entregas/files/diario/clientes_solo.csv";
+    assert_eq!(
+        f.put(LANDER, None, uri, header_only).await.0,
+        StatusCode::CREATED
+    );
+    let detect_uri = "/quality/sources/entregas/layouts/detect";
+    let ask = |header: Option<bool>| {
+        let mut body = serde_json::json!({ "folder": "diario", "name": "clientes_solo.csv" });
+        if let Some(h) = header {
+            body["header"] = h.into();
+            body["separator"] = ",".into();
+        }
+        body
+    };
+    let (status, guess) = f.json(MANAGER, "POST", detect_uri, ask(None)).await;
+    assert_eq!(status, StatusCode::OK, "{guess}");
+    assert_eq!(guess["layout"]["header"]["value"], true);
+    assert_eq!(
+        guess["columns"],
+        serde_json::json!(["tipo_documento", "numero_documento", "nombres"])
+    );
+    assert_eq!(guess["notes"], serde_json::json!([]));
+    let (_, off) = f.json(MANAGER, "POST", detect_uri, ask(Some(false))).await;
+    assert_eq!(off["layout"]["header"]["value"], false);
+    assert_eq!(
+        off["columns"],
+        serde_json::json!(["col_1", "col_2", "col_3"])
+    );
+    let (_, on) = f.json(MANAGER, "POST", detect_uri, ask(Some(true))).await;
+    assert_eq!(on["columns"], guess["columns"]);
+
+    let mut fixed = String::new();
+    for i in 1..=20 {
+        fixed.push_str(&format!(
+            "{i:010}20261101DEBITO  SUCURSAL     {:>12}\n",
+            i * 100
+        ));
+    }
+    let uri = "/quality/sources/entregas/files/diario/movs_fijo.txt";
+    assert_eq!(f.put(LANDER, None, uri, fixed).await.0, StatusCode::CREATED);
+    let body = serde_json::json!({ "folder": "diario", "name": "movs_fijo.txt" });
+    let (status, guess) = f.json(MANAGER, "POST", detect_uri, body).await;
+    assert_eq!(status, StatusCode::OK, "{guess}");
+    assert_eq!(
+        guess["notes"],
+        serde_json::json!(["no_separator", "fixed_width"])
+    );
+    assert_eq!(guess["columns"], serde_json::json!(["col_1"]));
+}

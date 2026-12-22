@@ -4,6 +4,7 @@ import { formatDateTime } from "@knime-orchestador/i18n";
 import {
   byWhom,
   filesApi,
+  formatOf,
   refusalOf,
   sizeOf,
   validName,
@@ -22,6 +23,16 @@ const [shown, setShown] = createSignal<{ source: string; lands: boolean; manages
 export const openFiles = (source: string, lands: boolean, manages: boolean) =>
   setShown({ source, lands, manages });
 
+/** A refusal as the dialog says it; a format refused, named. */
+function refusalText(e: unknown): string {
+  const code = refusalOf(e) ?? "unavailable";
+  const format = formatOf(e);
+  const named = format
+    ? t(`quality:files.formats.${format}`, { defaultValue: format })
+    : t("quality:files.formats.binary");
+  return t(`quality:files.refused.${code}`, { defaultValue: code, format: named });
+}
+
 /** A file to land: its folder, the file, whether it replaces other content under its name. */
 const Upload: Component<{ source: string; onLanded: () => void }> = (props) => {
   const [folder, setFolder] = createSignal("entregas");
@@ -37,8 +48,7 @@ const Upload: Component<{ source: string; onLanded: () => void }> = (props) => {
       setSaid({ ok: true, text: t(`quality:files.outcome.${out.outcome}`, { name: out.name }) });
       props.onLanded();
     } catch (e) {
-      const code = refusalOf(e) ?? "unavailable";
-      setSaid({ ok: false, text: t(`quality:files.refused.${code}`, { defaultValue: code }) });
+      setSaid({ ok: false, text: refusalText(e) });
     }
   };
   return (
@@ -161,7 +171,7 @@ export const FilesHost: Component = () => (
         try {
           setGuess({ file: f, detected: await filesApi.detect(s.source, f.folder, f.name) });
         } catch (e) {
-          setRefused(refusalOf(e) ?? "unavailable");
+          setRefused(refusalText(e));
         }
       };
       return (
@@ -176,13 +186,7 @@ export const FilesHost: Component = () => (
           </Show>
           <LoadFailed when={files.error || layouts.error} />
           <Landed files={files() ?? []} manages={s.manages} onDetect={(f) => void detect(f)} />
-          <Show when={refused()}>
-            {(code) => (
-              <p class="qd-error">
-                {t(`quality:files.refused.${code()}`, { defaultValue: code() })}
-              </p>
-            )}
-          </Show>
+          <Show when={refused()}>{(text) => <p class="qd-error">{text()}</p>}</Show>
           <Show when={guess()} keyed>
             {(g) => (
               <LayoutEditor

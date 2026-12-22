@@ -3,15 +3,17 @@ import {
   DATE_FORMATS,
   ENCODINGS,
   filesApi,
+  hintsFor,
   LOW_CONFIDENCE,
+  mayConfirm,
   originOf,
   refusalOf,
   shownSeparator,
   TYPE_KINDS,
   typeOf,
+  reread,
   validName,
   withEncoding,
-  withHeader,
   withSeparator,
   withType,
   type ColumnType,
@@ -87,8 +89,17 @@ const TypeCell: Component<{ ty: ColumnType; onChange: (ty: ColumnType) => void }
   </>
 );
 
-/** How the files are read: encoding, separator, header, each with its origin. */
-const ReadAs: Component<{ layout: Layout; onChange: (l: Layout) => void }> = (props) => (
+/**
+ * How the files are read: encoding, separator, header, each with its
+ * origin. Switching the header reads the file again (`onHeader`): its
+ * columns named from the first line, or `col_N`.
+ */
+const ReadAs: Component<{
+  layout: Layout;
+  onChange: (l: Layout) => void;
+  onHeader: (header: boolean) => void;
+  busy: boolean;
+}> = (props) => (
   <div class="qd-files-row">
     <label>
       {t("quality:files.encoding")}{" "}
@@ -115,12 +126,47 @@ const ReadAs: Component<{ layout: Layout; onChange: (l: Layout) => void }> = (pr
       <input
         type="checkbox"
         checked={props.layout.header.value}
-        onChange={(e) => props.onChange(withHeader(props.layout, e.currentTarget.checked))}
+        disabled={props.busy}
+        onChange={(e) => props.onHeader(e.currentTarget.checked)}
       />{" "}
       {t("quality:files.header")}
     </label>{" "}
     <Origin item={props.layout.header} />
+    <Show when={props.busy}>
+      {" "}
+      <small class="qd-hint">{t("quality:files.rereading")}</small>
+    </Show>
   </div>
+);
+
+/**
+ * A file read with no separator: said so (fixed width is not read yet),
+ * and saved only once the person says it has a single column.
+ */
+const NoSeparator: Component<{
+  notes: string[];
+  oneColumn: boolean;
+  onOneColumn: (v: boolean) => void;
+}> = (props) => (
+  <Show when={props.notes.includes("no_separator")}>
+    <div class="qd-files-warning" role="alert">
+      <p>
+        {t(
+          props.notes.includes("fixed_width")
+            ? "quality:files.notes.fixed_width"
+            : "quality:files.notes.no_separator",
+        )}
+      </p>
+      <label>
+        <input
+          type="checkbox"
+          checked={props.oneColumn}
+          onChange={(e) => props.onOneColumn(e.currentTarget.checked)}
+        />{" "}
+        {t("quality:files.oneColumn")}
+      </label>
+    </div>
+  </Show>
 );
 
 /** Each column: its name in the file and in Trino, its type and its origin. */
@@ -177,12 +223,36 @@ export const LayoutEditor: Component<{
   onSaved: () => void;
 }> = (props) => {
   const [layout, setLayout] = createSignal(props.guess.layout);
+  const [names, setNames] = createSignal(props.guess.columns);
+  const [notes, setNotes] = createSignal(props.guess.notes ?? []);
+  const [oneColumn, setOneColumn] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
   const [series, setSeries] = createSignal(props.guess.suggestion.series);
   const [part, setPart] = createSignal(props.guess.suggestion.part);
   const [pattern, setPattern] = createSignal(props.guess.suggestion.pattern);
   const [error, setError] = createSignal<string>();
   const [saving, setSaving] = createSignal(false);
   const valid = () => validName(series()) && validName(part());
+  const header = async (on: boolean) => {
+    setError(undefined);
+    setBusy(true);
+    try {
+      const before = layout();
+      const again = await filesApi.detect(
+        props.source,
+        props.folder,
+        props.file,
+        hintsFor(before, on),
+      );
+      setLayout(reread(before, again.layout));
+      setNames(again.columns);
+      setNotes(again.notes ?? []);
+    } catch (e) {
+      setError(refusalOf(e) ?? "unavailable");
+    } finally {
+      setBusy(false);
+    }
+  };
   const save = async () => {
     setError(undefined);
     setSaving(true);
@@ -223,8 +293,14 @@ export const LayoutEditor: Component<{
           <input value={pattern()} onInput={(e) => setPattern(e.currentTarget.value)} />
         </label>
       </div>
-      <ReadAs layout={layout()} onChange={setLayout} />
-      <Columns layout={layout()} names={props.guess.columns} onChange={setLayout} />
+      <ReadAs
+        layout={layout()}
+        onChange={setLayout}
+        onHeader={(on) => void header(on)}
+        busy={busy()}
+      />
+      <NoSeparator notes={notes()} oneColumn={oneColumn()} onOneColumn={setOneColumn} />
+      <Columns layout={layout()} names={names()} onChange={setLayout} />
       <Show when={!valid()}>
         <p class="qd-error">{t("quality:files.badName")}</p>
       </Show>
@@ -233,7 +309,11 @@ export const LayoutEditor: Component<{
           <p class="qd-error">{t(`quality:files.refused.${code()}`, { defaultValue: code() })}</p>
         )}
       </Show>
-      <button type="submit" class="fk-btn fk-btn--primary" disabled={!valid() || saving()}>
+      <button
+        type="submit"
+        class="fk-btn fk-btn--primary"
+        disabled={!valid() || saving() || busy() || !mayConfirm(notes(), oneColumn())}
+      >
         {t("quality:files.saveLayout")}
       </button>
     </form>
