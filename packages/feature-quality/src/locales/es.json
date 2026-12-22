@@ -49,15 +49,26 @@
       "password": "Contraseña",
       "options": "Opciones",
       "owner": "Propietario (esquema)",
-      "trust_server_certificate": "Confiar en el certificado del servidor"
+      "trust_server_certificate": "Confiar en el certificado del servidor",
+      "description": "Descripción",
+      "retention_days": "Días de retención"
     },
     "fieldHint": {
       "owner": "Vacío: el usuario conectado. Oracle guarda en mayúsculas los nombres sin comillas.",
-      "trust_server_certificate": "Aceptar el certificado del servidor sin verificarlo (un servidor autofirmado)."
+      "trust_server_certificate": "Aceptar el certificado del servidor sin verificarlo (un servidor autofirmado).",
+      "description": "Qué traen estos archivos y quién los entrega."
     },
     "engine": {
       "trino": "Lectura con Trino"
     },
+    "driverName": {
+      "postgres": "PostgreSQL",
+      "mysql": "MySQL",
+      "sqlserver": "SQL Server",
+      "oracle": "Oracle",
+      "files": "Archivos subidos a la plataforma (CSV, TXT)"
+    },
+    "filesHint": "No se leen de un bucket: al guardar la fuente, en su «Archivos y formatos» se suben los CSV o TXT (o una cuenta de servicio los envía por PUT). Quedan en el lago de la plataforma, en la carpeta propia de la fuente.",
     "created": "Fuente {{name}} creada.",
     "updated": "Fuente {{name}} actualizada.",
     "deleted": "Fuente {{name}} eliminada.",

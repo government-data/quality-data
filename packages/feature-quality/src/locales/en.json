@@ -49,15 +49,26 @@
       "password": "Password",
       "options": "Options",
       "owner": "Owner (schema)",
-      "trust_server_certificate": "Trust the server certificate"
+      "trust_server_certificate": "Trust the server certificate",
+      "description": "Description",
+      "retention_days": "Retention days"
     },
     "fieldHint": {
       "owner": "Empty: the connected user. Oracle stores unquoted names in upper case.",
-      "trust_server_certificate": "Accept the server certificate without verifying it (a self-signed server)."
+      "trust_server_certificate": "Accept the server certificate without verifying it (a self-signed server).",
+      "description": "What these files hold and who delivers them."
     },
     "engine": {
       "trino": "Read by Trino"
     },
+    "driverName": {
+      "postgres": "PostgreSQL",
+      "mysql": "MySQL",
+      "sqlserver": "SQL Server",
+      "oracle": "Oracle",
+      "files": "Files uploaded to the platform (CSV, TXT)"
+    },
+    "filesHint": "They are not read from a bucket: once the source is saved, its “Files and layouts” takes the CSV or TXT uploads (or a service account PUTs them). They land in the platform's lake, in the source's own folder.",
     "created": "Source {{name}} created.",
     "updated": "Source {{name}} updated.",
     "deleted": "Source {{name}} deleted.",
