@@ -1,8 +1,9 @@
 //! Every code has its text in Spanish and English, where the web keeps
 //! them: layout codes under `cuts.why` (as `source_column_gone`), reject
-//! reasons under `files.rejects`.
+//! reasons under `files.rejects`, formats refused at landing under
+//! `files.formats`.
 
-use quality_files::{LayoutCode, RejectReason};
+use quality_files::{BinaryFormat, LayoutCode, RejectReason};
 use serde_json::Value;
 
 const ES: &str = include_str!("../../../packages/feature-quality/src/locales/es.json");
@@ -30,6 +31,14 @@ fn every_code_has_its_texts() {
                 t.is_some_and(|t| !t.is_empty()),
                 "{lang} files.rejects.{}",
                 r.code()
+            );
+        }
+        for f in BinaryFormat::ALL {
+            let t = text(&locale, &["files", "formats", f.code()]);
+            assert!(
+                t.is_some_and(|t| !t.is_empty()),
+                "{lang} files.formats.{}",
+                f.code()
             );
         }
     }

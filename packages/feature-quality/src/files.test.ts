@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   byWhom,
+  hintsFor,
+  landedName,
+  mayConfirm,
   originOf,
+  reread,
   shownSeparator,
   sizeOf,
   typeOf,
@@ -84,5 +88,50 @@ describe("who landed a file", () => {
       who: "ana@entidad.gov",
     });
     expect(byWhom(null, "0b8f…")).toEqual({ key: "byUnknown", who: "" });
+  });
+});
+
+describe("the header switch and a file with no separator", () => {
+  it("sends what the person set and keeps it confirmed when read again", () => {
+    expect(hintsFor(guess, false)).toEqual({
+      encoding: "windows1252",
+      separator: ";",
+      header: false,
+    });
+    const none = {
+      ...guess,
+      format: { ...guess.format, separator: { ...guess.format.separator, value: null } },
+    };
+    expect(hintsFor(none, true).separator).toBe("");
+    const again: Layout = {
+      ...guess,
+      header: { value: false, origin: "detected", confidence: 100 },
+      columns: [
+        {
+          name: "col_1",
+          type: { value: { kind: "text", max_chars: null }, origin: "detected", confidence: 0 },
+        },
+        {
+          name: "col_2",
+          type: { value: { kind: "text", max_chars: null }, origin: "detected", confidence: 0 },
+        },
+      ],
+    };
+    const l = reread(guess, again);
+    expect(l.columns.map((c) => c.name)).toEqual(["col_1", "col_2"]);
+    expect(l.header).toMatchObject({ value: false, origin: "confirmed" });
+    expect(l.encoding).toMatchObject({ value: "windows1252", origin: "confirmed" });
+    expect(l.format.separator).toMatchObject({ value: ";", origin: "confirmed" });
+  });
+
+  it("saves a file with no separator only once said to be one column", () => {
+    expect(mayConfirm([], false)).toBe(true);
+    expect(mayConfirm(["no_separator", "fixed_width"], false)).toBe(false);
+    expect(mayConfirm(["no_separator"], true)).toBe(true);
+  });
+
+  it("names a landed file in NFC", () => {
+    expect(landedName("Bogota\u0301 (1).csv")).toBe("Bogot\u00e1 (1).csv");
+    expect(landedName("Bogota\u0301 (1).csv")).toHaveLength(14);
   });
 });
