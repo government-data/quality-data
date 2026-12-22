@@ -5,8 +5,8 @@ mod common;
 use common::{bytes, bytes_of, lines, table, Table};
 use proptest::prelude::*;
 use quality_files::{
-    check, confidence, convert, detect, kind, line_at, split, ColumnType, FileRef, Item,
-    LayoutCode, Outcome, Records, Value, MIXED_CONFIDENCE, TYPE_SHARE,
+    check, confidence, convert, detect, detect_with, kind, line_at, split, ColumnType, FileRef,
+    Hints, Item, LayoutCode, Outcome, Records, Value, MIXED_CONFIDENCE, TYPE_SHARE,
 };
 
 fn file() -> FileRef {
@@ -138,6 +138,64 @@ proptest! {
         let written = Table { layout, ..t2 };
         let plan = check(&t.layout, &bytes(&written)).expect("still matches");
         prop_assert_eq!(plan.drift, vec![t.layout.columns[col].name.clone()]);
+    }
+
+    /// A file holding only its header line (the first file of a series
+    /// before any row) is detected as a header naming every column, all
+    /// text; converted under that layout it loads no row.
+    #[test]
+    fn a_header_alone_names_the_columns(t in table()) {
+        let t = with_header(t);
+        let header = common::line(&t.layout, &t.layout.names().iter().map(|n| (*n).to_owned()).collect::<Vec<_>>());
+        let raw = bytes_of(&t.layout, &[header], t.crlf);
+        let got = detect(&raw).expect("text");
+        prop_assert!(got.header.value);
+        prop_assert_eq!(got.names(), t.layout.names());
+        prop_assert!(got.columns.iter().all(|c| c.ty.value == ColumnType::TEXT));
+        let plan = check(&got, &raw).expect("matches itself");
+        let f = file();
+        prop_assert!(convert(raw.as_slice(), &got, &plan, &f).next().is_none());
+    }
+
+    /// Switching the header on names the columns from the first record and
+    /// types them from the rest; off, they are `col_N` and the first
+    /// record is a row. Either way the encoding and separator stay.
+    #[test]
+    fn the_header_switch_renames_the_columns(t in table()) {
+        let t = with_header(t);
+        let raw = bytes(&t);
+        let on = detect_with(&raw, Hints { header: Some(true), ..Hints::default() }).expect("text");
+        prop_assert_eq!(on.names(), t.layout.names());
+        let off = detect_with(&raw, Hints { header: Some(false), ..Hints::default() }).expect("text");
+        let n = t.layout.columns.len();
+        prop_assert_eq!(off.names(), (1..=n).map(|i| format!("col_{i}")).collect::<Vec<_>>());
+        prop_assert!(!off.header.value);
+        prop_assert_eq!(off.delimiters(), on.delimiters());
+        prop_assert_eq!(off.encoding.value, on.encoding.value);
+        // And back on again, as detected.
+        prop_assert_eq!(on.columns.iter().map(|c| c.ty.value).collect::<Vec<_>>(),
+            detect(&raw).unwrap().columns.iter().map(|c| c.ty.value).collect::<Vec<_>>());
+    }
+
+    /// Delimited text in any encoding the platform reads is never taken
+    /// for a binary format at landing.
+    #[test]
+    fn text_is_never_sniffed_as_binary(t in table()) {
+        prop_assert_eq!(quality_files::binary_format(&bytes(&t)), None);
+    }
+
+    /// An empty later file (no byte, a BOM, empty lines) matches any
+    /// layout and loads no row.
+    #[test]
+    fn an_empty_file_loads_no_row(t in table(), blank in "(\r?\n){0,3}", bom in any::<bool>()) {
+        let enc = t.layout.encoding.value;
+        let mut raw = if bom || enc.unit() == 2 { enc.bom().to_vec() } else { Vec::new() };
+        raw.extend(enc.encode(&blank).unwrap());
+        let plan = check(&t.layout, &raw).expect("matches");
+        let f = file();
+        let mut conv = convert(raw.as_slice(), &t.layout, &plan, &f);
+        prop_assert!(conv.by_ref().next().is_none());
+        prop_assert_eq!(conv.tally().loaded, 0);
     }
 
     /// Records cut from the bytes split into the cells the text parser sees.

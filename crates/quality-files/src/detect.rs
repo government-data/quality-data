@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::codes::LayoutCode;
-use crate::encoding::{encoding, sample_text};
+use crate::encoding::{encoding, sample_text, Encoding};
 use crate::layout::{Column, Format, Item, Layout};
 use crate::split::records;
 use crate::types::{kind, ColumnType};
@@ -23,20 +23,51 @@ pub const SAMPLE_RECORDS: usize = 2000;
 /// How much of a file is sampled (256 KiB).
 pub const SAMPLE_BYTES: usize = 256 * 1024;
 
+/// What a person already said about a file, for [`detect_with`]: each
+/// item set is taken as said (confidence 100) and the rest guessed around
+/// it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Hints {
+    pub encoding: Option<Encoding>,
+    /// `Some(None)`: one field per line.
+    pub separator: Option<Option<char>>,
+    pub header: Option<bool>,
+}
+
 /// A layout guessed from a file's first bytes (up to [`SAMPLE_BYTES`]; a
 /// record cut at the sample's end is left out). Refused
 /// `file_unreadable` when the bytes are not text: a NUL in a one-byte
 /// encoding, or nothing but whitespace.
 pub fn detect(sample: &[u8]) -> Result<Layout, LayoutCode> {
-    let enc = encoding(sample);
+    detect_with(sample, Hints::default())
+}
+
+/// [`detect`], with the items a person set taken as said: switching the
+/// header on names the columns from the first record and types them from
+/// the records below it; off, they are `col_N` and the first record is data.
+pub fn detect_with(sample: &[u8], hints: Hints) -> Result<Layout, LayoutCode> {
+    let enc = match hints.encoding {
+        Some(e) => Item::detected(e, 100),
+        None => encoding(sample),
+    };
     let text = sample_text(sample, enc.value).ok_or(LayoutCode::FileUnreadable)?;
     if text.contains('\0') || text.trim().is_empty() {
         return Err(LayoutCode::FileUnreadable);
     }
-    let (separator, rows) = shape(&text);
-    let header = header(&rows);
+    let (separator, rows) = match hints.separator {
+        Some(sep) => (Item::detected(sep, 100), sample_records(&text, sep)),
+        None => shape(&text),
+    };
+    let header = match hints.header {
+        Some(h) => Item::detected(h, 100),
+        None => header(&rows),
+    };
     let ncol = rows.iter().map(Vec::len).max().unwrap_or(0);
-    let body = if header.value { &rows[1..] } else { &rows[..] };
+    let body = if header.value && !rows.is_empty() {
+        &rows[1..]
+    } else {
+        &rows[..]
+    };
     let names = names(if header.value { rows.first() } else { None }, ncol);
     let columns = names
         .into_iter()
@@ -63,6 +94,37 @@ pub fn detect(sample: &[u8]) -> Result<Layout, LayoutCode> {
         header,
         columns,
     })
+}
+
+/// Whether a sample read with no separator looks like fixed-width text
+/// (decision 0114, Phase 2): at least two lines, nine in ten of the same
+/// length of 20 characters or more, half of them with a run of two spaces
+/// (fields padded to their width). A list of codes, one per line, is not.
+pub fn looks_fixed_width(sample: &[u8]) -> bool {
+    let Some(text) = sample_text(sample, encoding(sample).value) else {
+        return false;
+    };
+    let mut lines: Vec<&str> = text
+        .lines()
+        .map(|l| l.trim_end_matches('\r'))
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    if !text.ends_with('\n') && lines.len() > 1 {
+        lines.pop();
+    }
+    if lines.len() < 2 {
+        return false;
+    }
+    let mut widths: BTreeMap<usize, usize> = BTreeMap::new();
+    for l in &lines {
+        *widths.entry(l.chars().count()).or_default() += 1;
+    }
+    let (width, hits) = widths
+        .iter()
+        .max_by_key(|(w, h)| (**h, **w))
+        .map_or((0, 0), |(w, h)| (*w, *h));
+    let padded = lines.iter().filter(|l| l.trim().contains("  ")).count();
+    width >= 20 && hits * 10 >= lines.len() * 9 && padded * 2 >= lines.len()
 }
 
 /// The records a sample holds: the last one left out when the sample ends
@@ -139,20 +201,24 @@ fn decimal_commas(text: &str) -> bool {
 
 /// A header when the first record's values are distinct, non-empty text
 /// and either some column is typed below it, or every value looks like a
-/// name (short, no space) while some value below does not.
+/// name (short, no space) while some value below does not. A lone record
+/// of such values is a header with nothing below it (60 %).
 pub fn header(rows: &[Vec<String>]) -> Item<bool> {
     let Some((first, rest)) = rows.split_first() else {
         return Item::detected(false, 0);
     };
     let distinct: BTreeSet<&str> = first.iter().map(|v| v.trim()).collect();
     let names_like = distinct.len() == first.len() && first.iter().all(|v| !v.trim().is_empty());
-    if !names_like
-        || first
-            .iter()
-            .any(|v| kind(&[v.as_str()]).value != ColumnType::TEXT)
-        || rest.is_empty()
-    {
-        return Item::detected(false, if rest.is_empty() { 50 } else { 90 });
+    let typed = first
+        .iter()
+        .any(|v| kind(&[v.as_str()]).value != ColumnType::TEXT);
+    if rest.is_empty() {
+        // A lone record (the first file of a series may hold only its
+        // header): names when they look like names, else one row of data.
+        return Item::detected(names_like && !typed, 60);
+    }
+    if !names_like || typed {
+        return Item::detected(false, 90);
     }
     let typed_below = (0..first.len()).any(|c| {
         let vals: Vec<&str> = rest

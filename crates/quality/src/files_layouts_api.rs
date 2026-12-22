@@ -3,7 +3,7 @@
 //! | Route | Does |
 //! |---|---|
 //! | `GET /quality/sources/{source}/layouts` | the parts' saved layouts |
-//! | `POST /quality/sources/{source}/layouts/detect` | `{folder, name}`: a landed file's first bytes guessed as a layout, each item marked detected with its confidence, and the series its name suggests |
+//! | `POST /quality/sources/{source}/layouts/detect` | `{folder, name, encoding?, separator?, header?}`: a landed file's first bytes guessed as a layout (the items sent taken as said), each item marked detected with its confidence, the series its name suggests and notes (`no_separator`, `fixed_width`) |
 //! | `PUT /quality/sources/{source}/layouts/{series}/{part}` | `{folder, pattern?, layout, detected_from?}`: saved as the person sent it, every item confirmed by them; audited; the source listed again (its catalog remade with the part's table) |
 //!
 //! Reading asks `quality:ViewSources` on the source; detecting and saving,
@@ -63,12 +63,44 @@ pub fn routes_named(
 )]
 pub struct LayoutsDoc;
 
-/// A file to guess a layout from.
+/// A file to guess a layout from, and what a person already set (the
+/// dialog's header switch reads the file again with it).
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DetectIn {
     pub folder: String,
     pub name: String,
+    /// `utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`.
+    #[serde(default)]
+    #[schema(value_type = Option<String>)]
+    pub encoding: Option<quality_files::Encoding>,
+    /// One character; empty: one field per line.
+    #[serde(default)]
+    pub separator: Option<String>,
+    /// Whether the first record names the columns.
+    #[serde(default)]
+    pub header: Option<bool>,
+}
+
+impl DetectIn {
+    /// The items sent, as detection takes them; `None`: a separator of
+    /// more than one character.
+    fn hints(&self) -> Option<quality_files::Hints> {
+        let separator = match self.separator.as_deref() {
+            None => None,
+            Some("") => Some(None),
+            Some(s) => {
+                let mut cs = s.chars();
+                let c = cs.next()?;
+                cs.next().is_none().then_some(Some(Some(c)))?
+            }
+        };
+        Some(quality_files::Hints {
+            encoding: self.encoding,
+            separator,
+            header: self.header,
+        })
+    }
 }
 
 /// A guess.
@@ -80,6 +112,22 @@ pub struct Detected {
     pub layout: serde_json::Value,
     /// Each column's Trino name, in the layout's order.
     pub columns: Vec<String>,
+    /// What the person should know before confirming: `no_separator` (one
+    /// column per line) and, beside it, `fixed_width` (fields padded to
+    /// fixed positions, not read yet).
+    pub notes: Vec<&'static str>,
+}
+
+/// The notes of a guess (see [`Detected::notes`]).
+fn notes(layout: &quality_files::Layout, sample: &[u8]) -> Vec<&'static str> {
+    if layout.delimiters().0.is_some() {
+        return Vec::new();
+    }
+    let mut out = vec!["no_separator"];
+    if quality_files::looks_fixed_width(sample) {
+        out.push("fixed_width");
+    }
+    out
 }
 
 /// A layout to save.
@@ -149,7 +197,8 @@ async fn list(
         (status = 200, description = "The guess", body = Detected),
         (status = 403, description = "May not manage the source"),
         (status = 404, description = "No such files source or file"),
-        (status = 422, description = "`file_unreadable`: not delimited text"),
+        (status = 415, description = "`file_format_not_supported`: Excel, Parquet, an archive or other binary (`format`)"),
+        (status = 422, description = "`file_unreadable`: not delimited text; `separator`: more than one character"),
     ),
     tag = "files",
 )]
@@ -165,15 +214,21 @@ async fn detect(
     if let Err(r) = files_source(&api.pool, &source).await {
         return *r;
     }
+    let Some(hints) = body.hints() else {
+        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "separator");
+    };
+    let Some(name) = files::file_name(&body.name) else {
+        return refuse(StatusCode::NOT_FOUND, "file_not_found");
+    };
     let Some(lake) = api.lake.clone() else {
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_not_configured");
     };
-    let current = match files::current(&api.pool, &source, &body.folder, &body.name).await {
+    let current = match files::current(&api.pool, &source, &body.folder, &name).await {
         Ok(Some(sha)) => sha,
         Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
         Err(e) => return unavailable("current", &e),
     };
-    let key = match files::key_of(&api.pool, &source, &body.folder, &body.name, &current).await {
+    let key = match files::key_of(&api.pool, &source, &body.folder, &name, &current).await {
         Ok(Some(k)) => k,
         Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
         Err(e) => return unavailable("key", &e),
@@ -186,13 +241,19 @@ async fn detect(
         Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
         Err(e) => return unavailable("lake", &e),
     };
-    let layout = match quality_files::detect(&sample) {
+    if let Some(format) = quality_files::binary_format(&sample) {
+        let body =
+            serde_json::json!({ "error": "file_format_not_supported", "format": format.code() });
+        return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(body)).into_response();
+    }
+    let layout = match quality_files::detect_with(&sample, hints) {
         Ok(l) => l,
         Err(code) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, code.code()),
     };
     let columns = files_layouts::column_names(&layout.names());
     Json(Detected {
-        suggestion: files_layouts::suggest(&body.name),
+        suggestion: files_layouts::suggest(&name),
+        notes: notes(&layout, &sample),
         layout: serde_json::to_value(&layout).unwrap_or_default(),
         columns,
     })
@@ -236,7 +297,12 @@ async fn save(
     {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "name");
     }
-    let pattern = body.pattern.as_deref().filter(|p| !p.trim().is_empty());
+    let pattern = body
+        .pattern
+        .as_deref()
+        .filter(|p| !p.trim().is_empty())
+        .map(|p| unicode_normalization::UnicodeNormalization::nfc(p).collect::<String>());
+    let pattern = pattern.as_deref();
     if pattern.is_some_and(|p| quality_files::NamePattern::parse(p).is_none()) {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "pattern");
     }

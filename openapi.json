@@ -4524,6 +4524,16 @@
               }
             }
           },
+          "415": {
+            "description": "file_format_not_supported: by its content, not delimited text (Excel, Parquet, an archive, other binary); `format` names it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesRefusal"
+                }
+              }
+            }
+          },
           "422": {
             "description": "file_name: not a name a file may have",
             "content": {
@@ -4620,8 +4630,11 @@
           "404": {
             "description": "No such files source or file"
           },
+          "415": {
+            "description": "`file_format_not_supported`: Excel, Parquet, an archive or other binary (`format`)"
+          },
           "422": {
-            "description": "`file_unreadable`: not delimited text"
+            "description": "`file_unreadable`: not delimited text; `separator`: more than one character"
           }
         }
       }
@@ -6403,17 +6416,38 @@
       },
       "DetectIn": {
         "type": "object",
-        "description": "A file to guess a layout from.",
+        "description": "A file to guess a layout from, and what a person already set (the\ndialog's header switch reads the file again with it).",
         "required": [
           "folder",
           "name"
         ],
         "properties": {
+          "encoding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`."
+          },
           "folder": {
             "type": "string"
           },
+          "header": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the first record names the columns."
+          },
           "name": {
             "type": "string"
+          },
+          "separator": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One character; empty: one field per line."
           }
         },
         "additionalProperties": false
@@ -6424,7 +6458,8 @@
         "required": [
           "suggestion",
           "layout",
-          "columns"
+          "columns",
+          "notes"
         ],
         "properties": {
           "columns": {
@@ -6437,6 +6472,13 @@
           "layout": {
             "type": "object",
             "description": "[`quality_files::Layout`], every item detected with its confidence."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the person should know before confirming: `no_separator` (one\ncolumn per line) and, beside it, `fixed_width` (fields padded to\nfixed positions, not read yet)."
           },
           "suggestion": {
             "$ref": "#/components/schemas/Suggestion"
@@ -6928,13 +6970,19 @@
       },
       "FilesRefusal": {
         "type": "object",
-        "description": "A refusal: its code.",
+        "description": "A refusal: its code, and for `file_format_not_supported` the format\nthe file's content is (`xlsx`, `xls`, `ods`, `parquet`, `zip`, `gzip`,\n`7z`, `rar`, `pdf`, `binary`).",
         "required": [
           "error"
         ],
         "properties": {
           "error": {
             "type": "string"
+          },
+          "format": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

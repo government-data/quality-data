@@ -364,11 +364,18 @@ mod tests {
             "Maestro Clientes.csv"
         );
         assert_eq!(suggest("20261220.csv").series, "c_20261220");
+        let real = suggest("Clientes Bogotá Año 2026 (copia).csv");
+        assert_eq!(real.series, "clientes_bogota_ano_2026_copia");
+        assert_eq!(real.pattern, "Clientes Bogotá Año 2026 (copia).csv");
+        assert_eq!(
+            suggest("Movimientos Año 2026-12-01 (1).csv").pattern,
+            "Movimientos Año {yyyy-mm-dd} (1).csv"
+        );
     }
 
     proptest! {
         #[test]
-        fn every_suggested_series_is_a_valid_name(n in "[A-Za-z0-9._ -]{1,40}") {
+        fn every_suggested_series_is_a_valid_name(n in "[A-Za-z0-9._ ()ñÑáéíóúÁÉÍÓÚüç数-]{1,40}") {
             let s = suggest(&n);
             prop_assert!(crate::source::valid_name(&s.series), "{n:?} → {s:?}");
         }

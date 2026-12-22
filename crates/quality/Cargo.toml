@@ -53,6 +53,8 @@ serde.workspace = true
 serde-saphyr.workspace = true
 # Silver's digest, of its derivation (src/layers.rs, decision 0090).
 sha2.workspace = true
+# A landed file's name in Unicode NFC (src/files.rs, decision 0114).
+unicode-normalization.workspace = true
 # The queue's gauges in the API's metrics (decision 0071).
 prometheus-client.workspace = true
 # The campaigns' e-mails paced (decision 0098, ruling 6).
