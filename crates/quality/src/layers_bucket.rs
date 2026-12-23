@@ -147,6 +147,8 @@ fn layer_dataset(schema: &str) -> Option<&str> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placement {
     pub own: Catalogs,
+    /// Every bucketed dataset's catalogs by name, the own one's included
+    /// (its `<d>_bronze` and `<d>_silver` are found here).
     pub others: BTreeMap<String, Catalogs>,
 }
 

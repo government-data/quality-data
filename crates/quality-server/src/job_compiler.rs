@@ -115,7 +115,9 @@ impl JobCompiler for TrinoJobs {
         }
         let mut bundle = self.compile_here(run, job).await?;
         if !layers::stays_in_place(&job.kind, job.dataset.is_some()) {
-            let mut others = quality::dataset_buckets::catalogs(&self.pool)
+            // Every bucketed dataset by name, its own included: its own
+            // `<d>_bronze` / `<d>_silver` move by name as a reference's do.
+            let others = quality::dataset_buckets::catalogs(&self.pool)
                 .await
                 .map_err(database)?;
             let own = job
@@ -123,9 +125,6 @@ impl JobCompiler for TrinoJobs {
                 .as_deref()
                 .and_then(|d| others.get(d).cloned())
                 .unwrap_or_else(Catalogs::platform);
-            if let Some(d) = job.dataset.as_deref() {
-                others.remove(d);
-            }
             relocate_bundle(&mut bundle, &Placement { own, others });
         }
         Ok(bundle)
