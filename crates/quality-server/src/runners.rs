@@ -25,6 +25,7 @@ use quality::bundle::BundleSigner;
 use quality::job_sources::IssueLog;
 use quality::machine_tokens::{MachineCaller, MachineTokens};
 use quality::orchestrator_callers::{is_requirers_client, Provider};
+use quality::results_callers::{is_readers_client, Readers};
 use quality::run_token_api::{TrinoToken, TrinoTokens, TrinoUser};
 use reqwest::Method;
 use ring::rand::SystemRandom;
@@ -55,15 +56,17 @@ impl MachineTokens for RunnerTokens {
 
 /// Keeps `provider` up to date with the core's `/v1/modules`, every
 /// minute: the module that provides orchestration, and the machine clients
-/// of the modules that require it.
-pub(crate) fn spawn_callers(core: Arc<Core>, provider: Provider) {
+/// of the modules that require it; `readers`, those of the modules that
+/// require `quality-results`.
+pub(crate) fn spawn_callers(core: Arc<Core>, provider: Provider, readers: Readers) {
     tokio::spawn(async move {
         loop {
             match core.get("/v1/modules").await {
                 Ok(v) => {
                     let modules = v["modules"].clone();
                     provider.update(&modules);
-                    provider.update_requirers(requirers(&modules));
+                    provider.update_requirers(requirers(&modules, is_requirers_client));
+                    readers.update(requirers(&modules, is_readers_client));
                 }
                 Err(e) => tracing::warn!("the installed modules: {e}"),
             }
@@ -72,8 +75,8 @@ pub(crate) fn spawn_callers(core: Arc<Core>, provider: Provider) {
     });
 }
 
-/// The machine clients of the modules that require orchestration.
-fn requirers(modules: &Value) -> Vec<String> {
+/// The machine clients whose modules' `requires` pass `gate`.
+fn requirers(modules: &Value, gate: fn(bool, &[String]) -> bool) -> Vec<String> {
     modules
         .as_array()
         .into_iter()
@@ -82,7 +85,7 @@ fn requirers(modules: &Value) -> Vec<String> {
         .filter(|c| {
             let requires: Vec<String> =
                 serde_json::from_value(c["requires"].clone()).unwrap_or_default();
-            is_requirers_client(true, &requires)
+            gate(true, &requires)
         })
         .filter_map(|c| c["id"].as_str().map(str::to_string))
         .collect()
@@ -314,11 +317,15 @@ mod tests {
                 { "id": "engine-trino-machine", "requires": ["orchestration", "sql-query"] },
                 { "id": "engine-trino-runner", "requires": ["orchestration"] }] },
             { "name": "bi-superset", "machine_clients": [
-                { "id": "bi-superset-machine", "requires": ["sql-query"] }] },
+                { "id": "bi-superset-machine", "requires": ["sql-query", "quality-results"] }] },
         ]);
         assert_eq!(
-            requirers(&modules),
+            requirers(&modules, is_requirers_client),
             ["engine-trino-machine", "engine-trino-runner"]
+        );
+        assert_eq!(
+            requirers(&modules, is_readers_client),
+            ["bi-superset-machine"]
         );
     }
 }

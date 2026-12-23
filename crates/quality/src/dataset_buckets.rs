@@ -75,12 +75,19 @@ pub async fn record(
     Ok(Ok(()))
 }
 
-/// Whether `dataset` has layers already: a `prepare` of it ended done.
+/// The cuts that went past `prepare` (their dataset's layer schemas
+/// exist): evaluating, done, or failed at a later step. `prepare` is a
+/// chain's step, run by the orchestrator, never a row of `quality.jobs`.
+pub const CUTS_WITH_LAYERS: &str = "SELECT dataset FROM quality.cuts \
+     WHERE state IN ('evaluating', 'done') \
+        OR (state = 'failed' AND coalesce(failed_step, 'prepare') <> 'prepare')";
+
+/// Whether `dataset` has layers already: a cut of it went past `prepare`
+/// ([`CUTS_WITH_LAYERS`]).
 pub async fn has_layers(pool: &PgPool, dataset: &str) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM quality.jobs \
-          WHERE dataset = $1 AND kind = 'prepare' AND state = 'done')",
-    )
+    sqlx::query_scalar(&format!(
+        "SELECT EXISTS (SELECT 1 FROM ({CUTS_WITH_LAYERS}) c WHERE c.dataset = $1)"
+    ))
     .bind(dataset)
     .fetch_one(pool)
     .await
