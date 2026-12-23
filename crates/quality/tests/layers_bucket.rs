@@ -1,6 +1,8 @@
 //! Layers per bucket (decision 0114, amendment of 2026-12-22): a compiled
 //! statement moved to its datasets' buckets changes only catalog names
-//! outside quoted text, the same way twice.
+//! outside quoted text, the same way twice, and leaves no neutral catalog
+//! (core decision 0112's amendment of 2026-12-23: no bucket without a
+//! name, `qd-lake`'s catalogs included).
 
 use proptest::prelude::*;
 use quality::layers_bucket::{relocate, Catalogs, Placement};
@@ -26,6 +28,27 @@ fn token() -> impl Strategy<Value = String> {
 
 fn sql() -> impl Strategy<Value = String> {
     prop::collection::vec(token(), 0..12).prop_map(|t| t.join(" "))
+}
+
+/// Whether a neutral catalog (`"lake"`, `"lake_maint"`, `"gold"`) heads a
+/// name outside quoted text.
+fn has_neutral(s: &str) -> bool {
+    let mut in_literal = false;
+    let b = s.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\'' {
+            in_literal = !in_literal;
+        } else if !in_literal && b[i] == b'"' {
+            for n in ["\"lake\".\"", "\"lake_maint\".\"", "\"gold\".\""] {
+                if s[i..].starts_with(n) {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 fn placement() -> Placement {
@@ -80,16 +103,24 @@ proptest! {
             .replace("\"lake_maint_datos_b\"", "\"lake_maint\"")
             .replace("\"lake_datos_b\"", "\"lake\"")
             .replace("\"lake_datos_a\"", "\"lake\"")
-            .replace("\"gold_datos_b\"", "\"gold\"");
+            .replace("\"gold_datos_b\"", "\"gold\"")
+            .replace("\"lake_qd_lake\"", "\"lake\"");
         prop_assert_eq!(back, s.clone());
+        prop_assert!(!has_neutral(&once), "{}", once);
         prop_assert!(!once.contains("\"lake\".\"ds_silver\""));
         prop_assert!(!once.contains("\"lake\".\"quality_gold\""));
     }
 
     #[test]
-    fn the_platform_s_placement_moves_nothing(s in sql()) {
+    fn the_platform_s_placement_names_qd_lake_s_catalogs(s in sql()) {
         let p = Placement { own: Catalogs::platform(), others: Default::default() };
-        prop_assert_eq!(relocate(&s, &p), s);
+        let once = relocate(&s, &p);
+        prop_assert!(!has_neutral(&once), "{}", once);
+        let back = once
+            .replace("\"lake_maint_qd_lake\"", "\"lake_maint\"")
+            .replace("\"lake_qd_lake\"", "\"lake\"")
+            .replace("\"gold_qd_lake\"", "\"gold\"");
+        prop_assert_eq!(back, s);
     }
 }
 
@@ -149,18 +180,22 @@ mod grants {
                 ("job_rules_clientes", "lake_datos_a.asesores_silver"),
                 ("job_maint_clientes", "lake_maint_datos_b.clientes_bronze"),
                 ("job_rules_clientes", "lake_datos_b.quality_gold"),
-                ("job_rules_ventas", "ventas_silver"),
-                ("job_rules_ventas", "quality_gold"),
-                (person, "quality_gold"),
+                ("job_rules_ventas", "lake_qd_lake.ventas_silver"),
+                ("job_rules_ventas", "lake_qd_lake.quality_gold"),
+                (person, "gold_qd_lake.quality_gold"),
                 (person, "gold_datos_a.quality_gold"),
                 (person, "gold_datos_b.quality_gold"),
                 (person, "gold_datos_a.asesores_silver"),
-                ("job_maint_gold", "quality_gold"),
+                ("job_maint_gold", "lake_maint_qd_lake.quality_gold"),
                 ("job_maint_gold", "lake_maint_datos_a.quality_gold"),
                 ("job_maint_gold", "lake_maint_datos_b.quality_gold"),
                 ("job_source_crm", "src_crm.*"),
-                ("job_rules_clientes", "quality_scratch"),
+                ("job_rules_clientes", "lake_qd_lake.quality_scratch"),
             ]
+        );
+        assert!(
+            placed.iter().all(|g| g.namespace.contains('.')),
+            "every grant named"
         );
         // A person's copies carry the same rows: no dataset more.
         let rows: Vec<_> = placed
@@ -169,5 +204,35 @@ mod grants {
             .map(|g| g.rows.clone())
             .collect();
         assert!(rows.windows(2).all(|w| w[0] == w[1]));
+    }
+}
+
+mod runs {
+    use quality::job_grants::{Grant, Privilege};
+    use quality::layers_bucket::{place_grants, Catalogs};
+
+    #[test]
+    fn a_console_run_reads_gold_on_every_bucket_through_both_catalogs() {
+        let g = Grant {
+            subject: "job_console_r0123456789abcdef0123456789abcdef".into(),
+            namespace: "quality_gold".into(),
+            tables: vec!["*".into()],
+            privileges: vec![Privilege::Select],
+            rows: None,
+            masked: Vec::new(),
+        };
+        let a = Catalogs::of(Some("datos-a")).unwrap();
+        // The platform named in `buckets` too: given once.
+        let placed = place_grants(vec![g], &Default::default(), &[Catalogs::platform(), a]);
+        let ns: Vec<&str> = placed.iter().map(|g| g.namespace.as_str()).collect();
+        assert_eq!(
+            ns,
+            [
+                "lake_qd_lake.quality_gold",
+                "gold_qd_lake.quality_gold",
+                "lake_datos_a.quality_gold",
+                "gold_datos_a.quality_gold"
+            ]
+        );
     }
 }

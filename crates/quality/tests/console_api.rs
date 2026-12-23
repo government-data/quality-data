@@ -124,6 +124,7 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.console_results OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.dataset_buckets OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -319,10 +320,17 @@ async fn the_console_says_its_engine_to_whoever_may_run_a_statement() {
     let (status, out) = f
         .call(ANA, may(true), "GET", "/quality/console", Value::Null)
         .await;
-    assert_eq!(
-        (status, out),
-        (StatusCode::OK, json!({ "engine": "trino" }))
-    );
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["engine"], "trino");
+    // Every layers bucket's catalog is listed, qd-lake's named after it
+    // and first (core decision 0112, 2026-12-23).
+    let first = &out["catalogs"][0];
+    assert_eq!(first["bucket"], "qd-lake");
+    assert_eq!(first["catalog"], "lake_qd_lake");
+    assert!(first["schemas"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("quality_gold")));
     let (status, _) = f
         .call(ANA, may(false), "GET", "/quality/console", Value::Null)
         .await;

@@ -153,29 +153,31 @@ pub struct BundleStatement {
 }
 
 /// The shared table a statement writes (`INSERT INTO` or `DELETE FROM` one
-/// of `lake.quality_gold`'s tables, the checked e-mail domains, which
+/// of a bucket's `quality_gold` tables, the checked e-mail domains, which
 /// every dataset's `domains` job writes, decision 0097, or the evaluations'
 /// scratch rows, which every dataset's evaluate writes), as its lock
-/// names it.
+/// names it: the table's catalog named after its bucket (core decision
+/// 0112's amendment), the shared tables' `qd-lake`'s whether written
+/// through the neutral catalogs (before [`crate::layers_bucket::relocate`])
+/// or `qd-lake`'s own.
 pub fn gold_lock(sql: &str) -> Option<String> {
-    const DOMAINS: &str = "\"lake\".\"quality_ref\".\"email_domains\"";
-    const SCRATCH: [&str; 2] = [
-        "\"lake\".\"quality_scratch\".\"record_icd\"",
-        "\"lake_maint\".\"quality_scratch\".\"record_icd\"",
-    ];
+    let platform = crate::layers_bucket::Catalogs::platform();
     let rest = sql
         .strip_prefix("INSERT INTO ")
         .or_else(|| sql.strip_prefix("DELETE FROM "))?;
-    if rest.starts_with(DOMAINS) {
-        return Some("lake.quality_ref.email_domains".into());
-    }
-    if SCRATCH.iter().any(|t| rest.starts_with(t)) {
-        return Some("lake.quality_scratch.record_icd".into());
-    }
-    // Gold in `qd-lake`'s `lake` or a layers bucket's `lake_<b>` (decision
-    // 0114, amendment of 2026-12-22, later): `"<catalog>"."quality_gold"."`.
     let catalog_end = rest.strip_prefix('"')?.find('"')? + 1;
     let catalog = &rest[1..catalog_end];
+    let after = &rest[catalog_end + 1..];
+    let jobs = catalog == "lake" || catalog == platform.lake;
+    let maint = catalog == "lake_maint" || catalog == platform.maint;
+    if jobs && after.starts_with(".\"quality_ref\".\"email_domains\"") {
+        return Some(format!("{}.quality_ref.email_domains", platform.lake));
+    }
+    if (jobs || maint) && after.starts_with(".\"quality_scratch\".\"record_icd\"") {
+        return Some(format!("{}.quality_scratch.record_icd", platform.lake));
+    }
+    // Gold in a bucket's `lake_<b>` (`qd-lake`'s `lake_qd_lake` too; the
+    // neutral `lake` before it is moved): `"<catalog>"."quality_gold"."`.
     let is_lake = catalog == "lake"
         || catalog.strip_prefix("lake_").is_some_and(|b| {
             !b.is_empty()
@@ -184,7 +186,7 @@ pub fn gold_lock(sql: &str) -> Option<String> {
                 && b.bytes()
                     .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
         });
-    let rest = rest[catalog_end + 1..].strip_prefix(".\"quality_gold\".\"")?;
+    let rest = after.strip_prefix(".\"quality_gold\".\"")?;
     let table = &rest[..rest.find('"')?];
     (is_lake && is_statement_id(table)).then(|| format!("{catalog}.quality_gold.{table}"))
 }
@@ -641,8 +643,15 @@ mod tests {
                 .as_deref(),
             Some("lake.quality_gold.findings")
         );
+        assert_eq!(
+            gold_lock("INSERT INTO \"lake_qd_lake\".\"quality_gold\".\"findings\" SELECT 1")
+                .as_deref(),
+            Some("lake_qd_lake.quality_gold.findings")
+        );
         for sql in [
             "SELECT * FROM \"lake\".\"quality_gold\".\"findings\"",
+            "INSERT INTO \"lake_maint_qd_lake\".\"quality_gold\".\"findings\" SELECT 1",
+            "INSERT INTO \"src_x\".\"quality_scratch\".\"record_icd\" SELECT 1",
             "INSERT INTO \"lake\".\"loans_bronze\".\"loans\" SELECT 1",
         ] {
             assert_eq!(gold_lock(sql), None, "{sql}");
@@ -652,10 +661,12 @@ mod tests {
             "DELETE FROM \"lake\".\"quality_scratch\".\"record_icd\" WHERE job_id = 'r'",
             "DELETE FROM \"lake_maint\".\"quality_scratch\".\"record_icd\" WHERE job_id = 'r'",
             "INSERT INTO \"lake\".\"quality_scratch\".\"record_icd\" SELECT 1",
+            "INSERT INTO \"lake_qd_lake\".\"quality_scratch\".\"record_icd\" SELECT 1",
+            "DELETE FROM \"lake_maint_qd_lake\".\"quality_scratch\".\"record_icd\" WHERE true",
         ] {
             assert_eq!(
                 gold_lock(sql).as_deref(),
-                Some("lake.quality_scratch.record_icd"),
+                Some("lake_qd_lake.quality_scratch.record_icd"),
                 "{sql}"
             );
         }
@@ -705,7 +716,7 @@ mod tests {
         assert!(b.well_formed());
         assert_eq!(
             b.statements[1].lock.as_deref(),
-            Some("lake.quality_ref.email_domains")
+            Some("lake_qd_lake.quality_ref.email_domains")
         );
         let refused = |change: &dyn Fn(&mut Bundle)| {
             let mut c = b.clone();

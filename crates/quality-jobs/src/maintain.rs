@@ -200,7 +200,10 @@ mod tests {
             .iter()
             .filter_map(|s| Some((s.id.as_str(), s.lock.as_deref()?)))
             .collect();
-        assert_eq!(locked, [("scratch_1", "lake.quality_scratch.record_icd")]);
+        assert_eq!(
+            locked,
+            [("scratch_1", "lake_qd_lake.quality_scratch.record_icd")]
+        );
         assert!(
             matches!(&b.statements[0].expects, Expect::Rows { columns, .. }
             if columns[0].0 == "metric_name")
@@ -243,7 +246,7 @@ mod tests {
         assert_eq!(b.statements.len(), 3 + DETAILS.len());
         assert_eq!(
             b.statements[0].lock.as_deref(),
-            Some("lake.quality_gold.run_summary")
+            Some("lake_qd_lake.quality_gold.run_summary")
         );
         let detail = &b.statements[3];
         assert!(detail
@@ -251,7 +254,7 @@ mod tests {
             .ends_with("WHERE dataset = 'loans' AND cut = DATE '2026-10-31'"));
         assert_eq!(
             detail.lock,
-            Some(format!("lake.quality_gold.{}", DETAILS[0].name))
+            Some(format!("lake_qd_lake.quality_gold.{}", DETAILS[0].name))
         );
         assert!(maintain_gold(&job(Some("loans")), &facts, &BTreeMap::new()).is_err());
         assert!(
@@ -277,8 +280,8 @@ mod tests {
                 assert!(s.sql.contains("\"lake_maint_datos_a\".\"quality_gold\""));
                 assert!(lock.starts_with("lake_datos_a.quality_gold."));
             } else {
-                assert!(s.sql.contains("\"lake_maint\".\"quality_gold\""));
-                assert!(lock.starts_with("lake.quality_gold."));
+                assert!(s.sql.contains("\"lake_maint_qd_lake\".\"quality_gold\""));
+                assert!(lock.starts_with("lake_qd_lake.quality_gold."));
             }
         }
     }

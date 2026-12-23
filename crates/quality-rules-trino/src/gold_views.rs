@@ -2,26 +2,29 @@
 //! rows of its cut's current run, and the entities only aggregated.
 
 use crate::gold::{DETAILS, GOLD, RUN_SUMMARY};
+use std::collections::BTreeMap;
+
+use quality::layers_bucket::{relocate, Catalogs, Placement};
+
 use crate::Statement;
 
 fn plain(sql: String) -> Statement {
     Statement { sql }
 }
 
-/// `view`'s statement (`CREATE OR REPLACE VIEW … AS <body>`) reading, beside
-/// its own body, the same view of each layers bucket's gold (`others`, the
-/// buckets' gold catalogs; decision 0114, layers per bucket): `cols` named
-/// in each part, so a bucket whose tables took their columns in another
-/// order (added later here, made whole there) unions by name, not by place.
-/// A dataset's rows are in one bucket only, so each part's current run is
-/// the dataset's. No other bucket: the statement unchanged.
-pub(crate) fn with_buckets(
-    s: Statement,
-    view: &str,
-    cols: &[String],
-    others: &[String],
-) -> Statement {
-    if others.is_empty() {
+/// `view`'s statement (`CREATE OR REPLACE VIEW … AS <body>`, written against
+/// the neutral catalogs) reading every bucket in `all` (decision 0114,
+/// layers per bucket; core decision 0112's amendment of 2026-12-23: every
+/// bucket's views list every bucket's rows): one part per bucket, its body
+/// moved to that bucket's catalogs, `cols` named in each part, so a bucket
+/// whose tables took their columns in another order (added later here, made
+/// whole there) unions by name, not by place. A dataset's rows are in one
+/// bucket only, so each part's current run is the dataset's. Each part
+/// reads its bucket's tables and `current_run`, never another view of
+/// another bucket, so no view reads itself. One bucket or none: the
+/// statement unchanged (moved to its bucket with the rest).
+pub(crate) fn with_buckets(s: Statement, cols: &[String], all: &[Catalogs]) -> Statement {
+    if all.len() < 2 {
         return s;
     }
     let Some(at) = s.sql.find(" AS ") else {
@@ -29,13 +32,18 @@ pub(crate) fn with_buckets(
     };
     let (head, body) = (&s.sql[..at + 4], &s.sql[at + 4..]);
     let cols = cols.join(", ");
-    let mut sql = format!("{head}SELECT {cols} FROM ({body}) own");
-    for g in others {
-        sql.push_str(&format!(
-            " UNION ALL SELECT {cols} FROM \"{g}\".\"quality_gold\".\"{view}\""
-        ));
-    }
-    plain(sql)
+    let parts: Vec<String> = all
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let place = Placement {
+                own: c.clone(),
+                others: BTreeMap::new(),
+            };
+            format!("SELECT {cols} FROM ({}) b{i}", relocate(body, &place))
+        })
+        .collect();
+    plain(format!("{head}{}", parts.join(" UNION ALL ")))
 }
 
 fn keys() -> Vec<String> {
@@ -45,46 +53,39 @@ fn keys() -> Vec<String> {
         .collect()
 }
 
-/// `current_run` and one `v_<table>` per table, `SECURITY INVOKER`, so
-/// people's row filters apply: the rows of each cut's current run, here
-/// and in each layers bucket's gold (`others`).
-pub(crate) fn current_views(others: &[String]) -> Vec<Statement> {
-    let own = current_views_own();
-    let mut tables = std::iter::once(&RUN_SUMMARY).chain(DETAILS);
-    own.into_iter()
-        .enumerate()
-        .map(|(i, s)| {
-            if i == 0 {
-                return with_buckets(s, "current_run", &keys(), others);
-            }
-            let t = tables.next().expect("a view per table");
-            let mut cols = keys();
-            cols.extend(t.columns.iter().map(|(n, _)| format!("\"{n}\"")));
-            with_buckets(s, &format!("v_{}", t.name), &cols, others)
-        })
-        .collect()
-}
-
-fn current_views_own() -> Vec<Statement> {
-    let mut out = vec![plain(format!(
+/// `current_run`, `SECURITY INVOKER`: each cut's current run, of every
+/// bucket in `all`.
+pub(crate) fn current_run_view(all: &[Catalogs]) -> Statement {
+    let own = plain(format!(
         "CREATE OR REPLACE VIEW {GOLD}.\"current_run\" SECURITY INVOKER AS \
          SELECT dataset, cut, max_by(run_id, run_seq) AS run_id \
          FROM \"gold\".\"quality_gold\".\"run_summary\" GROUP BY dataset, cut"
-    ))];
-    for t in std::iter::once(&RUN_SUMMARY).chain(DETAILS) {
-        if t.name == QUEUES {
-            out.push(queues_view(t));
-            continue;
-        }
-        out.push(plain(format!(
-            "CREATE OR REPLACE VIEW {GOLD}.\"v_{n}\" SECURITY INVOKER AS \
-             SELECT t.* FROM \"gold\".\"quality_gold\".\"{n}\" t \
-             JOIN \"gold\".\"quality_gold\".\"current_run\" r \
-             ON t.dataset = r.dataset AND t.cut = r.cut AND t.run_id = r.run_id",
-            n = t.name
-        )));
-    }
-    out
+    ));
+    with_buckets(own, &keys(), all)
+}
+
+/// One `v_<table>` per table, `SECURITY INVOKER`, so people's row filters
+/// apply: the rows of each cut's current run, of every bucket in `all`.
+pub(crate) fn current_views(all: &[Catalogs]) -> Vec<Statement> {
+    std::iter::once(&RUN_SUMMARY)
+        .chain(DETAILS)
+        .map(|t| {
+            let own = if t.name == QUEUES {
+                queues_view(t)
+            } else {
+                plain(format!(
+                    "CREATE OR REPLACE VIEW {GOLD}.\"v_{n}\" SECURITY INVOKER AS \
+                     SELECT t.* FROM \"gold\".\"quality_gold\".\"{n}\" t \
+                     JOIN \"gold\".\"quality_gold\".\"current_run\" r \
+                     ON t.dataset = r.dataset AND t.cut = r.cut AND t.run_id = r.run_id",
+                    n = t.name
+                ))
+            };
+            let mut cols = keys();
+            cols.extend(t.columns.iter().map(|(n, _)| format!("\"{n}\"")));
+            with_buckets(own, &cols, all)
+        })
+        .collect()
 }
 
 /// The remediation queues' chart table, which an `slas` job rewrites in
@@ -197,19 +198,37 @@ mod tests {
     }
 
     #[test]
-    fn with_buckets_each_view_reads_every_bucket_s_by_name() {
-        let others = vec!["gold_datos_a".to_string(), "gold_datos_b".to_string()];
-        let views = current_views(&others);
-        assert_eq!(views.len(), current_views(&[]).len());
-        let run = &views[0].sql;
-        assert!(run.starts_with("CREATE OR REPLACE VIEW \"lake\".\"quality_gold\".\"current_run\" SECURITY INVOKER AS SELECT dataset, cut, run_id FROM (SELECT"));
-        assert!(run.ends_with(
-            "UNION ALL SELECT dataset, cut, run_id FROM \"gold_datos_a\".\"quality_gold\".\"current_run\" \
-             UNION ALL SELECT dataset, cut, run_id FROM \"gold_datos_b\".\"quality_gold\".\"current_run\""
+    fn with_buckets_each_view_reads_every_bucket_s_tables_by_name() {
+        let all: Vec<Catalogs> = [None, Some("datos-a"), Some("datos-b")]
+            .into_iter()
+            .map(|b| Catalogs::of(b).unwrap())
+            .collect();
+        let run = current_run_view(&all).sql;
+        assert!(run.starts_with(
+            "CREATE OR REPLACE VIEW \"lake\".\"quality_gold\".\"current_run\" SECURITY INVOKER AS \
+             SELECT dataset, cut, run_id FROM (SELECT dataset, cut, max_by(run_id, run_seq) AS run_id \
+             FROM \"gold_qd_lake\".\"quality_gold\".\"run_summary\" GROUP BY dataset, cut) b0 UNION ALL"
         ));
-        for v in &views[1..] {
+        assert!(run.ends_with(
+            "FROM \"gold_datos_b\".\"quality_gold\".\"run_summary\" GROUP BY dataset, cut) b2"
+        ));
+        let views = current_views(&all);
+        assert_eq!(views.len(), current_views(&[]).len());
+        for v in &views {
             assert_eq!(v.sql.matches("UNION ALL").count(), 2, "{}", v.sql);
-            assert!(!v.sql.contains("t.* FROM \"gold_datos"));
+            // Each part reads its own bucket's table and current run only.
+            for c in &all {
+                assert!(v.sql.contains(&format!(
+                    "\"{}\".\"quality_gold\".\"current_run\" r",
+                    c.gold
+                )));
+            }
+            assert!(
+                !v.sql.contains("\"gold\"."),
+                "no neutral name left in a part"
+            );
         }
+        // One bucket: its own body, unmoved (the install moves it).
+        assert_eq!(current_views(&all[..1])[0].sql, current_views(&[])[0].sql);
     }
 }

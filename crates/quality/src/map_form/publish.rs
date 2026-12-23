@@ -69,11 +69,9 @@ fn more(c: &Choices, fields: &BTreeMap<String, String>) -> Vec<Edit> {
     if !c.dashboard {
         out.push(Edit::SetDashboard(false));
     }
-    if let Some(b) = c
-        .bucket
-        .as_deref()
-        .filter(|b| *b != crate::layers_bucket::PLATFORM)
-    {
+    // Every bucket by its name, `qd-lake` too (core decision 0112's
+    // amendment of 2026-12-23): the mapping says where its layers are.
+    if let Some(b) = c.bucket.as_deref() {
         out.push(Edit::SetBucket(Some(b.to_string())));
     }
     out

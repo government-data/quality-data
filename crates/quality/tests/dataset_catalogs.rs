@@ -101,12 +101,12 @@ async fn a_readers_client_gets_each_datasets_catalog() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body,
-        json!({ "default": "gold", "datasets": [
+        json!({ "default": "gold_qd_lake", "datasets": [
             { "dataset": "asesores", "bucket": "datos-a", "catalog": "gold_datos_a",
               "schemas": ["asesores_bronze", "asesores_silver"] },
             { "dataset": "clientes", "bucket": "datos-b", "catalog": "gold_datos_b",
               "schemas": ["clientes_bronze", "clientes_silver"] },
-            { "dataset": "detallado", "bucket": null, "catalog": "gold",
+            { "dataset": "detallado", "bucket": "qd-lake", "catalog": "gold_qd_lake",
               "schemas": ["detallado_bronze", "detallado_silver"] },
         ] })
     );

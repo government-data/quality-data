@@ -143,7 +143,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Queues a statement, audited as run. */
+        /** The engine and the catalogs the caller's statements may read. */
         get: operations["quality_console_engine"];
         put?: never;
         post: operations["quality_run_statement"];
@@ -1799,7 +1799,10 @@ export interface components {
         Confirm: {
             confirm: string;
         };
-        /** @description A statement to run: one query over the lake's tables (`lake.<ns>.<table>`). */
+        /**
+         * @description A statement to run: one query over the lake's tables
+         *     (`lake_<bucket>.<ns>.<table>`, a bucket's catalog by its name).
+         */
         ConsoleAsk: {
             sql: string;
         };
@@ -1807,8 +1810,30 @@ export interface components {
         ConsoleAsked: {
             job: string;
         };
-        /** @description The engine the console's statements run on. */
+        /**
+         * @description A bucket's catalog as the console reads it (core decision 0112's
+         *     amendment of 2026-12-23: every bucket listed, `qd-lake` named as any).
+         */
+        ConsoleCatalog: {
+            /** @description The bucket. */
+            bucket: string;
+            /** @description The catalog a console statement reads it through (`lake_<b>`). */
+            catalog: string;
+            /**
+             * @description The schemas of it the asker may read: gold's (`quality_gold`, its
+             *     rows as the asker may view them) and the layer schemas of the
+             *     datasets whose results the asker may view.
+             */
+            schemas: string[];
+        };
+        /** @description The engine the console's statements run on, and the catalogs it reads. */
         ConsoleEngine: {
+            /**
+             * @description Every bucket's catalog the asker may read, `qd-lake`'s first (core
+             *     decision 0112's amendment of 2026-12-23), with the schemas of it
+             *     they may read.
+             */
+            catalogs: components["schemas"]["ConsoleCatalog"][];
             /** @description Its name, as the orchestrator's flow says it: `trino`. */
             engine: string;
         };
@@ -3424,6 +3449,12 @@ export interface components {
         };
         /** @description One table of a source, as a map job names it (`schema.table`). */
         SourceTable: {
+            /**
+             * @description The lake's bucket it is in, a lake listing's table only (core
+             *     decision 0112's amendment of 2026-12-23: every bucket named, `qd-lake`
+             *     too); none for a source's table or a listing kept before.
+             */
+            bucket?: string | null;
             /** @description In the source's order. */
             columns: components["schemas"]["SourceColumn"][];
             name: string;

@@ -35,7 +35,7 @@ enum Kind {
 }
 
 /// The settings every one of them shares (engine-trino's
-/// `etc/catalog/lake.properties`, the endpoint from the engine's
+/// `etc/catalog/lake_qd_lake.properties`, the endpoint from the engine's
 /// environment, which every node has).
 const SHARED: &[(&str, &str)] = &[
     ("iceberg.catalog.type", "rest"),

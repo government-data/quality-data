@@ -129,6 +129,7 @@ pub async fn list(catalog: &dyn TableCatalog, buckets: &[String]) -> Result<Lake
         tables.push(SourceTable {
             schema: ns,
             name: t,
+            bucket: Some(warehouse.to_string()),
             columns,
         });
     }

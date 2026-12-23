@@ -24,7 +24,7 @@ use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
-use crate::console::{wrapped, ConsoleResult};
+use crate::console::{console_catalogs, wrapped, ConsoleCatalog, ConsoleResult};
 use crate::personal_data;
 use crate::refusal::refuse;
 use crate::reveal::{self, Refusal, RevealIn, Shown};
@@ -53,19 +53,24 @@ pub fn routes(pool: PgPool) -> Router {
 #[derive(Debug, OpenApi)]
 #[openapi(
     paths(engine, ask, read, reveal),
-    components(schemas(ConsoleEngine, ConsoleAsk, ConsoleAsked, ConsoleOut, ConsoleResult, RevealIn, ViewPurpose)),
+    components(schemas(ConsoleEngine, ConsoleCatalog, ConsoleAsk, ConsoleAsked, ConsoleOut, ConsoleResult, RevealIn, ViewPurpose)),
     tags((name = "console", description = "Statements over the lake")),
 )]
 pub struct ConsoleDoc;
 
-/// The engine the console's statements run on.
+/// The engine the console's statements run on, and the catalogs it reads.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ConsoleEngine {
     /// Its name, as the orchestrator's flow says it: `trino`.
     pub engine: String,
+    /// Every bucket's catalog the asker may read, `qd-lake`'s first (core
+    /// decision 0112's amendment of 2026-12-23), with the schemas of it
+    /// they may read.
+    pub catalogs: Vec<ConsoleCatalog>,
 }
 
-/// A statement to run: one query over the lake's tables (`lake.<ns>.<table>`).
+/// A statement to run: one query over the lake's tables
+/// (`lake_<bucket>.<ns>.<table>`, a bucket's catalog by its name).
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ConsoleAsk {
     pub sql: String,
@@ -111,16 +116,35 @@ async fn viewable(pool: &PgPool, caller: &Caller) -> Result<Vec<String>, sqlx::E
         .collect())
 }
 
-/// Queues a statement, audited as run.
+/// The engine and the catalogs the caller's statements may read.
 #[utoipa::path(get, path = "/quality/console", operation_id = "quality_console_engine",
     tag = "console",
     responses((status = 200, body = ConsoleEngine), (status = 401), (status = 403)))]
-async fn engine(Extension(caller): Extension<Caller>) -> Response {
+async fn engine(State(pool): State<PgPool>, Extension(caller): Extension<Caller>) -> Response {
     if !caller.can(QUERY, "*") {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
+    let datasets = match viewable(&pool, &caller).await {
+        Ok(d) => d,
+        Err(e) => return internal(e),
+    };
+    let (buckets, placed) = match (
+        crate::gold_install::installed_layers(&pool).await,
+        crate::dataset_buckets::all(&pool).await,
+    ) {
+        (Ok(b), Ok(p)) => (b, p),
+        (Err(e), _) | (_, Err(e)) => return internal(e),
+    };
+    let viewable: Vec<(String, Option<String>)> = datasets
+        .into_iter()
+        .map(|d| {
+            let at = placed.get(&d).cloned();
+            (d, at)
+        })
+        .collect();
     Json(ConsoleEngine {
         engine: ENGINE.into(),
+        catalogs: console_catalogs(&buckets, &viewable),
     })
     .into_response()
 }

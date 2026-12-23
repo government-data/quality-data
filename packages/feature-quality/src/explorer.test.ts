@@ -118,6 +118,17 @@ describe("lakeSchemas", () => {
       ["misc", [[]]],
     ]);
   });
+
+  it("keeps each bucket's schemas apart, by its name (0112's amendment)", () => {
+    const gold = listing([
+      { schema: "quality_gold", name: "findings", columns: [], bucket: "qd-lake" },
+      { schema: "quality_gold", name: "findings", columns: [], bucket: "datos-a" },
+    ]);
+    expect(lakeSchemas(gold, []).map((s) => [s.name, s.bucket, s.tables.length])).toEqual([
+      ["quality_gold", "datos-a", 1],
+      ["quality_gold", "qd-lake", 1],
+    ]);
+  });
 });
 
 describe("datasetTable", () => {

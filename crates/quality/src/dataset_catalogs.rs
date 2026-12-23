@@ -8,15 +8,16 @@
 //! `quality-results` ([`crate::results_callers`]):
 //!
 //! ```json
-//! { "default": "gold",
+//! { "default": "gold_qd_lake",
 //!   "datasets": [ { "dataset": "clientes", "bucket": "datos-b",
 //!                   "catalog": "gold_datos_b",
 //!                   "schemas": ["clientes_bronze", "clientes_silver"] } ] }
 //! ```
 //!
 //! Every dataset that has layers (a cut past `prepare`) or a layers bucket
-//! (`quality.dataset_buckets`), with its bucket (`null`: `qd-lake`), the
-//! gold catalog people read it through (`gold` for `qd-lake`) and its layer
+//! (`quality.dataset_buckets`), with its bucket (`qd-lake` named as any
+//! other: core decision 0112's amendment of 2026-12-23), the gold catalog
+//! people read it through (`gold_qd_lake` for `qd-lake`) and its layer
 //! schemas. Names only: no row, no secret. Pure [`document`]; the route
 //! reads the two sets.
 
@@ -44,8 +45,8 @@ pub const PATH: &str = "/internal/quality/v1/dataset-catalogs";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DatasetCatalog {
     pub dataset: String,
-    /// Its layers bucket; `None`: `qd-lake`.
-    pub bucket: Option<String>,
+    /// Its layers bucket, `qd-lake` included.
+    pub bucket: String,
     /// The gold catalog people read its layers through.
     pub catalog: String,
     /// Its layer schemas, in that catalog.
@@ -55,7 +56,9 @@ pub struct DatasetCatalog {
 /// What the route answers.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Document {
-    /// `qd-lake`'s gold catalog: what a neutral name reads.
+    /// `qd-lake`'s gold catalog, which the analytics connection opens on;
+    /// every bucket's `quality_gold` views read every bucket's rows, so a
+    /// neutral `quality_gold.v_…` reads the same in any gold catalog.
     pub default: String,
     pub datasets: Vec<DatasetCatalog>,
 }
@@ -74,7 +77,7 @@ pub fn document(with_layers: &BTreeSet<String>, buckets: &BTreeMap<String, Strin
             let catalogs = Catalogs::of(bucket.as_deref())?;
             Some(DatasetCatalog {
                 dataset: d.clone(),
-                bucket: bucket.filter(|_| !catalogs.is_platform()),
+                bucket: bucket.unwrap_or_else(|| crate::layers_bucket::PLATFORM.to_string()),
                 catalog: catalogs.gold,
                 schemas: layer_schemas(d).to_vec(),
             })
@@ -150,18 +153,18 @@ mod tests {
     }
 
     #[test]
-    fn each_dataset_reads_its_buckets_gold_and_qd_lake_reads_gold() {
+    fn each_dataset_reads_its_buckets_gold_qd_lake_s_named_too() {
         let buckets: BTreeMap<String, String> = [
             ("clientes".to_string(), "datos-b".to_string()),
             ("asesores".to_string(), "datos-a".to_string()),
         ]
         .into();
         let d = document(&set(&["clientes", "detallado"]), &buckets);
-        assert_eq!(d.default, "gold");
+        assert_eq!(d.default, "gold_qd_lake");
         let by: BTreeMap<_, _> = d.datasets.iter().map(|c| (c.dataset.as_str(), c)).collect();
         assert_eq!(by.len(), 3, "asesores mapped, not prepared yet");
         assert_eq!(by["clientes"].catalog, "gold_datos_b");
-        assert_eq!(by["clientes"].bucket.as_deref(), Some("datos-b"));
+        assert_eq!(by["clientes"].bucket, "datos-b");
         assert_eq!(
             by["clientes"].schemas,
             ["clientes_bronze", "clientes_silver"]
@@ -170,9 +173,9 @@ mod tests {
         assert_eq!(
             (
                 by["detallado"].catalog.as_str(),
-                by["detallado"].bucket.as_ref()
+                by["detallado"].bucket.as_str()
             ),
-            ("gold", None)
+            ("gold_qd_lake", "qd-lake")
         );
     }
 
@@ -185,8 +188,11 @@ mod tests {
         .into();
         let d = document(&set(&["Not-A-Name", "x"]), &buckets);
         assert_eq!(d.datasets.len(), 1);
-        assert_eq!(d.datasets[0].catalog, "gold");
-        assert_eq!(d.datasets[0].bucket, None, "qd-lake is no layers bucket");
+        assert_eq!(d.datasets[0].catalog, "gold_qd_lake");
+        assert_eq!(
+            d.datasets[0].bucket, "qd-lake",
+            "qd-lake named as any bucket"
+        );
     }
 
     proptest! {
@@ -212,7 +218,7 @@ mod tests {
                         let gold = format!("gold_{}", b.replace('-', "_"));
                         prop_assert_eq!(&c.catalog, &gold);
                     }
-                    None => prop_assert_eq!(c.catalog.as_str(), "gold"),
+                    None => prop_assert_eq!(c.catalog.as_str(), "gold_qd_lake"),
                 }
             }
         }
