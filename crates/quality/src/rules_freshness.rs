@@ -66,7 +66,8 @@ pub async fn wait_for_rules(pool: &PgPool, job: Uuid) {
 /// bucket) after the rules it holds were read: until then its grants are
 /// on `qd-lake`'s catalogs, and its job would be refused its bucket's
 /// ("Access Denied: Cannot access catalog lake_maint_<b>"). No row (in
-/// `qd-lake`), or recorded before the newest rules: no wait.
+/// `qd-lake`): only a new dataset's first runs wait; recorded before the
+/// newest rules: no wait.
 pub async fn wait_for_bucket(pool: &PgPool, run: Uuid, dataset: &str) {
     let chosen: Option<DateTime<Utc>> = match sqlx::query_scalar(
         "SELECT chosen_at FROM quality.dataset_buckets WHERE dataset = $1",
@@ -81,11 +82,38 @@ pub async fn wait_for_bucket(pool: &PgPool, run: Uuid, dataset: &str) {
             None
         }
     };
-    let Some(chosen) = chosen else { return };
+    // No bucket recorded (`qd-lake`): a dataset none of whose jobs is done
+    // yet (its map aside) was just published, and Trino's rules may still
+    // be those read before its mapping existed, so its first runs would be
+    // refused its catalogs ("Access Denied: Cannot access catalog
+    // lake_maint_qd_lake"): those wait as a console run does.
+    let since = match chosen {
+        Some(c) => Some(c),
+        None => first_jobs_queued(pool, run, dataset).await,
+    };
+    let Some(chosen) = since else { return };
     let waited = wait_after(chosen).await;
     if waited > 0 {
         tracing::debug!(%run, dataset, waited_ms = waited, "Trino's rules hold the dataset's bucket");
     }
+}
+
+/// When `run` was queued, if no other job of `dataset` (its map aside) is
+/// done yet: a newly published dataset's first runs.
+async fn first_jobs_queued(pool: &PgPool, run: Uuid, dataset: &str) -> Option<DateTime<Utc>> {
+    sqlx::query_scalar(
+        "SELECT j.created_at FROM quality.jobs j WHERE j.id = $1 \
+         AND NOT EXISTS (SELECT 1 FROM quality.jobs d WHERE d.dataset = $2 \
+         AND d.state = 'done' AND d.kind <> 'map' AND d.id <> $1)",
+    )
+    .bind(run)
+    .bind(dataset)
+    .fetch_optional(pool)
+    .await
+    .unwrap_or_else(|e| {
+        tracing::warn!(%run, dataset, "reading whether the dataset has a done job: {e}");
+        None
+    })
 }
 
 /// Wait (at most [`REFRESH`] + [`MARGIN`]) until Trino's rules were read
