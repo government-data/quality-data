@@ -159,13 +159,25 @@ async fn proposal_of(
             .and_then(|(d, _)| owners::matches(&kept.profile, d));
         let p = proposal::proposed(&kept.profile, &catalog, &opts);
         let control = owners::control(&p, directory.as_ref().map(|(d, _)| d.as_str()));
-        Ok(super::dto::proposal(
+        let mut out = super::dto::proposal(
             &p,
             &kept.profile.table,
             control,
             &catalog,
             super::language(),
-        ))
+        );
+        let layers = crate::gold_install::installed_layers(&api.pool)
+            .await
+            .map_err(internal)?;
+        out.buckets.extend(layers);
+        let fixed = crate::dataset_buckets::of(&api.pool, &kept.dataset)
+            .await
+            .map_err(internal)?;
+        let location = crate::dataset_buckets::location_of(&api.pool, &kept.profile.source)
+            .await
+            .map_err(internal)?;
+        out.bucket_only = fixed.or(location);
+        Ok(out)
     };
     answer(StatusCode::OK, r.await)
 }

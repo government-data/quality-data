@@ -170,6 +170,7 @@ impl Fixture {
             accuracy: true,
             timeliness: true,
             owners_field: None,
+            bucket: None,
         };
         let patterns = Patterns::default();
         let ports = Ports {

@@ -1513,6 +1513,10 @@
     },
     "exampleLead": "Ej.:",
     "dashboard": "Registrar el dashboard «{{title}}»",
+    "bucket": "Dónde quedan sus capas",
+    "bucketPlatform": "qd-lake (el lago de la plataforma)",
+    "bucketHint": "Bronce, plata, rechazos y su oro quedan en este bucket. No se cambia después.",
+    "bucketFixed": "Fijo: la fuente lee archivos de este bucket, o un dataset con este nombre ya vive allí.",
     "dashboardHint": "Una copia del tablero «Calidad de los datos» fija en este dataset.",
     "owners": "Tablero de {{owners}}",
     "ownersHint": "El campo cuyo valor es el código del {{owner}} en el directorio {{directory}}.",
@@ -1628,6 +1632,9 @@
       "boolean": "Sí/No"
     },
     "refused": {
+      "bucket_not_layers": "Ese bucket no está marcado para capas (Ajustes → Lago) o la plataforma aún no creó sus catálogos: espera un minuto o elige otro.",
+      "bucket_fixed": "Este dataset ya tiene sus capas en otro bucket: su bucket no cambia.",
+      "bucket_not_location": "La fuente lee sus archivos de un bucket de datos: el dataset va a ese mismo bucket.",
       "not_sampled": "No hay una muestra guardada de ese mapeo.",
       "published": "Ese mapeo ya se publicó.",
       "dataset_exists": "Ya hay un dataset con ese nombre.",

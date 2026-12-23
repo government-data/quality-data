@@ -159,6 +159,9 @@ pub(crate) fn mapping_error(language: Language, path: &str, e: &MappingError) ->
         MappingError::Owners { field } => {
             format!("{path}: {}", t("owners", &[("field", field.clone())]))
         }
+        MappingError::Bucket { bucket } => {
+            format!("{path}: {}", t("bucket", &[("bucket", bucket.clone())]))
+        }
     }
 }
 

@@ -20,6 +20,18 @@ fn failed(e: CoreError) -> String {
     format!("the lake: {e}")
 }
 
+/// `?warehouse=<bucket>` for a layers bucket (decision 0114, layers per
+/// bucket), nothing for `qd-lake`: the core's routes default to it.
+fn in_warehouse(path: String, warehouse: &str) -> Result<String, String> {
+    if warehouse.is_empty() || warehouse == quality::lake::WAREHOUSE {
+        return Ok(path);
+    }
+    if quality::layers_bucket::Catalogs::of(Some(warehouse)).is_none() {
+        return Err(format!("not a layers bucket: {warehouse:?}"));
+    }
+    Ok(format!("{path}?warehouse={warehouse}"))
+}
+
 /// A path segment: what the core's routes take as one.
 fn segment(s: &str) -> Result<&str, String> {
     if !s.is_empty() && !s.contains('/') && s != "." && s != ".." {
@@ -31,8 +43,11 @@ fn segment(s: &str) -> Result<&str, String> {
 
 #[async_trait::async_trait]
 impl TableCatalog for CoreLake {
-    async fn ensure_namespace(&self, _warehouse: &str, namespace: &str) -> Result<(), String> {
-        let path = format!("/v1/lake/namespaces/{}", segment(namespace)?);
+    async fn ensure_namespace(&self, warehouse: &str, namespace: &str) -> Result<(), String> {
+        let path = in_warehouse(
+            format!("/v1/lake/namespaces/{}", segment(namespace)?),
+            warehouse,
+        )?;
         self.0
             .call(Method::PUT, &path, None)
             .await
@@ -40,23 +55,29 @@ impl TableCatalog for CoreLake {
             .map_err(failed)
     }
 
-    async fn tables(&self, _warehouse: &str, namespace: &str) -> Result<Vec<String>, String> {
-        let path = format!("/v1/lake/namespaces/{}/tables", segment(namespace)?);
+    async fn tables(&self, warehouse: &str, namespace: &str) -> Result<Vec<String>, String> {
+        let path = in_warehouse(
+            format!("/v1/lake/namespaces/{}/tables", segment(namespace)?),
+            warehouse,
+        )?;
         let v = self.0.get(&path).await.map_err(failed)?;
         serde_json::from_value(v["tables"].clone()).map_err(|_| "the lake: a list's shape".into())
     }
 
     async fn table_prefix(
         &self,
-        _warehouse: &str,
+        warehouse: &str,
         namespace: &str,
         table: &str,
     ) -> Result<Option<String>, String> {
-        let path = format!(
-            "/v1/lake/namespaces/{}/tables/{}",
-            segment(namespace)?,
-            segment(table)?
-        );
+        let path = in_warehouse(
+            format!(
+                "/v1/lake/namespaces/{}/tables/{}",
+                segment(namespace)?,
+                segment(table)?
+            ),
+            warehouse,
+        )?;
         match self.0.get(&path).await {
             Ok(v) => Ok(v["location"].as_str().map(str::to_string)),
             Err(CoreError::Answered(404, _)) => Ok(None),
@@ -66,15 +87,18 @@ impl TableCatalog for CoreLake {
 
     async fn drop_table(
         &self,
-        _warehouse: &str,
+        warehouse: &str,
         namespace: &str,
         table: &str,
     ) -> Result<bool, String> {
-        let path = format!(
-            "/v1/lake/namespaces/{}/tables/{}",
-            segment(namespace)?,
-            segment(table)?
-        );
+        let path = in_warehouse(
+            format!(
+                "/v1/lake/namespaces/{}/tables/{}",
+                segment(namespace)?,
+                segment(table)?
+            ),
+            warehouse,
+        )?;
         match self.0.call(Method::DELETE, &path, None).await {
             Ok(_) => Ok(true),
             Err(CoreError::Answered(404, _)) => Ok(false),
@@ -82,23 +106,30 @@ impl TableCatalog for CoreLake {
         }
     }
 
-    async fn namespaces(&self, _warehouse: &str) -> Result<Vec<String>, String> {
-        let v = self.0.get("/v1/lake/namespaces").await.map_err(failed)?;
+    async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, String> {
+        let v = self
+            .0
+            .get(&in_warehouse("/v1/lake/namespaces".into(), warehouse)?)
+            .await
+            .map_err(failed)?;
         serde_json::from_value(v["namespaces"].clone())
             .map_err(|_| "the lake: a list's shape".into())
     }
 
     async fn columns(
         &self,
-        _warehouse: &str,
+        warehouse: &str,
         namespace: &str,
         table: &str,
     ) -> Result<Option<Vec<(String, String)>>, String> {
-        let path = format!(
-            "/v1/lake/namespaces/{}/tables/{}",
-            segment(namespace)?,
-            segment(table)?
-        );
+        let path = in_warehouse(
+            format!(
+                "/v1/lake/namespaces/{}/tables/{}",
+                segment(namespace)?,
+                segment(table)?
+            ),
+            warehouse,
+        )?;
         match self.0.get(&path).await {
             Ok(v) => serde_json::from_value(v["columns"].clone())
                 .map(Some)

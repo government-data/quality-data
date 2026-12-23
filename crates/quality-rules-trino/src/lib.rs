@@ -37,6 +37,7 @@ mod gold_views;
 mod gold_write;
 mod icd;
 mod job_counts;
+mod layer_catalogs;
 mod loads;
 mod maintain;
 mod measures;
@@ -73,7 +74,9 @@ pub use findings::{
     finding_groups, findings, findings_parts, queues, Findings, FINDINGS_TERMS_PER_STATEMENT,
 };
 pub use fingerprint::{source_fingerprints, FINGERPRINT_COLUMNS};
-pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
+pub use gold::{
+    install, install_for, install_gold, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY,
+};
 pub use gold_campaigns::{
     campaign_progress, campaign_progress_read, campaign_rows, delete_campaign, CampaignScope,
 };
@@ -115,6 +118,7 @@ pub use job_counts::{
     count_into, count_read, delete_run_counts, rule_test_counts, run_count_rows, run_counts,
     COUNT_COLUMN, JOB_COUNTS,
 };
+pub use layer_catalogs::{layer_catalogs, layer_key_names};
 pub use loads::{
     accepted, accepted_in, create_schema, create_silver, delete_load, derive_silver,
     derive_silver_from, derive_silver_with, load_rows, loads_of_cut, migrate_to_loads, prepare,

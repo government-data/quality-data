@@ -40,6 +40,12 @@ pub enum PlaceholderType {
     /// write that holds it when the read gave no domain. Allowed only in a
     /// `domains` bundle, only in a write; never filled by the core.
     Domains,
+    /// A layers bucket's query-engine key (decision 0114, layers per
+    /// bucket), from the run's secrets channel by the placeholder's own
+    /// name, written as a quoted literal of `[A-Za-z0-9+/=._-]`, 1 to 256.
+    /// Allowed only in an `install` bundle, only into a statement with no
+    /// rows (`CREATE CATALOG`), never filled from an answer.
+    Secret,
 }
 
 /// Where a placeholder's value comes from: a column of the one-row answer
@@ -75,6 +81,12 @@ impl PlaceholderType {
                     && !value.chars().any(char::is_control);
             }
             Self::Domains => return false,
+            Self::Secret => {
+                return (1..=256).contains(&value.len())
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"+/=._-".contains(&b));
+            }
             Self::Key => {
                 return value.len() == 64
                     && value
@@ -133,6 +145,11 @@ pub fn fill(sql: &str, values: &[(&Placeholder, &str)]) -> Option<String> {
             }
             PlaceholderType::Key => {
                 out.push_str("X'");
+                out.push_str(v);
+                out.push('\'');
+            }
+            PlaceholderType::Secret => {
+                out.push('\'');
                 out.push_str(v);
                 out.push('\'');
             }

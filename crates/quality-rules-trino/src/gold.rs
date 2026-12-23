@@ -95,11 +95,46 @@ fn plain(sql: String) -> Statement {
 /// (T2: `t.*` after `USING` drops the join columns, and a row filter on
 /// `dataset` then fails).
 pub fn install() -> Vec<Statement> {
+    install_for(&[])
+}
+
+/// [`install`] with `qd-lake`'s views reading each layers bucket's gold
+/// beside its own (`others`: the buckets' gold catalogs, `gold_<s>`;
+/// decision 0114, layers per bucket), so Superset's datasets see every
+/// bucket.
+pub fn install_for(others: &[String]) -> Vec<Statement> {
     let mut out = vec![
-        plain(format!("CREATE SCHEMA IF NOT EXISTS {GOLD}")),
         plain("CREATE SCHEMA IF NOT EXISTS \"lake\".\"quality_scratch\"".into()),
         plain("CREATE SCHEMA IF NOT EXISTS \"lake\".\"quality_secrets\"".into()),
     ];
+    out.splice(0..0, gold_tables_and_views(others));
+    out.push(plain(format!(
+        "CREATE TABLE IF NOT EXISTS {} (job_id VARCHAR, dataset VARCHAR, k VARCHAR, \
+         r_key VARCHAR, s VARCHAR, a DOUBLE, serious BOOLEAN, act BOOLEAN, icd DOUBLE, \
+         r ARRAY(BOOLEAN), f ARRAY(DOUBLE), g ARRAY(VARCHAR), c ARRAY(BOOLEAN)) \
+         WITH (partitioning = ARRAY['job_id'])",
+        crate::SCRATCH
+    )));
+    out.push(plain(format!(
+        "CREATE TABLE IF NOT EXISTS {} (\"key\" VARBINARY)",
+        crate::FINDINGS_KEY
+    )));
+    // The checked e-mail domains (decision 0097): fixed names, never fail.
+    out.extend(crate::domains_install().unwrap_or_default());
+    out
+}
+
+/// Gold's own schema, tables and views, written against `qd-lake`'s
+/// catalogs (`lake`, `gold`): what a layers bucket's install runs too,
+/// moved to that bucket's catalogs, with no bucket to union (decision
+/// 0114, layers per bucket). The shared schemas (scratch, the findings
+/// key, the checked domains) are `qd-lake`'s only.
+pub fn install_gold() -> Vec<Statement> {
+    gold_tables_and_views(&[])
+}
+
+fn gold_tables_and_views(others: &[String]) -> Vec<Statement> {
+    let mut out = vec![plain(format!("CREATE SCHEMA IF NOT EXISTS {GOLD}"))];
     out.extend(
         RETIRED_VIEWS
             .iter()
@@ -144,24 +179,11 @@ pub fn install() -> Vec<Statement> {
             "ALTER TABLE {GOLD}.\"{table}\" ADD COLUMN IF NOT EXISTS \"{column}\" {ty}"
         )));
     }
-    out.extend(crate::gold_views::current_views());
+    out.extend(crate::gold_views::current_views(others));
     out.extend(crate::gold_views::entity_views());
     out.push(crate::gold_views::owner_group_view());
-    out.extend(crate::gold_dashboards::install());
+    out.extend(crate::gold_dashboards::install(others));
     out.push(crate::job_counts::create());
-    out.push(plain(format!(
-        "CREATE TABLE IF NOT EXISTS {} (job_id VARCHAR, dataset VARCHAR, k VARCHAR, \
-         r_key VARCHAR, s VARCHAR, a DOUBLE, serious BOOLEAN, act BOOLEAN, icd DOUBLE, \
-         r ARRAY(BOOLEAN), f ARRAY(DOUBLE), g ARRAY(VARCHAR), c ARRAY(BOOLEAN)) \
-         WITH (partitioning = ARRAY['job_id'])",
-        crate::SCRATCH
-    )));
-    out.push(plain(format!(
-        "CREATE TABLE IF NOT EXISTS {} (\"key\" VARBINARY)",
-        crate::FINDINGS_KEY
-    )));
-    // The checked e-mail domains (decision 0097): fixed names, never fail.
-    out.extend(crate::domains_install().unwrap_or_default());
     out
 }
 

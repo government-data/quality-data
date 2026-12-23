@@ -285,8 +285,38 @@ async fn grants_of(
     }
     if let Some(pool) = &api.consoles {
         grants.extend(run_grants(pool, &mappings).await?);
+        grants = placed(pool, grants).await?;
     }
     Ok(Json(JobGrants { grants }))
+}
+
+/// Every grant moved to its dataset's bucket's catalogs, and the ones not
+/// tied to a dataset given on every layers bucket's catalogs too (decision
+/// 0114, layers per bucket; [`crate::layers_bucket::place_grants`]).
+async fn placed(
+    pool: &PgPool,
+    grants: Vec<Grant>,
+) -> Result<Vec<Grant>, (StatusCode, Json<serde_json::Value>)> {
+    let failed = |e: sqlx::Error| {
+        tracing::error!("job grants: the datasets' buckets: {e}");
+        refused(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+    };
+    let datasets = crate::dataset_buckets::catalogs(pool)
+        .await
+        .map_err(failed)?;
+    let buckets: Vec<crate::layers_bucket::Catalogs> = crate::gold_install::installed_layers(pool)
+        .await
+        .map_err(failed)?
+        .iter()
+        .filter_map(|b| crate::layers_bucket::Catalogs::of(Some(b)))
+        .filter(|c| !c.is_platform())
+        .collect();
+    if datasets.is_empty() && buckets.is_empty() {
+        return Ok(grants);
+    }
+    Ok(crate::layers_bucket::place_grants(
+        grants, &datasets, &buckets,
+    ))
 }
 
 /// The open console runs' and entity lookups' users' grants (rulings 84

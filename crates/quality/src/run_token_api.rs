@@ -225,6 +225,11 @@ async fn token_of(
         .ok_or_else(|| refused(StatusCode::FORBIDDEN, "user_not_allowed"))?;
     if matches!(ask.user, TrinoUser::Console | TrinoUser::Lookup) {
         crate::rules_freshness::wait_for_rules(&api.pool, job).await;
+    } else if !matches!(
+        ask.user,
+        TrinoUser::Source | TrinoUser::Catalog | TrinoUser::Admin
+    ) {
+        crate::rules_freshness::wait_for_bucket(&api.pool, job, &dataset).await;
     }
     let actor = caller.worker_prefix();
     let resource = match ask.user {

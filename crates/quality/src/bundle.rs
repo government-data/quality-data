@@ -158,7 +158,6 @@ pub struct BundleStatement {
 /// scratch rows, which every dataset's evaluate writes), as its lock
 /// names it.
 pub fn gold_lock(sql: &str) -> Option<String> {
-    const GOLD: &str = "\"lake\".\"quality_gold\".\"";
     const DOMAINS: &str = "\"lake\".\"quality_ref\".\"email_domains\"";
     const SCRATCH: [&str; 2] = [
         "\"lake\".\"quality_scratch\".\"record_icd\"",
@@ -173,9 +172,21 @@ pub fn gold_lock(sql: &str) -> Option<String> {
     if SCRATCH.iter().any(|t| rest.starts_with(t)) {
         return Some("lake.quality_scratch.record_icd".into());
     }
-    let rest = rest.strip_prefix(GOLD)?;
+    // Gold in `qd-lake`'s `lake` or a layers bucket's `lake_<b>` (decision
+    // 0114, amendment of 2026-12-22, later): `"<catalog>"."quality_gold"."`.
+    let catalog_end = rest.strip_prefix('"')?.find('"')? + 1;
+    let catalog = &rest[1..catalog_end];
+    let is_lake = catalog == "lake"
+        || catalog.strip_prefix("lake_").is_some_and(|b| {
+            !b.is_empty()
+                && b != "maint"
+                && !b.starts_with("maint_")
+                && b.bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+        });
+    let rest = rest[catalog_end + 1..].strip_prefix(".\"quality_gold\".\"")?;
     let table = &rest[..rest.find('"')?];
-    is_statement_id(table).then(|| format!("lake.quality_gold.{table}"))
+    (is_lake && is_statement_id(table)).then(|| format!("{catalog}.quality_gold.{table}"))
 }
 
 /// The job contract (point 2).
@@ -300,7 +311,7 @@ impl Bundle {
             let from_answer = match (&p.ty, &p.from) {
                 // A typed document: only an entity lookup's (ruling 102).
                 (PlaceholderType::Text, None) => self.kind == ENTITY_KEY,
-                (PlaceholderType::Key, None) => self.kind == INSTALL,
+                (PlaceholderType::Key | PlaceholderType::Secret, None) => self.kind == INSTALL,
                 // A domains read's outcome: only a `domains` bundle's.
                 (PlaceholderType::Domains, Some(from)) => {
                     let source = self.statements.iter().find(|s| s.id == from.statement);
@@ -308,7 +319,11 @@ impl Bundle {
                         && from.column == "domain"
                         && source.is_some_and(|s| matches!(s.expects, Expect::Domains { .. }))
                 }
-                (PlaceholderType::Text | PlaceholderType::Key, Some(_)) | (_, None) => false,
+                (
+                    PlaceholderType::Text | PlaceholderType::Key | PlaceholderType::Secret,
+                    Some(_),
+                )
+                | (_, None) => false,
                 (_, Some(from)) => {
                     let source = self.statements.iter().find(|s| s.id == from.statement);
                     source.is_some_and(|s| one_row_column(&s.expects, &from.column))
@@ -337,6 +352,9 @@ impl Bundle {
                         (None, PlaceholderType::Key) => {
                             matches!(s.expects, Expect::Count { .. })
                         }
+                        // A bucket's key goes only into a statement with
+                        // no rows (`CREATE CATALOG`).
+                        (None, PlaceholderType::Secret) => matches!(s.expects, Expect::Done),
                         // A document goes only into the lookup's values read.
                         (None, _) => s.expects.is_values(),
                     })

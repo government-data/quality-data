@@ -42,6 +42,7 @@ async fn the_module_schema_is_created_once() {
             "quality::0017_files_by_name",
             "quality::0018_files_locations",
             "quality::0019_files_picks_source",
+            "quality::0020_dataset_buckets",
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -132,6 +133,7 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0017_files_by_name",
             "quality::0018_files_locations",
             "quality::0019_files_picks_source",
+            "quality::0020_dataset_buckets",
         ]
     );
 }

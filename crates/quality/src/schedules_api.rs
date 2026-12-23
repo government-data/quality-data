@@ -135,6 +135,16 @@ pub fn columns_fingerprint(mapping: &Mapping) -> String {
     if mapping.roles().contains(&crate::mapping::FieldRole::Entity) {
         text.push_str("entity\n");
     }
+    // Where prepare makes its tables (decision 0114, layers per bucket);
+    // absent or `qd-lake`, nothing written: a platform dataset keeps the
+    // fingerprint it had.
+    if let Some(b) = mapping
+        .bucket
+        .as_deref()
+        .filter(|b| *b != crate::layers_bucket::PLATFORM)
+    {
+        text.push_str(&format!("bucket\t{b}\n"));
+    }
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
@@ -428,6 +438,22 @@ mod tests {
         assert_eq!(columns_fingerprint(&a), columns_fingerprint(&a.clone()));
         assert_ne!(columns_fingerprint(&a), columns_fingerprint(&b));
         assert_eq!(columns_fingerprint(&a).len(), 64);
+        // The bucket where prepare makes the tables moves it; qd-lake named
+        // keeps a platform dataset's (decision 0114, layers per bucket).
+        let bucketed = |b: &str| {
+            Mapping::parse(&format!(
+                "dataset: loans\nsource: loans\nbucket: {b}\nfields:\n  Code: {{ column: code, type: text }}\n"
+            ))
+            .unwrap()
+        };
+        assert_ne!(
+            columns_fingerprint(&a),
+            columns_fingerprint(&bucketed("datos-a"))
+        );
+        assert_eq!(
+            columns_fingerprint(&a),
+            columns_fingerprint(&bucketed("qd-lake"))
+        );
         let entity = Mapping::parse(
             "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text, roles: [entity] }\n",
         )

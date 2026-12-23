@@ -26,6 +26,9 @@ const KNOWN = [
   "key_empty",
   "no_cut",
   "no_silver",
+  "bucket_not_layers",
+  "bucket_fixed",
+  "bucket_not_location",
 ];
 
 /** A detail the form names in its own words: the key, when governed. */

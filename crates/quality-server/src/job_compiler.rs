@@ -13,6 +13,7 @@ mod domains;
 mod files;
 mod key_check;
 mod kinds;
+mod layers;
 mod loads;
 mod maintain;
 mod retract;
@@ -27,6 +28,7 @@ use quality::job_inputs::{
     as_in_bronze, backfill_facts, bronze_columns, dataset_slas, evaluate_facts, next_run_seq,
     source_columns, FactsError,
 };
+use quality::layers_bucket::{relocate_bundle, Catalogs, Placement};
 use quality::manifest::ManifestStore;
 use quality::mapping::Mapping;
 use quality_jobs::{
@@ -101,7 +103,36 @@ fn refused(e: CompileError) -> CompileRefused {
 
 #[async_trait::async_trait]
 impl JobCompiler for TrinoJobs {
+    /// The job compiled against `qd-lake`'s catalogs, then moved to its
+    /// datasets' buckets (decision 0114, layers per bucket): its own
+    /// dataset's and each reference's. A `prepare` first records where its
+    /// dataset lives (its mapping's `bucket`), refused when that differs.
     async fn compile(&self, run: &str, job: &JobRequest) -> Result<Bundle, CompileRefused> {
+        if job.kind == "prepare" {
+            if let Some(dataset) = job.dataset.as_deref() {
+                self.record_bucket(dataset).await?;
+            }
+        }
+        let mut bundle = self.compile_here(run, job).await?;
+        if !layers::stays_in_place(&job.kind, job.dataset.is_some()) {
+            // Every bucketed dataset by name, its own included: its own
+            // `<d>_bronze` / `<d>_silver` move by name as a reference's do.
+            let others = quality::dataset_buckets::catalogs(&self.pool)
+                .await
+                .map_err(database)?;
+            let own = job
+                .dataset
+                .as_deref()
+                .and_then(|d| others.get(d).cloned())
+                .unwrap_or_else(Catalogs::platform);
+            relocate_bundle(&mut bundle, &Placement { own, others });
+        }
+        Ok(bundle)
+    }
+}
+
+impl TrinoJobs {
+    async fn compile_here(&self, run: &str, job: &JobRequest) -> Result<Bundle, CompileRefused> {
         let cut = job.cut.map(|c| c.format("%Y-%m-%d").to_string());
         let mut j = Job {
             run,
@@ -159,7 +190,7 @@ impl JobCompiler for TrinoJobs {
             quality::bundle::DIRECTORY => self.directory(j, job).await,
             "tables" => self.tables(j, job).await,
             "catalog" => self.catalog(j, job).await,
-            quality::bundle::INSTALL => quality_jobs::install(&j).map_err(refused),
+            quality::bundle::INSTALL => self.install(j).await,
             // A map form's key check rides either (decision 0111).
             "records" | "test_rule" => match self.key_check(&j).await? {
                 Some(check) => self.compile_key_check(j, job, check).await,

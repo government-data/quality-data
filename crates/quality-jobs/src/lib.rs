@@ -47,7 +47,7 @@ pub use fingerprint::{
     SOURCE_VERSION,
 };
 pub use gold::{dataset_dashboard, retract, slas, RetractInput, SlasInput};
-pub use install::{gold_layout, install, FINDINGS_KEY};
+pub use install::{gold_layout, install, layers_layout, LayersBucket, FINDINGS_KEY};
 pub use key_check::{
     key_check_silver, key_check_source, KeyCheckSilverInput, KeyCheckSourceInput, KEY_READ,
 };

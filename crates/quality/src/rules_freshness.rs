@@ -57,11 +57,45 @@ pub async fn wait_for_rules(pool: &PgPool, job: Uuid) {
             }
         };
     let Some(queued) = queued else { return };
+    let waited = wait_after(queued).await;
+    tracing::debug!(run = %job, waited_ms = waited, "Trino's rules hold the run");
+}
+
+/// Wait until Trino's rules hold where `dataset`'s layers live, when that
+/// was recorded (at its first `prepare`'s bundle, decision 0114, layers per
+/// bucket) after the rules it holds were read: until then its grants are
+/// on `qd-lake`'s catalogs, and its job would be refused its bucket's
+/// ("Access Denied: Cannot access catalog lake_maint_<b>"). No row (in
+/// `qd-lake`), or recorded before the newest rules: no wait.
+pub async fn wait_for_bucket(pool: &PgPool, run: Uuid, dataset: &str) {
+    let chosen: Option<DateTime<Utc>> = match sqlx::query_scalar(
+        "SELECT chosen_at FROM quality.dataset_buckets WHERE dataset = $1",
+    )
+    .bind(dataset)
+    .fetch_optional(pool)
+    .await
+    {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!(%run, dataset, "reading when the dataset's bucket was recorded: {e}");
+            None
+        }
+    };
+    let Some(chosen) = chosen else { return };
+    let waited = wait_after(chosen).await;
+    if waited > 0 {
+        tracing::debug!(%run, dataset, waited_ms = waited, "Trino's rules hold the dataset's bucket");
+    }
+}
+
+/// Wait (at most [`REFRESH`] + [`MARGIN`]) until Trino's rules were read
+/// after `since`; the milliseconds waited.
+async fn wait_after(since: DateTime<Utc>) -> u64 {
     let started = std::time::Instant::now();
-    while !fresh_for(queued, Utc::now()) && started.elapsed() < REFRESH + MARGIN {
+    while !fresh_for(since, Utc::now()) && started.elapsed() < REFRESH + MARGIN {
         tokio::time::sleep(STEP).await;
     }
-    tracing::debug!(run = %job, waited_ms = started.elapsed().as_millis() as u64, "Trino's rules hold the run");
+    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

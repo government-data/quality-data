@@ -3,6 +3,14 @@
   "title": "Government Data dataset mapping",
   "type": "object",
   "properties": {
+    "bucket": {
+      "description": "The bucket its layers live in (decision 0114, layers per bucket): a\ndata bucket marked for layers; absent = the platform's `qd-lake`.\nChosen when first mapped, never changed after.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
     "dashboard": {
       "description": "Whether the dataset gets a dashboard of its own in BI, `Quality ·\n<Tabla>` (decision 0111, point 5); absent = true.",
       "type": [
