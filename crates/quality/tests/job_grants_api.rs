@@ -247,6 +247,7 @@ async fn console_db() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.dataset_deletions OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
+        "ALTER TABLE quality.dataset_buckets OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
