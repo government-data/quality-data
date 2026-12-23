@@ -2483,7 +2483,7 @@ export interface components {
             /** Format: date-time */
             listed_at: string;
             run?: string | null;
-            skipped: string[];
+            skipped: components["schemas"]["SkippedFile"][];
         };
         /**
          * @description Why a change is refused: `forbidden`, `not_found`, `owner` or
@@ -2496,14 +2496,16 @@ export interface components {
         Listing: {
             back: number;
             changed: number;
-            /** @description Folders under the prefix (not read). */
+            /** @description Folders under the prefix read (sub-folders included). */
             folders: number;
             gone: number;
             /** @description Names gone now. */
             gone_names: string[];
             new: number;
-            /** @description Objects whose name cannot be a file's, by name (at most 50). */
-            skipped: string[];
+            /** @description Objects not read, by name and why (at most 50). */
+            skipped: components["schemas"]["SkippedFile"][];
+            /** @description How many objects were not read in all (`skipped` names 50). */
+            skipped_count: number;
             unchanged: number;
             /** @description Objects that vanished between the listing and their read. */
             vanished: number;
@@ -3378,6 +3380,16 @@ export interface components {
             /** @description `applied` or `undone`. */
             state: string;
             step: string;
+        };
+        /**
+         * @description An object a listing does not read: its name under the prefix and why
+         *     (`name`: a part of it cannot be a file's or folder's name; `depth`:
+         *     more folders under the prefix than are read; `format`: a format files
+         *     sources do not read, by its extension).
+         */
+        SkippedFile: {
+            name: string;
+            reason: string;
         };
         /** @description One queue's SLA, or a dimension's default. */
         Sla: {

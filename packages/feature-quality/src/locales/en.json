@@ -161,11 +161,11 @@
       "lakeHint": "Read in place; nothing is written into the bucket. Only buckets an administrator marked as data buckets in Settings → Lake.",
       "s3Hint": "Read in place with the source's access key (stored encrypted; never shown). A read-only key is enough.",
       "pickBucket": "Choose a bucket",
-      "noBuckets": "There are no data buckets: an administrator marks them in Settings → Lake.",
+      "noBuckets": "There are no data buckets yet.",
       "bucketsFailed": "The data buckets could not be read.",
       "test": "Test connection",
       "testing": "Testing…",
-      "reached": "Connected: {{objects}} files and {{folders}} folders under the prefix{{more}}.",
+      "reached": "Reached: {{objects}} files and {{folders}} folders right under the prefix{{more}}. Sub-folders are read too (up to 5 levels).",
       "more": " (and more)",
       "failure": {
         "location_denied": "The store denied access: check the access key and its read permission on the bucket and prefix.",
@@ -176,7 +176,8 @@
         "location_invalid": "A location value is missing or not valid.",
         "location_unavailable": "The platform cannot read buckets now; try again.",
         "other": "The location could not be tested."
-      }
+      },
+      "reachedEmpty": "Reached, but there is nothing under the prefix {{prefix}}: check it is the bucket's folder the files are in (empty: the whole bucket)."
     }
   },
   "cron": {
@@ -1824,11 +1825,31 @@
       "last": "Last listing {{at}}: {{new}} new, {{changed}} changed, {{gone}} gone, {{back}} back, {{unchanged}} unchanged.",
       "lastFailed": "The last listing ({{at}}) failed: {{why}}",
       "goneNames": "No longer in the bucket: {{names}}. Their loaded rows are kept.",
-      "skipped": "Skipped by their name: {{names}}.",
-      "folders": "{{n}} sub-folders under the prefix are not read.",
+      "skipped": {
+        "name": "Not read because of their name (a sign, a leading dot or too long): {{names}}.",
+        "depth": "Not read because they are more than {{max}} folders under the prefix: {{names}}.",
+        "format": "Not read because of their format (Parquet, PDF, archives, images, documents): {{names}}.",
+        "more": "And {{n}} more not read."
+      },
+      "folders": "{{n}} sub-folders under the prefix were read: each file's name carries its folder.",
       "waiting": "The bucket {{bucket}} is not marked as a data bucket yet: the source waits for an administrator to mark it in Settings → Lake. Its cuts wait; they do not fail.",
-      "noUpload": "This source's files are in a bucket: they are added or changed there, not uploaded here."
+      "noUpload": "This source's files are in a bucket: they are added or changed there, not uploaded here.",
+      "emptyPrefix": "There are no files under the prefix {{prefix}} of the bucket {{bucket}}. Check the source's prefix (\"Edit\"): it is the bucket's folder the files are in; empty, the whole bucket.",
+      "emptyBucket": "The bucket {{bucket}} has no files."
     },
-    "gone": "no longer in the bucket"
+    "gone": "no longer in the bucket",
+    "noSeries": "No tables to map yet: no series has its layout confirmed. Press \"Detect layout\" on one file of each series, check it and save it; its table then shows in the explorer.",
+    "unmatched": "no series",
+    "unmatchedHint": "No saved layout reads this file: detect its layout to make its series.",
+    "treeEmpty": "No tables yet: confirm a series' layout in \"Files and layouts\".",
+    "treeEmptyAsk": "No tables yet: whoever manages sources confirms each series' layout in \"Files and layouts\"."
+  },
+  "buckets": {
+    "missing": {
+      "data": "Is a bucket missing? Only those an administrator marked as data buckets are here; the platform's internal ones (qd-…) never.",
+      "layers": "Is a bucket missing? Only qd-lake and those an administrator marked for layers are here."
+    },
+    "markIt": "Mark it in Settings → Lake.",
+    "askAdmin": "Ask an administrator to mark it in Settings → Lake."
   }
 }

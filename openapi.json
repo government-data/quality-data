@@ -7730,7 +7730,7 @@
           "skipped": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SkippedFile"
             }
           }
         }
@@ -7757,6 +7757,7 @@
           "back",
           "unchanged",
           "skipped",
+          "skipped_count",
           "folders",
           "gone_names",
           "vanished"
@@ -7772,7 +7773,7 @@
           },
           "folders": {
             "type": "integer",
-            "description": "Folders under the prefix (not read).",
+            "description": "Folders under the prefix read (sub-folders included).",
             "minimum": 0
           },
           "gone": {
@@ -7793,9 +7794,14 @@
           "skipped": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SkippedFile"
             },
-            "description": "Objects whose name cannot be a file's, by name (at most 50)."
+            "description": "Objects not read, by name and why (at most 50)."
+          },
+          "skipped_count": {
+            "type": "integer",
+            "description": "How many objects were not read in all (`skipped` names 50).",
+            "minimum": 0
           },
           "unchanged": {
             "type": "integer",
@@ -10227,6 +10233,22 @@
             "description": "`applied` or `undone`."
           },
           "step": {
+            "type": "string"
+          }
+        }
+      },
+      "SkippedFile": {
+        "type": "object",
+        "description": "An object a listing does not read: its name under the prefix and why\n(`name`: a part of it cannot be a file's or folder's name; `depth`:\nmore folders under the prefix than are read; `format`: a format files\nsources do not read, by its extension).",
+        "required": [
+          "name",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
             "type": "string"
           }
         }

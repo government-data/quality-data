@@ -5,6 +5,8 @@ import {
   failureOf,
   failureText,
   lastLines,
+  probeText,
+  skippedLines,
   placeFields,
   placeMissing,
   placeOf,
@@ -90,11 +92,36 @@ describe("what the API answers about a location", () => {
         folders: 1,
         gone_names: ["a.csv"],
       } as unknown as Record<string, never>,
-      skipped: [".oculto"],
+      skipped: [
+        { name: ".oculto", reason: "name" },
+        { name: "m.parquet", reason: "format" },
+      ],
     });
-    expect(lines).toHaveLength(4);
+    expect(lines).toHaveLength(5);
     expect(lines[1]).toContain("a.csv");
     expect(lines[2]).toContain(".oculto");
+    expect(lines[3]).toContain("m.parquet");
+  });
+
+  it("says a prefix with nothing under it is to be checked", () => {
+    const empty = {
+      listed_at: "2026-12-23T19:10:00Z",
+      counts: { new: 0, changed: 0, gone: 0, back: 0, unchanged: 0 } as unknown as Record<
+        string,
+        never
+      >,
+      skipped: [],
+    };
+    const lines = lastLines(empty, { bucket: "files", prefix: "files/" });
+    expect(lines.at(-1)).toMatch(/files\/.*files/);
+    expect(lastLines(empty)).toHaveLength(1);
+    expect(probeText({ objects: 0, folders: 0, more: false }, "files/")).toContain("files/");
+  });
+
+  it("names skipped objects by reason and counts those left out", () => {
+    const lines = skippedLines([{ name: "a/b/c/d/e/f/g.csv", reason: "depth" }], 60);
+    expect(lines[0]).toContain("a/b/c/d/e/f/g.csv");
+    expect(lines[1]).toContain("59");
   });
 
   it("reads a failed listing's error as a code", () => {

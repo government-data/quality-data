@@ -7,10 +7,12 @@ import {
   placeOf,
   PLACES,
   probeText,
+  testedValues,
   withPlace,
   type Place,
 } from "./filesLocation";
 import { fieldHint, fieldLabel } from "./sources";
+import { BucketHelp } from "./BucketHelp";
 import { t } from "./i18n";
 
 /**
@@ -37,15 +39,12 @@ export const FilesLocation: Component<{
   const test = async () => {
     setTesting(true);
     setSaid(undefined);
-    const fields: Record<string, string> = {};
-    const secrets: Record<string, string> = {};
-    for (const [k, v] of Object.entries(props.values)) {
-      if (!v.trim()) continue;
-      if (k === "access_key" || k === "secret_key") secrets[k] = v;
-      else fields[k] = v.trim();
-    }
+    const { fields, secrets } = testedValues(props.values);
     try {
-      setSaid({ ok: true, text: probeText(await locationApi.test(props.source, fields, secrets)) });
+      // A source not named yet is tested under a name no source may have.
+      const name = props.source.trim() || TESTED_UNNAMED;
+      const probe = await locationApi.test(name, fields, secrets);
+      setSaid({ ok: true, text: probeText(probe, fields.prefix ?? "") });
     } catch (e) {
       setSaid({ ok: false, text: failureText(failureOf(e)) });
     } finally {
@@ -127,6 +126,9 @@ export const FilesLocation: Component<{
 
 const SECRET = ["access_key", "secret_key"];
 
+/** The name an unnamed source is tested under: never a source's (they start with a letter). */
+const TESTED_UNNAMED = "_new";
+
 const LocationField: Component<{
   field: string;
   value: string;
@@ -175,5 +177,6 @@ const BucketPick: Component<{
     <Show when={!props.failed && props.buckets.length === 0}>
       <small>{t("quality:sources.location.noBuckets")}</small>
     </Show>
+    <BucketHelp kind="data" />
   </label>
 );

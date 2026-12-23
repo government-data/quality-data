@@ -247,3 +247,39 @@ export function formatOf(e: unknown): string | undefined {
     ? (e.body as { format?: string } | undefined)?.format
     : undefined;
 }
+
+/** A files source whose listing is done with no table: no series has its layout confirmed yet. */
+export function filesWithoutTables(
+  driver: string | undefined,
+  listing: { state: string; tables: unknown[] } | undefined,
+): boolean {
+  return driver === "files" && listing?.state === "listed" && listing.tables.length === 0;
+}
+
+const DATE_TOKENS: Record<string, string> = {
+  "{yyyy-mm-dd}": "\\d{4}-\\d{2}-\\d{2}",
+  "{yyyymmdd}": "\\d{8}",
+  "{yyyy-mm}": "\\d{4}-\\d{2}",
+};
+
+/**
+ * Whether a series' name pattern takes `name` (as the server's
+ * `NamePattern`: `*` any text, a date token its digits, the rest
+ * literal); no pattern: every file of its folder.
+ */
+export function patternTakes(pattern: string | null | undefined, name: string): boolean {
+  if (!pattern) return true;
+  const parts = pattern.split(/(\{yyyy-mm-dd\}|\{yyyymmdd\}|\{yyyy-mm\}|\*)/);
+  const re = parts
+    .map((p) => (p === "*" ? ".*" : (DATE_TOKENS[p] ?? p.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&"))))
+    .join("");
+  return new RegExp(`^${re}$`, "u").test(name);
+}
+
+/** Whether a saved layout of the file's folder reads it (else it has no series yet). */
+export function inSomeSeries(
+  file: { folder: string; name: string },
+  layouts: SavedLayout[],
+): boolean {
+  return layouts.some((l) => l.folder === file.folder && patternTakes(l.pattern, file.name));
+}

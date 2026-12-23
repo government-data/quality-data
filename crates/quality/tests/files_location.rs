@@ -355,12 +355,15 @@ impl Fixture {
     }
 }
 
-async fn l_skipped(f: &Fixture) -> Vec<String> {
+async fn l_skipped(f: &Fixture) -> Vec<(String, String)> {
     quality::files_location::last_listing(&f.pool, "entregas")
         .await
         .unwrap()
         .expect("a listing")
         .skipped
+        .into_iter()
+        .map(|s| (s.name, s.reason))
+        .collect()
 }
 
 fn n(v: &serde_json::Value, k: &str) -> u64 {
@@ -376,6 +379,8 @@ async fn each_cut_lists_the_bucket_and_a_gone_file_keeps_its_rows() {
         .put("léame.txt", b"no es un archivo de datos".to_vec());
     f.bucket.put(".oculto", b"x".to_vec());
     f.bucket.put("viejos/movs_20261101.csv", csv(2));
+    f.bucket.put("viejos/m.parquet", b"PAR1".to_vec());
+    f.bucket.put("1/2/3/4/5/6/hondo.csv", csv(1));
 
     // Not a data bucket yet: the cut waits, it does not fail on the data.
     f.places.marked.store(false, Ordering::SeqCst);
@@ -389,15 +394,33 @@ async fn each_cut_lists_the_bucket_and_a_gone_file_keeps_its_rows() {
     assert_eq!((counts["files"], counts["loaded"]), (1, 20));
     assert_eq!(f.picks(day(19)).await, ["movs_20261218.csv"]);
     let l = f.listed().await;
-    // Every file is known; only what cannot be a file's name skipped.
-    assert_eq!((n(&l, "new"), n(&l, "folders")), (2, 1), "{l}");
-    assert_eq!(l_skipped(&f).await, [".oculto"]);
+    // Every file is known, sub-folders' too (their names carry the
+    // folder; the series' pattern names none, so it does not pick them);
+    // what is not read is named with why.
+    assert_eq!(
+        (n(&l, "new"), n(&l, "folders"), n(&l, "skipped")),
+        (3, 6, 3),
+        "{l}"
+    );
+    assert_eq!(
+        l_skipped(&f).await,
+        [
+            (".oculto".to_string(), "name".to_string()),
+            ("viejos/m.parquet".into(), "format".into()),
+            ("1/2/3/4/5/6/".into(), "depth".into()),
+        ]
+    );
+    assert!(f
+        .states()
+        .await
+        .iter()
+        .any(|(n, _, _)| n == "viejos/movs_20261101.csv"));
     f.accept("extract-19", day(19)).await;
 
     // Listed again with nothing changed: nothing read again.
     let gets = f.bucket.gets.load(Ordering::SeqCst);
     let again = f.list().await;
-    assert_eq!((again.new, again.changed, again.unchanged), (0, 0, 2));
+    assert_eq!((again.new, again.changed, again.unchanged), (0, 0, 3));
     assert_eq!(f.bucket.gets.load(Ordering::SeqCst), gets);
 
     // A new file and a changed one: both read whole.

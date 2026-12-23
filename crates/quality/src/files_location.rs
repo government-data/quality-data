@@ -5,8 +5,9 @@
 //! core gives for a claimed prefix, or an S3-compatible store with the
 //! source's own access key; it never writes there.
 //!
-//! A listing ([`refresh`]): each object right under the prefix is a file
-//! by its name; a name never seen, or whose object changed (ETag, size or
+//! A listing ([`refresh`]): each object under the prefix, sub-folders
+//! included (up to `MAX_DEPTH` levels), is a file by its name, its key
+//! without the prefix; a name never seen, or whose object changed (ETag, size or
 //! time), is read and its SHA-256 computed (other content is the name's
 //! new file: a correction, as an upload with `replace`); a name no longer
 //! listed is recorded as gone (its loaded rows kept, never a correction);
@@ -212,14 +213,48 @@ pub struct Listing {
     pub gone: usize,
     pub back: usize,
     pub unchanged: usize,
-    /// Objects whose name cannot be a file's, by name (at most 50).
-    pub skipped: Vec<String>,
-    /// Folders under the prefix (not read).
+    /// Objects not read, by name and why (at most 50).
+    pub skipped: Vec<SkippedFile>,
+    /// How many objects were not read in all (`skipped` names 50).
+    pub skipped_count: usize,
+    /// Folders under the prefix read (sub-folders included).
     pub folders: usize,
     /// Names gone now.
     pub gone_names: Vec<String>,
     /// Objects that vanished between the listing and their read.
     pub vanished: usize,
+}
+
+/// An object a listing does not read: its name under the prefix and why
+/// (`name`: a part of it cannot be a file's or folder's name; `depth`:
+/// more folders under the prefix than are read; `format`: a format files
+/// sources do not read, by its extension).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, ToSchema)]
+pub struct SkippedFile {
+    pub name: String,
+    pub reason: String,
+}
+
+/// A listing's skipped objects as kept: listings before 2026-12-23 kept
+/// names only (their reason was the name).
+fn skipped_kept(v: serde_json::Value) -> Vec<SkippedFile> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum Kept {
+        Named(SkippedFile),
+        Old(String),
+    }
+    serde_json::from_value::<Vec<Kept>>(v)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|k| match k {
+            Kept::Named(s) => s,
+            Kept::Old(name) => SkippedFile {
+                name,
+                reason: "name".into(),
+            },
+        })
+        .collect()
 }
 
 /// How many objects one listing reads at most.
@@ -253,7 +288,7 @@ pub async fn refresh(
         Ok(l) => (
             json!({ "new": l.new, "changed": l.changed, "gone": l.gone, "back": l.back,
                     "unchanged": l.unchanged, "folders": l.folders, "vanished": l.vanished,
-                    "gone_names": l.gone_names }),
+                    "gone_names": l.gone_names, "skipped": l.skipped_count }),
             json!(l.skipped),
             None,
         ),
@@ -289,7 +324,7 @@ pub async fn refresh(
                 gone = l.gone,
                 back = l.back,
                 unchanged = l.unchanged,
-                skipped = l.skipped.len(),
+                skipped = l.skipped_count,
                 folders = l.folders,
                 "a files source's bucket listed"
             );
@@ -299,6 +334,45 @@ pub async fn refresh(
     outcome
 }
 
+/// Every object under `prefix`, folder by folder (breadth first) to
+/// `MAX_DEPTH` levels: the objects, how many folders were read, and the
+/// folders too deep to read (named, their objects not listed).
+async fn walk(
+    prefix: &str,
+    store: &dyn LakeFiles,
+) -> Result<(Vec<quality_files::location::Listed>, usize, Vec<String>), String> {
+    let mut objects = Vec::new();
+    let mut folders = 0;
+    let mut deep: Vec<String> = Vec::new();
+    let mut queue = std::collections::VecDeque::from([(prefix.to_string(), 0usize)]);
+    while let Some((at, depth)) = queue.pop_front() {
+        let mut after: Option<String> = None;
+        loop {
+            let page = store.list_objects(&at, after.as_deref()).await?;
+            for f in page.folders {
+                if depth < quality_files::location::MAX_DEPTH {
+                    folders += 1;
+                    queue.push_back((f, depth + 1));
+                } else {
+                    deep.push(f);
+                }
+            }
+            objects.extend(page.objects.into_iter().map(|mut o| {
+                o.modified = normal_time(&o.modified);
+                o
+            }));
+            if objects.len() > MAX_OBJECTS {
+                return Err(format!("more than {MAX_OBJECTS} objects under the prefix"));
+            }
+            match page.next {
+                Some(n) => after = Some(n),
+                None => break,
+            }
+        }
+    }
+    Ok((objects, folders, deep))
+}
+
 async fn listed(
     pool: &PgPool,
     source: &str,
@@ -306,28 +380,20 @@ async fn listed(
     store: &dyn LakeFiles,
     spool: &Path,
 ) -> Result<Listing, String> {
-    let mut objects = Vec::new();
-    let mut folders = 0;
-    let mut after: Option<String> = None;
-    loop {
-        let page = store.list_objects(prefix, after.as_deref()).await?;
-        folders += page.folders.len();
-        objects.extend(page.objects.into_iter().map(|mut o| {
-            o.modified = normal_time(&o.modified);
-            o
-        }));
-        if objects.len() > MAX_OBJECTS {
-            return Err(format!("more than {MAX_OBJECTS} objects under the prefix"));
-        }
-        match page.next {
-            Some(n) => after = Some(n),
-            None => break,
-        }
-    }
+    let (objects, folders, deep) = walk(prefix, store).await?;
     let known = files::known_listed(pool, source, LOCATION_FOLDER)
         .await
         .map_err(|e| e.to_string())?;
-    let changes = reconcile(prefix, &known, &objects, files::valid_file_name);
+    let mut changes = reconcile(prefix, &known, &objects, files::listed_verdict);
+    // A folder too deep is named once, its objects not listed.
+    changes
+        .skipped
+        .extend(deep.iter().filter_map(|f| f.strip_prefix(prefix)).map(|f| {
+            quality_files::location::Skipped {
+                name: f.to_string(),
+                reason: quality_files::location::Skip::Depth,
+            }
+        }));
     // A gone file put back with its content but a new object (another
     // ETag or time) is back, not changed.
     let was_gone: std::collections::BTreeSet<&str> = known
@@ -338,7 +404,16 @@ async fn listed(
     let mut out = Listing {
         unchanged: changes.unchanged,
         folders,
-        skipped: changes.skipped.iter().take(50).cloned().collect(),
+        skipped_count: changes.skipped.len(),
+        skipped: changes
+            .skipped
+            .iter()
+            .take(50)
+            .map(|s| SkippedFile {
+                name: s.name.clone(),
+                reason: s.reason.code().into(),
+            })
+            .collect(),
         ..Listing::default()
     };
     for (o, changed) in changes
@@ -426,7 +501,7 @@ pub struct LastListing {
     pub run: Option<String>,
     #[schema(value_type = Object)]
     pub counts: serde_json::Value,
-    pub skipped: Vec<String>,
+    pub skipped: Vec<SkippedFile>,
     pub error: Option<String>,
 }
 
@@ -451,7 +526,7 @@ pub async fn last_listing(pool: &PgPool, source: &str) -> Result<Option<LastList
             listed_at,
             run,
             counts,
-            skipped: serde_json::from_value(skipped).unwrap_or_default(),
+            skipped: skipped_kept(skipped),
             error,
         }),
     )
@@ -512,6 +587,21 @@ pub async fn raw_store(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn skipped_objects_kept_before_carry_the_name_reason() {
+        let old = skipped_kept(json!(["bad'name.csv"]));
+        assert_eq!(
+            old,
+            [SkippedFile {
+                name: "bad'name.csv".into(),
+                reason: "name".into()
+            }]
+        );
+        let new = skipped_kept(json!([{ "name": "m.parquet", "reason": "format" }]));
+        assert_eq!(new[0].reason, "format");
+        assert!(skipped_kept(json!({})).is_empty());
+    }
 
     #[test]
     fn times_are_compared_in_one_form() {

@@ -11,8 +11,11 @@
 //!
 //! Raw files are read in place, never written nor deleted out of the
 //! landing; quality writes its conversions, rejects and tables in its own
-//! area of the warehouse only. A location lists only the objects right
-//! under its prefix (a folder below it is counted, not read).
+//! area of the warehouse only. A location lists every object under its
+//! prefix, sub-folders included up to [`MAX_DEPTH`] levels: a file's name
+//! is its key without the prefix (`serie/ventas_2026-12-01.csv`), so a
+//! series' name pattern names its folder. An object a listing does not
+//! read is named with why ([`Skip`]).
 
 use std::collections::BTreeMap;
 
@@ -337,6 +340,78 @@ pub struct Known {
     pub gone: bool,
 }
 
+/// Why a listed object is not read as a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Skip {
+    /// A part of its name cannot be a file's or a folder's (a sign, a
+    /// leading dot, too long).
+    Name,
+    /// More than [`MAX_DEPTH`] folders under the prefix.
+    Depth,
+    /// Its extension is a format files sources do not read (Parquet, PDF,
+    /// an archive, an image, a document).
+    Format,
+}
+
+impl Skip {
+    /// The snake_case code the API and texts use.
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Depth => "depth",
+            Self::Format => "format",
+        }
+    }
+}
+
+/// An object a listing does not read: its name under the prefix and why.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Skipped {
+    pub name: String,
+    pub reason: Skip,
+}
+
+/// How many folders under its prefix a location is read to.
+pub const MAX_DEPTH: usize = 5;
+
+/// The longest name under a prefix (bytes): a key is at most 1024 bytes
+/// and a prefix [`MAX_PREFIX`].
+pub const MAX_LISTED_NAME: usize = 512;
+
+/// Extensions of formats a files source never reads, so a listing names
+/// them instead of reading them (their content would be refused anyway).
+const UNREAD: [&str; 23] = [
+    "parquet", "pdf", "zip", "gz", "tgz", "bz2", "xz", "7z", "rar", "tar", "doc", "docx", "ppt",
+    "pptx", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "exe", "xlsb",
+];
+
+/// Whether `name`'s extension is a format files sources do not read.
+#[must_use]
+pub fn unread_format(name: &str) -> bool {
+    let base = name.rsplit('/').next().unwrap_or(name);
+    base.rsplit_once('.').is_some_and(|(stem, ext)| {
+        !stem.is_empty() && UNREAD.contains(&ext.to_ascii_lowercase().as_str())
+    })
+}
+
+/// Whether `name`, an object's key without the prefix, may be read as a
+/// file, else why not: each `/`-separated part valid by `valid_part` (a
+/// file name's rules), at most [`MAX_DEPTH`] folders, at most
+/// [`MAX_LISTED_NAME`] bytes, not a format never read. Pure.
+pub fn verdict(name: &str, valid_part: impl Fn(&str) -> bool) -> Option<Skip> {
+    let parts: Vec<&str> = name.split('/').collect();
+    if name.len() > MAX_LISTED_NAME || !parts.iter().all(|p| valid_part(p)) {
+        Some(Skip::Name)
+    } else if parts.len() > MAX_DEPTH + 1 {
+        Some(Skip::Depth)
+    } else if unread_format(name) {
+        Some(Skip::Format)
+    } else {
+        None
+    }
+}
+
 /// What a listing changed against what was known.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Changes {
@@ -352,20 +427,19 @@ pub struct Changes {
     pub gone: Vec<String>,
     /// Names unchanged.
     pub unchanged: usize,
-    /// Objects under the prefix whose name cannot be a file's (each key's
-    /// last part, as listed): counted, not read.
-    pub skipped: Vec<String>,
+    /// Objects under the prefix not read, by name and why.
+    pub skipped: Vec<Skipped>,
 }
 
 /// What a listing of the location at `prefix` changed against `known`;
-/// `valid` says whether an object's name may be a file's. An object
-/// whose key is not right under the prefix is left out (the store's
-/// listing with a delimiter does not give them). Pure.
+/// `verdict` says why an object's name is not read as a file's (none: it
+/// is). A folder's marker (a key ending in `/`) and a key outside the
+/// prefix are left out. Pure.
 pub fn reconcile(
     prefix: &str,
     known: &[Known],
     listed: &[Listed],
-    valid: impl Fn(&str) -> bool,
+    verdict: impl Fn(&str) -> Option<Skip>,
 ) -> Changes {
     let known: BTreeMap<&str, &Known> = known.iter().map(|k| (k.name.as_str(), k)).collect();
     let mut seen: BTreeMap<&str, ()> = BTreeMap::new();
@@ -374,11 +448,14 @@ pub fn reconcile(
         let Some(name) = l.key.strip_prefix(prefix) else {
             continue;
         };
-        if name.is_empty() || name.contains('/') {
+        if name.is_empty() || name.ends_with('/') {
             continue;
         }
-        if !valid(name) {
-            changes.skipped.push(name.to_string());
+        if let Some(reason) = verdict(name) {
+            changes.skipped.push(Skipped {
+                name: name.to_string(),
+                reason,
+            });
             continue;
         }
         if seen.insert(name, ()).is_some() {
@@ -404,11 +481,12 @@ pub fn reconcile(
     changes
 }
 
-/// A location object's name: its key without the prefix.
+/// A location object's name: its key without the prefix (folders below
+/// the prefix kept); none for a folder's marker or a key outside it.
 #[must_use]
 pub fn name_of<'a>(prefix: &str, key: &'a str) -> Option<&'a str> {
     key.strip_prefix(prefix)
-        .filter(|n| !n.is_empty() && !n.contains('/'))
+        .filter(|n| !n.is_empty() && !n.ends_with('/'))
 }
 
 #[cfg(test)]
@@ -552,9 +630,12 @@ mod tests {
             listed("p/d.csv", "1"),
             listed("p/e.csv", "1"),
             listed("p/sub/f.csv", "1"),
+            listed("p/sub/", "1"),
             listed("p/bad'name.csv", "1"),
+            listed("p/m.parquet", "1"),
+            listed("p/1/2/3/4/5/6/x.csv", "1"),
         ];
-        let c = reconcile("p/", &k, &l, |n| !n.contains('\''));
+        let c = reconcile("p/", &k, &l, |n| verdict(n, |p| !p.contains('\'')));
         assert_eq!(c.unchanged, 1);
         assert_eq!(
             c.changed.iter().map(|l| l.key.as_str()).collect::<Vec<_>>(),
@@ -562,12 +643,25 @@ mod tests {
         );
         assert_eq!(
             c.new.iter().map(|l| l.key.as_str()).collect::<Vec<_>>(),
-            ["p/e.csv"]
+            ["p/e.csv", "p/sub/f.csv"]
         );
         assert_eq!(c.gone, ["c.csv"]);
         assert_eq!(c.back, ["d.csv"]);
-        assert_eq!(c.skipped, ["bad'name.csv"]);
-        assert_eq!(name_of("p/", "p/sub/f.csv"), None);
+        let skipped: Vec<(&str, Skip)> = c
+            .skipped
+            .iter()
+            .map(|s| (s.name.as_str(), s.reason))
+            .collect();
+        assert_eq!(
+            skipped,
+            [
+                ("bad'name.csv", Skip::Name),
+                ("m.parquet", Skip::Format),
+                ("1/2/3/4/5/6/x.csv", Skip::Depth)
+            ]
+        );
+        assert_eq!(name_of("p/", "p/sub/f.csv"), Some("sub/f.csv"));
+        assert_eq!(name_of("p/", "p/sub/"), None);
         assert_eq!(name_of("p/", "p/a.csv"), Some("a.csv"));
     }
 
@@ -582,7 +676,7 @@ mod tests {
         ) {
             let k: Vec<Known> = known_names.iter().map(|(n, (e, g))| known(n, &e.to_string(), *g)).collect();
             let l: Vec<Listed> = listed_names.iter().map(|(n, e)| listed(&format!("x/{n}"), &e.to_string())).collect();
-            let c = reconcile("x/", &k, &l, |n| n != "g");
+            let c = reconcile("x/", &k, &l, |n| (n == "g").then_some(Skip::Name));
             let live = k.iter().filter(|k| !k.gone).count();
             let live_listed = k.iter().filter(|k| !k.gone && listed_names.contains_key(&k.name)).count();
             prop_assert_eq!(c.gone.len(), live - live_listed);
@@ -603,6 +697,40 @@ mod tests {
                 prop_assert!(kept.split('/').all(|x| x != ".." && x != "."));
                 prop_assert!(kept.is_empty() || kept.ends_with('/'));
             }
+        }
+
+        /// A name the verdict reads is never deeper than the limit nor
+        /// holds an invalid part; a folder's name never decides a format.
+        #[test]
+        fn a_read_name_is_within_the_limits(parts in prop::collection::vec("[a-z.']{1,6}", 1..9)) {
+            let name = parts.join("/");
+            if verdict(&name, |p| !p.contains('\'') && !p.starts_with('.')).is_none() {
+                prop_assert!(parts.len() <= MAX_DEPTH + 1);
+                prop_assert!(parts.iter().all(|p| !p.contains('\'')));
+                prop_assert!(!unread_format(&name));
+            }
+            let in_folder = format!("x.pdf/{}", parts.last().unwrap());
+            prop_assert_eq!(unread_format(&in_folder), unread_format(parts.last().unwrap()));
+        }
+    }
+
+    #[test]
+    fn formats_never_read_are_named_by_extension() {
+        for n in ["a.parquet", "b/c.PDF", "d.zip", "e.tar.gz", "f.png"] {
+            assert!(unread_format(n), "{n}");
+        }
+        for n in [
+            "a.csv",
+            "b.txt",
+            "c.tsv",
+            "d.xlsx",
+            "e.ods",
+            "f.xls",
+            ".pdf",
+            "g",
+            "README.md",
+        ] {
+            assert!(!unread_format(n), "{n}");
         }
     }
 }

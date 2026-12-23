@@ -95,8 +95,25 @@ export function failureText(code: string): string {
   return t(`quality:sources.location.failure.${known.includes(code) ? code : "other"}`);
 }
 
+/** The form's values as a test sends them: secrets apart, empty ones left out, fields trimmed. */
+export function testedValues(values: Record<string, string>): {
+  fields: Record<string, string>;
+  secrets: Record<string, string>;
+} {
+  const fields: Record<string, string> = {};
+  const secrets: Record<string, string> = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (!v.trim()) continue;
+    if (k === "access_key" || k === "secret_key") secrets[k] = v;
+    else fields[k] = v.trim();
+  }
+  return { fields, secrets };
+}
+
 /** What a test found, said. */
-export function probeText(p: Probe): string {
+export function probeText(p: Probe, prefix = ""): string {
+  if (p.objects === 0 && p.folders === 0)
+    return t("quality:sources.location.reachedEmpty", { prefix: prefix || "/" });
   return t("quality:sources.location.reached", {
     objects: p.objects,
     folders: p.folders,
@@ -116,8 +133,32 @@ export function whereText(l: ListingOut): string | undefined {
 const count = (c: Record<string, unknown>, k: string) =>
   typeof c[k] === "number" ? (c[k] as number) : 0;
 
-/** The newest listing's lines: what it found, or why it failed. */
-export function lastLines(last: LastListing | null | undefined): string[] {
+/** Why a listing leaves an object out, as its texts name them. */
+const SKIP_REASONS = ["name", "depth", "format"] as const;
+
+/** How many folders under its prefix a location is read to (the server's `MAX_DEPTH`). */
+export const MAX_DEPTH = 5;
+
+/** The newest listing's skipped objects, one line per reason. */
+export function skippedLines(skipped: LastListing["skipped"], total: number): string[] {
+  const lines: string[] = [];
+  for (const reason of SKIP_REASONS) {
+    const names = skipped.filter((s) => (s.reason || "name") === reason).map((s) => s.name);
+    if (names.length)
+      lines.push(
+        t(`quality:files.bucket.skipped.${reason}`, { names: names.join(", "), max: MAX_DEPTH }),
+      );
+  }
+  const left = total - skipped.length;
+  if (left > 0) lines.push(t("quality:files.bucket.skipped.more", { n: left }));
+  return lines;
+}
+
+/** The newest listing's lines: what it found, or why it failed; an empty prefix says to check it. */
+export function lastLines(
+  last: LastListing | null | undefined,
+  where?: { bucket?: string | null; prefix?: string | null },
+): string[] {
   if (!last) return [t("quality:files.bucket.never")];
   const at = formatDateTime(last.listed_at);
   if (last.error) {
@@ -138,10 +179,17 @@ export function lastLines(last: LastListing | null | undefined): string[] {
   ];
   const gone = Array.isArray(c.gone_names) ? (c.gone_names as string[]) : [];
   if (gone.length) lines.push(t("quality:files.bucket.goneNames", { names: gone.join(", ") }));
-  if (last.skipped.length)
-    lines.push(t("quality:files.bucket.skipped", { names: last.skipped.join(", ") }));
+  lines.push(...skippedLines(last.skipped, Math.max(count(c, "skipped"), last.skipped.length)));
   const folders = count(c, "folders");
   if (folders) lines.push(t("quality:files.bucket.folders", { n: folders }));
+  const read = ["new", "changed", "back", "unchanged"].reduce((n, k) => n + count(c, k), 0);
+  if (read === 0 && last.skipped.length === 0 && where?.bucket)
+    lines.push(
+      t(where.prefix ? "quality:files.bucket.emptyPrefix" : "quality:files.bucket.emptyBucket", {
+        bucket: where.bucket,
+        prefix: where.prefix ?? "",
+      }),
+    );
   return lines;
 }
 

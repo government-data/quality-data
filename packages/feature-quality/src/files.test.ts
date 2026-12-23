@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   byWhom,
+  filesWithoutTables,
+  inSomeSeries,
+  patternTakes,
+  type SavedLayout,
   hintsFor,
   landedName,
   mayConfirm,
@@ -135,5 +139,28 @@ describe("the header switch and a file with no separator", () => {
   it("names a landed file in NFC", () => {
     expect(landedName("Bogota\u0301 (1).csv")).toBe("Bogot\u00e1 (1).csv");
     expect(landedName("Bogota\u0301 (1).csv")).toHaveLength(14);
+  });
+});
+
+describe("series of listed files", () => {
+  it("takes a name by its series' pattern, folders included", () => {
+    expect(
+      patternTakes("serie/movimientos_{yyyy-mm-dd}.csv", "serie/movimientos_2026-12-01.csv"),
+    ).toBe(true);
+    expect(patternTakes("serie/movimientos_{yyyy-mm-dd}.csv", "movimientos_2026-12-01.csv")).toBe(
+      false,
+    );
+    expect(patternTakes("a(1)*.csv", "a(1) x.csv")).toBe(true);
+    expect(patternTakes(null, "anything")).toBe(true);
+    const saved = [{ folder: "files", pattern: "serie/*.csv" }] as unknown as SavedLayout[];
+    expect(inSomeSeries({ folder: "files", name: "serie/x.csv" }, saved)).toBe(true);
+    expect(inSomeSeries({ folder: "files", name: "x.csv" }, saved)).toBe(false);
+    expect(inSomeSeries({ folder: "otra", name: "serie/x.csv" }, saved)).toBe(false);
+  });
+
+  it("says a files source with a done listing and no table", () => {
+    expect(filesWithoutTables("files", { state: "listed", tables: [] })).toBe(true);
+    expect(filesWithoutTables("files", { state: "listing", tables: [] })).toBe(false);
+    expect(filesWithoutTables("sqlserver", { state: "listed", tables: [] })).toBe(false);
   });
 });

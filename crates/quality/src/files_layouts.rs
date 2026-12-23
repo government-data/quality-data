@@ -135,7 +135,12 @@ pub fn suggest(name: &str) -> Suggestion {
             }
         }
     }
-    let stem = pattern
+    // A file in a folder under a location's prefix: the folder's names
+    // lead its series' name (one folder may hold several series), and its
+    // pattern keeps them.
+    let (dirs, base_pattern) = pattern.rsplit_once('/').unwrap_or(("", &pattern));
+    let base_name = name.rsplit('/').next().unwrap_or(name);
+    let stem = base_pattern
         .split('{')
         .next()
         .unwrap_or_default()
@@ -144,9 +149,14 @@ pub fn suggest(name: &str) -> Suggestion {
         .unwrap_or_default()
         .to_string();
     let stem = if stem.trim_matches(['_', '-', ' ']).is_empty() {
-        name.split('.').next().unwrap_or_default().to_string()
+        base_name.split('.').next().unwrap_or_default().to_string()
     } else {
         stem
+    };
+    let stem = if dirs.is_empty() || dirs.contains('{') {
+        stem
+    } else {
+        format!("{}_{stem}", dirs.replace('/', "_"))
     };
     let mut series = column_names(&[stem.as_str()]).remove(0);
     if !series.starts_with(|c: char| c.is_ascii_lowercase()) {
@@ -342,6 +352,20 @@ mod tests {
                 "x"
             ]
         );
+    }
+
+    #[test]
+    fn a_file_in_a_folder_suggests_a_series_named_by_it() {
+        assert_eq!(
+            suggest("serie/movimientos_2026-12-01.csv"),
+            Suggestion {
+                series: "serie_movimientos".into(),
+                part: "serie_movimientos".into(),
+                pattern: "serie/movimientos_{yyyy-mm-dd}.csv".into()
+            }
+        );
+        assert_eq!(suggest("a.b/c d/x.csv").series, "a_b_c_d_x");
+        assert_eq!(suggest("a.b/c d/x.csv").pattern, "a.b/c d/x.csv");
     }
 
     #[test]

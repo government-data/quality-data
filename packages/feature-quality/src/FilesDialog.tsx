@@ -5,11 +5,13 @@ import {
   byWhom,
   filesApi,
   formatOf,
+  inSomeSeries,
   refusalOf,
   sizeOf,
   validName,
   type Detected,
   type LandedFile,
+  type SavedLayout,
 } from "./filesApi";
 import { listingsChanged } from "./explorerCache";
 import { BucketListing } from "./BucketListing";
@@ -93,6 +95,7 @@ const Upload: Component<{ source: string; onLanded: () => void }> = (props) => {
 /** The landed files, newest first; a current one's layout guessed on demand. */
 const Landed: Component<{
   files: LandedFile[];
+  layouts: SavedLayout[];
   manages: boolean;
   onDetect: (f: LandedFile) => void;
 }> = (props) => (
@@ -126,6 +129,11 @@ const Landed: Component<{
                 <Show when={f.state !== "current"}>
                   <small class="qd-pill">
                     {f.state === "gone" ? t("quality:files.gone") : t("quality:files.replaced")}
+                  </small>
+                </Show>
+                <Show when={f.state === "current" && !inSomeSeries(f, props.layouts)}>
+                  <small class="qd-pill" title={t("quality:files.unmatchedHint")}>
+                    {t("quality:files.unmatched")}
                   </small>
                 </Show>
               </td>
@@ -204,7 +212,15 @@ export const FilesHost: Component = () => (
             )}
           </Show>
           <LoadFailed when={files.error || layouts.error} />
-          <Landed files={files() ?? []} manages={s.manages} onDetect={(f) => void detect(f)} />
+          <Show when={(files() ?? []).length > 0 && layouts() && layouts()!.length === 0}>
+            <p class="qd-hint">{t("quality:files.noSeries")}</p>
+          </Show>
+          <Landed
+            files={files() ?? []}
+            layouts={layouts() ?? []}
+            manages={s.manages}
+            onDetect={(f) => void detect(f)}
+          />
           <Show when={refused()}>{(text) => <p class="qd-error">{text()}</p>}</Show>
           <Show when={guess()} keyed>
             {(g) => (

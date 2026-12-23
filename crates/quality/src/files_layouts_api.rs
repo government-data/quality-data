@@ -232,7 +232,7 @@ async fn detect(
     let Some(hints) = body.hints() else {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "separator");
     };
-    let Some(name) = files::file_name(&body.name) else {
+    let Some(name) = files::listed_name(&body.name) else {
         return refuse(StatusCode::NOT_FOUND, "file_not_found");
     };
     let raw = crate::files_location::raw_store(
