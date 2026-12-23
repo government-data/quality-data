@@ -41,6 +41,11 @@ fn record(r: &sqlx::postgres::PgRow) -> Result<Record, sqlx::Error> {
 }
 
 impl ReleaseStore {
+    /// The database it keeps releases in.
+    pub fn pool(&self) -> &PgPool {
+        &self.pool
+    }
+
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
     }

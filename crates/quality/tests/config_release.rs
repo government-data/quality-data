@@ -385,3 +385,33 @@ async fn a_release_makes_its_campaigns_and_schedules_once_on_main() {
     .unwrap();
     assert_eq!(counts, (1, 1));
 }
+
+#[tokio::test]
+async fn a_release_never_moves_a_datasets_layers_to_another_bucket() {
+    let (db, store) = store().await;
+    sqlx::query("INSERT INTO quality.dataset_buckets (dataset, bucket) VALUES ('loans', 'data-a')")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let catalog = Memory::default();
+    // Its mapping names no bucket: `qd-lake`, not where its layers live.
+    let r = flow::receive(&catalog, &store, "0.1.0", &submission("0.1.0", 'a', RULES))
+        .await
+        .unwrap();
+    assert_eq!(r["state"], "refused");
+    assert!(
+        r["reason"]
+            .as_str()
+            .unwrap()
+            .contains("loans/mapping.yaml: bucket_fixed"),
+        "{r}"
+    );
+    assert!(catalog.steps().is_empty(), "{:?}", catalog.steps());
+    // The same bucket is taken.
+    let mut same = submission("0.2.0", 'b', RULES);
+    same.datasets[0].mapping = format!("{LOANS}bucket: data-a\n");
+    let r = flow::receive(&catalog, &store, "0.2.0", &same)
+        .await
+        .unwrap();
+    assert_ne!(r["state"], "refused", "{r}");
+}

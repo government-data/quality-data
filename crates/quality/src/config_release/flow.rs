@@ -158,14 +158,11 @@ pub async fn receive(
         }
     }
     let on_main = catalog.mappings().await?;
-    let mut missing = Vec::new();
-    for source in sources(s) {
-        if !store.source_exists(&source).await? {
-            missing.push(source);
-        }
-    }
+    let missing = missing_sources(store, s).await?;
+    let moved = bucket_moved(store, &s.datasets).await?;
     let checked = check_compiles(s, &on_main)
         .map_err(|r| r.reason)
+        .and_then(|()| moved.map_or(Ok(()), Err))
         .and_then(|()| {
             let mut datasets: Vec<&str> = s.datasets.iter().map(|d| d.dataset.as_str()).collect();
             datasets.extend(on_main.iter().map(|m| m.dataset.as_str()));
@@ -371,6 +368,9 @@ pub async fn approve(
         extras: Extras::default(),
         documents: Vec::new(),
     };
+    if bucket_moved(store, &s.datasets).await?.is_some() {
+        return Err(FlowError::Refused("bucket_fixed"));
+    }
     if let Err(refusal) = check_compiles(&s, &catalog.mappings().await?) {
         return Err(FlowError::Unavailable(format!(
             "uncompiled: {}",
@@ -393,6 +393,41 @@ pub async fn approve(
         Landing::Conflicts(_) => Err(FlowError::Refused("stale")),
         Landing::NotFound => Err(FlowError::Refused("not_found")),
     }
+}
+
+/// The sources a release's mappings read that are not saved yet.
+async fn missing_sources(store: &ReleaseStore, s: &Submission) -> Result<Vec<String>, FlowError> {
+    let mut missing = Vec::new();
+    for source in sources(s) {
+        if !store.source_exists(&source).await? {
+            missing.push(source);
+        }
+    }
+    Ok(missing)
+}
+
+/// The first dataset of a release whose mapping would move its layers to
+/// another bucket than the one they live in (decision 0114, layers per
+/// bucket, ruling 3), as a refusal's reason. A bucket not marked for layers
+/// yet is left to the prepare: a release may come before its bucket.
+async fn bucket_moved(
+    store: &ReleaseStore,
+    datasets: &[DatasetIn],
+) -> Result<Option<String>, FlowError> {
+    for d in datasets {
+        let Ok(mapping) = crate::mapping::Mapping::parse(&d.mapping) else {
+            continue;
+        };
+        if let Err(crate::layers_bucket::BucketRefused::Fixed) =
+            crate::dataset_buckets::may_map(store.pool(), &mapping).await?
+        {
+            return Ok(Some(format!(
+                "{}/mapping.yaml: bucket_fixed: its layers live in another bucket, which a mapping never changes",
+                d.dataset
+            )));
+        }
+    }
+    Ok(None)
 }
 
 /// Discards a waiting draft.
