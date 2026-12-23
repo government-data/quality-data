@@ -1,7 +1,7 @@
 import { For, Show, type Component } from "solid-js";
 import { t } from "../i18n";
 import type { ProposalOut } from "./api";
-import { bucketFor } from "./newTable";
+import { bucketFor, bucketNotLayers } from "./newTable";
 import { BucketHelp } from "../BucketHelp";
 
 /**
@@ -45,6 +45,14 @@ export const BucketChoice: Component<{
         <small>
           {props.p.bucket_only ? t("quality:mapForm.bucketFixed") : t("quality:mapForm.bucketHint")}
         </small>
+        <Show when={bucketNotLayers(props.p)}>
+          {(b) => (
+            <span class="qd-files-warning" role="alert">
+              {t("quality:mapForm.bucketOnlyNotLayers", { bucket: b() })}{" "}
+              <BucketHelp kind="layers" />
+            </span>
+          )}
+        </Show>
         <Show when={!props.p.bucket_only}>
           <BucketHelp kind="layers" />
         </Show>

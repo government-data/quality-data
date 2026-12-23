@@ -1693,7 +1693,8 @@
       "draftHint": "Un borrador de {{file}} espera aprobación: lo aprueba quien aprueba reglas."
     },
     "addRule": "Añadir regla",
-    "addRuleHint": "Abrir el editor en el archivo del campo con una regla nueva, sin guardar"
+    "addRuleHint": "Abrir el editor en el archivo del campo con una regla nueva, sin guardar",
+    "bucketOnlyNotLayers": "El bucket {{bucket}}, de donde la fuente lee sus archivos, aún no está marcado para capas: el dataset va a ese bucket, así que no se puede publicar hasta que un administrador lo marque («Usar para capas» en Ajustes → Lago)."
   },
   "files": {
     "menu": "Archivos y formatos",

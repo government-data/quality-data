@@ -1693,7 +1693,8 @@
       "draftHint": "A draft of {{file}} waits for approval by whoever approves rules."
     },
     "addRule": "Add rule",
-    "addRuleHint": "Open the editor on the field's file with a new rule, unsaved"
+    "addRuleHint": "Open the editor on the field's file with a new rule, unsaved",
+    "bucketOnlyNotLayers": "The bucket {{bucket}}, which the source reads its files from, is not marked for layers yet: the dataset goes to that bucket, so it cannot be published until an administrator marks it (\"Use for layers\" in Settings → Lake)."
   },
   "files": {
     "menu": "Files and layouts",

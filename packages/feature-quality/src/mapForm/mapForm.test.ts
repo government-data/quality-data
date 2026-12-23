@@ -5,6 +5,7 @@ import { addAddress, draftOf, rulesAddress } from "./fieldRules";
 import { addOnField, removeOnField, type AddableOut } from "./dimensions";
 import {
   bucketFor,
+  bucketNotLayers,
   choices,
   counts,
   fromProposal,
@@ -100,6 +101,12 @@ describe("a new table's form", () => {
     const fixed = { ...proposal(), bucket_only: "datos-b" };
     expect(fromProposal(fixed).bucket).toBe("datos-b");
     expect(bucketFor(fixed, "datos-a")).toBe("datos-b");
+  });
+
+  it("names a files source's bucket that is not marked for layers", () => {
+    expect(bucketNotLayers(proposal())).toBeUndefined();
+    expect(bucketNotLayers({ ...proposal(), bucket_only: "datos-a" })).toBeUndefined();
+    expect(bucketNotLayers({ ...proposal(), bucket_only: "files" })).toBe("files");
   });
 
   it("sends only the severities changed and leaves out unmapped columns", () => {
