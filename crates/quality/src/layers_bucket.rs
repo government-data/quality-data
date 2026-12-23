@@ -59,6 +59,12 @@ impl Catalogs {
     }
 }
 
+/// A dataset's layer schemas (its bronze's and its silver's namespaces),
+/// the same in whichever bucket's catalogs it lives.
+pub fn layer_schemas(dataset: &str) -> [String; 2] {
+    [format!("{dataset}_bronze"), format!("{dataset}_silver")]
+}
+
 /// Whether `bucket` may hold layers: a data bucket's name (`[a-z0-9-]`, 3
 /// to 63, no `-` at either end), never the platform's own (`qd-…`), nor
 /// `maint` / `maint-…`, whose catalogs would read as another bucket's

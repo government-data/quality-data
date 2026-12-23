@@ -45,6 +45,8 @@ pub(crate) struct Outside {
     pub(crate) core: Option<Arc<Core>>,
     pub(crate) bundle_key: Option<Arc<BundleKey>>,
     pub(crate) callers: Provider,
+    /// Who may ask the results' routes (`quality-results`' requirers).
+    pub(crate) readers: quality::results_callers::Readers,
     /// The owner links and a campaign's accounts, over the core's.
     pub(crate) links: Option<Arc<Linker>>,
     pub(crate) accounts: Option<Arc<dyn Accounts>>,

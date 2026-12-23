@@ -64,6 +64,7 @@ pub(crate) async fn serve() -> Result<(), Failure> {
         core: core.clone(),
         bundle_key: BundleKey::from_env()?.map(Arc::new),
         callers: quality::orchestrator_callers::Provider::default(),
+        readers: quality::results_callers::Readers::default(),
         links,
         accounts,
         locations,
@@ -125,7 +126,11 @@ fn background(
     let Some(core) = &outside.core else {
         return;
     };
-    crate::runners::spawn_callers(core.clone(), outside.callers.clone());
+    crate::runners::spawn_callers(
+        core.clone(),
+        outside.callers.clone(),
+        outside.readers.clone(),
+    );
     crate::platform_sync::spawn(core.clone(), pool.clone());
     crate::platform_sync::spawn_lake_pause(core.clone());
     let labels = quality::owner_labels::Labels::new(catalog.clone());
@@ -207,6 +212,13 @@ fn app(
             .clone()
             .map(|d| d as Arc<dyn quality::catalog::Catalog>);
         app = app.merge(crate::grants_wiring::routes(core, main, &pool));
+        app = app.merge(quality::dataset_catalogs::routes(
+            pool.clone(),
+            Arc::new(quality::results_callers::ReadersOnly {
+                tokens: Arc::new(crate::runners::RunnerTokens(core.clone())),
+                readers: outside.readers.clone(),
+            }),
+        ));
         app = app.merge(crate::seed_api::routes(modules, pool.clone(), core.clone()));
         if let Some(d) = dolt {
             app = app.merge(crate::configuration_api::routes(
