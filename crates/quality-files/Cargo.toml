@@ -17,6 +17,10 @@ workspace = true
 # its own, no tokio, no clock: the landing API, the converter engine and the
 # job compiler are the shell.
 [dependencies]
+# Excel (.xlsx, .xls) and OpenDocument (.ods) workbooks: pure Rust, MIT.
+calamine = { version = "0.40", default-features = false, features = ["dates"] }
+# The zip bomb guard reads a workbook's central directory before calamine opens it.
+zip = { version = "9", default-features = false }
 chrono.workspace = true
 chrono-tz.workspace = true
 # Windows-1252 and UTF-16 decoding (WHATWG's tables; already in the tree).

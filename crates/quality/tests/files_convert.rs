@@ -470,3 +470,40 @@ async fn a_file_replaced_with_another_file_s_content_is_loaded_under_its_name() 
             .unwrap();
     assert_eq!(loads, 2);
 }
+
+/// A workbook's sheet is a part (decision 0114, Phase 2): its rows load
+/// as a text file's do, with its sheet and rows as provenance; a later
+/// workbook without that sheet fails the cut `sheet_gone`.
+#[tokio::test]
+async fn a_workbook_sheet_converts_and_a_missing_sheet_fails_typed() {
+    let f = fixture().await;
+    let xlsx = include_bytes!("../../quality-files/tests/fixtures/libro.xlsx").to_vec();
+    let sheet = quality_files::sheet::read(&xlsx, "reporte")
+        .unwrap()
+        .unwrap();
+    let layout = quality_files::sheet::detect(&sheet, Default::default()).unwrap();
+    let mut tx = f.pool.begin().await.unwrap();
+    let s = ToSave {
+        source: "entregas",
+        series: "movs",
+        part: "movs",
+        folder: "diario",
+        pattern: Some("movs_{yyyymmdd}.csv"),
+        layout: &layout,
+        detected_from: None,
+        saved_by: "steward",
+    };
+    files_layouts::save(&mut tx, &s).await.unwrap();
+    tx.commit().await.unwrap();
+    let conv = f.converter("");
+    f.land("movs_20261218.csv", xlsx, 18).await;
+    let counts = conv.run("run-1", "movs", day(19)).await.unwrap();
+    assert_eq!((counts["files"], counts["loaded"]), (1, 2), "{counts:?}");
+    let ods = include_bytes!("../../quality-files/tests/fixtures/libro.ods").to_vec();
+    f.land("movs_20261219.csv", ods, 19).await;
+    let gone = conv.run("run-2", "movs", day(20)).await.unwrap_err();
+    assert_eq!(gone.class, "sheet_gone");
+    f.land("movs_20261220.csv", csv(3), 20).await;
+    let text = conv.run("run-3", "movs", day(21)).await.unwrap_err();
+    assert_eq!(text.class, "file_unreadable");
+}

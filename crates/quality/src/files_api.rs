@@ -194,13 +194,16 @@ pub struct LandedOut {
 }
 
 /// A refusal: its code, and for `file_format_not_supported` the format
-/// the file's content is (`xlsx`, `xls`, `ods`, `parquet`, `zip`, `gzip`,
-/// `7z`, `rar`, `pdf`, `binary`).
+/// the file's content is (`parquet`, `zip`, `gzip`, `7z`, `rar`, `pdf`,
+/// `binary`) and what is accepted (`csv`, `tsv`, `txt`, `xlsx`, `xls`,
+/// `ods`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FilesRefusal {
     pub error: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted: Option<Vec<String>>,
 }
 
 /// `?replace=true`.
@@ -244,7 +247,7 @@ pub(crate) async fn is_files_source(pool: &PgPool, source: &str) -> Result<bool,
         (status = 404, description = "No such files source"),
         (status = 409, description = "file_exists: other content under the name; location_read_only: the source's files are in a bucket, not uploaded", body = FilesRefusal),
         (status = 413, description = "file_too_large: over 2 GiB", body = FilesRefusal),
-        (status = 415, description = "file_format_not_supported: by its content, not delimited text (Excel, Parquet, an archive, other binary); `format` names it", body = FilesRefusal),
+        (status = 415, description = "file_format_not_supported: by its content, neither delimited text nor a workbook (Parquet, an archive, other binary); `format` names it, `accepted` lists what is read", body = FilesRefusal),
         (status = 422, description = "file_name: not a name a file may have", body = FilesRefusal),
     ),
     tag = "files",
@@ -290,16 +293,17 @@ async fn land(
         Err(Spool::TooLarge) => return refuse(StatusCode::PAYLOAD_TOO_LARGE, "file_too_large"),
         Err(Spool::Failed(e)) => return unavailable("spool", &e),
     };
-    if let Some(format) = quality_files::binary_format(&spooled.head) {
+    if let Some(format) = quality_files::binary_format(&spooled.head).filter(|f| !f.is_workbook()) {
         let _ = tokio::fs::remove_file(&spooled.path).await;
         tracing::info!(
             source,
             folder,
             file = name,
             format = format.code(),
-            "a file refused: not delimited text"
+            "a file refused: neither delimited text nor a workbook"
         );
-        let body = json!({ "error": "file_format_not_supported", "format": format.code() });
+        let body = json!({ "error": "file_format_not_supported", "format": format.code(),
+                           "accepted": quality_files::ACCEPTED });
         return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(body)).into_response();
     }
     let out = land_spooled(&api, &caller, &lake, (&source, &folder, &name), &spooled, q).await;

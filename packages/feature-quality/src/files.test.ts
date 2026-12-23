@@ -17,8 +17,16 @@ import {
   withEncoding,
   withSeparator,
   withType,
+  acceptedText,
+  rereadOn,
+  sheetHints,
+  sheetOf,
+  type DelimitedFormat,
   type Layout,
 } from "./filesApi";
+
+/** A delimited layout's separator. */
+const sep = (l: Layout) => (l.format as DelimitedFormat).separator;
 
 const guess: Layout = {
   format: {
@@ -49,8 +57,8 @@ describe("a layout edited by a person", () => {
   });
 
   it("reads a tab and an empty separator", () => {
-    expect(withSeparator(guess, "\\t").format.separator.value).toBe("\t");
-    expect(withSeparator(guess, "").format.separator.value).toBeNull();
+    expect(sep(withSeparator(guess, "\\t")).value).toBe("\t");
+    expect(sep(withSeparator(guess, "")).value).toBeNull();
     expect(shownSeparator("\t")).toBe("\\t");
     expect(shownSeparator(null)).toBe("");
   });
@@ -106,7 +114,7 @@ describe("the header switch and a file with no separator", () => {
     });
     const none = {
       ...guess,
-      format: { ...guess.format, separator: { ...guess.format.separator, value: null } },
+      format: { ...(guess.format as DelimitedFormat), separator: { ...sep(guess), value: null } },
     };
     expect(hintsFor(none, true).separator).toBe("");
     const again: Layout = {
@@ -127,7 +135,7 @@ describe("the header switch and a file with no separator", () => {
     expect(l.columns.map((c) => c.name)).toEqual(["col_1", "col_2"]);
     expect(l.header).toMatchObject({ value: false, origin: "confirmed" });
     expect(l.encoding).toMatchObject({ value: "windows1252", origin: "confirmed" });
-    expect(l.format.separator).toMatchObject({ value: ";", origin: "confirmed" });
+    expect(sep(l)).toMatchObject({ value: ";", origin: "confirmed" });
   });
 
   it("saves a file with no separator only once said to be one column", () => {
@@ -162,5 +170,45 @@ describe("series of listed files", () => {
     expect(filesWithoutTables("files", { state: "listed", tables: [] })).toBe(true);
     expect(filesWithoutTables("files", { state: "listing", tables: [] })).toBe(false);
     expect(filesWithoutTables("sqlserver", { state: "listed", tables: [] })).toBe(false);
+  });
+});
+
+describe("a workbook's sheet", () => {
+  const book: Layout = {
+    format: {
+      format: "sheet",
+      sheet: { value: "clientes", origin: "detected", confidence: 100 },
+      first_row: { value: 4, origin: "detected", confidence: 90 },
+    },
+    encoding: { value: "utf8", origin: "detected", confidence: 100 },
+    header: { value: true, origin: "detected", confidence: 95 },
+    columns: [],
+  };
+
+  it("sends its sheet, first row and header, never a separator", () => {
+    expect(sheetOf(book)?.sheet.value).toBe("clientes");
+    expect(sheetOf(guess)).toBeUndefined();
+    expect(hintsFor(book, false)).toEqual({ sheet: "clientes", first_row: 4, header: false });
+    expect(sheetHints("reporte")).toEqual({ sheet: "reporte" });
+    expect(sheetHints("reporte", 2)).toEqual({ sheet: "reporte", first_row: 2 });
+    expect(withSeparator(book, ";")).toBe(book);
+  });
+
+  it("confirms the sheet read again and the first row only when set", () => {
+    const guessed = rereadOn(book, false);
+    expect(sheetOf(guessed)?.sheet.origin).toBe("confirmed");
+    expect(sheetOf(guessed)?.first_row.origin).toBe("detected");
+    expect(sheetOf(rereadOn(book, true))?.first_row).toMatchObject({
+      value: 4,
+      origin: "confirmed",
+    });
+    const switched = reread(rereadOn(book, true), book);
+    expect(switched.header.origin).toBe("confirmed");
+    expect(sheetOf(switched)?.first_row.origin).toBe("confirmed");
+  });
+
+  it("lists the formats read", () => {
+    expect(acceptedText(["csv", "xlsx"])).toBe("CSV, XLSX");
+    expect(acceptedText(undefined)).toBe("CSV, TSV, TXT, XLSX, XLS, ODS");
   });
 });

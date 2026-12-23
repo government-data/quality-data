@@ -95,6 +95,20 @@ pub struct DetectIn {
     /// Whether the first record names the columns.
     #[serde(default)]
     pub header: Option<bool>,
+    /// A workbook's sheet to read (its first with values by default).
+    #[serde(default)]
+    pub sheet: Option<String>,
+    /// A workbook's row its table starts at (1-based; guessed by default).
+    #[serde(default)]
+    pub first_row: Option<u32>,
+}
+
+/// A workbook's sheet, as the layout step lists it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SheetOut {
+    pub name: String,
+    /// Rows holding a value.
+    pub rows: usize,
 }
 
 impl DetectIn {
@@ -131,11 +145,13 @@ pub struct Detected {
     /// column per line) and, beside it, `fixed_width` (fields padded to
     /// fixed positions, not read yet).
     pub notes: Vec<&'static str>,
+    /// A workbook's sheets, in its order (empty for a text file).
+    pub sheets: Vec<SheetOut>,
 }
 
 /// The notes of a guess (see [`Detected::notes`]).
 fn notes(layout: &quality_files::Layout, sample: &[u8]) -> Vec<&'static str> {
-    if layout.delimiters().0.is_some() {
+    if layout.delimiters().0.is_some() || layout.sheet().is_some() {
         return Vec::new();
     }
     let mut out = vec!["no_separator"];
@@ -212,8 +228,8 @@ async fn list(
         (status = 200, description = "The guess", body = Detected),
         (status = 403, description = "May not manage the source"),
         (status = 404, description = "No such files source or file"),
-        (status = 415, description = "`file_format_not_supported`: Excel, Parquet, an archive or other binary (`format`)"),
-        (status = 422, description = "`file_unreadable`: not delimited text; `separator`: more than one character"),
+        (status = 415, description = "`file_format_not_supported`: Parquet, an archive or other binary (`format`; `accepted` lists what is read)"),
+        (status = 422, description = "`file_unreadable`: not delimited text nor a readable workbook; `separator`: more than one character; `sheet_gone`: no such sheet; `file_limits`: a workbook past its caps"),
     ),
     tag = "files",
 )]
@@ -265,9 +281,12 @@ async fn detect(
         Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
         Err(e) => return unavailable("lake", &e),
     };
+    if quality_files::sheet::is_workbook(&sample) {
+        return detect_sheet(lake.as_ref(), &key, &name, &body).await;
+    }
     if let Some(format) = quality_files::binary_format(&sample) {
-        let body =
-            serde_json::json!({ "error": "file_format_not_supported", "format": format.code() });
+        let body = serde_json::json!({ "error": "file_format_not_supported",
+            "format": format.code(), "accepted": quality_files::ACCEPTED });
         return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(body)).into_response();
     }
     let layout = match quality_files::detect_with(&sample, hints) {
@@ -280,6 +299,71 @@ async fn detect(
         notes: notes(&layout, &sample),
         layout: serde_json::to_value(&layout).unwrap_or_default(),
         columns,
+        sheets: Vec::new(),
+    })
+    .into_response()
+}
+
+/// A workbook's layout guessed (decision 0114, Phase 2): the whole file
+/// read (at most `MAX_WORKBOOK`), its sheets listed, the one asked for (or
+/// the first with values) guessed as a text file is.
+async fn detect_sheet(lake: &dyn LakeFiles, key: &str, name: &str, body: &DetectIn) -> Response {
+    use quality_files::sheet;
+    let path = crate::files_api::spool_dir().join(format!("detect-{}", uuid::Uuid::new_v4()));
+    let got = lake.get_file(key, &path).await;
+    let bytes = match got {
+        Ok(true) => tokio::fs::read(&path).await,
+        Ok(false) => {
+            let _ = tokio::fs::remove_file(&path).await;
+            return refuse(StatusCode::NOT_FOUND, "file_not_found");
+        }
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&path).await;
+            return unavailable("lake", &e);
+        }
+    };
+    let _ = tokio::fs::remove_file(&path).await;
+    let bytes = match bytes {
+        Ok(b) => b,
+        Err(e) => return unavailable("spool", &e),
+    };
+    let (asked, hints) = (
+        body.sheet.clone(),
+        sheet::SheetHints {
+            first_row: body.first_row,
+            header: body.header,
+        },
+    );
+    let guessed = tokio::task::spawn_blocking(move || {
+        let listed = sheet::sheets(&bytes)?;
+        let chosen = asked
+            .or_else(|| listed.iter().find(|s| s.rows > 0).map(|s| s.name.clone()))
+            .ok_or(quality_files::LayoutCode::FileUnreadable)?;
+        let read = sheet::read(&bytes, &chosen)?.ok_or(quality_files::LayoutCode::SheetGone)?;
+        Ok::<_, quality_files::LayoutCode>((listed, sheet::detect(&read, hints)?))
+    })
+    .await;
+    let (listed, layout) = match guessed {
+        Ok(Ok(g)) => g,
+        Ok(Err(code)) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, code.code()),
+        Err(e) => return unavailable("detect", &e),
+    };
+    let mut suggestion = files_layouts::suggest(name);
+    if let Some(s) = layout.sheet() {
+        suggestion.part = files_layouts::part_of_sheet(s);
+    }
+    Json(Detected {
+        suggestion,
+        notes: Vec::new(),
+        columns: files_layouts::column_names(&layout.names()),
+        layout: serde_json::to_value(&layout).unwrap_or_default(),
+        sheets: listed
+            .into_iter()
+            .map(|s| SheetOut {
+                name: s.name,
+                rows: s.rows,
+            })
+            .collect(),
     })
     .into_response()
 }

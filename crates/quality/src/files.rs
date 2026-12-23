@@ -143,7 +143,7 @@ pub fn metastore_of(source: &str) -> String {
 #[must_use]
 pub fn layout_fingerprint(layout: &quality_files::Layout) -> String {
     let (sep, quote) = layout.delimiters();
-    let text = format!(
+    let mut text = format!(
         "{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         sep,
         quote,
@@ -155,6 +155,10 @@ pub fn layout_fingerprint(layout: &quality_files::Layout) -> String {
             .map(|c| (&c.name, &c.ty.value))
             .collect::<Vec<_>>()
     );
+    // A sheet's place, after a text file's items (whose fingerprints stay).
+    if let quality_files::Format::Sheet { sheet, first_row } = &layout.format {
+        text.push_str(&format!("\n{:?}\n{}", sheet.value, first_row.value));
+    }
     format!("{:x}", Sha256::digest(text.as_bytes()))[..12].to_string()
 }
 

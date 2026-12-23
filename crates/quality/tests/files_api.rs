@@ -144,7 +144,7 @@ async fn fixture() -> Fixture {
     let router = files_api::routes_capped(
         pool.clone(),
         Some(lake.clone()),
-        4096,
+        16384,
         Some(Arc::new(Names)),
     );
     Fixture {
@@ -360,7 +360,7 @@ async fn landing_is_refused_without_the_permission_elsewhere_and_past_the_cap() 
         )
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    let big = "x".repeat(4097);
+    let big = "x".repeat(16385);
     let (status, out) = f.put(LANDER, None, URI, big).await;
     assert_eq!(
         (status, out["error"].as_str()),
@@ -510,15 +510,8 @@ async fn a_real_world_name_lands_in_nfc_and_a_binary_is_refused_by_content() {
             "{bad}"
         );
     }
-    // A workbook named .csv, a Parquet file, a binary: refused, named.
-    let xlsx = [
-        &b"PK\x03\x04\x14\x00\x06\x00"[..],
-        b"[Content_Types].xml",
-        b"xl/workbook.xml",
-    ]
-    .concat();
+    // A Parquet file, a binary: refused, named, what is read listed.
     for (name, body, format) in [
-        ("clientes.csv", xlsx, "xlsx"),
         (
             "movimientos.parquet",
             b"PAR1\x15\x04\x15\x80".to_vec(),
@@ -531,6 +524,10 @@ async fn a_real_world_name_lands_in_nfc_and_a_binary_is_refused_by_content() {
         assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{name}");
         assert_eq!(out["error"], "file_format_not_supported");
         assert_eq!(out["format"], format);
+        assert_eq!(
+            out["accepted"],
+            serde_json::json!(["csv", "tsv", "txt", "xlsx", "xls", "ods"])
+        );
     }
     assert_eq!(f.rows().await.len(), 1, "nothing refused was kept");
     assert_eq!(f.lake.0.lock().unwrap().len(), 1);
@@ -538,6 +535,61 @@ async fn a_real_world_name_lands_in_nfc_and_a_binary_is_refused_by_content() {
     let uri = "/quality/sources/entregas/files/diario/vacio.csv";
     let (status, _) = f.put(LANDER, None, uri, Vec::<u8>::new()).await;
     assert_eq!(status, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn a_workbook_lands_and_its_sheets_are_listed_and_guessed() {
+    let f = fixture().await;
+    let xlsx = include_bytes!("../../quality-files/tests/fixtures/libro.xlsx").to_vec();
+    // Named .csv or .xlsx, a workbook is read by its content.
+    let (status, out) = f
+        .put(
+            LANDER,
+            None,
+            "/quality/sources/entregas/files/diario/libro.csv",
+            xlsx,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    let uri = "/quality/sources/entregas/layouts/detect";
+    let ask = serde_json::json!({ "folder": "diario", "name": "libro.csv" });
+    let (status, guess) = f.json(MANAGER, "POST", uri, ask).await;
+    assert_eq!(status, StatusCode::OK, "{guess}");
+    let sheets: Vec<&str> = guess["sheets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(sheets, ["clientes", "reporte", "calculos", "vacia"]);
+    assert_eq!(guess["layout"]["format"]["format"], "sheet");
+    assert_eq!(guess["layout"]["format"]["sheet"]["value"], "clientes");
+    assert_eq!(guess["suggestion"]["part"], "clientes");
+    let ask = serde_json::json!({ "folder": "diario", "name": "libro.csv", "sheet": "reporte" });
+    let (_, guess) = f.json(MANAGER, "POST", uri, ask).await;
+    assert_eq!(guess["layout"]["format"]["first_row"]["value"], 4);
+    assert_eq!(guess["columns"], serde_json::json!(["codigo", "valor"]));
+    let ask = serde_json::json!({ "folder": "diario", "name": "libro.csv", "sheet": "no" });
+    let (status, out) = f.json(MANAGER, "POST", uri, ask).await;
+    assert_eq!(
+        (status, out["error"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("sheet_gone"))
+    );
+    // Saved as a part of its series, the sheet's place confirmed.
+    let save = serde_json::json!({ "folder": "diario", "pattern": "libro.csv", "layout": guess["layout"] });
+    let (status, saved) = f
+        .json(
+            MANAGER,
+            "PUT",
+            "/quality/sources/entregas/layouts/libro/reporte",
+            save,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(
+        saved["layout"]["format"]["first_row"]["origin"],
+        "confirmed"
+    );
 }
 
 #[tokio::test]

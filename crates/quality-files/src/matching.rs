@@ -51,7 +51,7 @@ pub struct Mismatch {
 }
 
 impl Mismatch {
-    fn of(code: LayoutCode) -> Self {
+    pub(crate) fn of(code: LayoutCode) -> Self {
         Self {
             code,
             item: None,
@@ -89,7 +89,7 @@ pub fn check(saved: &Layout, sample: &[u8]) -> Result<Plan, Mismatch> {
     let mut plan = match (saved.header.value, rows.first()) {
         (true, None) => return Err(Mismatch::of(LayoutCode::FileUnreadable)),
         (false, None) => return Ok(Plan::of(saved)),
-        (true, Some(first)) => by_header(saved, first, &rows)?,
+        (true, Some(first)) => by_header_names(saved, first, &rows)?,
         (false, Some(_)) => by_width(saved, &rows)?,
     };
     let body = if saved.header.value {
@@ -97,7 +97,7 @@ pub fn check(saved: &Layout, sample: &[u8]) -> Result<Plan, Mismatch> {
     } else {
         &rows[..]
     };
-    plan.drift = drift(saved, &plan, body);
+    plan.drift = drift_of(saved, &plan, body);
     Ok(plan)
 }
 
@@ -124,7 +124,11 @@ fn separator_changed(saved: &Layout, width: usize) -> bool {
     width == 1 && saved.columns.len() > 1
 }
 
-fn by_header(saved: &Layout, first: &[String], rows: &[Vec<String>]) -> Result<Plan, Mismatch> {
+pub(crate) fn by_header_names(
+    saved: &Layout,
+    first: &[String],
+    rows: &[Vec<String>],
+) -> Result<Plan, Mismatch> {
     let one_known = first.len() == 1 && saved.names().contains(&first[0].trim());
     if separator_changed(saved, first.len()) && !one_known {
         return Err(Mismatch::layout("separator"));
@@ -223,7 +227,7 @@ fn header_appeared(saved: &Layout, rows: &[Vec<String>]) -> bool {
             .all(|c| rest.iter().filter(|r| !fails(r, *c)).count() * 10 >= rest.len() * 9)
 }
 
-fn drift(saved: &Layout, plan: &Plan, body: &[Vec<String>]) -> Vec<String> {
+pub(crate) fn drift_of(saved: &Layout, plan: &Plan, body: &[Vec<String>]) -> Vec<String> {
     saved
         .columns
         .iter()

@@ -171,6 +171,17 @@ pub fn suggest(name: &str) -> Suggestion {
     }
 }
 
+/// The part a workbook's sheet suggests: its name made a plain name.
+#[must_use]
+pub fn part_of_sheet(sheet: &str) -> String {
+    let mut part = column_names(&[sheet]).remove(0);
+    if !part.starts_with(|c: char| c.is_ascii_lowercase()) {
+        part = format!("s_{part}");
+    }
+    part.truncate(63);
+    part.trim_end_matches('_').to_string()
+}
+
 /// A saved layout, as the explorer shows it.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Saved {
@@ -352,6 +363,12 @@ mod tests {
                 "x"
             ]
         );
+    }
+
+    #[test]
+    fn a_sheet_suggests_its_part() {
+        assert_eq!(part_of_sheet("Reporte con título"), "reporte_con_titulo");
+        assert_eq!(part_of_sheet("2026"), "c_2026");
     }
 
     #[test]

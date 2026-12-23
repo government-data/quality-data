@@ -4,6 +4,8 @@ import { formatDateTime } from "@knime-orchestador/i18n";
 import {
   byWhom,
   filesApi,
+  acceptedOf,
+  acceptedText,
   formatOf,
   inSomeSeries,
   refusalOf,
@@ -34,7 +36,11 @@ function refusalText(e: unknown): string {
   const named = format
     ? t(`quality:files.formats.${format}`, { defaultValue: format })
     : t("quality:files.formats.binary");
-  return t(`quality:files.refused.${code}`, { defaultValue: code, format: named });
+  return t(`quality:files.refused.${code}`, {
+    defaultValue: code,
+    format: named,
+    accepted: acceptedText(acceptedOf(e)),
+  });
 }
 
 /** A file to land: its folder, the file, whether it replaces other content under its name. */

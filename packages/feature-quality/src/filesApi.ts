@@ -30,8 +30,22 @@ export type ColumnType =
 
 export type TypeKind = ColumnType["kind"];
 
+/** Delimited text: its separator and quote. */
+export interface DelimitedFormat {
+  format: "delimited";
+  separator: Item<string | null>;
+  quote: Item<string | null>;
+}
+
+/** A workbook's sheet (xlsx, xls, ods): which sheet, the row its table starts at (1-based). */
+export interface SheetFormat {
+  format: "sheet";
+  sheet: Item<string>;
+  first_row: Item<number>;
+}
+
 export interface Layout {
-  format: { format: "delimited"; separator: Item<string | null>; quote: Item<string | null> };
+  format: DelimitedFormat | SheetFormat;
   encoding: Item<string>;
   header: Item<boolean>;
   columns: { name: string; type: Item<ColumnType> }[];
@@ -46,6 +60,8 @@ export interface Detected {
   layout: Layout;
   columns: string[];
   notes: string[];
+  /** A workbook's sheets and their rows (empty for text). */
+  sheets?: { name: string; rows: number }[];
 }
 
 /** What a person already set, for the file to be read again with it. */
@@ -54,15 +70,31 @@ export interface Hints {
   /** One character; `""`: one field per line. */
   separator?: string;
   header?: boolean;
+  /** A workbook's sheet to read. */
+  sheet?: string;
+  /** A workbook's row the table starts at (1-based); guessed when absent. */
+  first_row?: number;
+}
+
+/** A layout's workbook format, if it reads a sheet. */
+export function sheetOf(layout: Layout): SheetFormat | undefined {
+  return layout.format.format === "sheet" ? layout.format : undefined;
 }
 
 /** The hints a layout gives with its header switched to `header`. */
 export function hintsFor(layout: Layout, header: boolean): Hints {
-  return {
-    encoding: layout.encoding.value,
-    separator: layout.format.separator.value ?? "",
-    header,
-  };
+  const sheet = sheetOf(layout);
+  if (sheet) return { sheet: sheet.sheet.value, first_row: sheet.first_row.value, header };
+  const f = layout.format as DelimitedFormat;
+  return { encoding: layout.encoding.value, separator: f.separator.value ?? "", header };
+}
+
+/**
+ * The hints to read a workbook again on `sheet` from `firstRow` (guessed
+ * when absent), its header guessed again.
+ */
+export function sheetHints(sheet: string, firstRow?: number): Hints {
+  return firstRow === undefined ? { sheet } : { sheet, first_row: firstRow };
 }
 
 /**
@@ -70,11 +102,49 @@ export function hintsFor(layout: Layout, header: boolean): Hints {
  * the server named and typed them; what the person set stays confirmed.
  */
 export function reread(before: Layout, again: Layout): Layout {
+  if (again.format.format === "sheet") return rereadSheet(before, again, again.format);
+  const f = before.format as DelimitedFormat;
   return {
     ...again,
     encoding: set(before.encoding.value),
-    format: { ...again.format, separator: set(before.format.separator.value) },
+    format: { ...again.format, separator: set(f.separator.value) },
     header: set(again.header.value),
+  };
+}
+
+/**
+ * A workbook read again: the sheet asked for is confirmed, the first row
+ * stays confirmed when the person had set it, the header as switched.
+ */
+function rereadSheet(before: Layout, again: Layout, f: SheetFormat): Layout {
+  const had = sheetOf(before);
+  const kept = had?.first_row.origin === "confirmed" && had.first_row.value === f.first_row.value;
+  return {
+    ...again,
+    format: {
+      ...f,
+      sheet: set(f.sheet.value),
+      first_row: kept ? set(f.first_row.value) : f.first_row,
+    },
+    header: set(again.header.value),
+  };
+}
+
+/**
+ * A workbook read again on another sheet or from another first row: the
+ * sheet confirmed, the first row confirmed when the person set it, the
+ * header as guessed.
+ */
+export function rereadOn(again: Layout, firstRowSet: boolean): Layout {
+  const f = sheetOf(again);
+  if (!f) return again;
+  return {
+    ...again,
+    format: {
+      ...f,
+      sheet: set(f.sheet.value),
+      first_row: firstRowSet ? set(f.first_row.value) : f.first_row,
+    },
   };
 }
 
@@ -126,8 +196,10 @@ export function withType(layout: Layout, i: number, ty: ColumnType): Layout {
 
 /** The layout with its separator, encoding or header changed. */
 export function withSeparator(layout: Layout, separator: string): Layout {
+  const f = layout.format;
+  if (f.format !== "delimited") return layout;
   const value = separator === "\\t" ? "\t" : separator.slice(0, 1) || null;
-  return { ...layout, format: { ...layout.format, separator: set(value) } };
+  return { ...layout, format: { ...f, separator: set(value) } };
 }
 
 export function withEncoding(layout: Layout, encoding: string): Layout {
@@ -246,6 +318,20 @@ export function formatOf(e: unknown): string | undefined {
   return e instanceof QualityError
     ? (e.body as { format?: string } | undefined)?.format
     : undefined;
+}
+
+/** The formats a refusal says are read (`csv`, `xlsx`…), if the API sent them. */
+export function acceptedOf(e: unknown): string[] | undefined {
+  return e instanceof QualityError
+    ? (e.body as { accepted?: string[] } | undefined)?.accepted
+    : undefined;
+}
+
+/** Formats as a person reads them: `CSV, TSV, TXT, XLSX, XLS, ODS`. */
+export function acceptedText(accepted: string[] | undefined): string {
+  return (accepted?.length ? accepted : ["csv", "tsv", "txt", "xlsx", "xls", "ods"])
+    .map((f) => f.toUpperCase())
+    .join(", ");
 }
 
 /** A files source whose listing is done with no table: no series has its layout confirmed yet. */

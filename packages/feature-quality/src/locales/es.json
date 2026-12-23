@@ -77,7 +77,7 @@
       "mysql": "MySQL",
       "sqlserver": "SQL Server",
       "oracle": "Oracle",
-      "files": "Archivos (CSV, TXT)"
+      "files": "Archivos (CSV, TXT, Excel)"
     },
     "filesHint": "Elige dónde están sus archivos: subidos a la plataforma, en un bucket de datos del lago o en un almacén compatible con S3.",
     "created": "Fuente {{name}} creada.",
@@ -1719,10 +1719,11 @@
       "file_not_found": "El archivo ya no está.",
       "lake_not_configured": "El lago de la plataforma aún no está listo.",
       "unavailable": "No se pudo ahora; inténtalo de nuevo.",
-      "file_unreadable": "El archivo no se pudo leer como texto delimitado (está vacío o no es texto).",
+      "file_unreadable": "El archivo no se pudo leer como texto delimitado ni como libro (está vacío o dañado).",
       "file_limits": "El archivo pasa los límites de lectura (columnas o largo de línea).",
-      "file_format_not_supported": "No se admite {{format}}: por ahora solo se leen archivos de texto delimitado (CSV, TSV o TXT con separador). Excel y Parquet aún no se admiten: exporta la hoja como CSV.",
-      "separator": "El separador debe ser un solo carácter."
+      "file_format_not_supported": "No se admite {{format}}. Se leen: {{accepted}} (texto delimitado y libros de Excel u OpenDocument). Parquet, comprimidos y PDF no: exporta los datos como CSV o como libro.",
+      "separator": "El separador debe ser un solo carácter.",
+      "sheet_gone": "El libro no tiene esa hoja."
     },
     "name": "Nombre",
     "size": "Tamaño",
@@ -1842,7 +1843,15 @@
     "unmatched": "sin serie",
     "unmatchedHint": "Ningún formato guardado lee este archivo: detecta su formato para crear su serie.",
     "treeEmpty": "Aún no hay tablas: confirma el formato de una serie en «Archivos y formatos».",
-    "treeEmptyAsk": "Aún no hay tablas: quien administra las fuentes confirma el formato de cada serie en «Archivos y formatos»."
+    "treeEmptyAsk": "Aún no hay tablas: quien administra las fuentes confirma el formato de cada serie en «Archivos y formatos».",
+    "sheet": {
+      "label": "Hoja",
+      "rows": "{{name}} ({{rows}} filas)",
+      "hint": "Un libro trae varias hojas: cada serie lee una. Los nombres de los archivos de la serie deben traer la misma hoja.",
+      "firstRow": "Fila de inicio",
+      "firstRowHint": "La primera fila de la tabla (la de los encabezados si los tiene); vacía = se detecta.",
+      "workbook": "Libro de Excel / OpenDocument"
+    }
   },
   "buckets": {
     "missing": {
