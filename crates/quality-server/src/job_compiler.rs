@@ -202,7 +202,11 @@ impl TrinoJobs {
                 let datasets = quality::entity_lookup_api::datasets_of(&self.pool, j.run)
                     .await
                     .map_err(facts)?;
-                quality_jobs::entity_key(&j, &datasets).map_err(refused)
+                // Each dataset's entities are in its bucket's gold.
+                let buckets = quality::dataset_buckets::catalogs(&self.pool)
+                    .await
+                    .map_err(database)?;
+                quality_jobs::entity_key(&j, &datasets, &buckets).map_err(refused)
             }
             "query" => {
                 let c = quality::console_run::job_of(&self.pool, j.run)

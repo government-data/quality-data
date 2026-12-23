@@ -44,6 +44,11 @@ impl BinaryFormat {
         Self::Binary,
     ];
 
+    /// Whether the platform reads it: a workbook (see [`crate::sheet`]).
+    pub fn is_workbook(self) -> bool {
+        matches!(self, Self::Xlsx | Self::Xls | Self::Ods)
+    }
+
     /// The snake_case code the API and texts use.
     pub fn code(self) -> &'static str {
         match self {
@@ -64,6 +69,10 @@ impl BinaryFormat {
 fn holds(head: &[u8], needle: &[u8]) -> bool {
     head.windows(needle.len()).any(|w| w == needle)
 }
+
+/// What files sources read, as a refusal lists it: delimited text and
+/// workbooks.
+pub const ACCEPTED: [&str; 6] = ["csv", "tsv", "txt", "xlsx", "xls", "ods"];
 
 /// The format of a file whose first bytes are `head` (up to
 /// [`SNIFF_BYTES`]), when it is not text the platform reads; `None` for

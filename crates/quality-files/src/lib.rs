@@ -15,15 +15,17 @@
 //!   which loaded rows it reads, by landed order and content only;
 //!   [`file_date`] and [`dated`] say a file's date, for display.
 //!
-//! - [`binary_format`]: what a landed file is when it is not text the
-//!   platform reads (Excel, Parquet, an archive, other binary): refused at
-//!   landing.
+//! - [`binary_format`]: what a landed file is when it is not text: a
+//!   workbook ([`sheet`]: Excel, OpenDocument) is read, anything else
+//!   (Parquet, an archive, other binary) refused at landing.
+//! - [`sheet`]: a workbook's sheets, a sheet's layout guessed and checked,
+//!   its rows converted as a text file's records are.
 //!
 //! - [`location`]: where a source's raw files are (the landing, a data
 //!   bucket of the lake, an S3-compatible store) and what a listing of
 //!   it changed.
 //!
-//! Phase 2 (fixed width, Excel) extends [`Format`]; see its notes.
+//! Fixed width (Phase 2) extends [`Format`]; see its notes.
 
 mod codes;
 mod convert;
@@ -35,6 +37,7 @@ pub mod location;
 mod matching;
 mod records;
 mod select;
+pub mod sheet;
 mod sniff;
 mod split;
 mod types;
@@ -56,7 +59,7 @@ pub use select::{
     rows_read, Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded, NamePattern, Pick, Picked,
     Reload,
 };
-pub use sniff::{binary_format, BinaryFormat, SNIFF_BYTES};
+pub use sniff::{binary_format, BinaryFormat, ACCEPTED, SNIFF_BYTES};
 pub use split::{join, records, split};
 pub use types::{
     confidence, date, kind, ColumnType, DateFormat, Value, DECIMAL_PRECISION, MIXED_CONFIDENCE,

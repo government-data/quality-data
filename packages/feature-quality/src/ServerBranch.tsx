@@ -13,6 +13,8 @@ import { mapTablesMenu } from "./MapTablesDialog";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { onItsWay } from "./sources";
+import { openFiles } from "./FilesDialog";
+import { filesWithoutTables } from "./filesApi";
 
 /** How often a listing on its way is asked again. */
 const POLL_MS = 2000;
@@ -38,6 +40,17 @@ const ownMenu = (
   again: () => Promise<void>,
 ) => sourceMenu(p.source, p.manages, () => void again(), p.onChanged, p.lands);
 
+/** _Map tables_ of a source's own database, or of one of its schemas, for whoever may map. */
+const ownMaps = (
+  p: { source: SourceView; datasets: DatasetOut[]; maps: boolean },
+  database: string | undefined,
+  own: DatasetOut[],
+  schema?: string,
+) =>
+  p.maps
+    ? mapTablesMenu({ source: p.source.name, database, schema, datasets: own, every: p.datasets })
+    : [];
+
 /**
  * A server of the lake (decision 0043): its listing, asked for when opened
  * and again while it is on its way; its database, schemas and tables, each
@@ -62,16 +75,7 @@ export const ServerBranch: Component<{
   const database = databaseOf(props.source.fields);
   const own = () => inDatabase(props.datasets, props.source.name, database);
   /** _Map tables_ of its own database, or of one of its schemas. */
-  const mapsIn = (schema?: string) =>
-    props.maps
-      ? mapTablesMenu({
-          source: props.source.name,
-          database,
-          schema,
-          datasets: own(),
-          every: props.datasets,
-        })
-      : [];
+  const mapsIn = (schema?: string) => ownMaps(props, database, own(), schema);
   return (
     <Branch
       id={props.source.name}
@@ -134,6 +138,12 @@ export const ServerBranch: Component<{
               <Show when={refused()}>
                 <p class="qd-error">{t("quality:sources.tables.refused")}</p>
               </Show>
+              <FilesTreeHint
+                source={props.source}
+                listing={listing()}
+                manages={props.manages}
+                lands={!!props.lands}
+              />
             </li>
             <InDatabase id={props.source.name} database={database} menu={mapsIn()}>
               {tree}
@@ -159,6 +169,29 @@ export const ServerBranch: Component<{
     </Branch>
   );
 };
+
+/** A files source's tables are its series' confirmed layouts: with none yet, it says how. */
+const FilesTreeHint: Component<{
+  source: SourceView;
+  listing: Parameters<typeof filesWithoutTables>[1];
+  manages: boolean;
+  lands: boolean;
+}> = (props) => (
+  <Show when={filesWithoutTables(props.source.driver, props.listing)}>
+    <p class="qd-hint">
+      <Show when={props.manages} fallback={t("quality:files.treeEmptyAsk")}>
+        {t("quality:files.treeEmpty")}{" "}
+        <button
+          type="button"
+          class="fk-btn fk-btn--sm"
+          onClick={() => openFiles(props.source.name, props.lands, props.manages)}
+        >
+          {t("quality:files.menu")}
+        </button>
+      </Show>
+    </p>
+  </Show>
+);
 
 /**
  * Another database of a source's server (decision 0108): its schemas and

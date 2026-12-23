@@ -53,12 +53,11 @@ impl<T> Item<T> {
 
 /// How records and fields are cut out of the bytes.
 ///
-/// Extension points (Phase 2): `FixedWidth { starts, width }` (boundaries
-/// a person drags; records are lines, fields cut by position) and `Sheet {
-/// name, header_row }` (Excel, one part per sheet, rows from calamine
-/// instead of [`crate::Records`]). Both add a variant here, a branch in
-/// [`crate::detect`], [`crate::check`] and [`crate::convert_row`]'s field
-/// cutting; types, rejects, provenance and file selection stay as they are.
+/// Extension point (Phase 2): `FixedWidth { starts, width }` (boundaries
+/// a person drags; records are lines, fields cut by position), as
+/// `Sheet` was added: a variant here, a branch in detection, checking and
+/// field cutting; types, rejects, provenance and file selection stay as
+/// they are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "format")]
 #[non_exhaustive]
@@ -69,6 +68,13 @@ pub enum Format {
         separator: Item<Option<char>>,
         /// The quote that may open a field (doubled inside to escape).
         quote: Item<Option<char>>,
+    },
+    /// A sheet of a workbook (Excel `.xlsx`/`.xls`, OpenDocument `.ods`):
+    /// its name and the row its table starts at (1-based: its header's,
+    /// or its first row of data). See [`crate::sheet`].
+    Sheet {
+        sheet: Item<String>,
+        first_row: Item<u32>,
     },
 }
 
@@ -91,10 +97,19 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// The separator and quote of a delimited layout.
+    /// The separator and quote of a delimited layout (none for a sheet).
     pub fn delimiters(&self) -> (Option<char>, Option<char>) {
         match &self.format {
             Format::Delimited { separator, quote } => (separator.value, quote.value),
+            Format::Sheet { .. } => (None, None),
+        }
+    }
+
+    /// The sheet a workbook's layout reads, if it is one.
+    pub fn sheet(&self) -> Option<&str> {
+        match &self.format {
+            Format::Sheet { sheet, .. } => Some(&sheet.value),
+            Format::Delimited { .. } => None,
         }
     }
 
@@ -114,9 +129,11 @@ impl Layout {
 
     /// Whether every item was confirmed by a person.
     pub fn confirmed(&self) -> bool {
-        let Format::Delimited { separator, quote } = &self.format;
-        separator.confirmed()
-            && quote.confirmed()
+        let format = match &self.format {
+            Format::Delimited { separator, quote } => separator.confirmed() && quote.confirmed(),
+            Format::Sheet { sheet, first_row } => sheet.confirmed() && first_row.confirmed(),
+        };
+        format
             && self.encoding.confirmed()
             && self.header.confirmed()
             && self.columns.iter().all(|c| c.ty.confirmed())
@@ -125,9 +142,16 @@ impl Layout {
     /// Every item confirmed by `by` at `at` (the person saved the layout as
     /// shown).
     pub fn confirm_all(&mut self, by: &str, at: &str) {
-        let Format::Delimited { separator, quote } = &mut self.format;
-        separator.confirm(by, at);
-        quote.confirm(by, at);
+        match &mut self.format {
+            Format::Delimited { separator, quote } => {
+                separator.confirm(by, at);
+                quote.confirm(by, at);
+            }
+            Format::Sheet { sheet, first_row } => {
+                sheet.confirm(by, at);
+                first_row.confirm(by, at);
+            }
+        }
         self.encoding.confirm(by, at);
         self.header.confirm(by, at);
         for c in &mut self.columns {

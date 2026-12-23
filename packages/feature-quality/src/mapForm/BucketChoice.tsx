@@ -1,7 +1,8 @@
 import { For, Show, type Component } from "solid-js";
 import { t } from "../i18n";
 import type { ProposalOut } from "./api";
-import { bucketFor } from "./newTable";
+import { bucketFor, bucketNotLayers } from "./newTable";
+import { BucketHelp } from "../BucketHelp";
 
 /**
  * Where the dataset's layers go (decision 0114, layers per bucket):
@@ -15,7 +16,16 @@ export const BucketChoice: Component<{
 }> = (props) => {
   const label = (b: string) => (b === "qd-lake" ? t("quality:mapForm.bucketPlatform") : b);
   return (
-    <Show when={props.p.buckets.length > 1 || props.p.bucket_only}>
+    <Show
+      when={props.p.buckets.length > 1 || props.p.bucket_only}
+      fallback={
+        <p class="qd-field">
+          <span>{t("quality:mapForm.bucket")}</span> <span class="qd-mono">{label("qd-lake")}</span>
+          <br />
+          <BucketHelp kind="layers" />
+        </p>
+      }
+    >
       <label class="qd-field">
         <span>{t("quality:mapForm.bucket")}</span>
         <select
@@ -35,6 +45,17 @@ export const BucketChoice: Component<{
         <small>
           {props.p.bucket_only ? t("quality:mapForm.bucketFixed") : t("quality:mapForm.bucketHint")}
         </small>
+        <Show when={bucketNotLayers(props.p)}>
+          {(b) => (
+            <span class="qd-files-warning" role="alert">
+              {t("quality:mapForm.bucketOnlyNotLayers", { bucket: b() })}{" "}
+              <BucketHelp kind="layers" />
+            </span>
+          )}
+        </Show>
+        <Show when={!props.p.bucket_only}>
+          <BucketHelp kind="layers" />
+        </Show>
       </label>
     </Show>
   );

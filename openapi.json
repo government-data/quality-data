@@ -4685,7 +4685,7 @@
             }
           },
           "415": {
-            "description": "file_format_not_supported: by its content, not delimited text (Excel, Parquet, an archive, other binary); `format` names it",
+            "description": "file_format_not_supported: by its content, neither delimited text nor a workbook (Parquet, an archive, other binary); `format` names it, `accepted` lists what is read",
             "content": {
               "application/json": {
                 "schema": {
@@ -4791,10 +4791,10 @@
             "description": "No such files source or file"
           },
           "415": {
-            "description": "`file_format_not_supported`: Excel, Parquet, an archive or other binary (`format`)"
+            "description": "`file_format_not_supported`: Parquet, an archive or other binary (`format`; `accepted` lists what is read)"
           },
           "422": {
-            "description": "`file_unreadable`: not delimited text; `separator`: more than one character"
+            "description": "`file_unreadable`: not delimited text nor a readable workbook; `separator`: more than one character; `sheet_gone`: no such sheet; `file_limits`: a workbook past its caps"
           }
         }
       }
@@ -6645,6 +6645,15 @@
             ],
             "description": "`utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`."
           },
+          "first_row": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A workbook's row its table starts at (1-based; guessed by default).",
+            "minimum": 0
+          },
           "folder": {
             "type": "string"
           },
@@ -6664,6 +6673,13 @@
               "null"
             ],
             "description": "One character; empty: one field per line."
+          },
+          "sheet": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A workbook's sheet to read (its first with values by default)."
           }
         },
         "additionalProperties": false
@@ -6675,7 +6691,8 @@
           "suggestion",
           "layout",
           "columns",
-          "notes"
+          "notes",
+          "sheets"
         ],
         "properties": {
           "columns": {
@@ -6695,6 +6712,13 @@
               "type": "string"
             },
             "description": "What the person should know before confirming: `no_separator` (one\ncolumn per line) and, beside it, `fixed_width` (fields padded to\nfixed positions, not read yet)."
+          },
+          "sheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SheetOut"
+            },
+            "description": "A workbook's sheets, in its order (empty for a text file)."
           },
           "suggestion": {
             "$ref": "#/components/schemas/Suggestion"
@@ -7187,11 +7211,20 @@
       },
       "FilesRefusal": {
         "type": "object",
-        "description": "A refusal: its code, and for `file_format_not_supported` the format\nthe file's content is (`xlsx`, `xls`, `ods`, `parquet`, `zip`, `gzip`,\n`7z`, `rar`, `pdf`, `binary`).",
+        "description": "A refusal: its code, and for `file_format_not_supported` the format\nthe file's content is (`parquet`, `zip`, `gzip`, `7z`, `rar`, `pdf`,\n`binary`) and what is accepted (`csv`, `tsv`, `txt`, `xlsx`, `xls`,\n`ods`).",
         "required": [
           "error"
         ],
         "properties": {
+          "accepted": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "error": {
             "type": "string"
           },
@@ -7730,7 +7763,7 @@
           "skipped": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SkippedFile"
             }
           }
         }
@@ -7757,6 +7790,7 @@
           "back",
           "unchanged",
           "skipped",
+          "skipped_count",
           "folders",
           "gone_names",
           "vanished"
@@ -7772,7 +7806,7 @@
           },
           "folders": {
             "type": "integer",
-            "description": "Folders under the prefix (not read).",
+            "description": "Folders under the prefix read (sub-folders included).",
             "minimum": 0
           },
           "gone": {
@@ -7793,9 +7827,14 @@
           "skipped": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/SkippedFile"
             },
-            "description": "Objects whose name cannot be a file's, by name (at most 50)."
+            "description": "Objects not read, by name and why (at most 50)."
+          },
+          "skipped_count": {
+            "type": "integer",
+            "description": "How many objects were not read in all (`skipped` names 50).",
+            "minimum": 0
           },
           "unchanged": {
             "type": "integer",
@@ -10227,6 +10266,40 @@
             "description": "`applied` or `undone`."
           },
           "step": {
+            "type": "string"
+          }
+        }
+      },
+      "SheetOut": {
+        "type": "object",
+        "description": "A workbook's sheet, as the layout step lists it.",
+        "required": [
+          "name",
+          "rows"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Rows holding a value.",
+            "minimum": 0
+          }
+        }
+      },
+      "SkippedFile": {
+        "type": "object",
+        "description": "An object a listing does not read: its name under the prefix and why\n(`name`: a part of it cannot be a file's or folder's name; `depth`:\nmore folders under the prefix than are read; `format`: a format files\nsources do not read, by its extension).",
+        "required": [
+          "name",
+          "reason"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
             "type": "string"
           }
         }

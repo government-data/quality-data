@@ -72,6 +72,26 @@ pub fn valid_file_name(name: &str) -> bool {
     file_name(name).as_deref() == Some(name)
 }
 
+/// A file's name as a location lists it, when it may be one: its key
+/// under the source's prefix, each `/`-separated part a [`file_name`]
+/// (kept in NFC), at most [`quality_files::location::MAX_DEPTH`] folders.
+/// A landed file's name has no folder; a listed one may.
+#[must_use]
+pub fn listed_name(raw: &str) -> Option<String> {
+    let parts: Option<Vec<String>> = raw.split('/').map(file_name).collect();
+    let name = parts?.join("/");
+    let ok = quality_files::location::verdict(&name, valid_file_name)
+        .is_none_or(|s| s == quality_files::location::Skip::Format);
+    ok.then_some(name)
+}
+
+/// Whether a listed object's name (its key under the prefix) is read as a
+/// file, else why not.
+#[must_use]
+pub fn listed_verdict(name: &str) -> Option<quality_files::location::Skip> {
+    quality_files::location::verdict(name, valid_file_name)
+}
+
 /// Whether `name` may be a folder, series or part: as a source's name, 1
 /// to 63 of `a-z 0-9 _` starting with a letter (they are Trino's schemas
 /// and tables).
@@ -123,7 +143,7 @@ pub fn metastore_of(source: &str) -> String {
 #[must_use]
 pub fn layout_fingerprint(layout: &quality_files::Layout) -> String {
     let (sep, quote) = layout.delimiters();
-    let text = format!(
+    let mut text = format!(
         "{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         sep,
         quote,
@@ -135,6 +155,10 @@ pub fn layout_fingerprint(layout: &quality_files::Layout) -> String {
             .map(|c| (&c.name, &c.ty.value))
             .collect::<Vec<_>>()
     );
+    // A sheet's place, after a text file's items (whose fingerprints stay).
+    if let quality_files::Format::Sheet { sheet, first_row } = &layout.format {
+        text.push_str(&format!("\n{:?}\n{}", sheet.value, first_row.value));
+    }
     format!("{:x}", Sha256::digest(text.as_bytes()))[..12].to_string()
 }
 
@@ -511,6 +535,35 @@ pub async fn mark_gone(
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn a_listed_name_may_name_its_folders() {
+        assert_eq!(
+            listed_name("serie/ventas_2026-12-01.csv").as_deref(),
+            Some("serie/ventas_2026-12-01.csv")
+        );
+        assert_eq!(
+            listed_name("Bogota\u{301}/a.csv").as_deref(),
+            Some("Bogotá/a.csv")
+        );
+        assert_eq!(listed_name("a.csv").as_deref(), Some("a.csv"));
+        for bad in [
+            "../a.csv",
+            "a//b.csv",
+            "/a.csv",
+            "a/",
+            "a/.b",
+            "1/2/3/4/5/6/x.csv",
+            "a/b'c.csv",
+        ] {
+            assert_eq!(listed_name(bad), None, "{bad}");
+        }
+        assert_eq!(
+            listed_verdict("a/m.parquet"),
+            Some(quality_files::location::Skip::Format)
+        );
+        assert_eq!(listed_verdict("a/m.csv"), None);
+    }
 
     #[test]
     fn a_file_name_is_a_real_world_one_and_never_climbs_out() {

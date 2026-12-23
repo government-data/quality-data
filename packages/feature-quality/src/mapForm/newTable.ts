@@ -212,6 +212,15 @@ export function restoredState(was: NewTableState, kept: Partial<NewTableState>):
  * files source's data bucket, or where a dataset of that name lives),
  * else `wanted` when `p` offers it, else `qd-lake`.
  */
+/**
+ * The data bucket a files source reads, when the dataset must go there but
+ * it is not marked for layers yet: the map cannot be published until an
+ * administrator marks it (Settings → Lake, "Use for layers").
+ */
+export function bucketNotLayers(p: ProposalOut): string | undefined {
+  return p.bucket_only && !p.buckets.includes(p.bucket_only) ? p.bucket_only : undefined;
+}
+
 export function bucketFor(p: ProposalOut, wanted?: string | null): string {
   if (p.bucket_only) return p.bucket_only;
   if (wanted && p.buckets.includes(wanted)) return wanted;

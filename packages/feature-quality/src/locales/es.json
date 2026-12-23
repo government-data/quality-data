@@ -77,7 +77,7 @@
       "mysql": "MySQL",
       "sqlserver": "SQL Server",
       "oracle": "Oracle",
-      "files": "Archivos (CSV, TXT)"
+      "files": "Archivos (CSV, TXT, Excel)"
     },
     "filesHint": "Elige dónde están sus archivos: subidos a la plataforma, en un bucket de datos del lago o en un almacén compatible con S3.",
     "created": "Fuente {{name}} creada.",
@@ -161,11 +161,11 @@
       "lakeHint": "Se leen en su sitio, sin escribir nada en el bucket. Solo los buckets que un administrador marcó como de datos en Configuración → Lago.",
       "s3Hint": "Se leen en su sitio con la access key de la fuente (guardada cifrada; nunca se muestra). Basta una key de solo lectura.",
       "pickBucket": "Elige un bucket",
-      "noBuckets": "No hay buckets de datos: un administrador los marca en Configuración → Lago.",
+      "noBuckets": "Aún no hay buckets de datos.",
       "bucketsFailed": "No se pudieron leer los buckets de datos.",
       "test": "Probar conexión",
       "testing": "Probando…",
-      "reached": "Conectó: {{objects}} archivos y {{folders}} carpetas bajo el prefijo{{more}}.",
+      "reached": "Conectó: {{objects}} archivos y {{folders}} carpetas justo bajo el prefijo{{more}}. Se leen también las subcarpetas (hasta 5 niveles).",
       "more": " (y más)",
       "failure": {
         "location_denied": "El almacén negó el acceso: revisa la access key y su permiso de lectura sobre el bucket y el prefijo.",
@@ -176,7 +176,8 @@
         "location_invalid": "Falta un dato de la ubicación o no es válido.",
         "location_unavailable": "La plataforma no puede leer buckets ahora; inténtalo de nuevo.",
         "other": "No se pudo probar la ubicación."
-      }
+      },
+      "reachedEmpty": "Conectó, pero no hay nada bajo el prefijo {{prefix}}: revisa que sea la carpeta del bucket donde están los archivos (vacío: todo el bucket)."
     }
   },
   "cron": {
@@ -1692,7 +1693,8 @@
       "draftHint": "Un borrador de {{file}} espera aprobación: lo aprueba quien aprueba reglas."
     },
     "addRule": "Añadir regla",
-    "addRuleHint": "Abrir el editor en el archivo del campo con una regla nueva, sin guardar"
+    "addRuleHint": "Abrir el editor en el archivo del campo con una regla nueva, sin guardar",
+    "bucketOnlyNotLayers": "El bucket {{bucket}}, de donde la fuente lee sus archivos, aún no está marcado para capas: el dataset va a ese bucket, así que no se puede publicar hasta que un administrador lo marque («Usar para capas» en Ajustes → Lago)."
   },
   "files": {
     "menu": "Archivos y formatos",
@@ -1718,10 +1720,11 @@
       "file_not_found": "El archivo ya no está.",
       "lake_not_configured": "El lago de la plataforma aún no está listo.",
       "unavailable": "No se pudo ahora; inténtalo de nuevo.",
-      "file_unreadable": "El archivo no se pudo leer como texto delimitado (está vacío o no es texto).",
+      "file_unreadable": "El archivo no se pudo leer como texto delimitado ni como libro (está vacío o dañado).",
       "file_limits": "El archivo pasa los límites de lectura (columnas o largo de línea).",
-      "file_format_not_supported": "No se admite {{format}}: por ahora solo se leen archivos de texto delimitado (CSV, TSV o TXT con separador). Excel y Parquet aún no se admiten: exporta la hoja como CSV.",
-      "separator": "El separador debe ser un solo carácter."
+      "file_format_not_supported": "No se admite {{format}}. Se leen: {{accepted}} (texto delimitado y libros de Excel u OpenDocument). Parquet, comprimidos y PDF no: exporta los datos como CSV o como libro.",
+      "separator": "El separador debe ser un solo carácter.",
+      "sheet_gone": "El libro no tiene esa hoja."
     },
     "name": "Nombre",
     "size": "Tamaño",
@@ -1824,11 +1827,39 @@
       "last": "Último listado {{at}}: {{new}} nuevos, {{changed}} cambiados, {{gone}} ya no están, {{back}} volvieron, {{unchanged}} sin cambios.",
       "lastFailed": "El último listado ({{at}}) falló: {{why}}",
       "goneNames": "Ya no están en el bucket: {{names}}. Sus filas ya cargadas se conservan.",
-      "skipped": "Omitidos por su nombre: {{names}}.",
-      "folders": "{{n}} subcarpetas bajo el prefijo no se leen.",
+      "skipped": {
+        "name": "No se leen por su nombre (un signo, un punto al inicio o demasiado largo): {{names}}.",
+        "depth": "No se leen por estar a más de {{max}} carpetas bajo el prefijo: {{names}}.",
+        "format": "No se leen por su formato (Parquet, PDF, comprimidos, imágenes, documentos): {{names}}.",
+        "more": "Y {{n}} más sin leer."
+      },
+      "folders": "Se leyeron {{n}} subcarpetas bajo el prefijo: el nombre de cada archivo lleva su carpeta.",
       "waiting": "El bucket {{bucket}} aún no está marcado como de datos: la fuente espera a que un administrador lo marque en Configuración → Lago. Sus cortes esperan; no fallan.",
-      "noUpload": "Los archivos de esta fuente están en un bucket: se agregan o cambian ahí, no se suben aquí."
+      "noUpload": "Los archivos de esta fuente están en un bucket: se agregan o cambian ahí, no se suben aquí.",
+      "emptyPrefix": "No hay archivos bajo el prefijo {{prefix}} del bucket {{bucket}}. Revisa el prefijo en la fuente («Editar»): es la carpeta del bucket donde están los archivos; vacío, todo el bucket.",
+      "emptyBucket": "El bucket {{bucket}} no tiene archivos."
     },
-    "gone": "ya no está en el bucket"
+    "gone": "ya no está en el bucket",
+    "noSeries": "Aún no hay tablas que mapear: ninguna serie tiene su formato confirmado. Pulsa «Detectar formato» en un archivo de cada serie, revísalo y guárdalo; su tabla aparece entonces en el explorador.",
+    "unmatched": "sin serie",
+    "unmatchedHint": "Ningún formato guardado lee este archivo: detecta su formato para crear su serie.",
+    "treeEmpty": "Aún no hay tablas: confirma el formato de una serie en «Archivos y formatos».",
+    "treeEmptyAsk": "Aún no hay tablas: quien administra las fuentes confirma el formato de cada serie en «Archivos y formatos».",
+    "sheet": {
+      "label": "Hoja",
+      "rows": "{{name}} ({{rows}} filas)",
+      "hint": "Un libro trae varias hojas: cada serie lee una. Los nombres de los archivos de la serie deben traer la misma hoja.",
+      "firstRow": "Fila de inicio",
+      "firstRowHint": "La primera fila de la tabla (la de los encabezados si los tiene); vacía = se detecta.",
+      "workbook": "Libro de Excel / OpenDocument"
+    }
+  },
+  "buckets": {
+    "missing": {
+      "data": "¿Falta un bucket? Aquí solo están los que un administrador marcó como de datos; los internos de la plataforma (qd-…) nunca.",
+      "layers": "¿Falta un bucket? Aquí solo están qd-lake y los que un administrador marcó para capas."
+    },
+    "markIt": "Márcalo en Configuración → Lago.",
+    "askAdmin": "Pide a un administrador que lo marque en Configuración → Lago."
   }
 }

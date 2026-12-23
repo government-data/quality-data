@@ -7,9 +7,9 @@
 //! |---|---|---|
 //! | each layout column, by its Trino name | its type (`bigint`, `decimal(38,s)`, `date`, `varchar`) | `varchar`: the original text in the column that failed, null elsewhere |
 //! | `_file` | `<sha256>/<name>` | the same |
-//! | `_sheet` | null (a text file) | the same |
-//! | `_line` | the line, 1-based, the header counted | the same |
-//! | `_offset` | the line's byte offset in the raw file | the same |
+//! | `_sheet` | the workbook's sheet; null for a text file | the same |
+//! | `_line` | the line (a sheet's row), 1-based, the header counted | the same |
+//! | `_offset` | the line's byte offset in the raw file; null for a sheet | the same |
 //! | `_column`, `_reason` | — | the column that failed (none for a row-wide reason) and the reason's code |
 //!
 //! A row-wide reject (`row_field_count`, `row_bad_encoding`) carries no
@@ -25,6 +25,7 @@ use arrow_schema::{DataType, Field, Schema, SchemaRef};
 use parquet::arrow::ArrowWriter;
 use parquet::basic::Compression;
 use parquet::file::properties::WriterProperties;
+use quality_files::sheet::Sheet;
 use quality_files::{
     convert, ColumnType, FileRef, Layout, Outcome, Plan, Provenance, ReadError, Reject, Row, Tally,
     Value, DECIMAL_PRECISION, PROVENANCE,
@@ -328,6 +329,46 @@ pub fn to_parquet<R: Read, D: Write + Send, J: Write + Send>(
     data: D,
     rejects: J,
 ) -> Result<Converted, ConvertError> {
+    let mut conversion = convert(src, layout, plan, file);
+    let counts = write(conversion.by_ref(), layout, names, data, rejects)?;
+    Ok(Converted {
+        tally: conversion.tally(),
+        rejects: counts,
+    })
+}
+
+/// Converts a workbook's sheet under `layout` and `plan`, as
+/// [`to_parquet`] a text file (`_sheet` its name, `_offset` null).
+pub fn sheet_to_parquet<D: Write + Send, J: Write + Send>(
+    sheet: &Sheet,
+    layout: &Layout,
+    plan: &Plan,
+    file: &FileRef,
+    names: &[String],
+    data: D,
+    rejects: J,
+) -> Result<Converted, ConvertError> {
+    let mut conversion = quality_files::sheet::convert(sheet, layout, plan, file);
+    let counts = write(conversion.by_ref().map(Ok), layout, names, data, rejects)?;
+    Ok(Converted {
+        tally: conversion.tally(),
+        rejects: counts,
+    })
+}
+
+/// Writes each outcome to the data's or the rejects' Parquet.
+fn write<I, D, J>(
+    outcomes: I,
+    layout: &Layout,
+    names: &[String],
+    data: D,
+    rejects: J,
+) -> Result<RejectCounts, ConvertError>
+where
+    I: Iterator<Item = Result<Outcome, ReadError>>,
+    D: Write + Send,
+    J: Write + Send,
+{
     let ds = data_schema(layout, names);
     let rs = rejects_schema(names);
     let mut dw = ArrowWriter::try_new(data, ds.clone(), Some(properties())).map_err(write_err)?;
@@ -335,8 +376,7 @@ pub fn to_parquet<R: Read, D: Write + Send, J: Write + Send>(
         ArrowWriter::try_new(rejects, rs.clone(), Some(properties())).map_err(write_err)?;
     let mut db = DataBatch::new(layout, ds);
     let mut rb = RejectBatch::new(names, layout, rs);
-    let mut conversion = convert(src, layout, plan, file);
-    for out in conversion.by_ref() {
+    for out in outcomes {
         match out.map_err(ConvertError::Read)? {
             Outcome::Loaded(row) => {
                 db.push(&row);
@@ -360,10 +400,7 @@ pub fn to_parquet<R: Read, D: Write + Send, J: Write + Send>(
     }
     dw.close().map_err(write_err)?;
     rw.close().map_err(write_err)?;
-    Ok(Converted {
-        tally: conversion.tally(),
-        rejects: rb.counts,
-    })
+    Ok(rb.counts)
 }
 
 #[cfg(test)]

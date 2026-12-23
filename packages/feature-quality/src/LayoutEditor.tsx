@@ -8,6 +8,9 @@ import {
   mayConfirm,
   originOf,
   refusalOf,
+  rereadOn,
+  sheetHints,
+  sheetOf,
   shownSeparator,
   TYPE_KINDS,
   typeOf,
@@ -17,7 +20,9 @@ import {
   withSeparator,
   withType,
   type ColumnType,
+  type DelimitedFormat,
   type Detected,
+  type Hints,
   type Item,
   type Layout,
   type TypeKind,
@@ -117,11 +122,11 @@ const ReadAs: Component<{
       {t("quality:files.separator")}{" "}
       <input
         size="3"
-        value={shownSeparator(props.layout.format.separator.value)}
+        value={shownSeparator((props.layout.format as DelimitedFormat).separator.value)}
         onInput={(e) => props.onChange(withSeparator(props.layout, e.currentTarget.value))}
       />
     </label>{" "}
-    <Origin item={props.layout.format.separator} />{" "}
+    <Origin item={(props.layout.format as DelimitedFormat).separator} />{" "}
     <label>
       <input
         type="checkbox"
@@ -138,6 +143,78 @@ const ReadAs: Component<{
     </Show>
   </div>
 );
+
+/**
+ * How a workbook is read: its sheet (one per series) and the row its table
+ * starts at, each with its origin, and the header. Changing the sheet or
+ * the first row reads the file again (`onRead`); the header too.
+ */
+const SheetAs: Component<{
+  layout: Layout;
+  sheets: { name: string; rows: number }[];
+  onRead: (sheet: string, firstRow?: number) => void;
+  onHeader: (header: boolean) => void;
+  busy: boolean;
+}> = (props) => {
+  const f = () => sheetOf(props.layout);
+  return (
+    <Show when={f()}>
+      {(sheet) => (
+        <>
+          <p class="qd-hint">{t("quality:files.sheet.hint")}</p>
+          <div class="qd-files-row">
+            <label>
+              {t("quality:files.sheet.label")}{" "}
+              <select
+                value={sheet().sheet.value}
+                disabled={props.busy}
+                onChange={(e) => props.onRead(e.currentTarget.value)}
+              >
+                <For each={props.sheets}>
+                  {(s) => (
+                    <option value={s.name}>
+                      {t("quality:files.sheet.rows", { name: s.name, rows: s.rows })}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </label>{" "}
+            <Origin item={sheet().sheet} />{" "}
+            <label title={t("quality:files.sheet.firstRowHint")}>
+              {t("quality:files.sheet.firstRow")}{" "}
+              <input
+                type="number"
+                min="1"
+                size="4"
+                value={sheet().first_row.value}
+                disabled={props.busy}
+                onChange={(e) => {
+                  const n = Number.parseInt(e.currentTarget.value, 10);
+                  props.onRead(sheet().sheet.value, Number.isFinite(n) && n > 0 ? n : undefined);
+                }}
+              />
+            </label>{" "}
+            <Origin item={sheet().first_row} />{" "}
+            <label>
+              <input
+                type="checkbox"
+                checked={props.layout.header.value}
+                disabled={props.busy}
+                onChange={(e) => props.onHeader(e.currentTarget.checked)}
+              />{" "}
+              {t("quality:files.header")}
+            </label>{" "}
+            <Origin item={props.layout.header} />
+            <Show when={props.busy}>
+              {" "}
+              <small class="qd-hint">{t("quality:files.rereading")}</small>
+            </Show>
+          </div>
+        </>
+      )}
+    </Show>
+  );
+};
 
 /**
  * A file read with no separator: said so (fixed width is not read yet),
@@ -208,6 +285,31 @@ const Columns: Component<{
   </div>
 );
 
+/** The series and part a layout makes, and its files' name pattern. */
+const Names: Component<{
+  series: string;
+  part: string;
+  pattern: string;
+  onSeries: (v: string) => void;
+  onPart: (v: string) => void;
+  onPattern: (v: string) => void;
+}> = (props) => (
+  <div class="qd-files-row">
+    <label>
+      {t("quality:files.series")}{" "}
+      <input value={props.series} onInput={(e) => props.onSeries(e.currentTarget.value)} required />
+    </label>{" "}
+    <label>
+      {t("quality:files.part")}{" "}
+      <input value={props.part} onInput={(e) => props.onPart(e.currentTarget.value)} required />
+    </label>{" "}
+    <label>
+      {t("quality:files.pattern")}{" "}
+      <input value={props.pattern} onInput={(e) => props.onPattern(e.currentTarget.value)} />
+    </label>
+  </div>
+);
+
 /**
  * A part's layout (decision 0114, point 7), as guessed from a landed file:
  * the series and part it makes (Trino's schema and table), the files'
@@ -232,27 +334,30 @@ export const LayoutEditor: Component<{
   const [pattern, setPattern] = createSignal(props.guess.suggestion.pattern);
   const [error, setError] = createSignal<string>();
   const [saving, setSaving] = createSignal(false);
+  const [sheets, setSheets] = createSignal(props.guess.sheets ?? []);
   const valid = () => validName(series()) && validName(part());
-  const header = async (on: boolean) => {
+  /** Reads the file again with `hints`; `next` makes the layout from the answer. */
+  const again = async (hints: Hints, next: (again: Layout) => Layout) => {
     setError(undefined);
     setBusy(true);
     try {
-      const before = layout();
-      const again = await filesApi.detect(
-        props.source,
-        props.folder,
-        props.file,
-        hintsFor(before, on),
-      );
-      setLayout(reread(before, again.layout));
-      setNames(again.columns);
-      setNotes(again.notes ?? []);
+      const out = await filesApi.detect(props.source, props.folder, props.file, hints);
+      setLayout(next(out.layout));
+      setNames(out.columns);
+      setNotes(out.notes ?? []);
+      if (out.sheets?.length) setSheets(out.sheets);
     } catch (e) {
       setError(refusalOf(e) ?? "unavailable");
     } finally {
       setBusy(false);
     }
   };
+  const header = (on: boolean) => {
+    const before = layout();
+    void again(hintsFor(before, on), (l) => reread(before, l));
+  };
+  const readOn = (sheet: string, firstRow?: number) =>
+    void again(sheetHints(sheet, firstRow), (l) => rereadOn(l, firstRow !== undefined));
   const save = async () => {
     setError(undefined);
     setSaving(true);
@@ -279,26 +384,26 @@ export const LayoutEditor: Component<{
       }}
     >
       <p class="qd-hint">{t("quality:files.layoutHint", { file: props.file })}</p>
-      <div class="qd-files-row">
-        <label>
-          {t("quality:files.series")}{" "}
-          <input value={series()} onInput={(e) => setSeries(e.currentTarget.value)} required />
-        </label>{" "}
-        <label>
-          {t("quality:files.part")}{" "}
-          <input value={part()} onInput={(e) => setPart(e.currentTarget.value)} required />
-        </label>{" "}
-        <label>
-          {t("quality:files.pattern")}{" "}
-          <input value={pattern()} onInput={(e) => setPattern(e.currentTarget.value)} />
-        </label>
-      </div>
-      <ReadAs
-        layout={layout()}
-        onChange={setLayout}
-        onHeader={(on) => void header(on)}
-        busy={busy()}
+      <Names
+        series={series()}
+        part={part()}
+        pattern={pattern()}
+        onSeries={setSeries}
+        onPart={setPart}
+        onPattern={setPattern}
       />
+      <Show
+        when={sheetOf(layout())}
+        fallback={<ReadAs layout={layout()} onChange={setLayout} onHeader={header} busy={busy()} />}
+      >
+        <SheetAs
+          layout={layout()}
+          sheets={sheets()}
+          onRead={readOn}
+          onHeader={header}
+          busy={busy()}
+        />
+      </Show>
       <NoSeparator notes={notes()} oneColumn={oneColumn()} onOneColumn={setOneColumn} />
       <Columns layout={layout()} names={names()} onChange={setLayout} />
       <Show when={!valid()}>

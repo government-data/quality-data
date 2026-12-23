@@ -45,7 +45,9 @@ export const BucketListing: Component<{
           {t("quality:files.bucket.waiting", { bucket: props.listing.bucket ?? "" })}
         </p>
       </Show>
-      <For each={lastLines(props.listing.last)}>{(line) => <p class="qd-hint">{line}</p>}</For>
+      <For each={lastLines(props.listing.last, props.listing)}>
+        {(line) => <p class="qd-hint">{line}</p>}
+      </For>
       <p class="qd-hint">{t("quality:files.bucket.noUpload")}</p>
       <Show when={props.manages}>
         <button

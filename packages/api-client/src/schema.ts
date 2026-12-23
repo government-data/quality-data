@@ -2124,12 +2124,19 @@ export interface components {
         DetectIn: {
             /** @description `utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`. */
             encoding?: string | null;
+            /**
+             * Format: int32
+             * @description A workbook's row its table starts at (1-based; guessed by default).
+             */
+            first_row?: number | null;
             folder: string;
             /** @description Whether the first record names the columns. */
             header?: boolean | null;
             name: string;
             /** @description One character; empty: one field per line. */
             separator?: string | null;
+            /** @description A workbook's sheet to read (its first with values by default). */
+            sheet?: string | null;
         };
         /** @description A guess. */
         Detected: {
@@ -2143,6 +2150,8 @@ export interface components {
              *     fixed positions, not read yet).
              */
             notes: string[];
+            /** @description A workbook's sheets, in its order (empty for a text file). */
+            sheets: components["schemas"]["SheetOut"][];
             suggestion: components["schemas"]["Suggestion"];
         };
         /** @description The directory to choose a campaign's owners from. */
@@ -2292,10 +2301,12 @@ export interface components {
         };
         /**
          * @description A refusal: its code, and for `file_format_not_supported` the format
-         *     the file's content is (`xlsx`, `xls`, `ods`, `parquet`, `zip`, `gzip`,
-         *     `7z`, `rar`, `pdf`, `binary`).
+         *     the file's content is (`parquet`, `zip`, `gzip`, `7z`, `rar`, `pdf`,
+         *     `binary`) and what is accepted (`csv`, `tsv`, `txt`, `xlsx`, `xls`,
+         *     `ods`).
          */
         FilesRefusal: {
+            accepted?: string[] | null;
             error: string;
             format?: string | null;
         };
@@ -2483,7 +2494,7 @@ export interface components {
             /** Format: date-time */
             listed_at: string;
             run?: string | null;
-            skipped: string[];
+            skipped: components["schemas"]["SkippedFile"][];
         };
         /**
          * @description Why a change is refused: `forbidden`, `not_found`, `owner` or
@@ -2496,14 +2507,16 @@ export interface components {
         Listing: {
             back: number;
             changed: number;
-            /** @description Folders under the prefix (not read). */
+            /** @description Folders under the prefix read (sub-folders included). */
             folders: number;
             gone: number;
             /** @description Names gone now. */
             gone_names: string[];
             new: number;
-            /** @description Objects whose name cannot be a file's, by name (at most 50). */
-            skipped: string[];
+            /** @description Objects not read, by name and why (at most 50). */
+            skipped: components["schemas"]["SkippedFile"][];
+            /** @description How many objects were not read in all (`skipped` names 50). */
+            skipped_count: number;
             unchanged: number;
             /** @description Objects that vanished between the listing and their read. */
             vanished: number;
@@ -3378,6 +3391,22 @@ export interface components {
             /** @description `applied` or `undone`. */
             state: string;
             step: string;
+        };
+        /** @description A workbook's sheet, as the layout step lists it. */
+        SheetOut: {
+            name: string;
+            /** @description Rows holding a value. */
+            rows: number;
+        };
+        /**
+         * @description An object a listing does not read: its name under the prefix and why
+         *     (`name`: a part of it cannot be a file's or folder's name; `depth`:
+         *     more folders under the prefix than are read; `format`: a format files
+         *     sources do not read, by its extension).
+         */
+        SkippedFile: {
+            name: string;
+            reason: string;
         };
         /** @description One queue's SLA, or a dimension's default. */
         Sla: {
@@ -8329,7 +8358,7 @@ export interface operations {
                     "application/json": components["schemas"]["FilesRefusal"];
                 };
             };
-            /** @description file_format_not_supported: by its content, not delimited text (Excel, Parquet, an archive, other binary); `format` names it */
+            /** @description file_format_not_supported: by its content, neither delimited text nor a workbook (Parquet, an archive, other binary); `format` names it, `accepted` lists what is read */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8418,14 +8447,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `file_format_not_supported`: Excel, Parquet, an archive or other binary (`format`) */
+            /** @description `file_format_not_supported`: Parquet, an archive or other binary (`format`; `accepted` lists what is read) */
             415: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `file_unreadable`: not delimited text; `separator`: more than one character */
+            /** @description `file_unreadable`: not delimited text nor a readable workbook; `separator`: more than one character; `sheet_gone`: no such sheet; `file_limits`: a workbook past its caps */
             422: {
                 headers: {
                     [name: string]: unknown;

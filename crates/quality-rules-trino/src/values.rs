@@ -4,6 +4,10 @@
 
 use quality_rules_sql::quote_text;
 
+use std::collections::BTreeMap;
+
+use quality::layers_bucket::Catalogs;
+
 use crate::{quoted, Error, Statement, TablePath};
 
 /// A map's aggregates per column: empty, distinct, shortest and longest,
@@ -143,31 +147,66 @@ pub fn source_profile(
 /// only, no leading zeros) and hashed in Trino with the findings key, then
 /// its ICD and band in the latest current run of each of `datasets` whose
 /// entity is that hash. One row per dataset: no hash, no other entity.
-pub fn entity_lookup(datasets: &[String]) -> Result<Statement, Error> {
+///
+/// Each dataset's `entity_icd` is read from its own bucket's catalog
+/// (`buckets`: the bucketed datasets' catalogs by name; one not named is
+/// in `qd-lake`, written against the neutral `lake` the compiler moves
+/// there): a table is per bucket, while `current_run` is a view every
+/// bucket's catalog unions (decision 0114, layers per bucket).
+pub fn entity_lookup(
+    datasets: &[String],
+    buckets: &BTreeMap<String, Catalogs>,
+) -> Result<Statement, Error> {
     let gold = "\"lake\".\"quality_gold\"";
-    let names = datasets
-        .iter()
-        .map(|d| quote_text(d))
-        .collect::<Result<Vec<_>, _>>()?;
-    if names.is_empty() {
+    if datasets.is_empty() {
         return Err(Error::UnknownField("datasets".into()));
     }
+    // Each catalog's datasets, in the order first met.
+    let mut by_catalog: Vec<(String, Vec<String>)> = Vec::new();
+    for d in datasets {
+        let catalog = buckets
+            .get(d)
+            .filter(|c| !c.is_platform())
+            .map_or_else(|| "lake".to_owned(), |c| c.lake.clone());
+        let name = quote_text(d)?;
+        match by_catalog.iter_mut().find(|(c, _)| *c == catalog) {
+            Some((_, names)) => names.push(name),
+            None => by_catalog.push((catalog, vec![name])),
+        }
+    }
+    let names = by_catalog
+        .iter()
+        .flat_map(|(_, n)| n.iter().cloned())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let icd = by_catalog
+        .iter()
+        .map(|(catalog, names)| {
+            Ok(format!(
+                "SELECT dataset, cut, run_id, entity, icd, band \
+                 FROM {}.\"quality_gold\".\"entity_icd\" WHERE dataset IN ({})",
+                quoted(catalog)?,
+                names.join(", ")
+            ))
+        })
+        .collect::<Result<Vec<_>, Error>>()?
+        .join(" UNION ALL ");
     Ok(Statement {
         sql: format!(
             "WITH h AS (SELECT \"key\" FROM {key}), \
              d AS (SELECT lower(to_hex(hmac_sha256(to_utf8(\
              NULLIF(trim(LEADING '0' FROM regexp_replace({{{{document}}}}, '[^0-9]', '')), '')), \
              h.\"key\"))) AS k FROM h), \
+             e AS ({icd}), \
              l AS (SELECT dataset, max(cut) AS cut FROM {gold}.\"current_run\" \
              WHERE dataset IN ({names}) GROUP BY dataset) \
              SELECT e.dataset, CAST(e.cut AS varchar) AS cut, e.icd, e.band \
-             FROM {gold}.\"entity_icd\" e \
+             FROM e \
              JOIN {gold}.\"current_run\" r \
              ON e.dataset = r.dataset AND e.cut = r.cut AND e.run_id = r.run_id \
              JOIN l ON l.dataset = e.dataset AND l.cut = e.cut \
              JOIN d ON e.entity = d.k",
             key = crate::FINDINGS_KEY,
-            names = names.join(", "),
         ),
     })
 }
@@ -255,13 +294,46 @@ mod tests {
 
     #[test]
     fn a_lookup_hashes_the_document_in_the_engine_and_reads_its_datasets_only() {
-        let s = entity_lookup(&["loans".into(), "cards".into()]).unwrap();
+        let s = entity_lookup(&["loans".into(), "cards".into()], &BTreeMap::new()).unwrap();
         assert!(s.sql.contains("regexp_replace({{document}}, '[^0-9]', '')"));
         assert!(s
             .sql
             .contains("FROM \"lake\".\"quality_secrets\".\"findings_key\""));
         assert!(s.sql.contains("WHERE dataset IN ('loans', 'cards')"));
         assert!(s.sql.ends_with("JOIN d ON e.entity = d.k"));
-        assert!(entity_lookup(&[]).is_err());
+        assert!(entity_lookup(&[], &BTreeMap::new()).is_err());
+    }
+
+    #[test]
+    fn a_lookup_reads_each_dataset_s_entities_from_its_bucket() {
+        let buckets: BTreeMap<String, Catalogs> = [
+            (
+                "clientes".to_string(),
+                Catalogs::of(Some("datos-b")).unwrap(),
+            ),
+            (
+                "asesores".to_string(),
+                Catalogs::of(Some("datos-a")).unwrap(),
+            ),
+            ("otros".to_string(), Catalogs::platform()),
+        ]
+        .into_iter()
+        .collect();
+        let datasets = ["clientes", "loans", "asesores", "otros", "cards"].map(String::from);
+        let s = entity_lookup(&datasets, &buckets).unwrap().sql;
+        assert!(s.contains(
+            "FROM \"lake_datos_b\".\"quality_gold\".\"entity_icd\" WHERE dataset IN ('clientes')"
+        ));
+        assert!(s.contains(
+            "FROM \"lake_datos_a\".\"quality_gold\".\"entity_icd\" WHERE dataset IN ('asesores')"
+        ));
+        // `qd-lake`'s, named or not, through the neutral catalog.
+        assert!(s.contains(
+            "FROM \"lake\".\"quality_gold\".\"entity_icd\" WHERE dataset IN ('loans', 'otros', 'cards')"
+        ));
+        assert_eq!(s.matches("UNION ALL").count(), 2);
+        assert!(s.contains(
+            "WHERE dataset IN ('clientes', 'loans', 'otros', 'cards', 'asesores') GROUP BY"
+        ));
     }
 }

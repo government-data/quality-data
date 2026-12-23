@@ -106,3 +106,43 @@ fn rows_are_typed_with_their_provenance_and_rejects_keep_the_cell() {
     let line = r.column(6).as_any().downcast_ref::<Int64Array>().unwrap();
     assert_eq!((line.value(0), line.value(1)), (22, 23));
 }
+
+#[test]
+fn a_sheet_converts_with_its_sheet_and_row() {
+    let xlsx = include_bytes!("../../quality-files/tests/fixtures/libro.xlsx");
+    let sheet = quality_files::sheet::read(xlsx, "calculos")
+        .unwrap()
+        .unwrap();
+    let layout = quality_files::sheet::detect(&sheet, Default::default()).unwrap();
+    let plan = quality_files::sheet::check(&layout, Some(&sheet)).unwrap();
+    let names: Vec<String> = ["base", "iva"].map(String::from).to_vec();
+    let file = FileRef {
+        name: "libro.xlsx".into(),
+        sha256: "cd".repeat(32),
+        sheet: Some("calculos".into()),
+    };
+    let (mut data, mut rejects) = (Vec::new(), Vec::new());
+    let done = sheet_to_parquet(
+        &sheet,
+        &layout,
+        &plan,
+        &file,
+        &names,
+        &mut data,
+        &mut rejects,
+    )
+    .unwrap();
+    assert_eq!((done.tally.read, done.tally.rejected), (2, 2));
+    let r = read(rejects);
+    let col = |n: &str| r[0].column_by_name(n).unwrap().clone();
+    let sheet_col = col("_sheet");
+    let sheets = sheet_col.as_any().downcast_ref::<StringArray>().unwrap();
+    assert_eq!(sheets.value(0), "calculos");
+    let reasons = col("_reason");
+    let reasons = reasons.as_any().downcast_ref::<StringArray>().unwrap();
+    assert_eq!(reasons.value(0), "formula_without_value");
+    let lines = col("_line");
+    let lines = lines.as_any().downcast_ref::<Int64Array>().unwrap();
+    assert_eq!(lines.value(0), 2);
+    assert!(col("_offset").is_null(0));
+}

@@ -77,7 +77,7 @@
       "mysql": "MySQL",
       "sqlserver": "SQL Server",
       "oracle": "Oracle",
-      "files": "Files (CSV, TXT)"
+      "files": "Files (CSV, TXT, Excel)"
     },
     "filesHint": "Choose where its files are: uploaded to the platform, in a data bucket of the lake, or in an S3-compatible store.",
     "created": "Source {{name}} created.",
@@ -161,11 +161,11 @@
       "lakeHint": "Read in place; nothing is written into the bucket. Only buckets an administrator marked as data buckets in Settings → Lake.",
       "s3Hint": "Read in place with the source's access key (stored encrypted; never shown). A read-only key is enough.",
       "pickBucket": "Choose a bucket",
-      "noBuckets": "There are no data buckets: an administrator marks them in Settings → Lake.",
+      "noBuckets": "There are no data buckets yet.",
       "bucketsFailed": "The data buckets could not be read.",
       "test": "Test connection",
       "testing": "Testing…",
-      "reached": "Connected: {{objects}} files and {{folders}} folders under the prefix{{more}}.",
+      "reached": "Reached: {{objects}} files and {{folders}} folders right under the prefix{{more}}. Sub-folders are read too (up to 5 levels).",
       "more": " (and more)",
       "failure": {
         "location_denied": "The store denied access: check the access key and its read permission on the bucket and prefix.",
@@ -176,7 +176,8 @@
         "location_invalid": "A location value is missing or not valid.",
         "location_unavailable": "The platform cannot read buckets now; try again.",
         "other": "The location could not be tested."
-      }
+      },
+      "reachedEmpty": "Reached, but there is nothing under the prefix {{prefix}}: check it is the bucket's folder the files are in (empty: the whole bucket)."
     }
   },
   "cron": {
@@ -1692,7 +1693,8 @@
       "draftHint": "A draft of {{file}} waits for approval by whoever approves rules."
     },
     "addRule": "Add rule",
-    "addRuleHint": "Open the editor on the field's file with a new rule, unsaved"
+    "addRuleHint": "Open the editor on the field's file with a new rule, unsaved",
+    "bucketOnlyNotLayers": "The bucket {{bucket}}, which the source reads its files from, is not marked for layers yet: the dataset goes to that bucket, so it cannot be published until an administrator marks it (\"Use for layers\" in Settings → Lake)."
   },
   "files": {
     "menu": "Files and layouts",
@@ -1718,10 +1720,11 @@
       "file_not_found": "The file is gone.",
       "lake_not_configured": "The platform's lake is not ready yet.",
       "unavailable": "Not possible now; try again.",
-      "file_unreadable": "The file could not be read as delimited text (it is empty or not text).",
+      "file_unreadable": "The file could not be read as delimited text nor as a workbook (it is empty or damaged).",
       "file_limits": "The file is past the reading limits (columns or line length).",
-      "file_format_not_supported": "{{format}} is not supported: for now only delimited text files are read (CSV, TSV or TXT with a separator). Excel and Parquet are not supported yet: export the sheet as CSV.",
-      "separator": "The separator must be a single character."
+      "file_format_not_supported": "{{format}} is not supported. Read: {{accepted}} (delimited text and Excel or OpenDocument workbooks). Not Parquet, archives or PDF: export the data as CSV or as a workbook.",
+      "separator": "The separator must be a single character.",
+      "sheet_gone": "The workbook has no such sheet."
     },
     "name": "Name",
     "size": "Size",
@@ -1824,11 +1827,39 @@
       "last": "Last listing {{at}}: {{new}} new, {{changed}} changed, {{gone}} gone, {{back}} back, {{unchanged}} unchanged.",
       "lastFailed": "The last listing ({{at}}) failed: {{why}}",
       "goneNames": "No longer in the bucket: {{names}}. Their loaded rows are kept.",
-      "skipped": "Skipped by their name: {{names}}.",
-      "folders": "{{n}} sub-folders under the prefix are not read.",
+      "skipped": {
+        "name": "Not read because of their name (a sign, a leading dot or too long): {{names}}.",
+        "depth": "Not read because they are more than {{max}} folders under the prefix: {{names}}.",
+        "format": "Not read because of their format (Parquet, PDF, archives, images, documents): {{names}}.",
+        "more": "And {{n}} more not read."
+      },
+      "folders": "{{n}} sub-folders under the prefix were read: each file's name carries its folder.",
       "waiting": "The bucket {{bucket}} is not marked as a data bucket yet: the source waits for an administrator to mark it in Settings → Lake. Its cuts wait; they do not fail.",
-      "noUpload": "This source's files are in a bucket: they are added or changed there, not uploaded here."
+      "noUpload": "This source's files are in a bucket: they are added or changed there, not uploaded here.",
+      "emptyPrefix": "There are no files under the prefix {{prefix}} of the bucket {{bucket}}. Check the source's prefix (\"Edit\"): it is the bucket's folder the files are in; empty, the whole bucket.",
+      "emptyBucket": "The bucket {{bucket}} has no files."
     },
-    "gone": "no longer in the bucket"
+    "gone": "no longer in the bucket",
+    "noSeries": "No tables to map yet: no series has its layout confirmed. Press \"Detect layout\" on one file of each series, check it and save it; its table then shows in the explorer.",
+    "unmatched": "no series",
+    "unmatchedHint": "No saved layout reads this file: detect its layout to make its series.",
+    "treeEmpty": "No tables yet: confirm a series' layout in \"Files and layouts\".",
+    "treeEmptyAsk": "No tables yet: whoever manages sources confirms each series' layout in \"Files and layouts\".",
+    "sheet": {
+      "label": "Sheet",
+      "rows": "{{name}} ({{rows}} rows)",
+      "hint": "A workbook holds several sheets: each series reads one. Every file of the series must carry that sheet.",
+      "firstRow": "First row",
+      "firstRowHint": "The table's first row (its headers' row if it has headers); empty = detected.",
+      "workbook": "Excel / OpenDocument workbook"
+    }
+  },
+  "buckets": {
+    "missing": {
+      "data": "Is a bucket missing? Only those an administrator marked as data buckets are here; the platform's internal ones (qd-…) never.",
+      "layers": "Is a bucket missing? Only qd-lake and those an administrator marked for layers are here."
+    },
+    "markIt": "Mark it in Settings → Lake.",
+    "askAdmin": "Ask an administrator to mark it in Settings → Lake."
   }
 }

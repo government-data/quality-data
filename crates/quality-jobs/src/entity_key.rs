@@ -4,7 +4,10 @@
 //! document route; Trino hashes it with the findings key and answers the
 //! entity's ICD and band per dataset. The document is never in the bundle.
 
+use std::collections::BTreeMap;
+
 use quality::bundle::{Bundle, Expect, PlaceholderType};
+use quality::layers_bucket::Catalogs;
 use quality_rules_trino as trino;
 
 use crate::steps::Steps;
@@ -15,8 +18,13 @@ pub const ENTITY_READ: &str = "entity";
 /// The placeholder the typed document fills.
 pub const DOCUMENT: &str = "document";
 
-/// The lookup's bundle over `datasets`, those its asker may view.
-pub fn entity_key(job: &Job<'_>, datasets: &[String]) -> Result<Bundle, CompileError> {
+/// The lookup's bundle over `datasets`, those its asker may view, each
+/// read in its bucket (`buckets`: the bucketed datasets' catalogs by name).
+pub fn entity_key(
+    job: &Job<'_>,
+    datasets: &[String],
+    buckets: &BTreeMap<String, Catalogs>,
+) -> Result<Bundle, CompileError> {
     if datasets.is_empty() {
         return Err(CompileError::Incomplete("datasets"));
     }
@@ -25,7 +33,7 @@ pub fn entity_key(job: &Job<'_>, datasets: &[String]) -> Result<Bundle, CompileE
     steps.text_placeholder(DOCUMENT, PlaceholderType::Text);
     steps.job_read(
         ENTITY_READ.into(),
-        trino::entity_lookup(datasets)?,
+        trino::entity_lookup(datasets, buckets)?,
         Expect::Values {
             columns: vec![
                 text("dataset"),
@@ -57,7 +65,7 @@ mod tests {
             run_seq: None,
             catalog_commit: None,
         };
-        let b = entity_key(&job, &["loans".into()]).unwrap();
+        let b = entity_key(&job, &["loans".into()], &BTreeMap::new()).unwrap();
         assert!(b.well_formed());
         assert_eq!(b.placeholders[0].ty, PlaceholderType::Text);
         assert!(b.placeholders[0].from.is_none());
@@ -68,7 +76,9 @@ mod tests {
             kind: "records",
             ..job.clone()
         };
-        assert!(!entity_key(&other, &["loans".into()]).unwrap().well_formed());
-        assert!(entity_key(&job, &[]).is_err());
+        assert!(!entity_key(&other, &["loans".into()], &BTreeMap::new())
+            .unwrap()
+            .well_formed());
+        assert!(entity_key(&job, &[], &BTreeMap::new()).is_err());
     }
 }

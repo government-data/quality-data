@@ -227,20 +227,25 @@ impl Converter {
         if !raw_files.get_file(raw, &s.raw).await.map_err(lake_failed)? {
             return Err(gone_or_missing(name, gone));
         }
-        let head = read_head(&s.raw).map_err(|e| internal("spool", e))?;
-        let plan =
-            quality_files::check(&layout.layout, &head).map_err(|m| fc::mismatch(name, &m))?;
+        let names = files_layouts::column_names(&layout.layout.names());
+        let (l, paths) = (layout.layout.clone(), s.clone());
         let file = FileRef {
             name: name.to_owned(),
             sha256: sha256.to_owned(),
-            sheet: None,
+            sheet: layout.layout.sheet().map(str::to_owned),
         };
-        let names = files_layouts::column_names(&layout.layout.names());
-        let (l, paths) = (layout.layout.clone(), s.clone());
-        let done =
+        let done = if file.sheet.is_some() {
+            tokio::task::spawn_blocking(move || sheet_to_parquet(&paths, &l, &file, &names))
+                .await
+                .map_err(|e| internal("convert", e))??
+        } else {
+            let head = read_head(&s.raw).map_err(|e| internal("spool", e))?;
+            let plan =
+                quality_files::check(&layout.layout, &head).map_err(|m| fc::mismatch(name, &m))?;
             tokio::task::spawn_blocking(move || to_parquet(&paths, &l, &plan, &file, &names))
                 .await
-                .map_err(|e| internal("convert", e))??;
+                .map_err(|e| internal("convert", e))??
+        };
         let key = conv_key(
             &part_prefix(p.source, &layout.folder, p.series, p.part),
             sha256,
@@ -403,6 +408,51 @@ fn hash_file(path: &Path) -> std::io::Result<(u64, String)> {
     let size = std::io::copy(&mut f, &mut h)?;
     let sha = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
     Ok((size, sha))
+}
+
+/// A workbook's sheet converted (decision 0114, Phase 2): the whole file
+/// read (at most `MAX_WORKBOOK`; a zip inflating past its cap refused
+/// before), its sheet checked against the layout (`sheet_gone` when it has
+/// none of that name), its rows written as a text file's.
+fn sheet_to_parquet(
+    s: &Spooled,
+    layout: &quality_files::Layout,
+    file: &FileRef,
+    names: &[String],
+) -> Result<quality_files_parquet::Converted, Failed> {
+    use quality_files::sheet;
+    let unreadable = |code: quality_files::LayoutCode| {
+        Failed::new(
+            code.code(),
+            format!(
+                "file {}: {} (sheet {})",
+                file.name,
+                code.code(),
+                file.sheet.as_deref().unwrap_or("")
+            ),
+        )
+    };
+    let size = std::fs::metadata(&s.raw)
+        .map_err(|e| internal("spool", e))?
+        .len();
+    if size > sheet::MAX_WORKBOOK {
+        return Err(unreadable(quality_files::LayoutCode::FileLimits));
+    }
+    let bytes = std::fs::read(&s.raw).map_err(|e| internal("spool", e))?;
+    if !sheet::is_workbook(&bytes) {
+        return Err(unreadable(quality_files::LayoutCode::FileUnreadable));
+    }
+    let read = sheet::read(&bytes, file.sheet.as_deref().unwrap_or("")).map_err(unreadable)?;
+    drop(bytes);
+    let plan = sheet::check(layout, read.as_ref()).map_err(|m| fc::mismatch(&file.name, &m))?;
+    let Some(read) = read else {
+        return Err(unreadable(quality_files::LayoutCode::SheetGone));
+    };
+    let open = |p: &Path| std::fs::File::create(p).map(std::io::BufWriter::new);
+    let data = open(&s.data).map_err(|e| internal("spool", e))?;
+    let rejects = open(&s.rejects).map_err(|e| internal("spool", e))?;
+    quality_files_parquet::sheet_to_parquet(&read, layout, &plan, file, names, data, rejects)
+        .map_err(|e| internal("parquet", e))
 }
 
 fn to_parquet(
