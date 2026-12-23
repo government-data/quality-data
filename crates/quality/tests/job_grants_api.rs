@@ -118,11 +118,11 @@ async fn the_rules_merge_gets_the_grants_filled_from_main() {
     assert_eq!(status, StatusCode::OK);
     let s = subjects(&body);
     for want in [
-        "job_rules_clients owners_silver",
+        "job_rules_clients lake_qd_lake.owners_silver",
         "job_extract_clients src_core.*",
         "job_source_core src_core.*",
-        "job_rules_owners owners_silver",
-        "job_maint_gold quality_gold",
+        "job_rules_owners lake_qd_lake.owners_silver",
+        "job_maint_gold lake_maint_qd_lake.quality_gold",
     ] {
         assert!(s.iter().any(|x| x == want), "{want} not in {s:?}");
     }
@@ -194,27 +194,27 @@ async fn the_people_s_grants_come_beside_the_job_users() {
         person,
         [
             // No client dataset with an owner here: no owner's record.
-            &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "gold_qd_lake.quality_gold",
             "tables": quality::owner_grants::RECORDS_GOLD, "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": [] } }),
-            &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "gold_qd_lake.quality_gold",
             "tables": quality::people_grants::PEOPLE_GOLD.iter()
                 .filter(|t| !quality::job_grants::GOLD_WITHOUT_DATASET.contains(t))
                 .collect::<Vec<_>>(), "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": ["clients"] } }),
             // The groups' view has no `dataset`: unfiltered (SECURITY
             // INVOKER, its rows those of the filtered tables under it).
-            &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "gold_qd_lake.quality_gold",
             "tables": quality::job_grants::GOLD_WITHOUT_DATASET, "privileges": ["SELECT"] }),
             // Decision 0089's amendment: its silver, as they also see its
             // personal data (this IAM allows every action alike).
-            &serde_json::json!({ "subject": "person-acct-1", "namespace": "clients_silver",
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "gold_qd_lake.clients_silver",
             "tables": ["*"], "privileges": ["SELECT"] })
         ]
     );
     assert!(subjects(&body)
         .iter()
-        .any(|s| s == "job_maint_gold quality_gold"));
+        .any(|s| s == "job_maint_gold lake_maint_qd_lake.quality_gold"));
     let (status, body) = ask_with_people(true).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["error"], "iam_unavailable");
@@ -311,7 +311,9 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .into_iter()
         .partition(|g| g["subject"] == "job_console_r0b9c6a1e000040008000000000000093");
     // The asker who sees its personal data: nothing masked.
-    assert_eq!(seeing.len(), 4);
+    // Its datasets on qd-lake's lake catalog, and gold's views on every
+    // bucket's gold too (none but qd-lake here).
+    assert_eq!(seeing.len(), 6);
     assert!(seeing.iter().all(|g| g.get("masked").is_none()));
     assert!(console
         .iter()
@@ -323,10 +325,12 @@ async fn an_open_console_run_gets_its_askers_datasets() {
     assert_eq!(
         namespaces,
         [
-            "clients_bronze",
-            "clients_silver",
-            "quality_gold",
-            "quality_gold"
+            "lake_qd_lake.clients_bronze",
+            "lake_qd_lake.clients_silver",
+            "lake_qd_lake.quality_gold",
+            "gold_qd_lake.quality_gold",
+            "lake_qd_lake.quality_gold",
+            "gold_qd_lake.quality_gold"
         ]
     );
     // No extract or derive has read the columns back: the mapping's.
@@ -343,12 +347,16 @@ async fn an_open_console_run_gets_its_askers_datasets() {
     );
     assert!(console[2].get("masked").is_none());
     assert_eq!(console[2]["rows"]["in"], serde_json::json!(["clients"]));
+    // The same filter on gold's copy (the views read in any bucket's gold).
+    assert_eq!(console[3]["rows"], console[2]["rows"]);
     // Gold's views with no `dataset` column: unfiltered, apart.
-    assert_eq!(
-        console[3]["tables"],
-        serde_json::json!(quality::job_grants::GOLD_WITHOUT_DATASET)
-    );
-    assert!(console[3].get("rows").is_none());
+    for g in [console[4], console[5]] {
+        assert_eq!(
+            g["tables"],
+            serde_json::json!(quality::job_grants::GOLD_WITHOUT_DATASET)
+        );
+        assert!(g.get("rows").is_none());
+    }
 }
 
 /// A source no dataset reads yet (one just written, a files source before

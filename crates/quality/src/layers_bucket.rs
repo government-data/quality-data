@@ -1,61 +1,77 @@
-//! Layers per bucket (decision 0114, amendment of 2026-12-22, later): a
+//! Layers per bucket (decision 0114, amendment of 2026-12-22, later; core
+//! decision 0112's amendment of 2026-12-23, "no bucket without a name"): a
 //! dataset's layers (bronze, silver, the files' rejects and its gold rows)
 //! live in the bucket it was mapped into, `qd-lake` or a data bucket marked
-//! for layers, each bucket with its own Trino catalogs. Pure:
+//! for layers, each bucket with its own Trino catalogs named after it,
+//! `qd-lake` too. Pure:
 //!
 //! - [`Catalogs::of`]: a bucket's three catalogs, named as engine-trino's
 //!   rules name them (`lake_<s>`, `lake_maint_<s>`, `gold_<s>`, `s` the
-//!   bucket with `-` → `_`);
-//! - [`relocate`]: a statement compiled against `qd-lake`'s catalogs moved
-//!   to the dataset's (and each reference's) bucket, outside quoted text;
+//!   bucket with `-` → `_`: `qd-lake`'s are `lake_qd_lake`,
+//!   `lake_maint_qd_lake` and `gold_qd_lake`);
+//! - [`relocate`]: a statement compiled against the neutral catalogs
+//!   ([`NEUTRAL`], the compiler's own names, which never reach Trino) moved
+//!   to the dataset's (and each reference's) bucket, the shared schemas to
+//!   `qd-lake`'s, outside quoted text;
+//! - [`place_grants`]: every grant on a named catalog;
 //! - [`may_choose`]: whether a mapping may name a bucket.
 
 use std::collections::BTreeMap;
 
-/// The platform's own warehouse.
+/// The platform's own warehouse: a layers bucket like any other, whose
+/// catalogs engine-trino ships as files (a data bucket's are made by
+/// gold's install).
 pub const PLATFORM: &str = "qd-lake";
+
+/// The neutral catalogs the compiler writes statements against (jobs',
+/// maintenance's, people's): every statement leaving quality names a
+/// bucket's catalogs instead ([`relocate`], [`place_grants`]); no Trino
+/// catalog has these names.
+pub const NEUTRAL: [&str; 3] = ["lake", "lake_maint", "gold"];
 
 /// A bucket's catalogs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalogs {
-    /// Jobs' reads and writes (`lake`).
+    /// Jobs' reads and writes (`lake_<s>`).
     pub lake: String,
-    /// Prepare's and maintain's (`lake_maint`).
+    /// Prepare's and maintain's (`lake_maint_<s>`).
     pub maint: String,
-    /// What people and Superset read (`gold`).
+    /// What people and Superset read (`gold_<s>`).
     pub gold: String,
 }
 
 impl Catalogs {
-    /// `qd-lake`'s catalogs.
-    pub fn platform() -> Self {
+    /// The catalogs named after `bucket` (`-` → `_`; a bucket name is
+    /// `[a-z0-9-]`, so two buckets never share one).
+    fn named(bucket: &str) -> Self {
+        let s = bucket.replace('-', "_");
         Self {
-            lake: "lake".into(),
-            maint: "lake_maint".into(),
-            gold: "gold".into(),
+            lake: format!("lake_{s}"),
+            maint: format!("lake_maint_{s}"),
+            gold: format!("gold_{s}"),
         }
     }
 
-    /// The catalogs of `bucket` (`None` or `qd-lake`: the platform's);
-    /// `None` for a bucket that cannot hold layers ([`may_hold_layers`]).
+    /// `qd-lake`'s catalogs: `lake_qd_lake`, `lake_maint_qd_lake`,
+    /// `gold_qd_lake` (engine-trino's own files).
+    pub fn platform() -> Self {
+        Self::named(PLATFORM)
+    }
+
+    /// The catalogs of `bucket` (`None`, a mapping that names no bucket, or
+    /// `qd-lake`: the platform's); `None` for a bucket that cannot hold
+    /// layers ([`may_hold_layers`]).
     pub fn of(bucket: Option<&str>) -> Option<Self> {
         match bucket {
             None | Some(PLATFORM) => Some(Self::platform()),
-            Some(b) if may_hold_layers(b) => {
-                let s = b.replace('-', "_");
-                Some(Self {
-                    lake: format!("lake_{s}"),
-                    maint: format!("lake_maint_{s}"),
-                    gold: format!("gold_{s}"),
-                })
-            }
+            Some(b) if may_hold_layers(b) => Some(Self::named(b)),
             Some(_) => None,
         }
     }
 
     /// Whether these are `qd-lake`'s.
     pub fn is_platform(&self) -> bool {
-        self.lake == "lake"
+        *self == Self::platform()
     }
 }
 
@@ -163,7 +179,9 @@ impl Placement {
         self.others.get(dataset)
     }
 
-    /// The new catalog of `"<catalog>"."<schema>"`, or `None` to leave it.
+    /// The new catalog of `"<catalog>"."<schema>"`, or `None` to leave it
+    /// (a catalog that is not a neutral one: a source's, or one named
+    /// already).
     fn moved(&self, catalog: &str, schema: &str) -> Option<String> {
         let pick = |c: &Catalogs| match catalog {
             "lake" => Some(c.lake.clone()),
@@ -172,21 +190,16 @@ impl Placement {
             _ => None,
         };
         if SHARED.contains(&schema) {
-            return None;
+            return pick(&Catalogs::platform());
         }
         if schema == "quality_gold" || schema == "information_schema" {
             return pick(&self.own);
         }
-        let dataset = layer_dataset(schema)?;
-        match self.catalogs_of(dataset) {
+        match layer_dataset(schema).and_then(|d| self.catalogs_of(d)) {
             Some(c) => pick(c),
-            None => None,
+            // A dataset not named is in `qd-lake`, as is any other schema.
+            None => pick(&Catalogs::platform()),
         }
-    }
-
-    /// Whether nothing would move.
-    pub fn is_identity(&self) -> bool {
-        self.own.is_platform() && self.others.values().all(Catalogs::is_platform)
     }
 }
 
@@ -194,12 +207,9 @@ impl Placement {
 /// `"gold"."<schema>"` outside a quoted literal moved to the catalog
 /// [`Placement`] gives it: gold's schema and `information_schema` to the
 /// own dataset's bucket, a `<d>_bronze` / `<d>_silver` to `d`'s bucket,
-/// the shared schemas left in `qd-lake`. Text inside `'…'` (rule literals)
-/// is never touched.
+/// the shared schemas and anything else to `qd-lake`'s: no neutral name is
+/// left. Text inside `'…'` (rule literals) is never touched.
 pub fn relocate(sql: &str, place: &Placement) -> String {
-    if place.is_identity() {
-        return sql.to_string();
-    }
     let b = sql.as_bytes();
     let mut out = String::with_capacity(sql.len() + 32);
     let mut i = 0;
@@ -248,9 +258,6 @@ pub fn relocate(sql: &str, place: &Placement) -> String {
 /// A compiled bundle moved to its datasets' buckets: each statement
 /// [`relocate`]d, a gold write's lock named after its table's new catalog.
 pub fn relocate_bundle(bundle: &mut crate::bundle::Bundle, place: &Placement) {
-    if place.is_identity() {
-        return;
-    }
     for s in &mut bundle.statements {
         let moved = relocate(&s.sql, place);
         if moved == s.sql {
@@ -304,19 +311,30 @@ fn dataset_of_subject(subject: &str) -> Option<&str> {
     .then_some(name)
 }
 
-/// Grants placed in their datasets' buckets: a dataset's layer schema
-/// (`<d>_bronze`, `<d>_silver`) in its bucket's catalog (people's `gold`,
-/// a maintenance user's `lake_maint`, others' `lake`); gold's schema of a
-/// dataset's own user in its bucket; gold's schema of a user not tied to
-/// one dataset (people, console runs, gold's maintenance) kept and given
-/// again, the same, on every bucket in `buckets` (the union views read
-/// them all). Grants already naming a catalog are left. `buckets`'
-/// catalogs are the layers buckets gold is installed in.
+/// Grants placed in their datasets' buckets, every one on a named catalog
+/// (core decision 0112's amendment: no grant falls back on a catalog its
+/// subject implies): a dataset's layer schema (`<d>_bronze`, `<d>_silver`)
+/// in its bucket's catalog (people's `gold_<b>`, a maintenance user's
+/// `lake_maint_<b>`, others' `lake_<b>`), `qd-lake`'s for a dataset with no
+/// bucket; gold's schema of a dataset's own user in its bucket; gold's
+/// schema of a user not tied to one dataset (people, console runs, gold's
+/// maintenance) given, the same, on every bucket in `buckets` and on
+/// `qd-lake`'s (every bucket's views read them all), a console run's and a
+/// lookup's on each bucket's `gold_<b>` too (the views read gold); the
+/// shared schemas on `qd-lake`'s. Grants already naming a catalog are left.
+/// `buckets`' catalogs are the layers buckets gold is installed in.
 pub fn place_grants(
     grants: Vec<crate::job_grants::Grant>,
     datasets: &BTreeMap<String, Catalogs>,
     buckets: &[Catalogs],
 ) -> Vec<crate::job_grants::Grant> {
+    let platform = Catalogs::platform();
+    let mut every = vec![platform.clone()];
+    for c in buckets {
+        if !every.contains(c) {
+            every.push(c.clone());
+        }
+    }
     let mut out = Vec::with_capacity(grants.len());
     for mut g in grants {
         if g.namespace.contains('.') {
@@ -334,38 +352,38 @@ pub fn place_grants(
                 c.lake.clone()
             }
         };
-        if let Some(c) = layer_dataset(&g.namespace).and_then(|d| datasets.get(d)) {
-            if !c.is_platform() {
-                g.namespace = format!("{}.{}", pick(c), g.namespace);
-            }
+        if let Some(d) = layer_dataset(&g.namespace) {
+            let c = datasets.get(d).unwrap_or(&platform);
+            g.namespace = format!("{}.{}", pick(c), g.namespace);
             out.push(g);
             continue;
         }
         if g.namespace != "quality_gold" {
+            g.namespace = format!("{}.{}", pick(&platform), g.namespace);
             out.push(g);
             continue;
         }
         match dataset_of_subject(&g.subject) {
             Some(d) => {
-                if let Some(c) = datasets.get(d).filter(|c| !c.is_platform()) {
-                    // A dataset's gold is in its bucket; its users' gold
-                    // grants are `lake`'s (people read through `gold`).
-                    g.namespace = format!("{}.quality_gold", c.lake);
-                }
+                // A dataset's gold is in its bucket; its users' gold grants
+                // are `lake_<b>`'s (people read through `gold_<b>`).
+                let c = datasets.get(d).unwrap_or(&platform);
+                g.namespace = format!("{}.quality_gold", c.lake);
                 out.push(g);
             }
             None => {
-                let copies: Vec<_> = buckets
-                    .iter()
-                    .filter(|c| !c.is_platform())
-                    .map(|c| {
-                        let mut copy = g.clone();
-                        copy.namespace = format!("{}.quality_gold", pick(c));
-                        copy
-                    })
-                    .collect();
-                out.push(g);
-                out.extend(copies);
+                let run =
+                    g.subject.starts_with("job_console_") || g.subject.starts_with("job_lookup_");
+                for c in &every {
+                    let mut copy = g.clone();
+                    copy.namespace = format!("{}.quality_gold", pick(c));
+                    out.push(copy);
+                    if run {
+                        let mut gold = g.clone();
+                        gold.namespace = format!("{}.quality_gold", c.gold);
+                        out.push(gold);
+                    }
+                }
             }
         }
     }
@@ -390,7 +408,14 @@ mod tests {
     fn a_bucket_s_catalogs_and_the_platform_s() {
         assert_eq!(Catalogs::of(None).unwrap(), Catalogs::platform());
         assert_eq!(Catalogs::of(Some("qd-lake")).unwrap(), Catalogs::platform());
+        let p = Catalogs::platform();
+        assert_eq!(
+            (p.lake.as_str(), p.maint.as_str(), p.gold.as_str()),
+            ("lake_qd_lake", "lake_maint_qd_lake", "gold_qd_lake")
+        );
+        assert!(p.is_platform());
         let c = Catalogs::of(Some("datos-a")).unwrap();
+        assert!(!c.is_platform());
         assert_eq!(
             (c.lake.as_str(), c.maint.as_str(), c.gold.as_str()),
             ("lake_datos_a", "lake_maint_datos_a", "gold_datos_a")
@@ -424,8 +449,8 @@ mod tests {
             out,
             "INSERT INTO \"lake_datos_b\".\"quality_gold\".\"findings\" SELECT * FROM \
              \"lake_datos_b\".\"clientes_silver\".\"t\" c JOIN \"lake_datos_a\".\"asesores_silver\".\"a\" a \
-             ON c.x = a.x JOIN \"lake\".\"otros_silver\".\"o\" o ON true \
-             JOIN \"lake\".\"quality_secrets\".\"findings_key\" k ON true \
+             ON c.x = a.x JOIN \"lake_qd_lake\".\"otros_silver\".\"o\" o ON true \
+             JOIN \"lake_qd_lake\".\"quality_secrets\".\"findings_key\" k ON true \
              WHERE c.y = '\"lake\".\"quality_gold\".' AND \"lake\" = 1"
         );
         let maint = relocate(

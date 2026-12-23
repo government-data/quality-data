@@ -23,6 +23,8 @@ export type Mark = "read" | "unread" | "gone";
 export interface TableNode {
   schema: string;
   name: string;
+  /** The lake's bucket it is in (a lake table; none for a source's). */
+  bucket?: string | null;
   /** As the last listing has them; none for a table gone. */
   columns: SourceColumn[];
   /** The datasets that read it. */
@@ -37,6 +39,11 @@ export interface TableNode {
 
 export interface SchemaNode {
   name: string;
+  /**
+   * The lake's bucket it is in: each bucket's schemas apart, by its name
+   * (core decision 0112's amendment of 2026-12-23); none for a source's.
+   */
+  bucket?: string | null;
   tables: TableNode[];
 }
 
@@ -68,15 +75,16 @@ export interface DerivedNode {
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** Tables grouped by schema, both in name order. */
+/** Tables grouped by bucket and schema, both in name order (a source's tables have no bucket). */
 function bySchema(tables: TableNode[]): SchemaNode[] {
   const schemas = new Map<string, TableNode[]>();
-  for (const table of tables)
-    schemas.set(table.schema, [...(schemas.get(table.schema) ?? []), table]);
+  const key = (t: TableNode) => `${t.schema}\u0000${t.bucket ?? ""}`;
+  for (const table of tables) schemas.set(key(table), [...(schemas.get(key(table)) ?? []), table]);
   return [...schemas]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, tables]) => ({
-      name,
+    .map(([, tables]) => ({
+      name: tables[0].schema,
+      ...(tables[0].bucket ? { bucket: tables[0].bucket } : {}),
       tables: tables.sort((a, b) => a.name.localeCompare(b.name)),
     }));
 }

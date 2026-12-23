@@ -286,13 +286,18 @@ async fn grants_of(
     if let Some(pool) = &api.consoles {
         grants.extend(run_grants(pool, &mappings).await?);
         grants = placed(pool, grants).await?;
+    } else {
+        // No datasets' buckets known: every grant on `qd-lake`'s catalogs.
+        grants = crate::layers_bucket::place_grants(grants, &Default::default(), &[]);
     }
     Ok(Json(JobGrants { grants }))
 }
 
-/// Every grant moved to its dataset's bucket's catalogs, and the ones not
-/// tied to a dataset given on every layers bucket's catalogs too (decision
-/// 0114, layers per bucket; [`crate::layers_bucket::place_grants`]).
+/// Every grant moved to its dataset's bucket's catalogs, `qd-lake`'s
+/// included, and the ones not tied to a dataset given on every bucket's
+/// catalogs (decision 0114, layers per bucket; core decision 0112's
+/// amendment: no grant on an unnamed catalog;
+/// [`crate::layers_bucket::place_grants`]).
 async fn placed(
     pool: &PgPool,
     grants: Vec<Grant>,
@@ -309,11 +314,7 @@ async fn placed(
         .map_err(failed)?
         .iter()
         .filter_map(|b| crate::layers_bucket::Catalogs::of(Some(b)))
-        .filter(|c| !c.is_platform())
         .collect();
-    if datasets.is_empty() && buckets.is_empty() {
-        return Ok(grants);
-    }
     Ok(crate::layers_bucket::place_grants(
         grants, &datasets, &buckets,
     ))

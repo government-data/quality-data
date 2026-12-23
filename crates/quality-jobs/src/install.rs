@@ -27,15 +27,18 @@ pub struct LayersBucket {
     pub recreate: bool,
 }
 
-/// The install's bundle: each layers bucket's catalogs and gold (moved to
-/// its catalogs), then `qd-lake`'s gold, whose views read every bucket's
-/// beside its own, `install_1`…`install_<n>`, then `findings_key`. A
-/// bucket's key fills `layers_<i>_access` / `layers_<i>_secret` (`i` from
-/// 1, in the order given).
+/// The install's bundle: each layers bucket's catalogs, then on every
+/// bucket gold lives in (`qd-lake` first, then each layers bucket, each
+/// with its own named catalogs: core decision 0112's amendment) gold's
+/// tables, `qd-lake`'s shared schemas, every bucket's `current_run`, then
+/// every bucket's other views, each reading every bucket's rows,
+/// `install_1`…`install_<n>`, then `findings_key`. A bucket's key fills
+/// `layers_<i>_access` / `layers_<i>_secret` (`i` from 1, in the order
+/// given).
 pub fn install(job: &Job<'_>, layers: &[LayersBucket]) -> Result<Bundle, CompileError> {
     let mut steps = Steps::default();
     let mut all = Vec::new();
-    let mut golds = Vec::new();
+    let mut buckets = vec![Catalogs::platform()];
     for (i, l) in layers.iter().enumerate() {
         let (access, secret) = trino::layer_key_names(i + 1);
         all.extend(trino::layer_catalogs(
@@ -43,27 +46,44 @@ pub fn install(job: &Job<'_>, layers: &[LayersBucket]) -> Result<Bundle, Compile
         )?);
         steps.text_placeholder(&access, PlaceholderType::Secret);
         steps.text_placeholder(&secret, PlaceholderType::Secret);
-        let own =
-            Catalogs::of(Some(&l.bucket)).ok_or(CompileError::Incomplete("bucket_not_layers"))?;
-        let place = Placement {
-            own: own.clone(),
-            others: BTreeMap::new(),
-        };
-        all.extend(trino::install_gold().into_iter().map(|s| trino::Statement {
-            sql: relocate(&s.sql, &place),
-        }));
-        golds.push(own.gold);
+        buckets.push(
+            Catalogs::of(Some(&l.bucket)).ok_or(CompileError::Incomplete("bucket_not_layers"))?,
+        );
     }
-    all.extend(trino::install_for(&golds));
+    for c in &buckets {
+        all.extend(on(c, trino::install_gold_tables()));
+    }
+    all.extend(on(&Catalogs::platform(), trino::install_shared()));
+    for c in &buckets {
+        all.extend(on(c, trino::install_current_run(&buckets)));
+    }
+    for c in &buckets {
+        all.extend(on(c, trino::install_views(&buckets)));
+    }
     for (i, s) in all.into_iter().enumerate() {
         steps.done(format!("install_{}", i + 1), s);
     }
     steps.text_placeholder(FINDINGS_KEY, PlaceholderType::Key);
+    let key = trino::findings_key_insert(FINDINGS_KEY)?;
     steps.insert(
         FINDINGS_KEY.into(),
-        trino::findings_key_insert(FINDINGS_KEY)?,
+        on(&Catalogs::platform(), vec![key]).remove(0),
     );
     Ok(job.bundle(steps))
+}
+
+/// `statements` moved to `bucket`'s catalogs.
+fn on(bucket: &Catalogs, statements: Vec<trino::Statement>) -> Vec<trino::Statement> {
+    let place = Placement {
+        own: bucket.clone(),
+        others: BTreeMap::new(),
+    };
+    statements
+        .into_iter()
+        .map(|s| trino::Statement {
+            sql: relocate(&s.sql, &place),
+        })
+        .collect()
 }
 
 /// A digest of a layers bucket's catalogs' settings: a change makes every
@@ -86,7 +106,9 @@ pub fn layers_layout() -> String {
 pub fn gold_layout() -> String {
     // FNV-1a, 64 bits: stable across builds and platforms.
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for s in trino::install() {
+    // As moved to `qd-lake`'s named catalogs: a change of their names
+    // installs again (core decision 0112's amendment of 2026-12-23).
+    for s in on(&Catalogs::platform(), trino::install()) {
         for b in s.sql.bytes().chain(b"\n".iter().copied()) {
             hash ^= u64::from(b);
             hash = hash.wrapping_mul(0x0100_0000_01b3);
@@ -165,12 +187,32 @@ mod tests {
         assert!(sql[0].starts_with("CREATE CATALOG IF NOT EXISTS \"lake_datos_a\""));
         assert!(sql.contains(&"DROP CATALOG IF EXISTS \"gold_datos_b\""));
         assert!(at("CREATE SCHEMA IF NOT EXISTS \"lake_datos_a\".\"quality_gold\"") > 2);
-        let union = at("UNION ALL SELECT dataset, cut, run_id FROM \"gold_datos_b\".\"quality_gold\".\"current_run\"");
-        assert!(
-            union > at("CREATE OR REPLACE VIEW \"lake_datos_b\".\"quality_gold\".\"current_run\"")
-        );
-        assert!(sql[union]
-            .starts_with("CREATE OR REPLACE VIEW \"lake\".\"quality_gold\".\"current_run\""));
+        assert!(at("CREATE SCHEMA IF NOT EXISTS \"lake_qd_lake\".\"quality_gold\"") > 2);
+        // Every bucket's tables before any view, every current run before
+        // any other view; each view reads every bucket's tables.
+        let first_view = sql
+            .iter()
+            .position(|s| s.contains("CREATE OR REPLACE VIEW"))
+            .unwrap();
+        let last_table = sql
+            .iter()
+            .rposition(|s| s.starts_with("CREATE TABLE"))
+            .unwrap();
+        assert!(last_table < first_view);
+        let other_views = at("\"quality_gold\".\"v_run_summary\"");
+        for c in ["lake_qd_lake", "lake_datos_a", "lake_datos_b"] {
+            let run = at(&format!(
+                "CREATE OR REPLACE VIEW \"{c}\".\"quality_gold\".\"current_run\""
+            ));
+            assert!(run < other_views);
+            for g in ["gold_qd_lake", "gold_datos_a", "gold_datos_b"] {
+                assert!(sql[run].contains(&format!("\"{g}\".\"quality_gold\".\"run_summary\"")));
+            }
+        }
+        // No neutral catalog reaches Trino.
+        assert!(!sql.iter().any(|s| s.contains("\"lake\".")
+            || s.contains("\"lake_maint\".")
+            || s.contains("\"gold\".")));
         // The shared schemas are made once, in qd-lake.
         assert_eq!(
             sql.iter()

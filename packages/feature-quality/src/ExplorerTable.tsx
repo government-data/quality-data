@@ -1,7 +1,7 @@
 import { Show, For, type Component } from "solid-js";
 import { A } from "@solidjs/router";
 import type { DatasetOut } from "./api";
-import { bronzeOf, queryMenu } from "./Console";
+import { bronzeOf, queryMenu, type LakeTable } from "./Console";
 import { deleteMenu, type Deleting } from "./DeleteDialog";
 import { MapTable } from "./MapTable";
 import { openMenu, type MenuItem } from "./TreeMenu";
@@ -91,8 +91,8 @@ export const ExplorerTable: Component<{
   const place = () => tablePlace(props.source, props.table);
   // Where its records are in the lake: itself, or the bronze table of a
   // dataset that reads it.
-  const inLake = (): [string, string] | undefined => {
-    if (!props.source) return [props.table.schema, props.table.name];
+  const inLake = (): LakeTable | undefined => {
+    if (!props.source) return [props.table.schema, props.table.name, props.table.bucket];
     const d = props.datasets.find((x) => props.table.datasets.includes(x.name));
     return d && bronzeOf(d);
   };

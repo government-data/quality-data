@@ -6,6 +6,7 @@
 //! by `dataset`, with `run_seq`.
 
 use crate::Statement;
+use quality::layers_bucket::Catalogs;
 
 pub use crate::gold_tables::{GoldTable, DETAILS, REMEDIATION_SLAS, RUN_SUMMARY};
 
@@ -88,26 +89,29 @@ fn plain(sql: String) -> Statement {
     Statement { sql }
 }
 
-/// The install's statements, in order: the schemas, gold's tables, the
-/// views people read, the jobs' counts (ruling 53), the scratch table and
-/// the findings key's table.
+/// The install's statements for one bucket, in order: gold's schema and
+/// tables, the jobs' counts (ruling 53), the views people read, then the
+/// shared schemas (the scratch table, the findings key's table, the checked
+/// domains). Written against the neutral catalogs (`lake`, `gold`), which
+/// the job compiler moves to a bucket's.
 /// Each can run twice. The views join with `ON`, never `USING` with `t.*`
 /// (T2: `t.*` after `USING` drops the join columns, and a row filter on
 /// `dataset` then fails).
 pub fn install() -> Vec<Statement> {
-    install_for(&[])
+    let mut out = install_gold_tables();
+    out.extend(install_current_run(&[]));
+    out.extend(install_views(&[]));
+    out.extend(install_shared());
+    out
 }
 
-/// [`install`] with `qd-lake`'s views reading each layers bucket's gold
-/// beside its own (`others`: the buckets' gold catalogs, `gold_<s>`;
-/// decision 0114, layers per bucket), so Superset's datasets see every
-/// bucket.
-pub fn install_for(others: &[String]) -> Vec<Statement> {
+/// The shared schemas, `qd-lake`'s only whatever a dataset's bucket: the
+/// evaluations' scratch, the findings key, the checked e-mail domains.
+pub fn install_shared() -> Vec<Statement> {
     let mut out = vec![
         plain("CREATE SCHEMA IF NOT EXISTS \"lake\".\"quality_scratch\"".into()),
         plain("CREATE SCHEMA IF NOT EXISTS \"lake\".\"quality_secrets\"".into()),
     ];
-    out.splice(0..0, gold_tables_and_views(others));
     out.push(plain(format!(
         "CREATE TABLE IF NOT EXISTS {} (job_id VARCHAR, dataset VARCHAR, k VARCHAR, \
          r_key VARCHAR, s VARCHAR, a DOUBLE, serious BOOLEAN, act BOOLEAN, icd DOUBLE, \
@@ -124,16 +128,10 @@ pub fn install_for(others: &[String]) -> Vec<Statement> {
     out
 }
 
-/// Gold's own schema, tables and views, written against `qd-lake`'s
-/// catalogs (`lake`, `gold`): what a layers bucket's install runs too,
-/// moved to that bucket's catalogs, with no bucket to union (decision
-/// 0114, layers per bucket). The shared schemas (scratch, the findings
-/// key, the checked domains) are `qd-lake`'s only.
-pub fn install_gold() -> Vec<Statement> {
-    gold_tables_and_views(&[])
-}
-
-fn gold_tables_and_views(others: &[String]) -> Vec<Statement> {
+/// Gold's own schema and tables, written against the neutral catalogs:
+/// what every bucket's install runs, moved to that bucket's catalogs
+/// (decision 0114, layers per bucket), before any bucket's views.
+pub fn install_gold_tables() -> Vec<Statement> {
     let mut out = vec![plain(format!("CREATE SCHEMA IF NOT EXISTS {GOLD}"))];
     out.extend(
         RETIRED_VIEWS
@@ -179,11 +177,28 @@ fn gold_tables_and_views(others: &[String]) -> Vec<Statement> {
             "ALTER TABLE {GOLD}.\"{table}\" ADD COLUMN IF NOT EXISTS \"{column}\" {ty}"
         )));
     }
-    out.extend(crate::gold_views::current_views(others));
+    out.push(crate::gold_dashboards::install_table());
+    out.push(crate::job_counts::create());
+    out
+}
+
+/// Each bucket's `current_run` view, reading every bucket in `all` (none,
+/// or one: its own only): made on every bucket before any other view,
+/// which joins it.
+pub fn install_current_run(all: &[Catalogs]) -> Vec<Statement> {
+    vec![crate::gold_views::current_run_view(all)]
+}
+
+/// The views people read over gold, each reading every bucket in `all`
+/// (decision 0114, layers per bucket; core decision 0112's amendment:
+/// every bucket's views list every bucket's rows), whichever bucket's
+/// catalog they are read through. Written against the neutral catalogs
+/// for their own bucket; the other buckets' parts named.
+pub fn install_views(all: &[Catalogs]) -> Vec<Statement> {
+    let mut out = crate::gold_views::current_views(all);
     out.extend(crate::gold_views::entity_views());
     out.push(crate::gold_views::owner_group_view());
-    out.extend(crate::gold_dashboards::install(others));
-    out.push(crate::job_counts::create());
+    out.push(crate::gold_dashboards::install_view(all));
     out
 }
 

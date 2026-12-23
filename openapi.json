@@ -470,7 +470,7 @@
         "tags": [
           "console"
         ],
-        "summary": "Queues a statement, audited as run.",
+        "summary": "The engine and the catalogs the caller's statements may read.",
         "operationId": "quality_console_engine",
         "responses": {
           "200": {
@@ -5841,7 +5841,7 @@
       },
       "ConsoleAsk": {
         "type": "object",
-        "description": "A statement to run: one query over the lake's tables (`lake.<ns>.<table>`).",
+        "description": "A statement to run: one query over the lake's tables\n(`lake_<bucket>.<ns>.<table>`, a bucket's catalog by its name).",
         "required": [
           "sql"
         ],
@@ -5863,13 +5863,47 @@
           }
         }
       },
-      "ConsoleEngine": {
+      "ConsoleCatalog": {
         "type": "object",
-        "description": "The engine the console's statements run on.",
+        "description": "A bucket's catalog as the console reads it (core decision 0112's\namendment of 2026-12-23: every bucket listed, `qd-lake` named as any).",
         "required": [
-          "engine"
+          "bucket",
+          "catalog",
+          "schemas"
         ],
         "properties": {
+          "bucket": {
+            "type": "string",
+            "description": "The bucket."
+          },
+          "catalog": {
+            "type": "string",
+            "description": "The catalog a console statement reads it through (`lake_<b>`)."
+          },
+          "schemas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The schemas of it the asker may read: gold's (`quality_gold`, its\nrows as the asker may view them) and the layer schemas of the\ndatasets whose results the asker may view."
+          }
+        }
+      },
+      "ConsoleEngine": {
+        "type": "object",
+        "description": "The engine the console's statements run on, and the catalogs it reads.",
+        "required": [
+          "engine",
+          "catalogs"
+        ],
+        "properties": {
+          "catalogs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConsoleCatalog"
+            },
+            "description": "Every bucket's catalog the asker may read, `qd-lake`'s first (core\ndecision 0112's amendment of 2026-12-23), with the schemas of it\nthey may read."
+          },
           "engine": {
             "type": "string",
             "description": "Its name, as the orchestrator's flow says it: `trino`."
@@ -10344,6 +10378,13 @@
           "columns"
         ],
         "properties": {
+          "bucket": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lake's bucket it is in, a lake listing's table only (core\ndecision 0112's amendment of 2026-12-23: every bucket named, `qd-lake`\ntoo); none for a source's table or a listing kept before."
+          },
           "columns": {
             "type": "array",
             "items": {

@@ -25,6 +25,11 @@ const MAX_NAME: usize = 128;
 pub struct SourceTable {
     pub schema: String,
     pub name: String,
+    /// The lake's bucket it is in, a lake listing's table only (core
+    /// decision 0112's amendment of 2026-12-23: every bucket named, `qd-lake`
+    /// too); none for a source's table or a listing kept before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bucket: Option<String>,
     /// In the source's order.
     pub columns: Vec<SourceColumn>,
 }
@@ -128,6 +133,7 @@ pub(crate) fn listing_from_rows(source: &str, rows: &[Vec<serde_json::Value>]) -
             _ => tables.push(SourceTable {
                 schema,
                 name,
+                bucket: None,
                 columns: vec![column],
             }),
         }
@@ -357,6 +363,7 @@ mod tests {
         SourceTable {
             schema: schema.into(),
             name: name.into(),
+            bucket: None,
             columns: vec![SourceColumn {
                 name: "id".into(),
                 data_type: "INTEGER".into(),

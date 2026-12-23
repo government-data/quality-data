@@ -4,6 +4,7 @@
 //! bi-superset's reconciler reads `v_dataset_dashboards`; the view is
 //! `SECURITY INVOKER`, so a person reads only the datasets they may.
 
+use quality::layers_bucket::Catalogs;
 use quality_rules_sql::quote_text;
 
 use crate::gold::GOLD;
@@ -16,32 +17,27 @@ fn plain(sql: String) -> Statement {
     Statement { sql }
 }
 
-/// The table and its view, made at the install.
-pub(crate) fn install(others: &[String]) -> Vec<Statement> {
+/// The table, made at the install with gold's.
+pub(crate) fn install_table() -> Statement {
+    plain(format!(
+        "CREATE TABLE IF NOT EXISTS {GOLD}.\"{DATASET_DASHBOARDS}\" (dataset VARCHAR, \
+         \"shown\" BOOLEAN, \"title\" VARCHAR, \"updated_at\" TIMESTAMP(6) WITH TIME ZONE)"
+    ))
+}
+
+/// Its view, reading every bucket in `all` (decision 0114, layers per
+/// bucket).
+pub(crate) fn install_view(all: &[Catalogs]) -> Statement {
     let cols: Vec<String> = ["dataset", "\"shown\"", "\"title\"", "\"updated_at\""]
         .into_iter()
         .map(str::to_string)
         .collect();
-    let [table, view] = install_own();
-    let view_name = format!("v_{DATASET_DASHBOARDS}");
-    vec![
-        table,
-        crate::gold_views::with_buckets(view, &view_name, &cols, others),
-    ]
-}
-
-fn install_own() -> [Statement; 2] {
-    [
-        plain(format!(
-            "CREATE TABLE IF NOT EXISTS {GOLD}.\"{DATASET_DASHBOARDS}\" (dataset VARCHAR, \
-             \"shown\" BOOLEAN, \"title\" VARCHAR, \"updated_at\" TIMESTAMP(6) WITH TIME ZONE)"
-        )),
-        plain(format!(
-            "CREATE OR REPLACE VIEW {GOLD}.\"v_{DATASET_DASHBOARDS}\" SECURITY INVOKER AS \
-             SELECT d.dataset, d.\"shown\", d.\"title\", d.\"updated_at\" \
-             FROM \"gold\".\"quality_gold\".\"{DATASET_DASHBOARDS}\" d"
-        )),
-    ]
+    let view = plain(format!(
+        "CREATE OR REPLACE VIEW {GOLD}.\"v_{DATASET_DASHBOARDS}\" SECURITY INVOKER AS \
+         SELECT d.dataset, d.\"shown\", d.\"title\", d.\"updated_at\" \
+         FROM \"gold\".\"quality_gold\".\"{DATASET_DASHBOARDS}\" d"
+    ));
+    crate::gold_views::with_buckets(view, &cols, all)
 }
 
 fn of_dataset(dataset: &str) -> Result<String, Error> {
@@ -92,7 +88,9 @@ mod tests {
             .unwrap()
             .sql
             .ends_with("WHERE dataset = 'x'"));
-        let all = install(&[]);
-        assert!(all[1].sql.contains("SECURITY INVOKER"));
+        assert!(install_table()
+            .sql
+            .starts_with("CREATE TABLE IF NOT EXISTS"));
+        assert!(install_view(&[]).sql.contains("SECURITY INVOKER"));
     }
 }

@@ -20,6 +20,14 @@ import { SourcesNavIcon } from "./NavIcon";
 import { t } from "./i18n";
 
 /** Whether a dataset is kept by the filter: by its name, what it reads or a field. */
+/** A schema's name, and a lake schema's bucket by its name (core decision 0112's amendment). */
+const SchemaLabel: Component<{ schema: SchemaNode }> = (props) => (
+  <span class="qd-mono">
+    {props.schema.name || "—"}
+    <Show when={props.schema.bucket}>{(b) => <span class="qd-hint"> · {b()}</span>}</Show>
+  </span>
+);
+
 export const datasetShown = (d: DatasetOut, query: string) =>
   !query.trim() || matches(query, d.name, readsWhat(d), ...d.fields.map((f) => f.field));
 
@@ -58,7 +66,7 @@ export const Schemas: Component<{
     <For each={props.schemas}>
       {(schema) => (
         <Branch
-          id={`${props.source ?? ""}/${schema.name}`}
+          id={`${props.source ?? schema.bucket ?? ""}/${schema.name}`}
           hidden={!schema.tables.some((t) => tableShown(schema.name, t))}
           class="qd-tree-schema"
           open={!!props.query.trim()}
@@ -74,7 +82,7 @@ export const Schemas: Component<{
             )
           }
           menuButton={!!props.source && !!props.mapsIn?.(schema.name).length}
-          label={<span class="qd-mono">{schema.name || "—"}</span>}
+          label={<SchemaLabel schema={schema} />}
         >
           {() => {
             // A schema of many tables shows them a page at a time.

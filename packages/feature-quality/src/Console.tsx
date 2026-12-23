@@ -29,16 +29,25 @@ import { t } from "./i18n";
 import { warn } from "./Notify";
 import { ConsoleRows } from "./ConsoleRows";
 import { SqlEditor } from "./SqlEditor";
-import { formatted, schemaQuery, tableQuery } from "./consoleSql";
+import { catalogOf, catalogs, formatted, schemaQuery, tableQuery } from "./consoleSql";
 
-/** The lake's last listing, as completion takes it: columns by `lake.<namespace>.<table>`. */
+/**
+ * The lake's last listing, as completion takes it: columns by
+ * `<catalog>.<namespace>.<table>`, each table under its bucket's catalog
+ * (core decision 0112's amendment: every bucket by its name), only the
+ * schemas the asker may read.
+ */
 async function lakeSchema(): Promise<Record<string, string[]>> {
   const listing = await lakeApi.tables().catch(() => undefined);
+  const readable = (schema: string, bucket?: string | null) =>
+    catalogs().some((c) => (!bucket || c.bucket === bucket) && c.schemas.includes(schema));
   return Object.fromEntries(
-    (listing?.tables ?? []).map((x) => [
-      `lake.${x.schema}.${x.name}`,
-      x.columns.map((c) => c.name),
-    ]),
+    (listing?.tables ?? [])
+      .filter((x) => readable(x.schema, x.bucket))
+      .map((x) => [
+        `${catalogOf(x.schema, x.bucket) ?? ""}.${x.schema}.${x.name}`,
+        x.columns.map((c) => c.name),
+      ]),
   );
 }
 
@@ -48,7 +57,7 @@ async function lakeSchema(): Promise<Record<string, string[]>> {
  * not see personal data. _Run_ or Ctrl+Enter.
  */
 const ConsoleBody: Component = () => {
-  const [tables] = createResource(lakeSchema);
+  const [tables] = createResource(catalogs, lakeSchema);
   onMount(() => void knowEngine());
   const tidy = () => {
     const tidied = formatted(draft());
@@ -164,17 +173,21 @@ const Kept: Component = () => (
   </Show>
 );
 
+/** A lake table: its namespace, its name and, when known, its bucket. */
+export type LakeTable = [string, string] | [string, string, string | null | undefined];
+
 /** Where a dataset's records are in the lake: its bronze table, if it has one. */
-export const bronzeOf = (d: DatasetOut): [string, string] | undefined =>
+export const bronzeOf = (d: DatasetOut): LakeTable | undefined =>
   d.bronze ? [`${d.name}_bronze`, d.bronze] : undefined;
 
 /**
  * A lake table's menu (decision 0054): _Run a query_, which opens the
  * console on its records, for whoever may query the lake.
  */
-export function queryMenu(table: [string, string] | undefined): MenuItem[] {
+export function queryMenu(table: LakeTable | undefined): MenuItem[] {
   if (!table || !may(knownMe(), "quality:QueryData")) return [];
-  const run = () => void knowEngine().then(() => openConsole(tableQuery(...table)));
+  const run = () =>
+    void knowEngine().then(() => openConsole(tableQuery(table[0], table[1], table[2])));
   return [{ label: t("quality:console.onTable"), run }];
 }
 
@@ -182,12 +195,15 @@ export function queryMenu(table: [string, string] | undefined): MenuItem[] {
  * A lake namespace's menu: _Run a query_ on its one table, or on the list
  * of its tables when it has several.
  */
-export function schemaMenu(namespace: string, tables: { name: string }[]): MenuItem[] {
-  if (tables.length === 1) return queryMenu([namespace, tables[0].name]);
+export function schemaMenu(
+  namespace: string,
+  tables: { name: string; bucket?: string | null }[],
+): MenuItem[] {
+  if (tables.length === 1) return queryMenu([namespace, tables[0].name, tables[0].bucket]);
   if (!may(knownMe(), "quality:QueryData")) return [];
   const run = () =>
     void knowEngine().then(() => {
-      const sql = schemaQuery(namespace);
+      const sql = schemaQuery(namespace, tables[0]?.bucket);
       if (sql !== undefined) openConsole(sql);
     });
   return [{ label: t("quality:console.onTable"), run }];

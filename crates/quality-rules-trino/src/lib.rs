@@ -75,7 +75,8 @@ pub use findings::{
 };
 pub use fingerprint::{source_fingerprints, FINGERPRINT_COLUMNS};
 pub use gold::{
-    install, install_for, install_gold, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY,
+    install, install_current_run, install_gold_tables, install_shared, install_views, GoldTable,
+    DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY,
 };
 pub use gold_campaigns::{
     campaign_progress, campaign_progress_read, campaign_rows, delete_campaign, CampaignScope,

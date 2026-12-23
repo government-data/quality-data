@@ -198,7 +198,7 @@ mod tests {
         assert!(read.sql.contains("INTERVAL '7' DAY"));
         // One row per domain, even for a single checked field.
         assert!(read.sql.starts_with("SELECT DISTINCT "));
-        let lock = Some("lake.quality_ref.email_domains".to_string());
+        let lock = Some("lake_qd_lake.quality_ref.email_domains".to_string());
         for w in &b.statements[2..] {
             assert!(w.sql.contains("{{checked}}"));
             assert_eq!(w.lock, lock);
