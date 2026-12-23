@@ -9,7 +9,8 @@
 //! `keep` takes the mapping and rules off `main` (one commit, so «Cambios
 //! por exportar» shows it), switches its schedules off and keeps the rest;
 //! a restore writes the same files back and opens a first cut. `all`, its
-//! name typed again, also drops its bronze and silver tables, its rows
+//! name typed again, also drops its bronze and silver tables (a files
+//! dataset's rejects too), its rows
 //! here, and queues its gold rows' removal. Both are refused while a cut
 //! of it runs, while another dataset's rules read it, or while an
 //! approved campaign covers it; both are audited with their mode.
@@ -198,12 +199,18 @@ async fn delete_dataset(
         // The lake first: what is left of a deletion stopped halfway is
         // found and deleted again (decision 0055, point 5).
         if let Ok(table) = Mapping::parse(&snapshot.mapping).map(|m| m.source.value) {
-            for namespace in layers::namespaces(&dataset) {
+            // A files dataset's rejects sit beside its bronze table
+            // (`<table>_rejects`): left behind, its bucket would hold tables
+            // for good (decision 0114). Nothing there, nothing dropped.
+            let [bronze, silver] = layers::namespaces(&dataset);
+            let rejects = format!("{table}_rejects");
+            let drops = [(&bronze, &table), (&bronze, &rejects), (&silver, &table)];
+            for (namespace, table) in drops {
                 if let Err((code, why)) = crate::delete_api::drop_from_lake(
                     &api.pool,
                     api.lake.as_deref(),
-                    &namespace,
-                    &table,
+                    namespace,
+                    table,
                 )
                 .await
                 {
