@@ -537,7 +537,7 @@
         "tags": [
           "console"
         ],
-        "summary": "A statement's state and, when run, its result, always masked;\n`revealable` when it has rows or an engine message and the caller holds\n`quality:ViewPersonalData` on every dataset. Writes no audit row.",
+        "summary": "A statement's state and, when run, its result, always masked;\n`revealable` when it has rows or an engine message and the caller holds\n`quality:ViewPersonalData` on every dataset its run could read. Writes no\naudit row.",
         "operationId": "quality_read_statement",
         "parameters": [
           {
@@ -614,7 +614,7 @@
             "description": ""
           },
           "403": {
-            "description": "`forbidden`: no `quality:ViewPersonalData` on every dataset"
+            "description": "`forbidden`: no `quality:ViewPersonalData` on every dataset the run could read"
           },
           "404": {
             "description": "No such statement, another person's, or purged"

@@ -163,7 +163,8 @@ export interface paths {
         /**
          * A statement's state and, when run, its result, always masked;
          *     `revealable` when it has rows or an engine message and the caller holds
-         *     `quality:ViewPersonalData` on every dataset. Writes no audit row.
+         *     `quality:ViewPersonalData` on every dataset its run could read. Writes no
+         *     audit row.
          */
         get: operations["quality_read_statement"];
         put?: never;
@@ -4220,7 +4221,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `forbidden`: no `quality:ViewPersonalData` on every dataset */
+            /** @description `forbidden`: no `quality:ViewPersonalData` on every dataset the run could read */
             403: {
                 headers: {
                     [name: string]: unknown;
