@@ -15,7 +15,7 @@
 //!
 //! The same event delivered again (the lake delivers at least once) is the
 //! same row (`bucket`, `key`, kind, sequencer and ETag). Listing stays the
-//! reconciliation (nightly, "Listar ahora", and the only path for an
+//! reconciliation (once a day, "Listar ahora", and the only path for an
 //! external S3). Names only in logs, never a value.
 
 use std::sync::Arc;

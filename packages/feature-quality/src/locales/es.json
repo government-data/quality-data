@@ -1913,9 +1913,9 @@
       "confirmTitle": "¿Marcar {{bucket}} para capas?",
       "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata y oro, junto a los archivos. Se activa el versionado y se quitan las reglas que borran objetos actuales. Una vez tenga tablas, la marca no se puede quitar.",
       "events": {
-        "on": "El lago avisa al llegar cada archivo: se compara con su conjunto en segundos. Un listado cada noche (y «Listar ahora») revisa que nada se haya perdido.",
+        "on": "El lago avisa al llegar cada archivo: se compara con su conjunto en segundos. Un listado una vez al día (y «Listar ahora») revisa que nada se haya perdido.",
         "pending": "El lago aún no avisa de los archivos de este bucket (se configura solo en un minuto); mientras tanto se leen al listar.",
-        "listing": "Un bucket fuera del lago no avisa: sus archivos se leen al listar (cada noche, en cada corte y con «Listar ahora»)."
+        "listing": "Un bucket fuera del lago no avisa: sus archivos se leen al listar (una vez al día, en cada corte y con «Listar ahora»)."
       }
     },
     "files": {

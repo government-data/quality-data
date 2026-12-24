@@ -1913,9 +1913,9 @@
       "confirmTitle": "Mark {{bucket}} for layers?",
       "confirm": "The bucket {{bucket}} becomes a data bucket with layers: this source's tables keep their bronze, silver and gold there, beside the files. Versioning is turned on and rules deleting current objects are removed. Once it holds tables, the mark cannot be removed.",
       "events": {
-        "on": "The lake tells as each file arrives: it is compared with its set within seconds. A nightly listing (and «List now») checks nothing was missed.",
+        "on": "The lake tells as each file arrives: it is compared with its set within seconds. A listing once a day (and «List now») checks nothing was missed.",
         "pending": "The lake does not tell of this bucket's files yet (it is set up by itself within a minute); meanwhile they are read when listed.",
-        "listing": "A bucket outside the lake does not tell: its files are read when listed (nightly, at each cut and with «List now»)."
+        "listing": "A bucket outside the lake does not tell: its files are read when listed (once a day, at each cut and with «List now»)."
       }
     },
     "files": {
