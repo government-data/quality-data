@@ -42,13 +42,26 @@ const ownMenu = (
 
 /** _Map tables_ of a source's own database, or of one of its schemas, for whoever may map. */
 const ownMaps = (
-  p: { source: SourceView; datasets: DatasetOut[]; maps: boolean },
+  p: {
+    source: SourceView;
+    datasets: DatasetOut[];
+    maps: boolean;
+    manages: boolean;
+    lands?: boolean;
+  },
   database: string | undefined,
   own: DatasetOut[],
   schema?: string,
 ) =>
   p.maps
-    ? mapTablesMenu({ source: p.source.name, database, schema, datasets: own, every: p.datasets })
+    ? mapTablesMenu({
+        source: p.source.name,
+        database,
+        schema,
+        datasets: own,
+        every: p.datasets,
+        files: p.source.driver === "files" ? { manages: p.manages, lands: !!p.lands } : undefined,
+      })
     : [];
 
 /**

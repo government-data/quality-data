@@ -23,11 +23,21 @@ import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 
 /** The files source whose files are shown, and what the person may do there. */
-const [shown, setShown] = createSignal<{ source: string; lands: boolean; manages: boolean }>();
+const [shown, setShown] = createSignal<{
+  source: string;
+  lands: boolean;
+  manages: boolean;
+  /** A file whose layout is detected as soon as the dialog opens. */
+  detect?: { folder: string; name: string };
+}>();
 
-/** Opens a files source's files (its menu's _Files and layouts_). */
-export const openFiles = (source: string, lands: boolean, manages: boolean) =>
-  setShown({ source, lands, manages });
+/** Opens a files source's files (its menu's _Files and layouts_), a file's layout detected at once. */
+export const openFiles = (
+  source: string,
+  lands: boolean,
+  manages: boolean,
+  detect?: { folder: string; name: string },
+) => setShown({ source, lands, manages, detect });
 
 /** A refusal as the dialog says it; a format refused, named. */
 function refusalText(e: unknown): string {
@@ -184,9 +194,12 @@ export const FilesHost: Component = () => (
       const [layouts, { refetch: again }] = createResource(() => filesApi.layouts(s.source));
       const [where, { refetch: relist }] = createResource(() => locationApi.listing(s.source));
       const inBucket = () => where()?.uploads === false;
-      const [guess, setGuess] = createSignal<{ file: LandedFile; detected: Detected }>();
+      const [guess, setGuess] = createSignal<{
+        file: { folder: string; name: string };
+        detected: Detected;
+      }>();
       const [refused, setRefused] = createSignal<string>();
-      const detect = async (f: LandedFile) => {
+      const detect = async (f: { folder: string; name: string }) => {
         setRefused(undefined);
         try {
           setGuess({ file: f, detected: await filesApi.detect(s.source, f.folder, f.name) });
@@ -194,6 +207,7 @@ export const FilesHost: Component = () => (
           setRefused(refusalText(e));
         }
       };
+      if (s.manages && s.detect) void detect(s.detect);
       return (
         <Modal
           open

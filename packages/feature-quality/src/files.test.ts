@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   byWhom,
+  filesToConfirm,
   filesWithoutTables,
   inSomeSeries,
   patternTakes,
@@ -170,6 +171,22 @@ describe("series of listed files", () => {
     expect(filesWithoutTables("files", { state: "listed", tables: [] })).toBe(true);
     expect(filesWithoutTables("files", { state: "listing", tables: [] })).toBe(false);
     expect(filesWithoutTables("sqlserver", { state: "listed", tables: [] })).toBe(false);
+  });
+});
+
+describe("files whose layout is to confirm", () => {
+  it("lists the current files no layout reads, by folder and name", () => {
+    const f = (folder: string, name: string, state = "current") => ({ folder, name, state });
+    const files = [
+      f("files", "serie/b.csv"),
+      f("files", "a.csv"),
+      f("files", "viejo.csv", "gone"),
+      f("files", "serie/a.csv"),
+    ];
+    const none = filesToConfirm(files, []).map((x) => x.name);
+    expect(none).toEqual(["a.csv", "serie/a.csv", "serie/b.csv"]);
+    const saved = [{ folder: "files", pattern: "serie/*.csv" }] as unknown as SavedLayout[];
+    expect(filesToConfirm(files, saved).map((x) => x.name)).toEqual(["a.csv"]);
   });
 });
 

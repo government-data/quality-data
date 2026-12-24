@@ -880,6 +880,14 @@
       "invalid": "Minúsculas, números y _; empieza con letra.",
       "taken": "Ya hay un dataset con ese nombre.",
       "twice": "Otra tabla marcada usa el mismo nombre."
+    },
+    "files": {
+      "why": "Las tablas de una fuente de archivos son sus series con el formato confirmado, y {{source}} aún no tiene ninguna.",
+      "toConfirm_one": "{{count}} archivo sin formato confirmado. Pulsa «Detectar formato», revísalo y guárdalo: su serie aparece aquí como tabla.",
+      "toConfirm_other": "{{count}} archivos sin formato confirmado. Pulsa «Detectar formato» en un archivo de cada serie, revísalo y guárdalo: cada serie aparece aquí como tabla.",
+      "more": "y {{n}} más en «Archivos y formatos».",
+      "noFiles": "Aún no hay archivos: súbelos en «Archivos y formatos».",
+      "open": "Abrir «Archivos y formatos»"
     }
   },
   "records": {

@@ -1,4 +1,4 @@
-import { createSignal, For, Show, type Component } from "solid-js";
+import { createSignal, For, onMount, Show, type Component } from "solid-js";
 import {
   failureOf,
   failureText,
@@ -14,7 +14,8 @@ import { t } from "./i18n";
  * amendment of 2026-12-22): where its files are read from, whether it
  * waits for its bucket to be marked as a data bucket, its newest listing
  * (new, changed, gone, back, skipped) and, for who manages it, a listing
- * now. Nothing is uploaded to such a source.
+ * now (at once when it was never listed). Nothing is uploaded to such a
+ * source.
  */
 export const BucketListing: Component<{
   source: string;
@@ -36,6 +37,10 @@ export const BucketListing: Component<{
       setBusy(false);
     }
   };
+  // Never listed: listed now, once (its files are known only from a listing).
+  onMount(() => {
+    if (props.manages && !props.listing.last && !props.listing.waiting) void listNow();
+  });
   return (
     <section class="qd-files-bucket">
       <h3>{t("quality:files.bucket.title")}</h3>
