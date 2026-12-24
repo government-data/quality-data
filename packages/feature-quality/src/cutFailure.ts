@@ -44,6 +44,13 @@ export function changeSentence(code: string, columns: string[], item?: string | 
   });
 }
 
+/** The files a cut stopped on (`file A: CODE…; file B: CODE…`), if each reads. */
+export function heldFiles(detail: string | null | undefined): FileFailure[] | undefined {
+  if (!detail) return undefined;
+  const parts = detail.split(/; (?=file )/).map(fileFailure);
+  return parts.every((p) => p) ? (parts as FileFailure[]) : undefined;
+}
+
 /** The keys and values a failed cut's line is written from. */
 export interface FailureWords {
   /** The reason's key, with its values. */
@@ -58,15 +65,26 @@ export function failureWords(cut: {
   error?: string | null;
   detail?: string | null;
 }): FailureWords {
-  // A set saying "stop the cut" on a changed file (amendment of
-  // 2026-12-24): the file and its change, and what to do on the page.
-  const held = cut.error === "file_structure_changed" ? fileFailure(cut.detail) : undefined;
-  if (held) {
-    const change = changeSentence(held.code, held.columns, held.item);
+  // A set saying "stop the cut" on changed files (amendment of
+  // 2026-12-24): each file and its change, and what to do on the page.
+  const held = cut.error === "file_structure_changed" ? heldFiles(cut.detail) : undefined;
+  if (held?.length === 1) {
+    const [h] = held;
     return {
       why: {
         key: "quality:cuts.why.file_structure_changed",
-        values: { file: held.file, change },
+        values: { file: h.file, change: changeSentence(h.code, h.columns, h.item) },
+      },
+    };
+  }
+  if (held && held.length > 1) {
+    const files = held
+      .map((h) => `${h.file} (${changeSentence(h.code, h.columns, h.item)})`)
+      .join("; ");
+    return {
+      why: {
+        key: "quality:cuts.why.file_structure_changed_many",
+        values: { count: String(held.length), files },
       },
     };
   }
