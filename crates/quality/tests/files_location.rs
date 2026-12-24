@@ -133,6 +133,8 @@ impl LakeFiles for Bucket {
 struct Places {
     bucket: Arc<Bucket>,
     marked: AtomicBool,
+    /// What the lake was told of its file events.
+    told: Mutex<Vec<String>>,
 }
 
 #[async_trait::async_trait]
@@ -162,6 +164,20 @@ impl Locations for Places {
     async fn data_buckets(&self) -> Result<Vec<String>, LocationFailure> {
         Ok(vec!["files".into()])
     }
+    async fn events_target(&self, path: &str, token: &str) -> Result<String, String> {
+        self.told
+            .lock()
+            .unwrap()
+            .push(format!("target {path} {}", token.len()));
+        Ok("online".into())
+    }
+    async fn events_bucket(&self, bucket: &str, prefixes: &[String]) -> Result<(), String> {
+        self.told
+            .lock()
+            .unwrap()
+            .push(format!("{bucket} {}", prefixes.join(",")));
+        Ok(())
+    }
 }
 
 struct Movs(&'static str);
@@ -183,7 +199,11 @@ impl Catalog for Movs {
         }))
     }
     async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
-        Ok(Vec::new())
+        let snapshot = self.snapshot("movs").await?.expect("movs");
+        Ok(vec![DatasetMapping {
+            dataset: "movs".into(),
+            yaml: snapshot.mapping,
+        }])
     }
 }
 
@@ -259,6 +279,7 @@ async fn fixture() -> Fixture {
     let places = Arc::new(Places {
         bucket: bucket.clone(),
         marked: AtomicBool::new(true),
+        told: Mutex::new(Vec::new()),
     });
     let pool = db.pool.clone();
     Fixture {
@@ -337,7 +358,6 @@ impl Fixture {
                 prefix: PREFIX.into(),
             },
             self.bucket.as_ref(),
-            &std::env::temp_dir(),
             (None, Some("steward")),
         )
         .await
@@ -486,4 +506,199 @@ async fn a_snapshot_keeps_its_read_file_and_fails_when_the_newest_went_unread() 
     f.bucket.remove("movs_20261219.csv");
     let failed = conv.run("run-3", "movs", day(21)).await.unwrap_err();
     assert_eq!(failed.class, "file_gone", "{}", failed.message);
+}
+
+/// An event's body as the lake posts it (synthetic).
+fn event(name: &str, kind: &str, seq: &str) -> serde_json::Value {
+    let key = format!("{PREFIX}{name}").replace('/', "%2F");
+    serde_json::json!({ "Records": [{ "eventName": kind,
+        "s3": { "bucket": { "name": "files" },
+                "object": { "key": key, "eTag": "e", "sequencer": seq } } }] })
+}
+
+#[tokio::test]
+async fn the_lakes_events_record_check_and_cut_a_file_as_it_arrives() {
+    let f = fixture().await;
+    let worker = quality::files_events::Worker {
+        pool: f.pool.clone(),
+        locations: f.places.clone(),
+        catalog: Some(Arc::new(Movs(""))),
+    };
+    // The lake is told once of the source's prefix, the target first.
+    let at = ("/internal/quality/v1/file-events", "t0k3n-0123456789abcdef");
+    quality::files_events_subs::subscribe_all(&f.pool, f.places.as_ref(), at)
+        .await
+        .unwrap();
+    quality::files_events_subs::subscribe_all(&f.pool, f.places.as_ref(), at)
+        .await
+        .unwrap();
+    assert_eq!(
+        *f.places.told.lock().unwrap(),
+        [
+            "target /internal/quality/v1/file-events 22".to_string(),
+            "files entregas/".to_string()
+        ]
+    );
+    // A schedule's fire waits while no file of the set came.
+    let waits =
+        || quality::files_events_subs::waits_for_file(&f.pool, "entregas", "movs.movs", "movs");
+    assert!(waits().await.unwrap());
+    // Arrived, delivered twice: one event, the file recorded and matched.
+    sqlx::query(
+        "UPDATE quality.source_file_layouts SET on_arrival = 'arrival' WHERE source = 'entregas'",
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    f.bucket.put("movs_20261222.csv", csv(3));
+    let body = event("movs_20261222.csv", "s3:ObjectCreated:Put", "1");
+    let events = quality::files_events::parse(&body);
+    assert_eq!(
+        quality::files_events::receive(&f.pool, &events)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        quality::files_events::receive(&f.pool, &events)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(
+        quality::files_events::handle_pending(&worker)
+            .await
+            .unwrap(),
+        1
+    );
+    let seen: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT state, seen_by FROM quality.source_files WHERE name = 'movs_20261222.csv'",
+    )
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(seen, [("current".to_string(), Some("event".to_string()))]);
+    let verdict: String = sqlx::query_scalar(
+        "SELECT state FROM quality.file_checks WHERE name = 'movs_20261222.csv'",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(verdict, "matches");
+    assert_eq!(
+        f.bucket.gets.load(Ordering::SeqCst),
+        0,
+        "only its head is read"
+    );
+    assert!(!waits().await.unwrap());
+    // Its set is cut on arrival: queued, opened once due.
+    let queued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM quality.file_arrival_cuts WHERE dataset = 'movs'")
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(queued, 1);
+    sqlx::query("UPDATE quality.file_arrival_cuts SET due_at = now()")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    quality::files_events_subs::open_due(&f.pool).await.unwrap();
+    let cuts: i64 = sqlx::query_scalar("SELECT count(*) FROM quality.cuts WHERE dataset = 'movs'")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(cuts, 1);
+    removals(&f, &worker).await;
+}
+
+/// Removals: one the bucket does not confirm changes nothing; once gone,
+/// the file is gone; an event of a key no source reads is left.
+async fn removals(f: &Fixture, worker: &quality::files_events::Worker) {
+    // A removal the bucket does not confirm changes nothing; once gone,
+    // the file is gone.
+    let removed = event("movs_20261222.csv", "s3:ObjectRemoved:Delete", "2");
+    quality::files_events::receive(&f.pool, &quality::files_events::parse(&removed))
+        .await
+        .unwrap();
+    quality::files_events::handle_pending(worker).await.unwrap();
+    assert_eq!(f.states().await[0].1, "current");
+    f.bucket.remove("movs_20261222.csv");
+    let removed = event("movs_20261222.csv", "s3:ObjectRemoved:Delete", "3");
+    quality::files_events::receive(&f.pool, &quality::files_events::parse(&removed))
+        .await
+        .unwrap();
+    quality::files_events::handle_pending(worker).await.unwrap();
+    assert_eq!(f.states().await[0].1, "gone");
+    // An event of a key no source reads.
+    let other = serde_json::json!({ "Records": [{ "eventName": "s3:ObjectCreated:Put",
+        "s3": { "bucket": { "name": "otro" }, "object": { "key": "x.csv", "eTag": "e" } } }] });
+    quality::files_events::receive(&f.pool, &quality::files_events::parse(&other))
+        .await
+        .unwrap();
+    quality::files_events::handle_pending(worker).await.unwrap();
+    let outcome: String =
+        sqlx::query_scalar("SELECT outcome FROM quality.file_events WHERE bucket = 'otro'")
+            .fetch_one(&f.pool)
+            .await
+            .unwrap();
+    assert_eq!(outcome, "no_source");
+}
+
+#[tokio::test]
+async fn a_changed_file_is_logged_once_however_often_it_is_judged() {
+    let f = fixture().await;
+    f.bucket
+        .put("movs_20261223.csv", b"otra;cosa\r\n1;2\r\n".to_vec());
+    f.list().await;
+    let store = f.bucket.clone();
+    let first = quality::files_sets::check_pending(&f.pool, "entregas", store.as_ref(), None, 10)
+        .await
+        .unwrap();
+    assert_eq!(first.changed, 1);
+    // Judged again (its checks dropped, as a new version does).
+    sqlx::query("DELETE FROM quality.file_checks")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    quality::files_sets::check_pending(&f.pool, "entregas", store.as_ref(), None, 10)
+        .await
+        .unwrap();
+    let logged: i64 = sqlx::query_scalar("SELECT count(*) FROM quality.file_changes_logged")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(logged, 1);
+}
+
+#[tokio::test]
+async fn a_source_not_listed_for_a_day_is_listed_and_its_files_checked() {
+    let f = fixture().await;
+    f.bucket.put("movs_20261223.csv", csv(3));
+    assert_eq!(
+        quality::files_reconcile::due(&f.pool).await.unwrap(),
+        ["entregas"]
+    );
+    let mut passed = quality::files_reconcile::Passed::new();
+    let listed = quality::files_reconcile::list_next(&f.pool, f.places.as_ref(), &mut passed)
+        .await
+        .unwrap();
+    assert_eq!(listed.as_deref(), Some("entregas"));
+    let checked: i64 = sqlx::query_scalar("SELECT count(*) FROM quality.file_checks")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(checked, 1);
+    // Listed: not due again before a day has gone.
+    assert!(quality::files_reconcile::due(&f.pool)
+        .await
+        .unwrap()
+        .is_empty());
+    sqlx::query("UPDATE quality.source_listings SET listed_at = now() - interval '25 hours'")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        quality::files_reconcile::due(&f.pool).await.unwrap(),
+        ["entregas"]
+    );
 }

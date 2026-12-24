@@ -10,9 +10,24 @@ import { t } from "./i18n";
 import type { Rights } from "./SourceFilesPage";
 import { setsApi, type Overview, type OverviewFile } from "./setsApi";
 
+/** How quality learnt of a file: the lake's event, a listing or an upload. */
+const SeenBy: Component<{ by?: string | null }> = (props) => (
+  <Show when={props.by}>
+    {(by) => (
+      <small class="qd-pill" classList={{ "qd-pill--ok": by() === "event" }}>
+        {t(`quality:flow.files.seenBy.${by()}`)}
+      </small>
+    )}
+  </Show>
+);
+
 /** A file's pills: the set taking it (or none, or several) and its verdict. */
 const FilePills: Component<{ f: OverviewFile }> = (props) => (
-  <>
+  <Show
+    when={props.f.state !== "gone"}
+    fallback={<small class="qd-pill qd-pill--warning">{t("quality:flow.files.gone")}</small>}
+  >
+    <SeenBy by={props.f.seen_by} />
     <Show
       when={props.f.sets.length}
       fallback={<small class="qd-pill qd-pill--warning">{t("quality:flow.files.noSet")}</small>}
@@ -33,7 +48,7 @@ const FilePills: Component<{ f: OverviewFile }> = (props) => (
         </small>
       )}
     </For>
-  </>
+  </Show>
 );
 
 /** A folder of the tree, opened to show the files it holds directly. */
@@ -69,7 +84,7 @@ const FolderRow: Component<{
                 {sizeOf(f.size)} · {formatDateTime(f.landed_at)}
               </small>{" "}
               <FilePills f={f} />{" "}
-              <Show when={props.manages && f.sets.length === 0}>
+              <Show when={props.manages && f.state === "current" && f.sets.length === 0}>
                 <button
                   type="button"
                   class="fk-btn fk-btn--sm"

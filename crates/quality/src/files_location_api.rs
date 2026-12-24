@@ -224,14 +224,12 @@ async fn list_now(
     let Opened::At { location, files } = opened else {
         return refuse(StatusCode::CONFLICT, "location_landing");
     };
-    let spool = crate::files_api::spool_dir();
     let by = caller.account.clone();
     match refresh(
         &api.pool,
         &source,
         &location,
         files.as_ref(),
-        &spool,
         (None, Some(&by)),
     )
     .await

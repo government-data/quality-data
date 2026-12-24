@@ -104,9 +104,13 @@ export function folderTree(files: OverviewFile[]): Folder[] {
   return [...by.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-/** The files a folder holds directly (not in its sub-folders). */
-export const filesIn = (files: OverviewFile[], path: string): OverviewFile[] =>
-  files.filter((f) => f.state === "current" && (dirsOf(f).at(-1) ?? "") === path);
+/** The files a folder holds directly (not in its sub-folders): the
+ * current ones, then those gone from the bucket (listed as gone, their
+ * loaded rows kept). */
+export const filesIn = (files: OverviewFile[], path: string): OverviewFile[] => {
+  const here = files.filter((f) => (dirsOf(f).at(-1) ?? "") === path);
+  return [...here.filter((f) => f.state === "current"), ...here.filter((f) => f.state === "gone")];
+};
 
 /** What changed in a file, as the server kept it. */
 export interface Change {

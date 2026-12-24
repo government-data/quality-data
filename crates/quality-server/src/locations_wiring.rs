@@ -169,6 +169,29 @@ impl Locations for CoreLocations {
             .unwrap_or_default();
         Ok(buckets)
     }
+
+    async fn events_target(&self, path: &str, token: &str) -> Result<String, String> {
+        let body = json!({ "path": path, "token": token });
+        let (_, v) = self
+            .core
+            .call(Method::PUT, "/v1/lake/file-events", Some(&body))
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(v["status"].as_str().unwrap_or_default().to_string())
+    }
+
+    async fn events_bucket(&self, bucket: &str, prefixes: &[String]) -> Result<(), String> {
+        let body = json!({ "prefixes": prefixes });
+        self.core
+            .call(
+                Method::PUT,
+                &format!("/v1/lake/file-events/buckets/{bucket}"),
+                Some(&body),
+            )
+            .await
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
 }
 
 impl CoreLocations {

@@ -435,6 +435,7 @@ async fn save(
         return *r;
     }
     tracing::info!(source, series, part, folder = body.folder, "a layout saved");
+    recheck(&api, &source, (&series, &part));
     match files_layouts::saved(&api.pool, &source).await {
         Ok(all) => match all
             .into_iter()
@@ -449,6 +450,33 @@ async fn save(
         },
         Err(e) => unavailable("layouts", &e),
     }
+}
+
+/// A set's files judged again under its new format, in the background:
+/// the page shows their verdicts without waiting for a listing (a file
+/// still changed is not logged again).
+fn recheck(api: &Api, source: &str, (series, part): (&str, &str)) {
+    let (pool, src, lake, locations) = (
+        api.pool.clone(),
+        source.to_string(),
+        api.lake.clone(),
+        api.locations.clone(),
+    );
+    let set = (series.to_string(), part.to_string());
+    tokio::spawn(async move {
+        let store =
+            crate::files_location::raw_store(locations.as_ref(), lake.as_ref(), &pool, &src)
+                .await
+                .ok()
+                .flatten();
+        let Some(store) = store else { return };
+        let only = Some((set.0.as_str(), set.1.as_str()));
+        if let Err(e) =
+            crate::files_sets::check_pending(&pool, &src, store.as_ref(), only, 200).await
+        {
+            tracing::warn!(source = src, "a set's files checked again: {e}");
+        }
+    });
 }
 
 /// Saves it, audits it and lists the source again, together.

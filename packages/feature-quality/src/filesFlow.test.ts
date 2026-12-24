@@ -37,6 +37,7 @@ const set = (series: string, datasets: string[] = []): OverviewSet => ({
   folder: "files",
   pattern: `${series}/*`,
   on_change: "skip",
+  on_arrival: "schedule",
   version: 1,
   versions: 1,
   columns: ["a"],
@@ -116,6 +117,16 @@ describe("a files source's steps", () => {
     ]);
     expect(filesIn(files, "data/x").map((f) => f.name)).toEqual(["data/x/1.csv", "data/x/2.csv"]);
     expect(filesIn(files, "data")).toEqual([]);
+  });
+
+  it("a file gone from the bucket is listed after the current ones, not counted", () => {
+    const gone = { ...file("data/x/0.csv", ["x.x"]), state: "gone" };
+    const files = [gone, file("data/x/1.csv", ["x.x"])];
+    expect(folderTree(files).map((f) => f.files)).toEqual([1, 1, 1]);
+    expect(filesIn(files, "data/x").map((f) => [f.name, f.state])).toEqual([
+      ["data/x/1.csv", "current"],
+      ["data/x/0.csv", "gone"],
+    ]);
   });
 
   it("a set's changed files with what changed", () => {

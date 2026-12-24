@@ -100,10 +100,51 @@ const Rename: Component<{
   );
 };
 
+/** What a cut does with a changed file, and when the set's datasets are cut. */
+const SetOptions: Component<{
+  set: OverviewSet;
+  source: string;
+  act: (run: () => Promise<unknown>) => void;
+}> = (props) => {
+  const s = () => props.set;
+  const act = (run: () => Promise<unknown>) => props.act(run);
+  return (
+    <>
+      <label>
+        {t("quality:flow.sets.onChange")}{" "}
+        <select
+          value={s().on_change}
+          onChange={(e) =>
+            act(() => setsApi.onChange(props.source, s(), e.currentTarget.value as "skip" | "stop"))
+          }
+        >
+          <option value="skip">{t("quality:flow.sets.skip")}</option>
+          <option value="stop">{t("quality:flow.sets.stop")}</option>
+        </select>
+      </label>{" "}
+      <label>
+        {t("quality:flow.sets.onArrival")}{" "}
+        <select
+          value={s().on_arrival}
+          onChange={(e) =>
+            act(() =>
+              setsApi.onArrival(props.source, s(), e.currentTarget.value as "schedule" | "arrival"),
+            )
+          }
+        >
+          <option value="schedule">{t("quality:flow.sets.bySchedule")}</option>
+          <option value="arrival">{t("quality:flow.sets.byArrival")}</option>
+        </select>
+      </label>
+    </>
+  );
+};
+
 /**
  * A set (decision 0114, amendment of 2026-12-24): its pattern, its format's
  * version, its files by verdict, what a cut does with a changed file (skip
- * it, or stop the cut), the datasets mapping it; renamed or deleted (both
+ * it, or stop the cut), when its datasets are cut (their schedules, or a
+ * file's arrival), the datasets mapping it; renamed or deleted (both
  * refused while a dataset maps it), its changed files decided.
  */
 export const SetRow: Component<{
@@ -161,20 +202,7 @@ export const SetRow: Component<{
       </p>
       <Show when={props.manages}>
         <div class="qd-files-row">
-          <label>
-            {t("quality:flow.sets.onChange")}{" "}
-            <select
-              value={s().on_change}
-              onChange={(e) =>
-                act(() =>
-                  setsApi.onChange(props.source, s(), e.currentTarget.value as "skip" | "stop"),
-                )
-              }
-            >
-              <option value="skip">{t("quality:flow.sets.skip")}</option>
-              <option value="stop">{t("quality:flow.sets.stop")}</option>
-            </select>
-          </label>{" "}
+          <SetOptions set={s()} source={props.source} act={act} />{" "}
           <button type="button" class="fk-btn fk-btn--sm" onClick={() => setRenaming((r) => !r)}>
             {t("quality:flow.sets.rename")}
           </button>{" "}

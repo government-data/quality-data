@@ -1588,6 +1588,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/sets/{series}/{part}/on-arrival": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * When the set's datasets are cut: on their schedules or as a file of
+         *     the set arrives.
+         */
+        put: operations["quality_set_on_arrival"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{source}/sets/{series}/{part}/on-change": {
         parameters: {
             query?: never;
@@ -2907,6 +2927,15 @@ export interface components {
             owner: string;
             reason: string;
         };
+        /** @description When the set's datasets are cut. */
+        OnArrivalIn: {
+            /**
+             * @description `schedule` (their schedules; a fire with no new file waits for
+             *     one) or `arrival` (as soon as a file of the set arrives and matches
+             *     its format).
+             */
+            on_arrival: string;
+        };
         /** @description What a cut does with a changed file. */
         OnChangeIn: {
             /** @description `skip` or `stop`. */
@@ -2948,6 +2977,13 @@ export interface components {
              *     lake location).
              */
             data_bucket?: boolean | null;
+            /**
+             * @description A lake bucket: whether the lake tells quality of its files as they
+             *     arrive (`on`) or not yet (`pending`, `events_error` why); none:
+             *     only listings read it (landing, external S3).
+             */
+            events?: string | null;
+            events_error?: string | null;
             files: components["schemas"]["OverviewFile"][];
             last?: null | components["schemas"]["LastListing"];
             /**
@@ -2976,6 +3012,11 @@ export interface components {
             /** Format: date-time */
             landed_at: string;
             name: string;
+            /**
+             * @description How quality learnt of it: `event` (the lake told it), `listing` or
+             *     `landing` (an upload); none before 2026-12-24.
+             */
+            seen_by?: string | null;
             /** @description The sets taking it (`series.part`): none, one or several. */
             sets: string[];
             /** Format: int64 */
@@ -2999,6 +3040,8 @@ export interface components {
             files: number;
             folder: string;
             matches: number;
+            /** @description `schedule` or `arrival`: when its datasets are cut. */
+            on_arrival: string;
             /** @description `skip` or `stop`: what a cut does with a changed file. */
             on_change: string;
             part: string;
@@ -9063,6 +9106,50 @@ export interface operations {
             };
             /** @description `not_changed` */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_set_on_arrival: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                series: string;
+                part: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnArrivalIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `on_arrival` */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

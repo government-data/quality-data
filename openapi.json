@@ -5168,6 +5168,65 @@
         }
       }
     },
+    "/quality/sources/{source}/sets/{series}/{part}/on-arrival": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "When the set's datasets are cut: on their schedules or as a file of\nthe set arrives.",
+        "operationId": "quality_set_on_arrival",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnArrivalIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "422": {
+            "description": "`on_arrival`"
+          }
+        }
+      }
+    },
     "/quality/sources/{source}/sets/{series}/{part}/on-change": {
       "put": {
         "tags": [
@@ -8948,6 +9007,20 @@
           }
         }
       },
+      "OnArrivalIn": {
+        "type": "object",
+        "description": "When the set's datasets are cut.",
+        "required": [
+          "on_arrival"
+        ],
+        "properties": {
+          "on_arrival": {
+            "type": "string",
+            "description": "`schedule` (their schedules; a fire with no new file waits for\none) or `arrival` (as soon as a file of the set arrives and matches\nits format)."
+          }
+        },
+        "additionalProperties": false
+      },
       "OnChangeIn": {
         "type": "object",
         "description": "What a cut does with a changed file.",
@@ -9054,6 +9127,19 @@
             ],
             "description": "A lake bucket: whether it is a data bucket (none: unknown or not a\nlake location)."
           },
+          "events": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A lake bucket: whether the lake tells quality of its files as they\narrive (`on`) or not yet (`pending`, `events_error` why); none:\nonly listings read it (landing, external S3)."
+          },
+          "events_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "files": {
             "type": "array",
             "items": {
@@ -9141,6 +9227,13 @@
           "name": {
             "type": "string"
           },
+          "seen_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How quality learnt of it: `event` (the lake told it), `listing` or\n`landing` (an upload); none before 2026-12-24."
+          },
           "sets": {
             "type": "array",
             "items": {
@@ -9166,6 +9259,7 @@
           "part",
           "folder",
           "on_change",
+          "on_arrival",
           "version",
           "versions",
           "columns",
@@ -9215,6 +9309,10 @@
           "matches": {
             "type": "integer",
             "minimum": 0
+          },
+          "on_arrival": {
+            "type": "string",
+            "description": "`schedule` or `arrival`: when its datasets are cut."
           },
           "on_change": {
             "type": "string",

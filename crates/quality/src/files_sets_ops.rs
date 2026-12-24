@@ -192,10 +192,20 @@ pub async fn accept(
         version = n,
         "a file's change accepted"
     );
+    recheck(pool, store, (source, series, part)).await;
     Ok(Accepted {
         version: n,
         new_version: true,
     })
+}
+
+/// The set's other changed files judged again now under its new version
+/// (a file it reads is read; one still changed is not logged again).
+async fn recheck(pool: &PgPool, store: &dyn LakeFiles, (source, series, part): (&str, &str, &str)) {
+    if let Err(e) = files_sets::check_pending(pool, source, store, Some((series, part)), 200).await
+    {
+        tracing::warn!(source, series, part, "a set's files checked again: {e}");
+    }
 }
 
 /// Discards a changed file: never read by a cut of the set.
@@ -346,17 +356,35 @@ pub async fn delete(
 /// What a cut does with a changed file of the set: `skip` or `stop`.
 pub async fn on_change(
     pool: &PgPool,
-    (source, series, part): (&str, &str, &str),
+    at: (&str, &str, &str),
     on_change: &str,
 ) -> Result<(), Refused> {
-    let done = sqlx::query(
-        "UPDATE quality.source_file_layouts SET on_change = $4
-          WHERE source = $1 AND series = $2 AND part = $3",
-    )
+    set_option(pool, at, "on_change", on_change).await
+}
+
+/// When the set's datasets are cut: `schedule` or `arrival`.
+pub async fn on_arrival(
+    pool: &PgPool,
+    at: (&str, &str, &str),
+    on_arrival: &str,
+) -> Result<(), Refused> {
+    set_option(pool, at, "on_arrival", on_arrival).await
+}
+
+async fn set_option(
+    pool: &PgPool,
+    (source, series, part): (&str, &str, &str),
+    column: &'static str,
+    value: &str,
+) -> Result<(), Refused> {
+    let done = sqlx::query(&format!(
+        "UPDATE quality.source_file_layouts SET {column} = $4
+          WHERE source = $1 AND series = $2 AND part = $3"
+    ))
     .bind(source)
     .bind(series)
     .bind(part)
-    .bind(on_change)
+    .bind(value)
     .execute(pool)
     .await?;
     if done.rows_affected() == 0 {

@@ -23,6 +23,7 @@ mod converter_wiring;
 mod core;
 mod database;
 mod events_wiring;
+mod file_events_api;
 #[cfg(test)]
 mod files_lab;
 mod grants_wiring;

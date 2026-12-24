@@ -3,7 +3,8 @@
  * state in one call (where its files are, its files and the sets taking
  * each, its sets and who maps them), the sets proposed for files no set
  * takes, and what a person does with a set: accept or discard a changed
- * file, rename or delete it, say what a cut does with a changed file, and
+ * file, rename or delete it, say what a cut does with a changed file and
+ * when its datasets are cut (schedule or a file's arrival), and
  * convert a sample of it for its table to be mapped. The core's two calls
  * that mark a lake bucket (Settings → Lake) are here too, for whoever may.
  */
@@ -59,6 +60,15 @@ export const setsApi = {
       api.PUT("/quality/sources/{source}/sets/{series}/{part}/on-change", {
         params: at(source, s),
         body: { on_change: onChange },
+        headers: csrf(),
+      }),
+    ),
+  /** When the set's datasets are cut: on their schedules or as a file arrives. */
+  onArrival: (source: string, s: SetRef, onArrival: "schedule" | "arrival") =>
+    done(
+      api.PUT("/quality/sources/{source}/sets/{series}/{part}/on-arrival", {
+        params: at(source, s),
+        body: { on_arrival: onArrival },
         headers: csrf(),
       }),
     ),

@@ -103,7 +103,7 @@ pub(crate) async fn require_updater(mut request: Request, next: Next) -> Respons
 }
 
 /// The role and name of the one verified certificate in `headers`.
-fn machine(headers: &HeaderMap) -> Option<(String, String)> {
+pub(crate) fn machine(headers: &HeaderMap) -> Option<(String, String)> {
     let mut values = headers.get_all(CLIENT_CERT_INFO).iter();
     let (Some(value), None) = (values.next(), values.next()) else {
         return None;
@@ -129,7 +129,7 @@ fn machine(headers: &HeaderMap) -> Option<(String, String)> {
     (org.as_deref() == Some(ORGANISATION)).then_some((role?, name?))
 }
 
-fn percent_decode(raw: &str) -> Option<String> {
+pub(crate) fn percent_decode(raw: &str) -> Option<String> {
     let bytes = raw.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

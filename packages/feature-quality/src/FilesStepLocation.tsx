@@ -61,6 +61,9 @@ export const FilesStepLocation: Component<{
   return (
     <>
       <p>{whereText(props.o)}</p>
+      <Show when={props.o.location !== "landing"}>
+        <p class="qd-hint">{t(`quality:flow.location.events.${props.o.events ?? "listing"}`)}</p>
+      </Show>
       <Show when={need()}>
         {(n) => (
           <>

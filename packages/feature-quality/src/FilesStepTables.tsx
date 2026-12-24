@@ -17,6 +17,16 @@ export const tableOf = (s: OverviewSet) => `${s.series}.${s.part}`;
 /** The dataset a set's table becomes by default. */
 const datasetFor = (s: OverviewSet) => (s.series === s.part ? s.series : `${s.series}_${s.part}`);
 
+/** Refusals that mean the location is still getting ready, not a fault. */
+const NOT_READY = new Set([
+  "waits_for_data_bucket",
+  "not_a_data_bucket",
+  "gold_not_installed",
+  "bucket_not_layers",
+  "source_listing",
+  "lake_moving",
+]);
+
 /** A set's table not mapped yet: its open map, or a dataset name and _Map_. */
 const ToMap: Component<{
   set: OverviewSet;
@@ -30,8 +40,14 @@ const ToMap: Component<{
   const [busy, setBusy] = createSignal(false);
   const [failed, setFailed] = createSignal<string>();
   const map = async () => {
-    setBusy(true);
     setFailed(undefined);
+    // The location not ready (its bucket's layers still being made): said
+    // here, not a button that does nothing.
+    if (!props.ready) {
+      setFailed(t("quality:flow.tables.notReady"));
+      return;
+    }
+    setBusy(true);
     try {
       // Its newest file converted first: the map profiles its table.
       await setsApi.sample(props.source, props.set);
@@ -42,10 +58,13 @@ const ToMap: Component<{
       props.again();
     } catch (e) {
       const exists = e instanceof QualityError && e.status === 409;
+      const code = refusalOf(e) ?? "unavailable";
       setFailed(
         exists
           ? t("quality:sources.map.exists")
-          : t("quality:flow.tables.refused", { code: refusalOf(e) ?? "unavailable" }),
+          : NOT_READY.has(code)
+            ? t("quality:flow.tables.notReadyYet")
+            : t("quality:flow.tables.refused", { code }),
       );
     } finally {
       setBusy(false);
@@ -69,7 +88,7 @@ const ToMap: Component<{
             <button
               type="button"
               class="fk-btn fk-btn--sm fk-btn--primary"
-              disabled={busy() || !validSetName(dataset()) || !props.ready}
+              disabled={busy() || !validSetName(dataset())}
               title={props.ready ? undefined : t("quality:flow.tables.notReady")}
               onClick={() => void map()}
             >

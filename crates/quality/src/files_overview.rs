@@ -24,6 +24,9 @@ pub struct OverviewFile {
     pub state: String,
     #[schema(value_type = String, format = DateTime)]
     pub landed_at: DateTime<Utc>,
+    /// How quality learnt of it: `event` (the lake told it), `listing` or
+    /// `landing` (an upload); none before 2026-12-24.
+    pub seen_by: Option<String>,
     /// The sets taking it (`series.part`): none, one or several.
     pub sets: Vec<String>,
     /// Its verdict in each set that checked it.
@@ -48,6 +51,8 @@ pub struct OverviewSet {
     pub pattern: Option<String>,
     /// `skip` or `stop`: what a cut does with a changed file.
     pub on_change: String,
+    /// `schedule` or `arrival`: when its datasets are cut.
+    pub on_arrival: String,
     /// The newest version's number, and how many there are.
     pub version: i32,
     pub versions: usize,
@@ -80,6 +85,11 @@ pub struct Overview {
     /// be published); none: unknown or not a lake location.
     pub layers: Option<bool>,
     pub last: Option<LastListing>,
+    /// A lake bucket: whether the lake tells quality of its files as they
+    /// arrive (`on`) or not yet (`pending`, `events_error` why); none:
+    /// only listings read it (landing, external S3).
+    pub events: Option<String>,
+    pub events_error: Option<String>,
     pub files: Vec<OverviewFile>,
     pub sets: Vec<OverviewSet>,
     /// Current files no set takes, several take, whose structure changed,
@@ -90,7 +100,15 @@ pub struct Overview {
     pub unchecked: usize,
 }
 
-type FileRow = (String, String, String, i64, String, DateTime<Utc>);
+type FileRow = (
+    String,
+    String,
+    String,
+    i64,
+    String,
+    DateTime<Utc>,
+    Option<String>,
+);
 
 /// The files and sets of `source` (`mappings`: every dataset's, to name
 /// who maps each set).
@@ -102,7 +120,7 @@ pub async fn of(
     let sets = files_sets::sets(pool, source, None).await?;
     let checks = files_sets::checks(pool, source, None).await?;
     let rows: Vec<FileRow> = sqlx::query_as(
-        "SELECT folder, name, sha256, size, state, landed_at FROM quality.source_files
+        "SELECT folder, name, sha256, size, state, landed_at, seen_by FROM quality.source_files
           WHERE source = $1 AND state IN ('current', 'gone')
           ORDER BY folder, name LIMIT 5000",
     )
@@ -123,7 +141,7 @@ fn assemble(
     let rules: Vec<_> = sets.iter().map(Set::rule).collect();
     let mut out = Overview::default();
     let mut counts: Vec<[usize; 6]> = vec![[0; 6]; sets.len()];
-    for (folder, name, sha256, size, state, landed_at) in rows {
+    for (folder, name, sha256, size, state, landed_at, seen_by) in rows {
         let takes = quality_files::sets::sets_of(&rules, &folder, &name);
         let mut verdicts = Vec::new();
         for &i in &takes {
@@ -162,6 +180,7 @@ fn assemble(
             size,
             state,
             landed_at,
+            seen_by,
             sets: takes.iter().map(|&i| name_of(&sets[i])).collect(),
             checks: verdicts,
         });
@@ -176,6 +195,7 @@ fn assemble(
                 folder: s.folder.clone(),
                 pattern: s.pattern.clone(),
                 on_change: s.on_change.clone(),
+                on_arrival: s.on_arrival.clone(),
                 version: s.versions.first().map_or(1, |v| v.0),
                 versions: s.versions.len(),
                 columns: crate::files_layouts::column_names(&s.table.names()),
@@ -231,6 +251,7 @@ mod tests {
             folder: "files".into(),
             pattern: Some(pattern.into()),
             on_change: "skip".into(),
+            on_arrival: "schedule".into(),
             table: l.clone(),
             versions: vec![(1, l, "f".into())],
         }
@@ -260,6 +281,7 @@ mod tests {
                 1,
                 "current".into(),
                 Utc::now(),
+                Some("event".into()),
             )
         };
         let o = assemble(
