@@ -150,7 +150,8 @@ pub fn columns_fingerprint(mapping: &Mapping) -> String {
 
 /// Why a schedule's fire of a cut of `dataset` is not answered yet (425:
 /// kept due, the orchestrator asks again): the lake's writes pause, gold
-/// is not installed, or a cut its rules read is not done (`cut_order`).
+/// is not installed, a files set has no new file, or a cut its rules read
+/// is not done (`cut_order`).
 async fn fire_waits(
     api: &Api,
     id: Uuid,
@@ -180,6 +181,17 @@ async fn fire_waits(
         if crate::files_location::waiting(&source) {
             tracing::debug!(schedule = %id, dataset, source, "its fire waits for its data bucket");
             return Err(refused(StatusCode::TOO_EARLY, "waits_for_data_bucket"));
+        }
+    }
+    // A files set with no new file since the dataset's last cut (decision
+    // 0114, amendment of 2026-12-24): it waits for one, not fails.
+    if let Some((source, table)) = api.files_table_of(dataset).await {
+        if crate::files_events_subs::waits_for_file(&api.pool, &source, &table, dataset)
+            .await
+            .map_err(internal)?
+        {
+            tracing::debug!(schedule = %id, dataset, source, "its fire waits for a file");
+            return Err(refused(StatusCode::TOO_EARLY, "waits_for_file"));
         }
     }
     let date = cut_date(fire_at, timezone)
@@ -402,6 +414,23 @@ impl Api {
         let catalog = self.services.catalog.as_deref()?;
         let snapshot = catalog.snapshot(dataset).await.ok()??;
         Some(Mapping::parse(&snapshot.mapping).ok()?.from?.value.source)
+    }
+
+    /// The source and table (`series.part`) `dataset` maps, when it reads
+    /// a files source.
+    async fn files_table_of(&self, dataset: &str) -> Option<(String, String)> {
+        let catalog = self.services.catalog.as_deref()?;
+        let snapshot = catalog.snapshot(dataset).await.ok()??;
+        let from = Mapping::parse(&snapshot.mapping).ok()?.from?.value;
+        let files: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM quality.sources WHERE name = $1 AND driver = $2)",
+        )
+        .bind(&from.source)
+        .bind(crate::source::FILES.id)
+        .fetch_one(&self.pool)
+        .await
+        .ok()?;
+        files.then_some((from.source, from.table))
     }
 
     async fn mapping(&self, dataset: &str) -> Result<(Mapping, bool), Refusal> {

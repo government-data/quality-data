@@ -271,7 +271,7 @@
       "file_too_large": "el archivo pasa de 2 GiB; divídelo",
       "file_structure_changed_many": "{{count}} archivos cambiaron de estructura y su conjunto dice detener el corte: {{files}}. Acepta el cambio o descarta cada archivo en la página de archivos de la fuente, y vuelve a correr el corte",
       "file_structure_changed": "el archivo {{file}} cambió de estructura ({{change}}) y su conjunto dice detener el corte: acepta el cambio o descarta el archivo en la página de archivos de la fuente, y vuelve a correr el corte",
-      "file_not_arrived": "no hay ningún archivo nuevo del conjunto que este corte pueda leer; agrega o sube un archivo del conjunto y vuelve a correr el corte",
+      "file_not_arrived": "no llegó ningún archivo nuevo del conjunto que este corte pueda leer (un corte en su horario espera uno hasta 6 horas); agrega o sube un archivo del conjunto: con «al llegar un archivo» el corte se abre solo",
       "layout_not_saved": "la parte de archivos que el mapeo lee no tiene formato guardado",
       "lake_unavailable": "el lago no respondió al leer o escribir los archivos; se puede correr de nuevo",
       "converter_unavailable": "el convertidor de archivos no pudo trabajar ahora; se puede correr de nuevo",
@@ -279,6 +279,7 @@
       "parameters_invalid": "el paso recibió parámetros que no entiende",
       "file_gone": "el archivo más reciente ya no está en el bucket y ningún corte lo había leído",
       "waits_for_data_bucket": "el bucket de la fuente aún no está marcado como de datos; un administrador lo marca en Configuración → Lago y el corte sigue",
+      "waits_for_file": "su conjunto de archivos no tiene un archivo nuevo desde el último corte; el horario espera a que llegue uno (hasta 6 horas)",
       "location_denied": "el almacén de la fuente negó el acceso; revisa su access key",
       "location_not_found": "el bucket de la fuente no existe",
       "location_unreachable": "no se pudo listar el bucket de la fuente; se puede correr de nuevo",
@@ -1811,10 +1812,10 @@
     "byUnknown": "por una cuenta que ya no está",
     "cutFileNotConverted": "{{name}}: no se llegó a convertir",
     "why": {
-      "source_column_gone": "el archivo {{file}} ya no trae la columna {{columns}} que lee el mapeo; entrega el archivo con esa columna (marca «Reemplazar» al subirlo) o vuelve a guardar el formato y quita su campo del mapeo",
-      "layout_mismatch": "el archivo {{file}} no está escrito como dice su formato guardado (cambió el separador, la comilla, la codificación o la fila de encabezado); corrige el archivo o vuelve a guardar su formato",
-      "file_width_changed": "el archivo {{file}} no tiene encabezado y trae otro número de campos por fila que su formato; corrige el archivo o vuelve a guardar su formato",
-      "file_columns_reordered": "el archivo {{file}} trae las columnas {{columns}} en otro orden; escríbelas en el orden del formato o vuelve a guardar su formato",
+      "source_column_gone": "el archivo {{file}} ya no trae la columna {{columns}} que lee el mapeo; en la página de la fuente, «Descartar el archivo» y entrega uno con esa columna, o «Aceptar el cambio» y quita su campo del mapeo",
+      "layout_mismatch": "el archivo {{file}} no está escrito como dice el formato de su conjunto (cambió el separador, la comilla, la codificación o la fila de encabezado); en la página de la fuente, «Aceptar el cambio» si así vendrán los archivos, o «Descartar el archivo» y entrégalo corregido",
+      "file_width_changed": "el archivo {{file}} no tiene encabezado y trae otro número de campos por fila que su formato; en la página de la fuente, «Aceptar el cambio» o «Descartar el archivo» y entrégalo corregido",
+      "file_columns_reordered": "el archivo {{file}} trae las columnas {{columns}} en otro orden; en la página de la fuente, «Aceptar el cambio» o «Descartar el archivo» y entrégalo en el orden del formato",
       "file_gone": "el archivo {{file}} ya no está en el bucket y ningún corte lo había leído; vuelve a ponerlo en el bucket o deja que llegue el siguiente"
     },
     "unknownAccount": "una cuenta que ya no está",
@@ -1910,7 +1911,12 @@
       "catalogs": "Marcado para capas. La plataforma crea sus catálogos (unos minutos); este paso se pone en ✔ cuando estén.",
       "refused": "El lago no aceptó marcarlo ({{code}}). Revísalo en",
       "confirmTitle": "¿Marcar {{bucket}} para capas?",
-      "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata y oro, junto a los archivos. Se activa el versionado y se quitan las reglas que borran objetos actuales. Una vez tenga tablas, la marca no se puede quitar."
+      "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata y oro, junto a los archivos. Se activa el versionado y se quitan las reglas que borran objetos actuales. Una vez tenga tablas, la marca no se puede quitar.",
+      "events": {
+        "on": "El lago avisa al llegar cada archivo: se compara con su conjunto en segundos. Un listado cada noche (y «Listar ahora») revisa que nada se haya perdido.",
+        "pending": "El lago aún no avisa de los archivos de este bucket (se configura solo en un minuto); mientras tanto se leen al listar.",
+        "listing": "Un bucket fuera del lago no avisa: sus archivos se leen al listar (cada noche, en cada corte y con «Listar ahora»)."
+      }
     },
     "files": {
       "title": "Archivos",
@@ -1937,7 +1943,12 @@
       "unchecked_one": "{{count}} archivo aún no se compara con el formato de su conjunto.",
       "unchecked_other": "{{count}} archivos aún no se comparan con el formato de su conjunto.",
       "check": "Compararlos ahora",
-      "held": "con problema"
+      "held": "con problema",
+      "seenBy": {
+        "event": "recibido por evento",
+        "listing": "recibido por listado",
+        "landing": "subido aquí"
+      }
     },
     "sets": {
       "title": "Conjuntos",
@@ -1984,7 +1995,10 @@
         "name": "El nombre no se admite: minúsculas, números y guion bajo, empezando por una letra.",
         "on_change": "Elige «lo deja fuera» o «detiene el corte».",
         "forbidden": "No tienes permiso para esto en esta fuente."
-      }
+      },
+      "onArrival": "Cortar sus datasets",
+      "bySchedule": "en su horario (si no llegó archivo nuevo, el corte lo espera)",
+      "byArrival": "al llegar un archivo"
     },
     "change": {
       "source_column_gone": "ya no trae la columna {{columns}}",
@@ -2020,7 +2034,8 @@
         "failed": "falló: {{dataset}}"
       },
       "review": "Revisar y publicar",
-      "hint": "En el formulario del mapeo se eligen los campos, la llave y cómo carga cada corte sus archivos; al publicar se abre su primer corte."
+      "hint": "En el formulario del mapeo se eligen los campos, la llave y cómo carga cada corte sus archivos; al publicar se abre su primer corte.",
+      "notReadyYet": "La ubicación aún se está preparando (las capas del bucket se crean en unos minutos). Vuelve a pulsar «Mapear» en un momento."
     },
     "cut": {
       "title": "Publicar y primer corte",

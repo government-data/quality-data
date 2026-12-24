@@ -10,9 +10,21 @@ import { t } from "./i18n";
 import type { Rights } from "./SourceFilesPage";
 import { setsApi, type Overview, type OverviewFile } from "./setsApi";
 
+/** How quality learnt of a file: the lake's event, a listing or an upload. */
+const SeenBy: Component<{ by?: string | null }> = (props) => (
+  <Show when={props.by}>
+    {(by) => (
+      <small class="qd-pill" classList={{ "qd-pill--ok": by() === "event" }}>
+        {t(`quality:flow.files.seenBy.${by()}`)}
+      </small>
+    )}
+  </Show>
+);
+
 /** A file's pills: the set taking it (or none, or several) and its verdict. */
 const FilePills: Component<{ f: OverviewFile }> = (props) => (
   <>
+    <SeenBy by={props.f.seen_by} />
     <Show
       when={props.f.sets.length}
       fallback={<small class="qd-pill qd-pill--warning">{t("quality:flow.files.noSet")}</small>}

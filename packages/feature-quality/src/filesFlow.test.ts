@@ -37,6 +37,7 @@ const set = (series: string, datasets: string[] = []): OverviewSet => ({
   folder: "files",
   pattern: `${series}/*`,
   on_change: "skip",
+  on_arrival: "schedule",
   version: 1,
   versions: 1,
   columns: ["a"],

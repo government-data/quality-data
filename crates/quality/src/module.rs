@@ -277,6 +277,7 @@ impl Module for QualityModule {
             migration!("0019_files_picks_source"),
             migration!("0020_dataset_buckets"),
             migration!("0021_files_sets"),
+            migration!("0022_file_events"),
         ]
     }
 

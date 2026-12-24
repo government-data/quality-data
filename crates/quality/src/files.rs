@@ -289,11 +289,13 @@ pub async fn record(pool: &PgPool, l: &Landed<'_>) -> Result<(), sqlx::Error> {
     .await?;
     sqlx::query(
         "INSERT INTO quality.source_files
-            (source, folder, name, sha256, size, key, landed_by, service_account, landed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            (source, folder, name, sha256, size, key, landed_by, service_account, landed_at,
+             seen_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'landing')
          ON CONFLICT (source, folder, name, sha256) DO UPDATE
             SET state = 'current', seq = DEFAULT, key = EXCLUDED.key, landed_by = EXCLUDED.landed_by,
-                service_account = EXCLUDED.service_account, landed_at = EXCLUDED.landed_at",
+                service_account = EXCLUDED.service_account, landed_at = EXCLUDED.landed_at,
+                seen_by = 'landing'",
     )
     .bind(l.source)
     .bind(l.folder)
@@ -433,6 +435,8 @@ pub struct ListedFile<'a> {
     pub size: u64,
     pub etag: &'a str,
     pub modified: Option<DateTime<Utc>>,
+    /// How quality learnt of it: `event` or `listing`.
+    pub seen_by: &'a str,
 }
 
 /// Records a file read from its source's bucket: the same content as the
@@ -482,12 +486,14 @@ pub async fn record_listed(pool: &PgPool, f: &ListedFile<'_>) -> Result<bool, sq
     .await?;
     sqlx::query(
         "INSERT INTO quality.source_files
-            (source, folder, name, sha256, size, key, landed_by, origin, etag, modified_at)
-         VALUES ($1, $2, $3, $4, $5, $6, 'listing', 'listed', $7, $8)
+            (source, folder, name, sha256, size, key, landed_by, origin, etag, modified_at,
+             seen_by)
+         VALUES ($1, $2, $3, $4, $5, $6, 'listing', 'listed', $7, $8, $9)
          ON CONFLICT (source, folder, name, sha256) DO UPDATE
             SET state = 'current', seq = DEFAULT, key = EXCLUDED.key, size = EXCLUDED.size,
                 landed_at = now(), origin = 'listed', etag = EXCLUDED.etag,
-                modified_at = EXCLUDED.modified_at, gone_at = NULL",
+                modified_at = EXCLUDED.modified_at, gone_at = NULL,
+                seen_by = EXCLUDED.seen_by",
     )
     .bind(f.source)
     .bind(f.folder)
@@ -497,6 +503,7 @@ pub async fn record_listed(pool: &PgPool, f: &ListedFile<'_>) -> Result<bool, sq
     .bind(f.key)
     .bind(f.etag)
     .bind(f.modified)
+    .bind(f.seen_by)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

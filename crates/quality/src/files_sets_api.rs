@@ -57,6 +57,7 @@ pub fn routes(ports: Ports) -> Router {
         .route(&format!("{set}/accept"), post(accept))
         .route(&format!("{set}/discard"), post(discard))
         .route(&format!("{set}/on-change"), put(on_change))
+        .route(&format!("{set}/on-arrival"), put(on_arrival))
         .route(&format!("{set}/rename"), post(rename))
         .route(set, delete(remove))
         .route(&format!("{set}/sample"), post(sample))
@@ -66,7 +67,7 @@ pub fn routes(ports: Ports) -> Router {
 #[derive(Debug, OpenApi)]
 #[openapi(
     paths(
-        overview, proposal, check, accept, discard, on_change, rename, remove, sample
+        overview, proposal, check, accept, discard, on_change, on_arrival, rename, remove, sample
     ),
     components(schemas(
         Overview,
@@ -78,6 +79,7 @@ pub fn routes(ports: Ports) -> Router {
         ProposedOut,
         FileIn,
         OnChangeIn,
+        OnArrivalIn,
         RenameIn,
         AcceptedOut,
         SampleOut
@@ -108,6 +110,16 @@ pub struct FileIn {
 pub struct OnChangeIn {
     /// `skip` or `stop`.
     pub on_change: String,
+}
+
+/// When the set's datasets are cut.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OnArrivalIn {
+    /// `schedule` (their schedules; a fire with no new file waits for
+    /// one) or `arrival` (as soon as a file of the set arrives and matches
+    /// its format).
+    pub on_arrival: String,
 }
 
 /// A set's new name.
@@ -233,6 +245,10 @@ async fn state(p: &Ports, source: &str) -> Result<Overview, Box<Response>> {
             .await
             .ok()
             .map(|ls| ls.contains(bucket));
+    }
+    if let Ok(Some((state, error))) = crate::files_events_subs::state_of(&p.pool, source).await {
+        o.events = Some(state);
+        o.events_error = error;
     }
     o.last = crate::files_location::last_listing(&p.pool, source)
         .await
@@ -385,6 +401,34 @@ async fn on_change(
     }
     let at = (source.as_str(), series.as_str(), part.as_str());
     match ops::on_change(&p.pool, at, &body.on_change).await {
+        Ok(()) => {
+            audited(&caller, at, Change::Changed).await;
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(r) => refused(r),
+    }
+}
+
+/// When the set's datasets are cut: on their schedules or as a file of
+/// the set arrives.
+#[utoipa::path(put, path = "/quality/sources/{source}/sets/{series}/{part}/on-arrival",
+    operation_id = "quality_set_on_arrival", tag = "files", request_body = OnArrivalIn,
+    params(("source" = String, Path), ("series" = String, Path), ("part" = String, Path)),
+    responses((status = 204), (status = 403), (status = 404), (status = 422, description = "`on_arrival`")))]
+async fn on_arrival(
+    State(p): State<Ports>,
+    Extension(caller): Extension<Caller>,
+    Path((source, series, part)): Path<(String, String, String)>,
+    Json(body): Json<OnArrivalIn>,
+) -> Response {
+    if let Err(r) = manages(&caller, &source) {
+        return *r;
+    }
+    if !matches!(body.on_arrival.as_str(), "schedule" | "arrival") {
+        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "on_arrival");
+    }
+    let at = (source.as_str(), series.as_str(), part.as_str());
+    match ops::on_arrival(&p.pool, at, &body.on_arrival).await {
         Ok(()) => {
             audited(&caller, at, Change::Changed).await;
             StatusCode::NO_CONTENT.into_response()

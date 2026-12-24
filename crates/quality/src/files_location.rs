@@ -8,14 +8,14 @@
 //! A listing ([`refresh`]): each object under the prefix, sub-folders
 //! included (up to `MAX_DEPTH` levels), is a file by its name, its key
 //! without the prefix; a name never seen, or whose object changed (ETag, size or
-//! time), is read and its SHA-256 computed (other content is the name's
-//! new file: a correction, as an upload with `replace`); a name no longer
+//! time), is recorded under its object's id ([`object_id`]: never read
+//! here, its content is read when a cut converts it; other content is the
+//! name's new file: a correction, as an upload with `replace`); a name no longer
 //! listed is recorded as gone (its loaded rows kept, never a correction);
 //! a gone name listed again as it was is back. Each listing is a row of
 //! `quality.source_listings` (counts, names left out, gone names); logged
 //! with names and counts only, never a value.
 
-use std::path::Path;
 use std::sync::Arc;
 
 use quality_files::location::{reconcile, Location, LOCATION_FOLDER};
@@ -127,6 +127,18 @@ pub trait Locations: Send + Sync {
     async fn release(&self, source: &str) -> Result<(), String>;
     /// The lake's data buckets, by name.
     async fn data_buckets(&self) -> Result<Vec<String>, LocationFailure>;
+    /// The lake's webhook target to quality's route `path` (an internal
+    /// one), sending `token`: what the lake says of it (`online`, …).
+    async fn events_target(&self, path: &str, token: &str) -> Result<String, String> {
+        let _ = (path, token);
+        Err("the lake's file events are not served here".into())
+    }
+    /// Quality's rules on the lake's `bucket`: one per prefix (none: its
+    /// rules taken off).
+    async fn events_bucket(&self, bucket: &str, prefixes: &[String]) -> Result<(), String> {
+        let _ = (bucket, prefixes);
+        Err("the lake's file events are not served here".into())
+    }
 }
 
 /// The files sources over a lake bucket an administrator has not marked
@@ -267,7 +279,6 @@ pub async fn refresh(
     source: &str,
     location: &Location,
     store: &dyn LakeFiles,
-    spool: &Path,
     (run, by): (Option<&str>, Option<&str>),
 ) -> Result<Listing, String> {
     let Some((_, prefix)) = location.bucket_prefix() else {
@@ -279,7 +290,7 @@ pub async fn refresh(
         .execute(&mut *lock)
         .await
         .map_err(|e| e.to_string())?;
-    let outcome = listed(pool, source, prefix, store, spool).await;
+    let outcome = listed(pool, source, prefix, store).await;
     let _ = sqlx::query("SELECT pg_advisory_unlock(hashtext('quality.files-listing:' || $1))")
         .bind(source)
         .execute(&mut *lock)
@@ -378,7 +389,6 @@ async fn listed(
     source: &str,
     prefix: &str,
     store: &dyn LakeFiles,
-    spool: &Path,
 ) -> Result<Listing, String> {
     let (objects, folders, deep) = walk(prefix, store).await?;
     let known = files::known_listed(pool, source, LOCATION_FOLDER)
@@ -425,33 +435,7 @@ async fn listed(
         let Some(name) = quality_files::location::name_of(prefix, &o.key) else {
             continue;
         };
-        let path = spool.join(format!("listing-{}", uuid::Uuid::new_v4()));
-        let got = store.get_file(&o.key, &path).await;
-        let read = match got {
-            Ok(true) => hash(&path).map_err(|e| format!("a local copy: {e}")),
-            Ok(false) => {
-                out.vanished += 1;
-                let _ = tokio::fs::remove_file(&path).await;
-                continue;
-            }
-            Err(e) => Err(e),
-        };
-        let _ = tokio::fs::remove_file(&path).await;
-        let (size, sha256) = read?;
-        let modified = chrono::DateTime::parse_from_rfc3339(&o.modified)
-            .ok()
-            .map(|t| t.with_timezone(&chrono::Utc));
-        let f = ListedFile {
-            source,
-            folder: LOCATION_FOLDER,
-            name,
-            key: &o.key,
-            sha256: &sha256,
-            size,
-            etag: &o.etag,
-            modified,
-        };
-        let new = files::record_listed(pool, &f)
+        let new = record_object(pool, source, name, o, "listing")
             .await
             .map_err(|e| e.to_string())?;
         match (new, changed) {
@@ -486,11 +470,47 @@ pub fn normal_time(raw: &str) -> String {
         .unwrap_or_else(|_| raw.to_string())
 }
 
-fn hash(path: &Path) -> std::io::Result<(u64, String)> {
-    let mut f = std::fs::File::open(path)?;
-    let mut h = Sha256::new();
-    let size = std::io::copy(&mut f, &mut h)?;
-    Ok((size, format!("{:x}", h.finalize())))
+/// A bucket's object as a file's content id: what quality knows of it
+/// without reading it, its ETag and size (a new object of the name, other
+/// content). Kept where an upload keeps its SHA-256 (the same form), so
+/// conversions, checks and loads key it alike; the content itself is read
+/// only when the file is converted.
+#[must_use]
+pub fn object_id(etag: &str, size: u64, modified: &str) -> String {
+    let tag = etag.trim_matches('"');
+    let seed = if tag.is_empty() {
+        format!("object:{size}:{modified}")
+    } else {
+        format!("object:{tag}:{size}")
+    };
+    format!("{:x}", Sha256::digest(seed.as_bytes()))
+}
+
+/// Records one object of a source's bucket as the file `name` (`seen_by`:
+/// `event` or `listing`): `true` when it is the name's new file.
+pub async fn record_object(
+    pool: &PgPool,
+    source: &str,
+    name: &str,
+    o: &quality_files::location::Listed,
+    seen_by: &str,
+) -> Result<bool, sqlx::Error> {
+    let modified = chrono::DateTime::parse_from_rfc3339(&o.modified)
+        .ok()
+        .map(|t| t.with_timezone(&chrono::Utc));
+    let id = object_id(&o.etag, o.size, &normal_time(&o.modified));
+    let f = ListedFile {
+        source,
+        folder: LOCATION_FOLDER,
+        name,
+        key: &o.key,
+        sha256: &id,
+        size: o.size,
+        etag: &o.etag,
+        modified,
+        seen_by,
+    };
+    files::record_listed(pool, &f).await
 }
 
 /// The newest listing of `source`, if it had one.

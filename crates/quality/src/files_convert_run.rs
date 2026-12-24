@@ -487,7 +487,6 @@ impl Converter {
             source,
             &location,
             files.as_ref(),
-            &self.spool,
             (Some(run), None),
         )
         .await

@@ -9,10 +9,11 @@
 //!
 //! Every current file a set takes is checked when its source is listed,
 //! when it lands, before a cut picks, and when the page asks
-//! ([`check_pending`]); a changed file is logged once at WARN ("a file's
-//! structure changed", with source, set, file, code and columns), which
-//! Grafana's `file_structure_changed` alert counts. Names only, never a
-//! value.
+//! ([`check_pending`]), and when it arrives (the lake's event); a changed
+//! file is logged once at WARN ("a file's structure changed", with source,
+//! set, file, code and columns), which Grafana's `file_structure_changed`
+//! alert counts: once per set and content, however often its verdict is
+//! taken again (`quality.file_changes_logged`). Names only, never a value.
 
 use std::collections::BTreeMap;
 
@@ -35,6 +36,8 @@ pub struct Set {
     pub folder: String,
     pub pattern: Option<String>,
     pub on_change: String,
+    /// `schedule` or `arrival`: when its datasets are cut.
+    pub on_arrival: String,
     pub table: Layout,
     /// `(version, layout, fingerprint)`, newest first (never empty).
     pub versions: Vec<(i32, Layout, String)>,
@@ -75,6 +78,7 @@ type SetRow = (
     String,
     Option<String>,
     String,
+    String,
     sqlx::types::Json<Layout>,
 );
 
@@ -86,7 +90,7 @@ pub async fn sets(
     only: Option<(&str, &str)>,
 ) -> Result<Vec<Set>, sqlx::Error> {
     let rows: Vec<SetRow> = sqlx::query_as(
-        "SELECT series, part, folder, pattern, on_change, layout
+        "SELECT series, part, folder, pattern, on_change, on_arrival, layout
            FROM quality.source_file_layouts
           WHERE source = $1 AND ($2::text IS NULL OR (series = $2 AND part = $3))
           ORDER BY series, part",
@@ -110,23 +114,26 @@ pub async fn sets(
     }
     Ok(rows
         .into_iter()
-        .map(|(series, part, folder, pattern, on_change, table)| {
-            let versions = by
-                .remove(&(series.clone(), part.clone()))
-                .unwrap_or_else(|| {
-                    let fp = crate::files::layout_fingerprint(&table.0);
-                    vec![(1, table.0.clone(), fp)]
-                });
-            Set {
-                series,
-                part,
-                folder,
-                pattern,
-                on_change,
-                table: table.0,
-                versions,
-            }
-        })
+        .map(
+            |(series, part, folder, pattern, on_change, on_arrival, table)| {
+                let versions = by
+                    .remove(&(series.clone(), part.clone()))
+                    .unwrap_or_else(|| {
+                        let fp = crate::files::layout_fingerprint(&table.0);
+                        vec![(1, table.0.clone(), fp)]
+                    });
+                Set {
+                    series,
+                    part,
+                    folder,
+                    pattern,
+                    on_change,
+                    on_arrival,
+                    table: table.0,
+                    versions,
+                }
+            },
+        )
         .collect())
 }
 
@@ -384,6 +391,9 @@ async fn record(
     .rows_affected()
         > 0;
     if let (true, Verdict::Changed(c)) = (new, verdict) {
+        if !first_time(pool, source, s, (name, sha256)).await? {
+            return Ok(true);
+        }
         tracing::warn!(
             source,
             series = s.series,
@@ -396,6 +406,30 @@ async fn record(
         );
     }
     Ok(new && matches!(verdict, Verdict::Changed(_)))
+}
+
+/// Whether this file's change in the set is logged for the first time: a
+/// verdict taken again (a new version of the format, a set saved again)
+/// does not log, nor alert, the same file twice.
+async fn first_time(
+    pool: &PgPool,
+    source: &str,
+    s: &Set,
+    (name, sha256): (&str, &str),
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query(
+        "INSERT INTO quality.file_changes_logged (source, series, part, name, sha256)
+         VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
+    )
+    .bind(source)
+    .bind(&s.series)
+    .bind(&s.part)
+    .bind(name)
+    .bind(sha256)
+    .execute(pool)
+    .await?
+    .rows_affected()
+        > 0)
 }
 
 /// A set's format saved again by a person (the explorer's layout step):
@@ -474,6 +508,7 @@ mod tests {
             folder: "files".into(),
             pattern: Some("a/*".into()),
             on_change: "skip".into(),
+            on_arrival: "schedule".into(),
             table: v1.clone(),
             versions: vec![(1, v1, "f".into())],
         };

@@ -60,6 +60,8 @@ pub(crate) async fn serve() -> Result<(), Failure> {
             sealer,
         }) as Arc<dyn quality::files_location::Locations>
     });
+    let events_token =
+        quality_store::key_from_env(SEALING_KEY)?.map(|k| crate::file_events_api::token(&k));
     let outside = crate::modules::Outside {
         core: core.clone(),
         bundle_key: BundleKey::from_env()?.map(Arc::new),
@@ -76,9 +78,12 @@ pub(crate) async fn serve() -> Result<(), Failure> {
         &outside,
     )?;
     modules.init()?;
-    background(&pool, &outside, people.clone(), main);
+    background(&pool, &outside, people.clone(), main, events_token.clone());
 
-    let app = app(&modules, pool, &outside, people, dolt);
+    let mut app = app(&modules, pool.clone(), &outside, people, dolt);
+    if let (Some(_), Some(token)) = (&outside.core, events_token) {
+        app = app.merge(crate::file_events_api::routes(pool, token));
+    }
     let listener = tokio::net::TcpListener::bind(config.socket_addr()).await?;
     tracing::info!(addr = %listener.local_addr()?, "listening");
     axum::serve(
@@ -121,6 +126,7 @@ fn background(
     outside: &crate::modules::Outside,
     people: Option<People>,
     catalog: Option<Arc<dyn quality::catalog::Catalog>>,
+    events_token: Option<String>,
 ) {
     crate::background::spawn_scheduler(pool.clone(), outside.core.is_some());
     let Some(core) = &outside.core else {
@@ -149,16 +155,7 @@ fn background(
         });
     crate::converter_wiring::spawn(core, converter);
     if let Some(locations) = outside.locations.clone() {
-        let pool = pool.clone();
-        tokio::spawn(async move {
-            loop {
-                if let Err(e) = quality::files_location::claim_all(&pool, locations.as_ref()).await
-                {
-                    tracing::warn!("claiming files sources' data buckets: {e}");
-                }
-                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            }
-        });
+        spawn_locations(pool, &locations, catalog.clone(), events_token);
     }
     if let Some(accounts) = &outside.accounts {
         crate::owners::spawn_notifier(core, pool, accounts.clone(), labels);
@@ -190,6 +187,50 @@ fn background(
             }),
         },
     );
+}
+
+/// Files sources over the lake: their buckets claimed and the lake told
+/// which prefixes to report (every minute), and the lake's events of their
+/// objects handled as they come (every two seconds), with the cuts they
+/// start.
+fn spawn_locations(
+    pool: &PgPool,
+    locations: &Arc<dyn quality::files_location::Locations>,
+    catalog: Option<Arc<dyn quality::catalog::Catalog>>,
+    token: Option<String>,
+) {
+    let (p, l) = (pool.clone(), locations.clone());
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = quality::files_location::claim_all(&p, l.as_ref()).await {
+                tracing::warn!("claiming files sources' data buckets: {e}");
+            }
+            if let Some(token) = &token {
+                let at = (crate::file_events_api::PATH, token.as_str());
+                if let Err(e) = quality::files_events_subs::subscribe_all(&p, l.as_ref(), at).await
+                {
+                    tracing::warn!("the lake's file events: {e}");
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
+    let worker = quality::files_events::Worker {
+        pool: pool.clone(),
+        locations: locations.clone(),
+        catalog,
+    };
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = quality::files_events::handle_pending(&worker).await {
+                tracing::warn!("the lake's file events not handled: {e}");
+            }
+            if let Err(e) = quality::files_events_subs::open_due(&worker.pool).await {
+                tracing::warn!("cuts on a file's arrival: {e}");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        }
+    });
 }
 
 /// Every route, with the bundles' keys, the metrics and the request's
