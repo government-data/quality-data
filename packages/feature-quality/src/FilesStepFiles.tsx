@@ -6,6 +6,7 @@ import { filesIn, folderTree, type Folder } from "./filesFlow";
 import { sizeOf } from "./filesApi";
 import { locationApi } from "./filesLocation";
 import { startSet } from "./FilesStepSets";
+import { askTab } from "./filesTabs";
 import { t } from "./i18n";
 import type { Rights } from "./SourceFilesPage";
 import { setsApi, type Overview, type OverviewFile } from "./setsApi";
@@ -39,13 +40,24 @@ const FilePills: Component<{ f: OverviewFile }> = (props) => (
     </Show>
     <For each={props.f.checks.filter((c) => c.state !== "matches")}>
       {(c) => (
-        <small
-          class="qd-pill"
-          classList={{ "qd-pill--error": c.state === "changed" }}
-          title={c.set}
+        <Show
+          when={c.state === "changed"}
+          fallback={
+            <small class="qd-pill" title={c.set}>
+              {t(`quality:flow.files.verdict.${c.state}`)}
+            </small>
+          }
         >
-          {t(`quality:flow.files.verdict.${c.state}`)}
-        </small>
+          {/* A changed file is decided in its set: the Sets tab. */}
+          <button
+            type="button"
+            class="qd-pill qd-pill--error qd-pill--link"
+            title={`${c.set} · ${t("quality:flow.toSets")}`}
+            onClick={() => askTab("conjuntos")}
+          >
+            {t(`quality:flow.files.verdict.${c.state}`)} →
+          </button>
+        </Show>
       )}
     </For>
   </Show>
@@ -60,8 +72,8 @@ const FolderRow: Component<{
   const own = () => filesIn(props.files, props.folder.path);
   const name = () => props.folder.path.split("/").at(-1) || t("quality:flow.files.top");
   return (
-    <details class="qd-flow-folder" style={{ "margin-left": `${props.folder.depth * 1.2}rem` }}>
-      <summary>
+    <details class="qd-flow-folder">
+      <summary style={{ "padding-left": `calc(${props.folder.depth * 1.2}rem + var(--space-2))` }}>
         <span class="qd-mono">{name()}/</span>{" "}
         <small class="qd-hint">
           {t("quality:flow.files.count", { count: props.folder.files })}
@@ -162,12 +174,14 @@ export const FilesStepFiles: Component<{
         <Upload source={props.source} onLanded={props.again} />
       </Show>
       <Show when={tree().length} fallback={<p class="qd-hint">{t("quality:files.none")}</p>}>
-        <For each={tree().filter((f) => f.path !== "")}>
-          {(f) => <FolderRow folder={f} files={props.o.files} manages={props.rights.manages} />}
-        </For>
-        <Show when={filesIn(props.o.files, "").length}>
-          <FolderRow folder={tree()[0]!} files={props.o.files} manages={props.rights.manages} />
-        </Show>
+        <div class="qd-flow-tree">
+          <For each={tree().filter((f) => f.path !== "")}>
+            {(f) => <FolderRow folder={f} files={props.o.files} manages={props.rights.manages} />}
+          </For>
+          <Show when={filesIn(props.o.files, "").length}>
+            <FolderRow folder={tree()[0]!} files={props.o.files} manages={props.rights.manages} />
+          </Show>
+        </div>
       </Show>
       <Show when={props.o.unchecked > 0 && props.rights.manages}>
         <p class="qd-hint">

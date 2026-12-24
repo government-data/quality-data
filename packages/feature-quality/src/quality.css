@@ -2891,80 +2891,428 @@ a.qd-rule-add:hover span {
   margin: 0.25rem 0;
 }
 
-/* A files source's page (decision 0114, amendment of 2026-12-24): its steps. */
+/* A files source's page (decision 0114, amendment of 2026-12-24): its
+   steps as tabs, each a card; what is inside them in the app's controls. */
 .qd-flow {
   max-width: 72rem;
 }
 
-.qd-flow-step {
-  margin: var(--space-4) 0;
-  padding: var(--space-3) var(--space-4);
+.qd-flow > .qd-hint:first-child {
+  margin: 0 0 var(--space-2);
+}
+
+.qd-flow > h1 + .qd-hint {
+  margin-bottom: var(--space-4);
+}
+
+.qd-flow .qd-tabs {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.qd-flow-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.qd-flow-tab:hover {
+  color: var(--color-text);
+  background: var(--color-muted-soft);
+}
+
+.qd-flow-tab__mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.qd-flow-tab--done .qd-flow-tab__mark {
+  background: var(--color-success-soft);
+  color: var(--status-good);
+}
+
+.qd-flow-tab--attention .qd-flow-tab__mark {
+  background: color-mix(in srgb, var(--status-warning) 22%, transparent);
+  color: var(--status-warning);
+}
+
+.qd-flow-tab--waiting .qd-flow-tab__mark {
+  background: var(--color-muted-soft);
+  color: var(--color-muted);
+}
+
+.qd-flow-panel {
+  padding: var(--space-4) var(--space-5) var(--space-5);
   border: 1px solid var(--color-border);
-  border-left: 4px solid var(--status-warning);
-  border-radius: var(--radius-sm);
+  border-top: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
   background: var(--color-surface);
+  box-shadow: var(--shadow);
+  font-size: 0.9rem;
 }
 
-.qd-flow-step--done {
-  border-left-color: var(--status-good);
+.qd-flow-panel:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
-.qd-flow-step__title {
+.qd-flow-panel__head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-2);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.qd-flow-panel__head h2 {
+  margin: 0;
   font-size: 1.05rem;
   font-weight: 600;
 }
 
-.qd-flow-step__mark {
-  color: var(--status-warning);
-}
-
-.qd-flow-step--done .qd-flow-step__mark {
-  color: var(--status-good);
-}
-
-.qd-flow-step__state {
+.qd-flow-panel__missing {
   color: var(--color-muted);
-  font-weight: 400;
   font-size: 0.85rem;
 }
 
+/* A step's state: its mark and its word (status colours never alone). */
+.qd-flow-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0.1rem 0.6rem;
+  border-radius: var(--radius-pill);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.qd-flow-status--done {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.qd-flow-status--attention {
+  background: color-mix(in srgb, var(--status-warning) 20%, transparent);
+  color: var(--color-text);
+}
+
+.qd-flow-status--attention > [aria-hidden] {
+  color: var(--status-warning);
+}
+
+.qd-flow-status--waiting {
+  background: var(--color-muted-soft);
+  color: var(--color-muted);
+}
+
+.qd-flow-after {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-muted-soft);
+  color: var(--color-muted);
+}
+
+.qd-flow-panel__body > :first-child {
+  margin-top: 0;
+}
+
+.qd-flow-panel__body p {
+  margin: 0 0 var(--space-2);
+}
+
+.qd-flow-panel__body h3 {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.qd-flow-panel__body .qd-hint {
+  font-size: 0.85rem;
+}
+
+.qd-flow-panel__body .qd-error {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--status-critical);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--status-critical) 9%, transparent);
+  color: var(--color-text);
+}
+
+.qd-flow-panel__body .qd-files-warning {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+  padding: var(--space-2) var(--space-3);
+}
+
+/* The app's form controls, not the browser's. */
+.qd-flow-panel label {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
+.qd-flow-panel select,
+.qd-flow-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+  padding: 0.3rem var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.qd-flow-panel input.qd-mono {
+  font-family: var(--font-mono);
+}
+
+.qd-flow-panel select:focus-visible,
+.qd-flow-panel input:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -1px;
+}
+
+.qd-flow-panel select:disabled,
+.qd-flow-panel input:disabled {
+  opacity: 0.5;
+}
+
+/* Where the files are read from: a box of its own. */
+.qd-flow-panel .qd-files-bucket {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.qd-flow-panel .qd-files-bucket h3 {
+  margin-top: 0;
+}
+
+.qd-flow-panel .qd-files-bucket .fk-btn {
+  margin-top: var(--space-2);
+}
+
+/* The files as a tree of folders. */
+.qd-flow-tree {
+  margin: var(--space-3) 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.qd-flow-folder + .qd-flow-folder {
+  border-top: 1px solid var(--color-border);
+}
+
 .qd-flow-folder > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  list-style: none;
   cursor: pointer;
-  padding: 2px 0;
+}
+
+.qd-flow-folder > summary::-webkit-details-marker {
+  display: none;
+}
+
+.qd-flow-folder > summary::before {
+  content: "▸";
+  width: 1ch;
+  color: var(--color-muted);
+}
+
+.qd-flow-folder[open] > summary::before {
+  content: "▾";
+}
+
+.qd-flow-folder > summary:hover {
+  background: var(--color-muted-soft);
+}
+
+.qd-flow-folder > summary .qd-hint {
+  margin: 0;
 }
 
 .qd-flow-files {
-  margin: 0 0 var(--space-2) 1.2rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--color-bg);
+}
+
+.qd-flow-files li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2) 2.5rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.qd-flow-files li .qd-pill,
+.qd-flow-changed li .qd-pill {
+  margin-left: 0;
+}
+
+.qd-pill--ok {
+  border-color: var(--status-good);
+  color: var(--color-success);
+}
+
+/* A pill that takes the person where it is decided. */
+.qd-pill--link {
+  background: none;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.qd-pill--link:hover {
+  text-decoration: underline;
+}
+
+.qd-pill--link:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* A set: a card of its own. */
+.qd-flow-set {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.qd-flow-set p {
+  margin: 0 0 var(--space-1);
+}
+
+.qd-flow-set .qd-files-row {
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.qd-flow-changed {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
 
-.qd-flow-files li,
 .qd-flow-changed li {
-  padding: 2px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--status-critical);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--status-critical) 8%, transparent);
 }
 
-.qd-flow-set {
-  padding: var(--space-2) 0;
-  border-top: 1px solid var(--color-border);
+/* Rows of a step (proposed sets, tables, cuts): one bordered line each. */
+.qd-flow-panel .qd-run-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
 }
 
-.qd-flow-set p {
-  margin: 2px 0;
+.qd-flow-panel .qd-run-list > li > p,
+.qd-flow-panel .qd-run-list > li > ul {
+  flex-basis: 100%;
+  margin: 0;
 }
 
-.qd-flow-changed {
-  margin: var(--space-1) 0;
-  padding-left: 1.2rem;
+.qd-flow-panel .qd-run-list > li .qd-pill {
+  margin-left: 0;
 }
 
-.qd-flow-new-set {
+/* Buttons at the end of their row (the user's rule). */
+.qd-flow-panel .qd-run-list > li > .fk-btn:not(.fk-btn ~ .fk-btn),
+.qd-flow-files li > .fk-btn:not(.fk-btn ~ .fk-btn) {
+  margin-left: auto;
+}
+
+.qd-flow-panel .qd-run-list + .qd-hint {
   margin-top: var(--space-3);
-  padding-top: var(--space-2);
-  border-top: 1px dashed var(--color-border);
+}
+
+/* The format being confirmed for a new set. */
+.qd-flow-new-set {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.qd-flow-new-set h3 {
+  margin-top: 0;
+}
+
+.qd-flow-new-set .qd-files-layout {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.qd-flow-new-set .qd-files-row {
+  gap: var(--space-2) var(--space-4);
+}
+
+.qd-flow-new-set .qd-scroll {
+  margin: var(--space-3) 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.qd-flow-new-set .qd-end {
+  margin-top: var(--space-3);
+}
+
+/* Warnings readable on any background: the text's colour on a tinted pill. */
+.qd-flow-panel .qd-pill--warning {
+  border-color: color-mix(in srgb, var(--status-warning) 60%, transparent);
+  background: color-mix(in srgb, var(--status-warning) 16%, transparent);
+  color: var(--color-text);
+}
+
+.qd-flow-new-set .qd-table th,
+.qd-flow-new-set .qd-table td {
+  padding: var(--space-1) var(--space-3);
+  text-align: left;
 }

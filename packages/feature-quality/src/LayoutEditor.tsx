@@ -317,12 +317,30 @@ const Names: Component<{
  * marked detected or confirmed. Saving confirms it all and lists the
  * source again with the part's table.
  */
+/** _Save_ the format, and _Cancel_ beside it when the caller offers one. */
+const SaveRow: Component<{ disabled: boolean; onCancel?: () => void }> = (props) => (
+  <div class="qd-end">
+    <Show when={props.onCancel}>
+      {(cancel) => (
+        <button type="button" class="fk-btn" onClick={() => cancel()()}>
+          {t("quality:common.cancel")}
+        </button>
+      )}
+    </Show>
+    <button type="submit" class="fk-btn fk-btn--primary" disabled={props.disabled}>
+      {t("quality:files.saveLayout")}
+    </button>
+  </div>
+);
+
 export const LayoutEditor: Component<{
   source: string;
   folder: string;
   file: string;
   guess: Detected;
   onSaved: () => void;
+  /** When given, a _Cancel_ beside _Save_. */
+  onCancel?: () => void;
 }> = (props) => {
   const [layout, setLayout] = createSignal(props.guess.layout);
   const [names, setNames] = createSignal(props.guess.columns);
@@ -414,13 +432,10 @@ export const LayoutEditor: Component<{
           <p class="qd-error">{t(`quality:files.refused.${code()}`, { defaultValue: code() })}</p>
         )}
       </Show>
-      <button
-        type="submit"
-        class="fk-btn fk-btn--primary"
+      <SaveRow
         disabled={!valid() || saving() || busy() || !mayConfirm(notes(), oneColumn())}
-      >
-        {t("quality:files.saveLayout")}
-      </button>
+        onCancel={props.onCancel}
+      />
     </form>
   );
 };

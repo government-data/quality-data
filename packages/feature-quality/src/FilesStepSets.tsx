@@ -1,5 +1,6 @@
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { filesApi, refusalOf, type Detected } from "./filesApi";
+import { askTab } from "./filesTabs";
 import { listingsChanged } from "./explorerCache";
 import { SetRow } from "./FilesSetRow";
 import { LayoutEditor } from "./LayoutEditor";
@@ -17,10 +18,17 @@ interface Starting {
 
 const [starting, setStarting] = createSignal<Starting>();
 
-/** Starts a set from a file (a file no set takes, or a proposed set's sample). */
+/**
+ * Starts a set from a file (a file no set takes, or a proposed set's
+ * sample): the page shows its Sets tab, scrolled to the format to confirm.
+ */
 export const startSet = (s: Starting) => {
   setStarting(s);
-  document.getElementById("qd-flow-new-set")?.scrollIntoView({ behavior: "smooth" });
+  askTab("conjuntos");
+  setTimeout(
+    () => document.getElementById("qd-flow-new-set")?.scrollIntoView({ behavior: "smooth" }),
+    50,
+  );
 };
 
 /** The format guessed from the file, the proposed names put in its suggestion. */
@@ -44,7 +52,20 @@ const NewSet: Component<{ source: string; at: Starting; onSaved: () => void }> =
           })}
         </p>
       </Show>
-      <Show when={guess()} keyed fallback={<p class="qd-hint">{t("quality:files.rereading")}</p>}>
+      <Show
+        when={guess()}
+        keyed
+        fallback={
+          <>
+            <p class="qd-hint">{t("quality:files.rereading")}</p>
+            <div class="qd-end">
+              <button type="button" class="fk-btn" onClick={() => setStarting(undefined)}>
+                {t("quality:common.cancel")}
+              </button>
+            </div>
+          </>
+        }
+      >
         {(g) => (
           <LayoutEditor
             source={props.source}
@@ -52,12 +73,10 @@ const NewSet: Component<{ source: string; at: Starting; onSaved: () => void }> =
             file={props.at.name}
             guess={g}
             onSaved={props.onSaved}
+            onCancel={() => setStarting(undefined)}
           />
         )}
       </Show>
-      <button type="button" class="fk-btn fk-btn--sm" onClick={() => setStarting(undefined)}>
-        {t("quality:common.cancel")}
-      </button>
     </div>
   );
 };

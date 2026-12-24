@@ -1889,7 +1889,17 @@
     "done": "done",
     "back": "← Sources",
     "title": "Files of {{source}}",
-    "intro": "Each step says whether it is done (✔) or what is missing (⚠), with the button that fixes it. The files of one set share a format: it is confirmed once and new files join by themselves.",
+    "intro": "Each tab is a step: ✔ done, ⚠ something is missing there (with the button that fixes it), ○ waiting. The files of one set share a format: it is confirmed once and new files join by themselves.",
+    "tabs": "Steps",
+    "status": {
+      "done": "Done",
+      "attention": "Needs action",
+      "waiting": "Waiting"
+    },
+    "tabTitle": "{{step}}: {{state}}",
+    "after": "This step waits for the step “{{step}}”.",
+    "goTo": "Go to {{step}}",
+    "toSets": "Decide in Sets",
     "location": {
       "title": "Location",
       "missing": {
