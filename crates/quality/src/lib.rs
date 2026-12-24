@@ -49,6 +49,7 @@ pub mod files_location;
 pub mod files_location_api;
 pub mod files_metrics;
 pub mod files_overview;
+pub mod files_reconcile;
 pub mod files_sets;
 pub mod files_sets_api;
 pub mod files_sets_ops;

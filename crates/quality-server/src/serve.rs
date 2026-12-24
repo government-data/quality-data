@@ -201,6 +201,7 @@ fn spawn_locations(
 ) {
     let (p, l) = (pool.clone(), locations.clone());
     tokio::spawn(async move {
+        let mut passed = quality::files_reconcile::Passed::new();
         loop {
             if let Err(e) = quality::files_location::claim_all(&p, l.as_ref()).await {
                 tracing::warn!("claiming files sources' data buckets: {e}");
@@ -211,6 +212,9 @@ fn spawn_locations(
                 {
                     tracing::warn!("the lake's file events: {e}");
                 }
+            }
+            if let Err(e) = quality::files_reconcile::list_next(&p, l.as_ref(), &mut passed).await {
+                tracing::warn!("a files source's daily listing: {e}");
             }
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }

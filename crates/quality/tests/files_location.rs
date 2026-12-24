@@ -669,3 +669,36 @@ async fn a_changed_file_is_logged_once_however_often_it_is_judged() {
         .unwrap();
     assert_eq!(logged, 1);
 }
+
+#[tokio::test]
+async fn a_source_not_listed_for_a_day_is_listed_and_its_files_checked() {
+    let f = fixture().await;
+    f.bucket.put("movs_20261223.csv", csv(3));
+    assert_eq!(
+        quality::files_reconcile::due(&f.pool).await.unwrap(),
+        ["entregas"]
+    );
+    let mut passed = quality::files_reconcile::Passed::new();
+    let listed = quality::files_reconcile::list_next(&f.pool, f.places.as_ref(), &mut passed)
+        .await
+        .unwrap();
+    assert_eq!(listed.as_deref(), Some("entregas"));
+    let checked: i64 = sqlx::query_scalar("SELECT count(*) FROM quality.file_checks")
+        .fetch_one(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(checked, 1);
+    // Listed: not due again before a day has gone.
+    assert!(quality::files_reconcile::due(&f.pool)
+        .await
+        .unwrap()
+        .is_empty());
+    sqlx::query("UPDATE quality.source_listings SET listed_at = now() - interval '25 hours'")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        quality::files_reconcile::due(&f.pool).await.unwrap(),
+        ["entregas"]
+    );
+}
