@@ -291,7 +291,12 @@ const MapTablesDialog: Component<{ at: MapTablesAt; onClose: () => void }> = (pr
             each={rows()}
             fallback={
               <li class="qd-hint">
-                {onItsWay(listing()) ? "…" : t("quality:sources.tables.noMatch")}
+                {onItsWay(listing())
+                  ? "…"
+                  : // A files source with no table says why above, not "no table matches".
+                    props.at.files && filesWithoutTables("files", listing())
+                    ? ""
+                    : t("quality:sources.tables.noMatch")}
               </li>
             }
           >

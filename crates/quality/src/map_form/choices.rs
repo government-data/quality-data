@@ -65,6 +65,11 @@ pub struct Choices {
     /// the platform's. Never changed after.
     #[serde(default)]
     pub bucket: Option<String>,
+    /// How each cut loads it (decision 0109): `snapshot` (default),
+    /// `replace`, `incremental` (a files source's: every new file whole, no
+    /// window) or `upsert`; set here so the first cut loads as chosen.
+    #[serde(default)]
+    pub load: Option<String>,
 }
 
 fn on() -> bool {

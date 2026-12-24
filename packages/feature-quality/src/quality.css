@@ -2890,3 +2890,81 @@ a.qd-rule-add:hover span {
 .qd-files-bucket p {
   margin: 0.25rem 0;
 }
+
+/* A files source's page (decision 0114, amendment of 2026-12-24): its steps. */
+.qd-flow {
+  max-width: 72rem;
+}
+
+.qd-flow-step {
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--status-warning);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.qd-flow-step--done {
+  border-left-color: var(--status-good);
+}
+
+.qd-flow-step__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.qd-flow-step__mark {
+  color: var(--status-warning);
+}
+
+.qd-flow-step--done .qd-flow-step__mark {
+  color: var(--status-good);
+}
+
+.qd-flow-step__state {
+  color: var(--color-muted);
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.qd-flow-folder > summary {
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.qd-flow-files {
+  margin: 0 0 var(--space-2) 1.2rem;
+  padding: 0;
+  list-style: none;
+}
+
+.qd-flow-files li,
+.qd-flow-changed li {
+  padding: 2px 0;
+}
+
+.qd-flow-set {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.qd-flow-set p {
+  margin: 2px 0;
+}
+
+.qd-flow-changed {
+  margin: var(--space-1) 0;
+  padding-left: 1.2rem;
+}
+
+.qd-flow-new-set {
+  margin-top: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border);
+}

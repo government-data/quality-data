@@ -79,6 +79,7 @@ const proposal = (): ProposalOut => ({
   dashboard_title: "Quality · Clientes",
   buckets: ["qd-lake", "datos-a"],
   bucket_only: null,
+  files: false,
 });
 
 describe("a new table's form", () => {

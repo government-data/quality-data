@@ -4444,6 +4444,50 @@
         }
       }
     },
+    "/quality/sources/{source}/files/check": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Checks the files not checked yet.",
+        "operationId": "quality_check_files",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checked"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "422": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/sources/{source}/files/list": {
       "post": {
         "tags": [
@@ -4522,6 +4566,44 @@
           },
           "404": {
             "description": "No such files source"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/files/overview": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The source's page state.",
+        "operationId": "quality_files_overview",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
           }
         }
       }
@@ -4867,10 +4949,426 @@
           }
         }
       }
+    },
+    "/quality/sources/{source}/sets/proposal": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The sets proposed for the files no set takes.",
+        "operationId": "quality_sets_proposal",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProposedOut"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/sets/{series}/{part}": {
+      "delete": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Deletes a set and its format.",
+        "operationId": "quality_delete_set",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "`set_in_use` (`datasets`)"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/sets/{series}/{part}/accept": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Accepts a changed file.",
+        "operationId": "quality_accept_file",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "`not_changed`"
+          },
+          "422": {
+            "description": "`cannot_accept` (`reason`: `file_unreadable`, `sheet_gone`, `layout_columns`)"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/sets/{series}/{part}/discard": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Discards a changed file.",
+        "operationId": "quality_discard_file",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "`not_changed`"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/sets/{series}/{part}/on-change": {
+      "put": {
+        "tags": [
+          "files"
+        ],
+        "summary": "What a cut does with a changed file of the set.",
+        "operationId": "quality_set_on_change",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "422": {
+            "description": "`on_change`"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/sets/{series}/{part}/rename": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Renames a set.",
+        "operationId": "quality_rename_set",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "`set_in_use` (`datasets`) or `set_exists`"
+          },
+          "422": {
+            "description": "`name`"
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/sets/{series}/{part}/sample": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "Converts the set's newest readable file now (its table's sample).",
+        "operationId": "quality_sample_set",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "series",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "part",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampleOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "422": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AcceptedOut": {
+        "type": "object",
+        "description": "The version that reads the accepted file.",
+        "required": [
+          "version",
+          "new_version"
+        ],
+        "properties": {
+          "new_version": {
+            "type": "boolean",
+            "description": "A new version of the format (its new columns in the set's table)."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "AddableOut": {
         "type": "object",
         "description": "A dimension the person may add to a column beyond the proposal, with\nthe cell and validations it brings; or why it cannot be added there.",
@@ -5555,6 +6053,48 @@
           }
         }
       },
+      "Check": {
+        "type": "object",
+        "description": "A file's verdict in a set.",
+        "required": [
+          "name",
+          "sha256",
+          "state"
+        ],
+        "properties": {
+          "change": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "What changed (`changed`, and kept once resolved)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "resolved_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`matches`, `changed`, `accepted` or `discarded`."
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version that reads it (`matches`, `accepted`)."
+          }
+        }
+      },
       "CheckBody": {
         "type": "object",
         "description": "A rules file to check, of `dataset`.",
@@ -5615,6 +6155,30 @@
           }
         }
       },
+      "Checked": {
+        "type": "object",
+        "description": "What [`check_pending`] did.",
+        "required": [
+          "checked",
+          "changed",
+          "left"
+        ],
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "left": {
+            "type": "integer",
+            "description": "Files left for a later call (past `limit`).",
+            "minimum": 0
+          }
+        }
+      },
       "Choices": {
         "type": "object",
         "description": "`POST /quality/maps/{job}/publish`'s body.",
@@ -5649,6 +6213,13 @@
               "type": "string"
             },
             "description": "The key's columns."
+          },
+          "load": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How each cut loads it (decision 0109): `snapshot` (default),\n`replace`, `incremental` (a files source's: every new file whole, no\nwindow) or `upsert`; set here so the first cut loads as chosen."
           },
           "negatives": {
             "type": "array",
@@ -6013,6 +6584,13 @@
           "correction": {
             "type": "boolean",
             "description": "Its name was read before with other content."
+          },
+          "held": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Held out of the cut: its structure changed (`{code, item?,\ncolumns?}`), never loaded until accepted or discarded on the\nsource's page."
           },
           "loaded": {
             "type": "integer",
@@ -7209,6 +7787,39 @@
           }
         }
       },
+      "FileIn": {
+        "type": "object",
+        "description": "A file of the set, by name.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "FileVerdict": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Check"
+          },
+          {
+            "type": "object",
+            "required": [
+              "set"
+            ],
+            "properties": {
+              "set": {
+                "type": "string",
+                "description": "`series.part`."
+              }
+            }
+          }
+        ],
+        "description": "A file's verdict in one set."
+      },
       "FilesRefusal": {
         "type": "object",
         "description": "A refusal: its code, and for `file_format_not_supported` the format\nthe file's content is (`parquet`, `zip`, `gzip`, `7z`, `rar`, `pdf`,\n`binary`) and what is accepted (`csv`, `tsv`, `txt`, `xlsx`, `xls`,\n`ods`).",
@@ -8337,6 +8948,20 @@
           }
         }
       },
+      "OnChangeIn": {
+        "type": "object",
+        "description": "What a cut does with a changed file.",
+        "required": [
+          "on_change"
+        ],
+        "properties": {
+          "on_change": {
+            "type": "string",
+            "description": "`skip` or `stop`."
+          }
+        },
+        "additionalProperties": false
+      },
       "OpenMap": {
         "type": "object",
         "description": "A map of a source's table still open.",
@@ -8395,6 +9020,230 @@
           "table": {
             "type": "string",
             "description": "The table as the map named it."
+          }
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "description": "The page's state, but its location (the route adds it).",
+        "required": [
+          "location",
+          "uploads",
+          "files",
+          "sets",
+          "unmatched",
+          "several",
+          "changed",
+          "unchecked"
+        ],
+        "properties": {
+          "bucket": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "data_bucket": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "A lake bucket: whether it is a data bucket (none: unknown or not a\nlake location)."
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewFile"
+            }
+          },
+          "last": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LastListing"
+              }
+            ]
+          },
+          "layers": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "A lake bucket: whether its layers are installed (its datasets may\nbe published); none: unknown or not a lake location."
+          },
+          "location": {
+            "type": "string",
+            "description": "`landing`, `lake` or `s3`."
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewSet"
+            }
+          },
+          "several": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unchecked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "unmatched": {
+            "type": "integer",
+            "description": "Current files no set takes, several take, whose structure changed,\nand not checked yet.",
+            "minimum": 0
+          },
+          "uploads": {
+            "type": "boolean"
+          }
+        }
+      },
+      "OverviewFile": {
+        "type": "object",
+        "description": "A file of the source, as the page lists it.",
+        "required": [
+          "folder",
+          "name",
+          "size",
+          "state",
+          "landed_at",
+          "sets",
+          "checks"
+        ],
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileVerdict"
+            },
+            "description": "Its verdict in each set that checked it."
+          },
+          "folder": {
+            "type": "string"
+          },
+          "landed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The sets taking it (`series.part`): none, one or several."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "description": "`current`, `replaced` or `gone`."
+          }
+        }
+      },
+      "OverviewSet": {
+        "type": "object",
+        "description": "A set, as the page lists it.",
+        "required": [
+          "series",
+          "part",
+          "folder",
+          "on_change",
+          "version",
+          "versions",
+          "columns",
+          "files",
+          "matches",
+          "changed",
+          "accepted",
+          "discarded",
+          "unchecked",
+          "datasets"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "changed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its table's columns (every version's), as Trino names them."
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The datasets mapping it (none: its table is still to map)."
+          },
+          "discarded": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "files": {
+            "type": "integer",
+            "description": "The current files it takes, and how many of them are in each state\n(`unchecked`: not checked yet).",
+            "minimum": 0
+          },
+          "folder": {
+            "type": "string"
+          },
+          "matches": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "on_change": {
+            "type": "string",
+            "description": "`skip` or `stop`: what a cut does with a changed file."
+          },
+          "part": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "series": {
+            "type": "string"
+          },
+          "unchecked": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The newest version's number, and how many there are."
+          },
+          "versions": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -8905,7 +9754,8 @@
           "key",
           "accuracy",
           "dashboard_title",
-          "buckets"
+          "buckets",
+          "files"
         ],
         "properties": {
           "accuracy": {
@@ -8938,6 +9788,10 @@
             "type": "string",
             "description": "\"Quality · <Tabla>\": the dashboard the switch registers."
           },
+          "files": {
+            "type": "boolean",
+            "description": "A files source's table (decision 0114, amendment of 2026-12-24):\nthe form offers how its files load (whole, replacing, or each new\nfile added)."
+          },
           "key": {
             "type": "array",
             "items": {
@@ -8964,6 +9818,37 @@
                 "$ref": "#/components/schemas/TimelinessOut"
               }
             ]
+          }
+        }
+      },
+      "ProposedOut": {
+        "type": "object",
+        "description": "A proposed set.",
+        "required": [
+          "series",
+          "folder",
+          "pattern",
+          "files",
+          "sample"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "folder": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "sample": {
+            "type": "string"
+          },
+          "series": {
+            "type": "string"
           }
         }
       },
@@ -9334,6 +10219,19 @@
             "description": "The global rules' references, by name."
           }
         }
+      },
+      "RenameIn": {
+        "type": "object",
+        "description": "A set's new name.",
+        "required": [
+          "to"
+        ],
+        "properties": {
+          "to": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RestoredOut": {
         "type": "object",
@@ -9714,6 +10612,18 @@
           "outcome": {
             "type": "string",
             "description": "`queued` (a new cut), `replaced` or `blocked`."
+          }
+        }
+      },
+      "SampleOut": {
+        "type": "object",
+        "description": "The file converted for the set's table, if any.",
+        "properties": {
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

@@ -22,6 +22,9 @@ import {
 import { refusal } from "./refusal";
 
 /** The table's switches: dashboard, owners' link, accuracy and timeliness. */
+/** How a files source's table may load (decision 0114). */
+const FILE_LOADS = ["snapshot", "replace", "incremental"] as const;
+
 const TableOptions: Component<{
   p: ProposalOut;
   s: NewTableState;
@@ -29,6 +32,20 @@ const TableOptions: Component<{
 }> = (props) => (
   <div class="qd-form-options">
     <BucketChoice p={props.p} bucket={props.s.bucket} set={(bucket) => props.set({ bucket })} />
+    <Show when={props.p.files}>
+      <label class="qd-field">
+        <span>{t("quality:mapForm.load.label")}</span>
+        <select
+          value={props.s.load ?? "snapshot"}
+          onChange={(e) => props.set({ load: e.currentTarget.value })}
+        >
+          <For each={FILE_LOADS}>
+            {(l) => <option value={l}>{t(`quality:mapForm.load.${l}`)}</option>}
+          </For>
+        </select>
+        <small>{t(`quality:mapForm.load.${props.s.load ?? "snapshot"}Hint`)}</small>
+      </label>
+    </Show>
     <label class="qd-check">
       <input
         type="checkbox"

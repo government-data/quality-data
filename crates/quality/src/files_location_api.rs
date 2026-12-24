@@ -237,6 +237,16 @@ async fn list_now(
     .await
     {
         Ok(listing) => {
+            // Its files checked against their sets now, in the background:
+            // the page shows each one's verdict as it comes.
+            let (pool, src, store) = (api.pool.clone(), source.clone(), files.clone());
+            tokio::spawn(async move {
+                if let Err(e) =
+                    crate::files_sets::check_pending(&pool, &src, store.as_ref(), None, 500).await
+                {
+                    tracing::warn!(source = src, "checking the listed files: {e}");
+                }
+            });
             // A gone file is recorded (its listing and a WARN line) and,
             // asked by a person, audited on the file: never a value.
             for name in &listing.gone_names {

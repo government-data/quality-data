@@ -456,6 +456,16 @@ async fn store(pool: &PgPool, caller: &Caller, s: &ToSave<'_>) -> Result<(), Box
     let failed = |e: sqlx::Error| Box::new(unavailable("save", &e));
     let mut tx = pool.begin().await.map_err(failed)?;
     let replaced = files_layouts::save(&mut tx, s).await.map_err(failed)?;
+    // Saved again by a person, it is the set's only version: every file
+    // is checked again under it.
+    crate::files_sets::reset_versions(
+        &mut tx,
+        (s.source, s.series, s.part),
+        s.layout,
+        (s.detected_from, s.saved_by),
+    )
+    .await
+    .map_err(failed)?;
     crate::source_tables::queue(&mut tx, s.source)
         .await
         .map_err(failed)?;

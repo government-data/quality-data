@@ -97,12 +97,19 @@ export function sourceMenu(
   listAgain: () => void,
   onChanged: () => void,
   lands = false,
+  openPage?: () => void,
 ): MenuItem[] {
   const seed = { label: t("quality:seed.menu"), run: () => setSeeding(source.name) };
-  // A files source (decision 0114): its files landed, its layouts saved.
+  // A files source (decision 0114): its page, from its files to its first
+  // cut (amendment of 2026-12-24); the old dialog where no page opens.
   const files =
-    source.driver === "files" && (lands || manages)
-      ? [{ label: t("quality:files.menu"), run: () => openFiles(source.name, lands, manages) }]
+    source.driver === "files"
+      ? [
+          {
+            label: t("quality:flow.menu"),
+            run: openPage ?? (() => openFiles(source.name, lands, manages)),
+          },
+        ]
       : [];
   if (!manages) return [...files, seed];
   return [
