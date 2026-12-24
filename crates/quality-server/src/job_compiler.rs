@@ -435,7 +435,7 @@ impl TrinoJobs {
             .unwrap_or_default();
         let source_columns = columns::spelled(&mapping, &columns);
         let driver = self.driver(&from.value.source).await?;
-        windowless_incremental(&mapping, driver.as_deref())?;
+        loads::windowless_incremental(&mapping, driver.as_deref())?;
         let version = mapping.keyed().and_then(|k| k.version);
         let (mut changes, mut counted) = (None, None);
         if let Some(quality::load_keyed::KeyedRead::Changes { from: v0, to: v1 }) = changed {
@@ -794,18 +794,4 @@ impl TrinoJobs {
         };
         quality_jobs::evaluate(&j, &input).map_err(refused)
     }
-}
-
-/// An incremental load with no window is a files source's only (every new
-/// file whole, decision 0114): a table has no days to read by.
-fn windowless_incremental(
-    mapping: &quality::mapping::Mapping,
-    driver: Option<&str>,
-) -> Result<(), CompileRefused> {
-    let windowless = mapping.strategy() == quality::mapping::LoadStrategy::Incremental
-        && mapping.incremental().is_none();
-    if windowless && driver != Some("files") {
-        return Err(CompileRefused("incremental_needs_window"));
-    }
-    Ok(())
 }

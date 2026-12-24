@@ -103,3 +103,17 @@ impl TrinoJobs {
         Ok((read, since))
     }
 }
+
+/// An incremental load with no window is a files source's only (every new
+/// file whole, decision 0114): a table has no days to read by.
+pub(super) fn windowless_incremental(
+    mapping: &quality::mapping::Mapping,
+    driver: Option<&str>,
+) -> Result<(), CompileRefused> {
+    let windowless = mapping.strategy() == quality::mapping::LoadStrategy::Incremental
+        && mapping.incremental().is_none();
+    if windowless && driver != Some("files") {
+        return Err(CompileRefused("incremental_needs_window"));
+    }
+    Ok(())
+}
