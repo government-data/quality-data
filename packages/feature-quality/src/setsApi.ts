@@ -109,14 +109,6 @@ async function core(path: string, body?: unknown): Promise<void> {
 }
 
 export const lakeMarks = {
-  /** Whether the core has `bucket` marked for layers (Settings → Lake's list, for who may read it). */
-  marked: async (bucket: string): Promise<boolean> => {
-    const res = await fetch("/api/lake/data-buckets", { credentials: "include" });
-    if (!res.ok) return false;
-    const body = (await res.json().catch(() => undefined)) as
-      { buckets?: { bucket: string; layers?: boolean }[] } | undefined;
-    return !!body?.buckets?.some((b) => b.bucket === bucket && b.layers);
-  },
   /** The bucket marked as a data bucket (it exists already: a source reads it). */
   dataBucket: (bucket: string) => core("/lake/data-buckets", { bucket, create: false }),
   /** The data bucket marked for layers. */

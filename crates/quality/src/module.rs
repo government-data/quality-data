@@ -72,6 +72,7 @@ pub struct QualityModule {
     account_names: Option<Arc<dyn crate::files::AccountNames>>,
     /// Files sources' buckets (decision 0114, amendment of 2026-12-22).
     locations: Option<Arc<dyn crate::files_location::Locations>>,
+    layers: Option<Arc<dyn crate::layers_install::LakeLayers>>,
 }
 
 /// What the sources' routes use: the store, its sealer, and the catalog.
@@ -157,6 +158,7 @@ impl QualityModule {
                 catalog: s.catalog.clone(),
                 lake: self.lake_files.clone(),
                 locations: self.locations.clone(),
+                layers: self.layers.clone(),
             },
         ))
     }
@@ -167,6 +169,14 @@ impl QualityModule {
     #[must_use]
     pub fn with_locations(mut self, l: Arc<dyn crate::files_location::Locations>) -> Self {
         self.locations = Some(l);
+        self
+    }
+
+    /// With the core's layers buckets: a files source's location says how
+    /// far its bucket is from taking datasets (decision 0114).
+    #[must_use]
+    pub fn with_layers(mut self, l: Arc<dyn crate::layers_install::LakeLayers>) -> Self {
+        self.layers = Some(l);
         self
     }
 

@@ -8438,6 +8438,40 @@
           }
         }
       },
+      "LayersProgress": {
+        "type": "object",
+        "description": "Where the bucket stands.",
+        "required": [
+          "stage",
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stages done, of `total`.",
+            "minimum": 0
+          },
+          "failed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest install naming it failed, if it failed after the\nlast one done (the platform tries again by itself)."
+          },
+          "stage": {
+            "type": "string",
+            "description": "The stage under way (one of [`STAGES`]), or `ready`."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "LinkRefusal": {
         "type": "object",
         "description": "Why a change is refused: `forbidden`, `not_found`, `owner` or\n`groups`.",
@@ -9162,6 +9196,17 @@
               "null"
             ],
             "description": "A lake bucket: whether its layers are installed (its datasets may\nbe published); none: unknown or not a lake location."
+          },
+          "layers_progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LayersProgress",
+                "description": "A lake bucket: how far it is from taking the source's datasets\n(marked, install queued, catalogs made); none: not a lake location."
+              }
+            ]
           },
           "location": {
             "type": "string",

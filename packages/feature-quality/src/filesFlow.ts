@@ -20,9 +20,52 @@ const missing = (need: string): Step => ({ state: "missing", need });
  */
 export function locationStep(o: Overview): Step {
   if (o.location !== "lake") return done;
+  if (o.layers === true) return done;
   if (o.data_bucket === false) return missing("data");
-  if (o.layers === false) return missing("layers");
+  if (o.layers === false) return preparing(o) ? missing("preparing") : missing("layers");
   return done;
+}
+
+/** The stages a layers bucket goes through, in order (the server's). */
+export const LAYERS_STAGES = ["data", "layers", "queued", "catalogs"] as const;
+
+/** A layers bucket on its way: the bar's share and the stage under way. */
+export interface LayersBar {
+  /** 0–100, the stages done of all of them. */
+  percent: number;
+  /** The stage under way (`queued` or `catalogs`). */
+  stage: string;
+  /** When its install last failed (the platform tries again by itself). */
+  failedAt?: string;
+}
+
+/**
+ * Whether the core marked the bucket for layers and the platform is
+ * making its catalogs: marked, the install queued or under way, not done.
+ */
+function preparing(o: Overview): boolean {
+  const p = o.layers_progress;
+  return !!p && o.layers !== true && (p.stage === "queued" || p.stage === "catalogs");
+}
+
+/**
+ * The bar of a bucket being prepared for layers (none when it is ready,
+ * or not marked yet). `justMarked`: marked from this page a moment ago,
+ * before the page's state says so: shown as waiting for the install.
+ */
+export function layersBar(o: Overview, justMarked = false): LayersBar | undefined {
+  if (o.location !== "lake" || o.layers === true) return undefined;
+  const p = o.layers_progress;
+  if (p && preparing(o)) {
+    const total = p.total || LAYERS_STAGES.length;
+    return {
+      percent: Math.round((100 * Math.min(p.done, total)) / total),
+      stage: p.stage,
+      ...(p.failed_at ? { failedAt: p.failed_at } : {}),
+    };
+  }
+  if (!justMarked) return undefined;
+  return { percent: 50, stage: "queued" };
 }
 
 const current = (o: Overview) => o.files.filter((f) => f.state === "current");

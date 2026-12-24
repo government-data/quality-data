@@ -82,7 +82,8 @@ pub(crate) fn serving(
             .with_lake_files(Arc::new(crate::lake_files_wiring::LakeObjects::over_core(
                 core.clone(),
             )))
-            .with_account_names(Arc::new(crate::owners::CoreAccountNames::new(core.clone()))),
+            .with_account_names(Arc::new(crate::owners::CoreAccountNames::new(core.clone())))
+            .with_layers(Arc::new(crate::layers_wiring::CoreLayers(core.clone()))),
         None => quality,
     };
     let quality = match &outside.locations {

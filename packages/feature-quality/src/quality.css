@@ -3316,3 +3316,66 @@ a.qd-rule-add:hover span {
   padding: var(--space-1) var(--space-3);
   text-align: left;
 }
+
+/* A bucket being prepared for layers (files source, Ubicación): the stages
+   done, and the stage under way with a stripe running along it. */
+.qd-prep {
+  display: grid;
+  gap: var(--space-2, 0.5rem);
+  max-width: 40rem;
+}
+
+.qd-prep__bar {
+  position: relative;
+  height: 0.6rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--color-surface-2, rgba(127, 127, 127, 0.15));
+}
+
+.qd-prep__done,
+.qd-prep__now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  transition:
+    width 0.6s ease,
+    left 0.6s ease;
+}
+
+.qd-prep__done {
+  background: var(--color-accent);
+}
+
+.qd-prep__now {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--color-accent-soft, rgba(127, 127, 127, 0.35)),
+    var(--color-accent-soft, rgba(127, 127, 127, 0.35)) 0.4rem,
+    transparent 0.4rem,
+    transparent 0.8rem
+  );
+  background-size: 1.13rem 100%;
+  animation: qd-prep-stripes 1s linear infinite;
+}
+
+.qd-prep--warn .qd-prep__done {
+  background: var(--kn-warn, #b54708);
+}
+
+.qd-prep__stage {
+  margin: 0;
+}
+
+@keyframes qd-prep-stripes {
+  to {
+    background-position: 1.13rem 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qd-prep__now {
+    animation: none;
+  }
+}

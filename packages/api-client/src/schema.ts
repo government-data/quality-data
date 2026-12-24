@@ -2720,6 +2720,24 @@ export interface components {
             run?: string | null;
             skipped: components["schemas"]["SkippedFile"][];
         };
+        /** @description Where the bucket stands. */
+        LayersProgress: {
+            /**
+             * Format: int32
+             * @description Stages done, of `total`.
+             */
+            done: number;
+            /**
+             * Format: date-time
+             * @description When the newest install naming it failed, if it failed after the
+             *     last one done (the platform tries again by itself).
+             */
+            failed_at?: string | null;
+            /** @description The stage under way (one of [`STAGES`]), or `ready`. */
+            stage: string;
+            /** Format: int32 */
+            total: number;
+        };
         /**
          * @description Why a change is refused: `forbidden`, `not_found`, `owner` or
          *     `groups`.
@@ -2991,6 +3009,7 @@ export interface components {
              *     be published); none: unknown or not a lake location.
              */
             layers?: boolean | null;
+            layers_progress?: null | components["schemas"]["LayersProgress"];
             /** @description `landing`, `lake` or `s3`. */
             location: string;
             prefix?: string | null;

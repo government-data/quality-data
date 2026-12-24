@@ -72,6 +72,7 @@ pub mod lake_tables;
 pub mod layers;
 pub mod layers_bucket;
 pub mod layers_install;
+pub mod layers_progress;
 pub mod load_api;
 pub mod load_keyed;
 pub mod load_window;
