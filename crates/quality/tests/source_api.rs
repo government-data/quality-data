@@ -457,6 +457,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/sources/{source}/sets/{series}/{part}",
             "/quality/sources/{source}/sets/{series}/{part}/accept",
             "/quality/sources/{source}/sets/{series}/{part}/discard",
+            "/quality/sources/{source}/sets/{series}/{part}/on-arrival",
             "/quality/sources/{source}/sets/{series}/{part}/on-change",
             "/quality/sources/{source}/sets/{series}/{part}/rename",
             "/quality/sources/{source}/sets/{series}/{part}/sample",
