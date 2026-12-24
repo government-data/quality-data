@@ -30,6 +30,20 @@ export function fileFailure(detail: string | null | undefined): FileFailure | un
   };
 }
 
+/**
+ * A changed file's change in words (amendment of 2026-12-24): its code with
+ * the columns it names and, for a file written another way, what changed.
+ */
+export function changeSentence(code: string, columns: string[], item?: string | null): string {
+  const what = item ? t(`quality:flow.change.items.${item}`, { defaultValue: item }) : "";
+  return t(`quality:flow.change.${code}`, {
+    defaultValue: code,
+    columns: columns.join(", "),
+    added: columns.join(", "),
+    item: what,
+  });
+}
+
 /** The keys and values a failed cut's line is written from. */
 export interface FailureWords {
   /** The reason's key, with its values. */
@@ -48,12 +62,7 @@ export function failureWords(cut: {
   // 2026-12-24): the file and its change, and what to do on the page.
   const held = cut.error === "file_structure_changed" ? fileFailure(cut.detail) : undefined;
   if (held) {
-    const change = t(`quality:flow.change.${held.code}`, {
-      defaultValue: held.code,
-      columns: held.columns.join(", "),
-      added: held.columns.join(", "),
-      item: held.item ?? "",
-    });
+    const change = changeSentence(held.code, held.columns, held.item);
     return {
       why: {
         key: "quality:cuts.why.file_structure_changed",

@@ -1988,7 +1988,12 @@
     "change": {
       "source_column_gone": "no longer has the column {{columns}}",
       "sheet_gone": "the workbook no longer has the sheet {{item}}",
-      "layout_mismatch": "is written another way (separator, quote, encoding or header: {{item}})",
+      "layout_mismatch": "is written another way: its {{item}} changed",
+      "items": {
+        "separator": "separator",
+        "encoding": "encoding",
+        "header": "header"
+      },
       "file_width_changed": "has another number of fields per row",
       "file_columns_reordered": "has the columns {{columns}} in another order",
       "file_unreadable": "could not be read with its format (another kind of file?)",

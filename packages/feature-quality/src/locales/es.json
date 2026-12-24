@@ -1988,7 +1988,12 @@
     "change": {
       "source_column_gone": "ya no trae la columna {{columns}}",
       "sheet_gone": "el libro ya no trae la hoja {{item}}",
-      "layout_mismatch": "está escrito de otra forma (separador, comilla, codificación o encabezado: {{item}})",
+      "layout_mismatch": "está escrito de otra forma: cambió {{item}}",
+      "items": {
+        "separator": "el separador",
+        "encoding": "la codificación",
+        "header": "el encabezado"
+      },
       "file_width_changed": "trae otro número de campos por fila",
       "file_columns_reordered": "trae las columnas {{columns}} en otro orden",
       "file_unreadable": "no se pudo leer con su formato (¿otro tipo de archivo?)",

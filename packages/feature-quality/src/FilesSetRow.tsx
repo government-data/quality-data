@@ -1,6 +1,7 @@
 import { createSignal, For, Show, type Component } from "solid-js";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { changedIn, validSetName, type Change } from "./filesFlow";
+import { changeSentence } from "./cutFailure";
 import { refusalOf } from "./filesApi";
 import { listingsChanged } from "./explorerCache";
 import { t } from "./i18n";
@@ -8,14 +9,7 @@ import { datasetsOf, reasonOf, setsApi, type Overview, type OverviewSet } from "
 
 /** What changed in a file, in words. */
 export function changeText(c: Change): string {
-  const columns = (c.columns ?? []).join(", ");
-  const added = (c.new_columns ?? []).join(", ");
-  return t(`quality:flow.change.${c.code}`, {
-    defaultValue: c.code,
-    columns,
-    added,
-    item: c.item ?? "",
-  });
+  return changeSentence(c.code, c.columns ?? [], c.item);
 }
 
 /** A refusal of a set's action, in words. */
