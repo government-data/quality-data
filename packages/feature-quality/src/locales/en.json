@@ -880,6 +880,14 @@
       "invalid": "Lowercase letters, digits and _; starts with a letter.",
       "taken": "A dataset with that name exists.",
       "twice": "Another ticked table uses the same name."
+    },
+    "files": {
+      "why": "A files source's tables are its series with a confirmed layout, and {{source}} has none yet.",
+      "toConfirm_one": "{{count}} file without a confirmed layout. Press \"Detect layout\", check it and save it: its series then shows here as a table.",
+      "toConfirm_other": "{{count}} files without a confirmed layout. Press \"Detect layout\" on one file of each series, check it and save it: each series then shows here as a table.",
+      "more": "and {{n}} more in \"Files and layouts\".",
+      "noFiles": "No files yet: upload them in \"Files and layouts\".",
+      "open": "Open \"Files and layouts\""
     }
   },
   "records": {

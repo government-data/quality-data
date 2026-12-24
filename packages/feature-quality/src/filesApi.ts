@@ -369,3 +369,16 @@ export function inSomeSeries(
 ): boolean {
   return layouts.some((l) => l.folder === file.folder && patternTakes(l.pattern, file.name));
 }
+
+/**
+ * The current files no saved layout reads yet, by folder and name: the
+ * ones whose layout is to confirm before their series is a table.
+ */
+export function filesToConfirm<F extends { folder: string; name: string; state: string }>(
+  files: F[],
+  layouts: SavedLayout[],
+): F[] {
+  return files
+    .filter((f) => f.state === "current" && !inSomeSeries(f, layouts))
+    .sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name));
+}

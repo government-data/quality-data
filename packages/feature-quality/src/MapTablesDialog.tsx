@@ -5,6 +5,9 @@ import { QualityError, sourcesApi, type DatasetOut } from "./api";
 import { sourceSchemas, withDatasets } from "./explorer";
 import { reveal } from "./explorerCache";
 import { ListingStatus } from "./ListingStatus";
+import { openFiles } from "./FilesDialog";
+import { filesWithoutTables } from "./filesApi";
+import { FilesMapHint } from "./FilesMapHint";
 import { defaultName, mapRows, nameProblems, type MapRow, type NameProblem } from "./mapTables";
 import { loading, tableKey, watchMap } from "./mapWatch";
 import { loadOpenMaps, openMapOf } from "./mapOpen";
@@ -30,6 +33,8 @@ export interface MapTablesAt {
   datasets: DatasetOut[];
   /** Every dataset, whose names a new one may not take. */
   every: DatasetOut[];
+  /** A files source (decision 0114): what the person may do with its files. */
+  files?: { manages: boolean; lands: boolean };
 }
 
 const [at, setAt] = createSignal<MapTablesAt>();
@@ -180,6 +185,25 @@ const TableRow: Component<{
   );
 };
 
+/** A files source with no table yet (decision 0114): why, and the way to its files. */
+const FilesHint: Component<{
+  at: MapTablesAt;
+  listing: Parameters<typeof filesWithoutTables>[1];
+  onClose: () => void;
+}> = (props) => (
+  <Show when={props.at.files && filesWithoutTables("files", props.listing)}>
+    <FilesMapHint
+      source={props.at.source}
+      manages={!!props.at.files?.manages}
+      onOpenFiles={(detect) => {
+        const f = props.at.files;
+        props.onClose();
+        openFiles(props.at.source, !!f?.lands, !!f?.manages, detect);
+      }}
+    />
+  </Show>
+);
+
 /** The tables picked, by `ref`, with the dataset each becomes, in the order picked; and those refused. */
 function usePicks() {
   const [picked, setPicked] = createSignal<Picked[]>([]);
@@ -250,6 +274,7 @@ const MapTablesDialog: Component<{ at: MapTablesAt; onClose: () => void }> = (pr
         <Show when={refused()}>
           <p class="qd-error">{t("quality:sources.tables.refused")}</p>
         </Show>
+        <FilesHint at={props.at} listing={listing()} onClose={props.onClose} />
         <label class="qd-field">
           <span>{t("quality:sources.tables.search")}</span>
           <input
