@@ -117,7 +117,7 @@ pub struct Incremental<'a> {
 impl ReadFrom {
     /// No load; a `snapshot` or `replace` one with nothing else; an
     /// `incremental` one on the window's field with an overlap of 0 to 31
-    /// days; an `upsert` one on a field with an overlap of 0 to 31 days;
+    /// days, or with no window and nothing else (a files source's); an `upsert` one on a field with an overlap of 0 to 31 days;
     /// a `cdc` one with no field nor overlap. Only `incremental` takes
     /// corrections, `snapshot` and `replace` no reload. The key and the
     /// field's type are the mapping's checks ([`Mapping::check`]).
@@ -150,14 +150,22 @@ impl ReadFrom {
                     && load.overlap_days == 0
                     && no_corrections
             }
-            LoadStrategy::Incremental => {
-                load.overlap_days <= MAX_OVERLAP_DAYS
-                    && load.version.is_none()
-                    && self
-                        .window
-                        .as_ref()
-                        .is_some_and(|w| load.field.as_ref().is_none_or(|f| *f == w.field))
-            }
+            LoadStrategy::Incremental => match &self.window {
+                Some(w) => {
+                    load.overlap_days <= MAX_OVERLAP_DAYS
+                        && load.version.is_none()
+                        && load.field.as_ref().is_none_or(|f| *f == w.field)
+                }
+                // A files source's (decision 0114, ruling 11 of
+                // 2026-12-21): every new file whole, nothing to advance by.
+                // A SQL source's extract refuses it (no window to read by).
+                None => {
+                    load.field.is_none()
+                        && load.version.is_none()
+                        && load.overlap_days == 0
+                        && no_corrections
+                }
+            },
         }
     }
 }

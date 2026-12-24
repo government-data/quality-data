@@ -24,6 +24,7 @@ use crate::files::{conv_key, key_of, part_prefix, rejects_prefix};
 use crate::files_api::LakeFiles;
 use crate::files_convert::{self as fc, Converted, Failed, PartOf};
 use crate::files_layouts::{self, PartLayout};
+use crate::files_sets;
 use crate::mapping::Mapping;
 
 /// What the step needs.
@@ -38,6 +39,11 @@ pub struct Converter {
     /// of 2026-12-22): its bucket, listed at the step's start.
     pub locations: Option<Arc<dyn crate::files_location::Locations>>,
 }
+
+/// Files gone from their bucket, by name and content.
+type Gone<'a> = std::collections::BTreeSet<(&'a str, &'a str)>;
+/// A version by file name and content.
+type ByFile = BTreeMap<(String, String), i32>;
 
 /// A run's counts: files picked, records read, loaded, rejected.
 pub type Counts = BTreeMap<String, u64>;
@@ -123,31 +129,59 @@ impl Converter {
         };
         let source = from.value.source.as_str();
         let raw = self.raw_files(run, source).await?;
-        let layout = files_layouts::part(&self.pool, source, series, part)
+        let set = files_sets::set(&self.pool, source, series, part)
             .await
             .map_err(|e| internal("layout", e))?
             .ok_or_else(|| {
                 Failed::new("layout_not_saved", format!("{series}.{part} has no layout"))
             })?;
-        let landed = fc::landings(&self.pool, source, &layout.folder)
+        // Every file of the set checked before any is picked: one whose
+        // structure changed is held out (or stops the cut), never loaded.
+        files_sets::check_pending(
+            &self.pool,
+            source,
+            raw.as_ref(),
+            Some((series, part)),
+            usize::MAX,
+        )
+        .await
+        .map_err(|e| {
+            tracing::warn!(run, source, "the converter: checking the files: {e}");
+            lake_failed(e)
+        })?;
+        let checks = files_sets::checks(&self.pool, source, Some((series, part)))
+            .await
+            .map_err(|e| internal("checks", e))?
+            .remove(&(series.to_string(), part.to_string()))
+            .unwrap_or_default();
+        let landed = fc::landings(&self.pool, source, &set.folder)
             .await
             .map_err(|e| internal("files", e))?;
-        let arrived = fc::arrived(layout.pattern.as_deref(), &landed);
+        let all = fc::arrived(set.pattern.as_deref(), &landed);
         let loaded = fc::loaded(&self.pool, dataset, cut)
             .await
             .map_err(|e| internal("loads", e))?;
-        let pick = fc::choose(&mapping, &arrived, &loaded, cut)?;
+        let sorted = crate::files_held::sort(&all, &checks, &loaded);
+        if let Some(f) = crate::files_held::stops(&set, &sorted, &all) {
+            return Err(f);
+        }
+        let pick = match fc::choose(&mapping, &sorted.usable, &loaded, cut) {
+            Err(f) if !sorted.held.is_empty() && f.class == "file_not_arrived" => {
+                return Err(crate::files_held::failure(&sorted.held));
+            }
+            other => other?,
+        };
         let gone: std::collections::BTreeSet<(&str, &str)> = landed
             .iter()
             .filter(|l| l.gone)
             .map(|l| (l.name.as_str(), l.sha256.as_str()))
             .collect();
-        let converted = fc::converted(&self.pool, source, (series, part), &layout.fingerprint)
+        let converted = crate::files_held::converted_any(&self.pool, source, &set)
             .await
             .map_err(|e| internal("conversions", e))?;
         let (pick, left) = quality_files::readable_only(fc::strategy(&mapping), pick, |p| {
             gone.contains(&(p.name.as_str(), p.sha256.as_str()))
-                && !converted.contains(&(p.name.clone(), p.sha256.clone()))
+                && !converted.contains_key(&(p.name.clone(), p.sha256.clone()))
         });
         for f in &left {
             tracing::info!(run, dataset, %cut, file = f.name,
@@ -156,33 +190,68 @@ impl Converter {
         fc::record_picks(&self.pool, at, Some(source), &pick.files)
             .await
             .map_err(|e| internal("picks", e))?;
-        let p = PartOf {
-            source,
-            series,
-            part,
-            fingerprint: &layout.fingerprint,
-        };
+        crate::files_held::record(&self.pool, at, source, &set, &sorted.held)
+            .await
+            .map_err(|e| internal("picks", e))?;
+        let mut counts = self
+            .convert_picked(
+                at,
+                (source, &set, raw.as_ref()),
+                &pick.files,
+                (&gone, &sorted.versions, &converted),
+            )
+            .await?;
+        counts.insert("files".into(), pick.files.len() as u64);
+        counts.insert("held".into(), sorted.held.len() as u64);
+        Ok(counts)
+    }
+
+    /// Converts each picked file under the version that reads it (checked,
+    /// else as it was converted, else the newest) and records it.
+    async fn convert_picked(
+        &self,
+        at: (&str, NaiveDate, &str),
+        (source, set, raw): (&str, &files_sets::Set, &dyn LakeFiles),
+        picked: &[quality_files::Picked],
+        (gone, versions, converted): (&Gone<'_>, &ByFile, &ByFile),
+    ) -> Result<Counts, Failed> {
+        let run = at.2;
         let mut counts = Counts::new();
-        for f in &pick.files {
+        for f in picked {
             let is_gone = gone.contains(&(f.name.as_str(), f.sha256.as_str()));
-            let converted = self
-                .one(
-                    run,
-                    (p, raw.as_ref()),
-                    &layout,
-                    (&f.name, &f.sha256),
-                    is_gone,
-                )
+            let key = (f.name.clone(), f.sha256.clone());
+            let version = versions
+                .get(&key)
+                .copied()
+                .or_else(|| converted.get(&key).copied())
+                .unwrap_or_else(|| set.versions.first().map_or(1, |v| v.0));
+            let (_, layout, fingerprint) = set
+                .version(version)
+                .or(set.versions.first())
+                .ok_or_else(|| Failed::new("layout_not_saved", "no version"))?;
+            let layout = PartLayout {
+                folder: set.folder.clone(),
+                pattern: set.pattern.clone(),
+                layout: layout.clone(),
+                fingerprint: fingerprint.clone(),
+            };
+            let p = PartOf {
+                source,
+                series: &set.series,
+                part: &set.part,
+                fingerprint: &layout.fingerprint,
+            };
+            let done = self
+                .one(run, (p, raw), &layout, (&f.name, &f.sha256), is_gone)
                 .await?;
             for k in ["read", "loaded", "rejected", "blank"] {
-                let n = converted.tally.get(k).and_then(serde_json::Value::as_u64);
+                let n = done.tally.get(k).and_then(serde_json::Value::as_u64);
                 *counts.entry(k.into()).or_default() += n.unwrap_or(0);
             }
-            fc::record_converted(&self.pool, at, (&f.sha256, &f.name), &converted)
+            fc::record_converted(&self.pool, at, (&f.sha256, &f.name), &done)
                 .await
                 .map_err(|e| internal("picks", e))?;
         }
-        counts.insert("files".into(), pick.files.len() as u64);
         Ok(counts)
     }
 
@@ -292,6 +361,90 @@ impl Converter {
 }
 
 impl Converter {
+    /// Converts the newest readable file of a set now, unless done: its
+    /// table then has rows a map's profile reads before any cut ran (the
+    /// cut reuses the conversion). The file's name; `None` when the set has
+    /// no file a cut may read.
+    pub async fn sample(
+        &self,
+        source: &str,
+        series: &str,
+        part: &str,
+    ) -> Result<Option<String>, Failed> {
+        let set = files_sets::set(&self.pool, source, series, part)
+            .await
+            .map_err(|e| internal("layout", e))?
+            .ok_or_else(|| Failed::new("layout_not_saved", "no such set"))?;
+        let raw = crate::files_location::raw_store(
+            self.locations.as_ref(),
+            Some(&self.lake),
+            &self.pool,
+            source,
+        )
+        .await
+        .map_err(|f| Failed::new(f.code(), "the source's files cannot be read"))?
+        .ok_or_else(|| Failed::new("lake_unavailable", "no lake"))?;
+        files_sets::check_pending(&self.pool, source, raw.as_ref(), Some((series, part)), 50)
+            .await
+            .map_err(lake_failed)?;
+        let checks = files_sets::checks(&self.pool, source, Some((series, part)))
+            .await
+            .map_err(|e| internal("checks", e))?
+            .remove(&(series.to_string(), part.to_string()))
+            .unwrap_or_default();
+        let landed = fc::landings(&self.pool, source, &set.folder)
+            .await
+            .map_err(|e| internal("files", e))?;
+        let current: Vec<fc::Landing> = landed.into_iter().filter(|l| !l.gone).collect();
+        let all = fc::arrived(set.pattern.as_deref(), &current);
+        let sorted = crate::files_held::sort(&all, &checks, &[]);
+        let Some(newest) = sorted
+            .usable
+            .iter()
+            .filter(|a| {
+                sorted
+                    .versions
+                    .contains_key(&(a.name.clone(), a.sha256.clone()))
+            })
+            .max_by_key(|a| a.seq)
+        else {
+            return Ok(None);
+        };
+        let v = sorted.versions[&(newest.name.clone(), newest.sha256.clone())];
+        let (_, layout, fingerprint) = set
+            .version(v)
+            .ok_or_else(|| Failed::new("layout_not_saved", "no version"))?;
+        let layout = PartLayout {
+            folder: set.folder.clone(),
+            pattern: set.pattern.clone(),
+            layout: layout.clone(),
+            fingerprint: fingerprint.clone(),
+        };
+        let p = PartOf {
+            source,
+            series,
+            part,
+            fingerprint: &layout.fingerprint,
+        };
+        let run = format!("sample-{}", uuid::Uuid::new_v4());
+        self.one(
+            &run,
+            (p, raw.as_ref()),
+            &layout,
+            (&newest.name, &newest.sha256),
+            false,
+        )
+        .await?;
+        tracing::info!(
+            source,
+            series,
+            part,
+            file = newest.name,
+            "a set's sample converted"
+        );
+        Ok(Some(newest.name.clone()))
+    }
+
     /// The store `source`'s raw files are read from: the landing's, or its
     /// location's, listed now (what changed recorded before the pick).
     async fn raw_files(&self, run: &str, source: &str) -> Result<Arc<dyn LakeFiles>, Failed> {

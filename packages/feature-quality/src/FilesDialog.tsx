@@ -54,7 +54,7 @@ function refusalText(e: unknown): string {
 }
 
 /** A file to land: its folder, the file, whether it replaces other content under its name. */
-const Upload: Component<{ source: string; onLanded: () => void }> = (props) => {
+export const Upload: Component<{ source: string; onLanded: () => void }> = (props) => {
   const [folder, setFolder] = createSignal("entregas");
   const [file, setFile] = createSignal<File>();
   const [replace, setReplace] = createSignal(false);

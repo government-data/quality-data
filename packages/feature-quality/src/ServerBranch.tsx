@@ -1,4 +1,5 @@
 import { createResource, createSignal, For, onCleanup, Show, type Component } from "solid-js";
+import { useNavigate } from "@solidjs/router";
 import { sourcesApi, type DatasetOut, type SourceView } from "./api";
 import { databaseOf, inDatabase, otherDatabases, sourceSchemas, withDatasets } from "./explorer";
 import { Branch } from "./Branch";
@@ -13,7 +14,6 @@ import { mapTablesMenu } from "./MapTablesDialog";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { onItsWay } from "./sources";
-import { openFiles } from "./FilesDialog";
 import { filesWithoutTables } from "./filesApi";
 
 /** How often a listing on its way is asked again. */
@@ -38,7 +38,12 @@ function listsAgain(source: () => string, database: () => string | undefined = (
 const ownMenu = (
   p: { source: SourceView; manages: boolean; lands?: boolean; onChanged: () => void },
   again: () => Promise<void>,
-) => sourceMenu(p.source, p.manages, () => void again(), p.onChanged, p.lands);
+  openPage: () => void,
+) => sourceMenu(p.source, p.manages, () => void again(), p.onChanged, p.lands, openPage);
+
+/** A files source's page (decision 0114, amendment of 2026-12-24). */
+export const filesPagePath = (source: string) =>
+  `/quality/sources/${encodeURIComponent(source)}/files`;
 
 /** _Map tables_ of a source's own database, or of one of its schemas, for whoever may map. */
 const ownMaps = (
@@ -52,17 +57,21 @@ const ownMaps = (
   database: string | undefined,
   own: DatasetOut[],
   schema?: string,
+  openPage?: () => void,
 ) =>
-  p.maps
-    ? mapTablesMenu({
-        source: p.source.name,
-        database,
-        schema,
-        datasets: own,
-        every: p.datasets,
-        files: p.source.driver === "files" ? { manages: p.manages, lands: !!p.lands } : undefined,
-      })
-    : [];
+  // A files source's tables are mapped from its page, set by set.
+  p.maps && p.source.driver === "files" && openPage
+    ? [{ label: t("quality:mapTables.action"), run: openPage }]
+    : p.maps
+      ? mapTablesMenu({
+          source: p.source.name,
+          database,
+          schema,
+          datasets: own,
+          every: p.datasets,
+          files: p.source.driver === "files" ? { manages: p.manages, lands: !!p.lands } : undefined,
+        })
+      : [];
 
 /**
  * A server of the lake (decision 0043): its listing, asked for when opened
@@ -84,11 +93,13 @@ export const ServerBranch: Component<{
   onChanged: () => void;
 }> = (props) => {
   const [refused, again] = listsAgain(() => props.source.name);
+  const navigate = useNavigate();
+  const openPage = () => navigate(filesPagePath(props.source.name));
   const mine = () => props.datasets.filter((d) => d.from?.source === props.source.name);
   const database = databaseOf(props.source.fields);
   const own = () => inDatabase(props.datasets, props.source.name, database);
   /** _Map tables_ of its own database, or of one of its schemas. */
-  const mapsIn = (schema?: string) => ownMaps(props, database, own(), schema);
+  const mapsIn = (schema?: string) => ownMaps(props, database, own(), schema, openPage);
   return (
     <Branch
       id={props.source.name}
@@ -98,7 +109,7 @@ export const ServerBranch: Component<{
         openMenu(e, [
           // A source with no database level: its tables are mapped from here.
           ...(database ? [] : mapsIn()),
-          ...ownMenu(props, again),
+          ...ownMenu(props, again, openPage),
         ])
       }
       menuButton
@@ -155,7 +166,7 @@ export const ServerBranch: Component<{
                 source={props.source}
                 listing={listing()}
                 manages={props.manages}
-                lands={!!props.lands}
+                openPage={openPage}
               />
             </li>
             <InDatabase id={props.source.name} database={database} menu={mapsIn()}>
@@ -188,18 +199,14 @@ const FilesTreeHint: Component<{
   source: SourceView;
   listing: Parameters<typeof filesWithoutTables>[1];
   manages: boolean;
-  lands: boolean;
+  openPage: () => void;
 }> = (props) => (
   <Show when={filesWithoutTables(props.source.driver, props.listing)}>
     <p class="qd-hint">
       <Show when={props.manages} fallback={t("quality:files.treeEmptyAsk")}>
         {t("quality:files.treeEmpty")}{" "}
-        <button
-          type="button"
-          class="fk-btn fk-btn--sm"
-          onClick={() => openFiles(props.source.name, props.lands, props.manages)}
-        >
-          {t("quality:files.menu")}
+        <button type="button" class="fk-btn fk-btn--sm" onClick={() => props.openPage()}>
+          {t("quality:flow.menu")}
         </button>
       </Show>
     </p>

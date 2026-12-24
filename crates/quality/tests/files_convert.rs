@@ -3,8 +3,9 @@
 //! picked by the load (snapshot: the newest; incremental: what earlier
 //! cuts did not read), each converted once by content and layout (rows and
 //! rejects Parquet beside each other), the cut's picks recorded; a file
-//! whose column is gone fails the step `source_column_gone`, which the cut
-//! names when it fails; nothing arrived fails `file_not_arrived`.
+//! whose column is gone is held out (or stops the cut, as its set says)
+//! until accepted as a new version of the format or discarded; nothing
+//! arrived fails `file_not_arrived`.
 //! Synthetic values only.
 
 use std::collections::BTreeMap;
@@ -283,6 +284,7 @@ fn day(d: u32) -> NaiveDate {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one story: three cuts and their files
 async fn an_incremental_cut_converts_the_new_files_once_with_their_rejects() {
     let f = fixture().await;
     let first = csv(20);
@@ -331,11 +333,24 @@ async fn an_incremental_cut_converts_the_new_files_once_with_their_rejects() {
     assert_eq!((counts["files"], counts["loaded"]), (1, 5));
     assert_eq!(f.picks(day(20)).await, [("movs_20261219.csv".into(), true)]);
 
-    // A file whose column is gone fails the step, and the cut names it.
+    // A file whose column is gone is held out (decision 0114, amendment
+    // of 2026-12-24): the cut goes on, the file listed with what changed.
     f.accept("extract-20", day(20)).await;
     f.land("movs_20261220.csv", without_valor(), 20).await;
-    let failed = conv.run("run-3", "movs", day(21)).await.unwrap_err();
-    assert_eq!(failed.class, "source_column_gone");
+    let counts = conv.run("run-3", "movs", day(21)).await.unwrap();
+    assert_eq!((counts["files"], counts["held"]), (0, 1));
+    let (_, files) = cut_files(&f.pool, "2026-12-21", true).await;
+    assert_eq!(files[0]["name"], "movs_20261220.csv");
+    assert_eq!(files[0]["held"]["code"], "source_column_gone");
+    assert_eq!(files[0]["held"]["columns"][0], "valor");
+    assert_eq!(files[0]["converted"], false);
+
+    // A set that stops on a change fails the cut, and the cut names it.
+    quality::files_sets_ops::on_change(&f.pool, ("entregas", "movs", "movs"), "stop")
+        .await
+        .unwrap();
+    let failed = conv.run("run-3b", "movs", day(21)).await.unwrap_err();
+    assert_eq!(failed.class, "file_structure_changed");
     assert_eq!(
         failed.message,
         "file movs_20261220.csv: source_column_gone: valor"
@@ -357,7 +372,44 @@ async fn an_incremental_cut_converts_the_new_files_once_with_their_rejects() {
     .await
     .unwrap();
     assert_eq!(step.as_deref(), Some("convert"));
-    assert_eq!(class.as_deref(), Some("source_column_gone"));
+    assert_eq!(class.as_deref(), Some("file_structure_changed"));
+
+    // Accepted: a second version of the format reads it (its `valor`
+    // empty); the files before keep the first.
+    let at = ("entregas", "movs", "movs");
+    let a = quality::files_sets_ops::accept(
+        &f.pool,
+        f.lake.as_ref(),
+        at,
+        "movs_20261220.csv",
+        "steward",
+    )
+    .await
+    .unwrap();
+    assert_eq!((a.version, a.new_version), (2, true));
+    let counts = conv.run("run-3c", "movs", day(21)).await.unwrap();
+    assert_eq!(
+        (counts["files"], counts["loaded"], counts["held"]),
+        (1, 2, 0)
+    );
+    let set = quality::files_sets::set(&f.pool, "entregas", "movs", "movs")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(set.table.names(), ["documento", "valor", "fecha"]);
+    assert_eq!(set.versions[0].1.names(), ["documento", "fecha"]);
+
+    // Another changed file, discarded: never read, nothing held.
+    f.accept("extract-21", day(21)).await;
+    f.land("movs_20261221.csv", b"a,b\n1,2\n".to_vec(), 21)
+        .await;
+    let failed = conv.run("run-4", "movs", day(22)).await.unwrap_err();
+    assert_eq!(failed.class, "file_structure_changed");
+    quality::files_sets_ops::discard(&f.pool, at, "movs_20261221.csv", "steward")
+        .await
+        .unwrap();
+    let counts = conv.run("run-4b", "movs", day(22)).await.unwrap();
+    assert_eq!((counts["files"], counts["held"]), (0, 0));
 }
 
 #[tokio::test]
@@ -499,11 +551,31 @@ async fn a_workbook_sheet_converts_and_a_missing_sheet_fails_typed() {
     f.land("movs_20261218.csv", xlsx, 18).await;
     let counts = conv.run("run-1", "movs", day(19)).await.unwrap();
     assert_eq!((counts["files"], counts["loaded"]), (1, 2), "{counts:?}");
+    // A workbook without the sheet, then a text file: each held out
+    // (`sheet_gone`, `file_unreadable`), the snapshot reading the newest
+    // file that is still the set's format.
     let ods = include_bytes!("../../quality-files/tests/fixtures/libro.ods").to_vec();
     f.land("movs_20261219.csv", ods, 19).await;
-    let gone = conv.run("run-2", "movs", day(20)).await.unwrap_err();
-    assert_eq!(gone.class, "sheet_gone");
+    let counts = conv.run("run-2", "movs", day(20)).await.unwrap();
+    assert_eq!(
+        (counts["files"], counts["loaded"], counts["held"]),
+        (1, 2, 1)
+    );
     f.land("movs_20261220.csv", csv(3), 20).await;
-    let text = conv.run("run-3", "movs", day(21)).await.unwrap_err();
-    assert_eq!(text.class, "file_unreadable");
+    conv.run("run-3", "movs", day(21)).await.unwrap();
+    let held: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, held->>'code' FROM quality.file_picks \
+          WHERE cut = $1 AND held IS NOT NULL ORDER BY name",
+    )
+    .bind(day(21))
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        held,
+        [
+            ("movs_20261219.csv".into(), "sheet_gone".into()),
+            ("movs_20261220.csv".into(), "file_unreadable".into())
+        ]
+    );
 }

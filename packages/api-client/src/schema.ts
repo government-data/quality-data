@@ -1367,6 +1367,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/files/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the files not checked yet. */
+        post: operations["quality_check_files"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{source}/files/list": {
         parameters: {
             query?: never;
@@ -1393,6 +1410,23 @@ export interface paths {
         };
         /** Where the source's files are and its newest listing. */
         get: operations["quality_files_listing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/files/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The source's page state. */
+        get: operations["quality_files_overview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1486,10 +1520,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/sets/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sets proposed for the files no set takes. */
+        get: operations["quality_sets_proposal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/sets/{series}/{part}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a set and its format. */
+        delete: operations["quality_delete_set"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/sets/{series}/{part}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accepts a changed file. */
+        post: operations["quality_accept_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/sets/{series}/{part}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discards a changed file. */
+        post: operations["quality_discard_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/sets/{series}/{part}/on-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** What a cut does with a changed file of the set. */
+        put: operations["quality_set_on_change"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/sets/{series}/{part}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Renames a set. */
+        post: operations["quality_rename_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/sets/{series}/{part}/sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Converts the set's newest readable file now (its table's sample). */
+        post: operations["quality_sample_set"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description The version that reads the accepted file. */
+        AcceptedOut: {
+            /** @description A new version of the format (its new columns in the set's table). */
+            new_version: boolean;
+            /** Format: int32 */
+            version: number;
+        };
         /**
          * @description A dimension the person may add to a column beyond the proposal, with
          *     the cell and validations it brings; or why it cannot be added there.
@@ -1698,6 +1858,21 @@ export interface components {
             from: string;
             to: string;
         };
+        /** @description A file's verdict in a set. */
+        Check: {
+            /** @description What changed (`changed`, and kept once resolved). */
+            change?: Record<string, never> | null;
+            name: string;
+            resolved_by?: string | null;
+            sha256: string;
+            /** @description `matches`, `changed`, `accepted` or `discarded`. */
+            state: string;
+            /**
+             * Format: int32
+             * @description The version that reads it (`matches`, `accepted`).
+             */
+            version?: number | null;
+        };
         /** @description A rules file to check, of `dataset`. */
         CheckBody: {
             dataset: string;
@@ -1723,6 +1898,13 @@ export interface components {
             findings: components["schemas"]["FindingOut"][];
             rules: components["schemas"]["RuleView"][];
         };
+        /** @description What [`check_pending`] did. */
+        Checked: {
+            changed: number;
+            checked: number;
+            /** @description Files left for a later call (past `limit`). */
+            left: number;
+        };
         /** @description `POST /quality/maps/{job}/publish`'s body. */
         Choices: {
             /** @description Keep accuracy's pairs and timeliness as proposed. */
@@ -1738,6 +1920,12 @@ export interface components {
             dashboard?: boolean;
             /** @description The key's columns. */
             key?: string[];
+            /**
+             * @description How each cut loads it (decision 0109): `snapshot` (default),
+             *     `replace`, `incremental` (a files source's: every new file whole, no
+             *     window) or `upsert`; set here so the first cut loads as chosen.
+             */
+            load?: string | null;
             /** @description The amount columns that allow negatives. */
             negatives?: string[];
             /** @description The field linked to the owners' dashboard, if any. */
@@ -1877,6 +2065,12 @@ export interface components {
             converted: boolean;
             /** @description Its name was read before with other content. */
             correction: boolean;
+            /**
+             * @description Held out of the cut: its structure changed (`{code, item?,
+             *     columns?}`), never loaded until accepted or discarded on the
+             *     source's page.
+             */
+            held?: Record<string, never> | null;
             /** Format: int64 */
             loaded: number;
             name: string;
@@ -2300,6 +2494,15 @@ export interface components {
             /** @description A rules file's name, or `mapping` for the dataset's mapping. */
             file: string;
         };
+        /** @description A file of the set, by name. */
+        FileIn: {
+            name: string;
+        };
+        /** @description A file's verdict in one set. */
+        FileVerdict: components["schemas"]["Check"] & {
+            /** @description `series.part`. */
+            set: string;
+        };
         /**
          * @description A refusal: its code, and for `file_format_not_supported` the format
          *     the file's content is (`parquet`, `zip`, `gzip`, `7z`, `rar`, `pdf`,
@@ -2704,6 +2907,11 @@ export interface components {
             owner: string;
             reason: string;
         };
+        /** @description What a cut does with a changed file. */
+        OnChangeIn: {
+            /** @description `skip` or `stop`. */
+            on_change: string;
+        };
         /** @description A map of a source's table still open. */
         OpenMap: {
             /** @description Another database of the source's server (decision 0108); none: its own. */
@@ -2730,6 +2938,79 @@ export interface components {
             stage: string;
             /** @description The table as the map named it. */
             table: string;
+        };
+        /** @description The page's state, but its location (the route adds it). */
+        Overview: {
+            bucket?: string | null;
+            changed: number;
+            /**
+             * @description A lake bucket: whether it is a data bucket (none: unknown or not a
+             *     lake location).
+             */
+            data_bucket?: boolean | null;
+            files: components["schemas"]["OverviewFile"][];
+            last?: null | components["schemas"]["LastListing"];
+            /**
+             * @description A lake bucket: whether its layers are installed (its datasets may
+             *     be published); none: unknown or not a lake location.
+             */
+            layers?: boolean | null;
+            /** @description `landing`, `lake` or `s3`. */
+            location: string;
+            prefix?: string | null;
+            sets: components["schemas"]["OverviewSet"][];
+            several: number;
+            unchecked: number;
+            /**
+             * @description Current files no set takes, several take, whose structure changed,
+             *     and not checked yet.
+             */
+            unmatched: number;
+            uploads: boolean;
+        };
+        /** @description A file of the source, as the page lists it. */
+        OverviewFile: {
+            /** @description Its verdict in each set that checked it. */
+            checks: components["schemas"]["FileVerdict"][];
+            folder: string;
+            /** Format: date-time */
+            landed_at: string;
+            name: string;
+            /** @description The sets taking it (`series.part`): none, one or several. */
+            sets: string[];
+            /** Format: int64 */
+            size: number;
+            /** @description `current`, `replaced` or `gone`. */
+            state: string;
+        };
+        /** @description A set, as the page lists it. */
+        OverviewSet: {
+            accepted: number;
+            changed: number;
+            /** @description Its table's columns (every version's), as Trino names them. */
+            columns: string[];
+            /** @description The datasets mapping it (none: its table is still to map). */
+            datasets: string[];
+            discarded: number;
+            /**
+             * @description The current files it takes, and how many of them are in each state
+             *     (`unchecked`: not checked yet).
+             */
+            files: number;
+            folder: string;
+            matches: number;
+            /** @description `skip` or `stop`: what a cut does with a changed file. */
+            on_change: string;
+            part: string;
+            pattern?: string | null;
+            series: string;
+            unchecked: number;
+            /**
+             * Format: int32
+             * @description The newest version's number, and how many there are.
+             */
+            version: number;
+            versions: number;
         };
         /** @description An administrator's override: an owner code, or none to link to none. */
         OwnerBody: {
@@ -2914,10 +3195,24 @@ export interface components {
             columns: components["schemas"]["ColumnOut"][];
             /** @description "Quality · <Tabla>": the dashboard the switch registers. */
             dashboard_title: string;
+            /**
+             * @description A files source's table (decision 0114, amendment of 2026-12-24):
+             *     the form offers how its files load (whole, replacing, or each new
+             *     file added).
+             */
+            files: boolean;
             /** @description The key's fields. */
             key: string[];
             owners?: null | components["schemas"]["ProposedOwnersOut"];
             timeliness?: null | components["schemas"]["TimelinessOut"];
+        };
+        /** @description A proposed set. */
+        ProposedOut: {
+            files: string[];
+            folder: string;
+            pattern: string;
+            sample: string;
+            series: string;
         };
         /**
          * @description The owners' dashboard control (decision 0112): offered only when the
@@ -3063,6 +3358,10 @@ export interface components {
             /** @description The global rules' references, by name. */
             references: components["schemas"]["RelationOut"][];
         };
+        /** @description A set's new name. */
+        RenameIn: {
+            to: string;
+        };
         /** @description What a restore wrote back. */
         RestoredOut: {
             dataset: string;
@@ -3194,6 +3493,10 @@ export interface components {
             extract_job?: string | null;
             /** @description `queued` (a new cut), `replaced` or `blocked`. */
             outcome: string;
+        };
+        /** @description The file converted for the set's table, if any. */
+        SampleOut: {
+            file?: string | null;
         };
         /** @description `POST /quality/datasets/{d}/map-form`'s body. */
         SaveBody: {
@@ -8150,6 +8453,52 @@ export interface operations {
             };
         };
     };
+    quality_check_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checked"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_list_files_location: {
         parameters: {
             query?: never;
@@ -8230,6 +8579,40 @@ export interface operations {
                 content?: never;
             };
             /** @description No such files source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_files_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8509,6 +8892,319 @@ export interface operations {
             };
             /** @description `layout`, `layout_columns`, `layout_column_names`, `pattern`, `name` */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_sets_proposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProposedOut"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_delete_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                series: string;
+                part: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `set_in_use` (`datasets`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_accept_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                series: string;
+                part: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileIn"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AcceptedOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_changed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `cannot_accept` (`reason`: `file_unreadable`, `sheet_gone`, `layout_columns`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_discard_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                series: string;
+                part: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_changed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_set_on_change: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                series: string;
+                part: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnChangeIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `on_change` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_rename_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                series: string;
+                part: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameIn"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `set_in_use` (`datasets`) or `set_exists` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `name` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_sample_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                series: string;
+                part: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampleOut"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

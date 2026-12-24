@@ -364,6 +364,7 @@ async fn saving_a_source_lists_its_tables_and_a_steward_may_list_them_again() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // the list of every documented path
 fn the_module_describes_its_routes_for_the_openapi_document() {
     let doc = QualityModule::default().openapi();
     let paths: Vec<_> = doc.paths.paths.keys().cloned().collect();
@@ -443,13 +444,22 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/sources/{name}/seed",
             "/quality/sources/{name}/tables",
             "/quality/sources/{source}/files",
+            "/quality/sources/{source}/files/check",
             "/quality/sources/{source}/files/list",
             "/quality/sources/{source}/files/listing",
+            "/quality/sources/{source}/files/overview",
             "/quality/sources/{source}/files/test",
             "/quality/sources/{source}/files/{folder}/{name}",
             "/quality/sources/{source}/layouts",
             "/quality/sources/{source}/layouts/detect",
             "/quality/sources/{source}/layouts/{series}/{part}",
+            "/quality/sources/{source}/sets/proposal",
+            "/quality/sources/{source}/sets/{series}/{part}",
+            "/quality/sources/{source}/sets/{series}/{part}/accept",
+            "/quality/sources/{source}/sets/{series}/{part}/discard",
+            "/quality/sources/{source}/sets/{series}/{part}/on-change",
+            "/quality/sources/{source}/sets/{series}/{part}/rename",
+            "/quality/sources/{source}/sets/{series}/{part}/sample",
         ]
     );
     let schemas = doc.components.expect("its schemas").schemas;

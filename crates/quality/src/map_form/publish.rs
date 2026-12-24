@@ -209,6 +209,9 @@ pub async fn publish(
         let with = linked(ports.catalog, &dataset, &globals, field).await?;
         files.rules.insert(GLOBAL_FILE.to_string(), with);
     }
+    if let Some(load) = choices.load.as_deref().filter(|l| *l != "snapshot") {
+        files.mapping = with_load(ports.pool, &files.mapping, load).await?;
+    }
     let errors = super::check::errors(&files.mapping, &files.rules);
     if !errors.is_empty() {
         return Err(Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "lint").with_all(errors));
@@ -250,6 +253,26 @@ pub async fn publish(
         fields: accepted.columns.len(),
         validations: accepted.columns.iter().map(|c| c.validations.len()).sum(),
     })
+}
+
+/// The written mapping with its load (decision 0109), a files source's
+/// `incremental` with no window.
+async fn with_load(pool: &sqlx::PgPool, mapping: &str, load: &str) -> Result<String, Refused> {
+    let files = match crate::mapping::Mapping::parse(mapping)
+        .ok()
+        .and_then(|m| m.from)
+    {
+        Some(from) => crate::files_api::is_files_source(pool, &from.value.source)
+            .await
+            .unwrap_or(false),
+        None => false,
+    };
+    let body = crate::load_api::LoadBody {
+        strategy: load.to_string(),
+        ..Default::default()
+    };
+    crate::load_api::with_load_of(mapping, &body, files)
+        .map_err(|why| Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "load").with(why))
 }
 
 /// One entry for the mapping, and one for the rules: live or the draft.

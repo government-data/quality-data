@@ -177,6 +177,9 @@ async fn proposal_of(
             .await
             .map_err(internal)?;
         out.bucket_only = fixed.or(location);
+        out.files = crate::files_api::is_files_source(&api.pool, &kept.profile.source)
+            .await
+            .unwrap_or(false);
         Ok(out)
     };
     answer(StatusCode::OK, r.await)

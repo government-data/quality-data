@@ -139,6 +139,28 @@ impl QualityModule {
         self
     }
 
+    /// A files source's routes (decision 0114): its files, where they are,
+    /// and its page's sets (amendment of 2026-12-24).
+    fn files_routes(&self, s: &SourceServices) -> Router {
+        crate::files_api::routes_full(
+            s.pool.clone(),
+            (self.lake_files.clone(), self.locations.clone()),
+            self.account_names.clone(),
+        )
+        .merge(crate::files_location_api::routes(
+            s.pool.clone(),
+            self.locations.clone(),
+        ))
+        .merge(crate::files_sets_api::routes(
+            crate::files_sets_api::Ports {
+                pool: s.pool.clone(),
+                catalog: s.catalog.clone(),
+                lake: self.lake_files.clone(),
+                locations: self.locations.clone(),
+            },
+        ))
+    }
+
     /// With the adapter to files sources' buckets (decision 0114,
     /// amendment of 2026-12-22); without it a source over a bucket is not
     /// read.
@@ -254,6 +276,7 @@ impl Module for QualityModule {
             migration!("0018_files_locations"),
             migration!("0019_files_picks_source"),
             migration!("0020_dataset_buckets"),
+            migration!("0021_files_sets"),
         ]
     }
 
@@ -327,6 +350,7 @@ impl Module for QualityModule {
         doc.merge(<crate::files_location_api::LocationDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_layouts_api::LayoutsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_cut_api::CutFilesDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::files_sets_api::SetsDoc as utoipa::OpenApi>::openapi());
         doc
     }
 
@@ -344,7 +368,10 @@ impl Module for QualityModule {
             .merge(deploy_api::routes(d.clone()))
             .merge(split_api::routes(d.clone()))
             .merge(field_api::routes(d.clone()))
-            .merge(load_api::routes(d.clone()))
+            .merge(load_api::routes(
+                d.clone(),
+                self.sources.as_ref().map(|s| s.pool.clone()),
+            ))
             .merge(crate::owners_dashboard_api::routes(
                 d.clone(),
                 self.sources.as_ref().map(|s| s.pool.clone()),
@@ -399,15 +426,7 @@ impl Module for QualityModule {
                 (self.lake_files.clone(), self.locations.clone()),
             )
             .merge(crate::seed_history::routes(s.pool.clone()))
-            .merge(crate::files_api::routes_full(
-                s.pool.clone(),
-                (self.lake_files.clone(), self.locations.clone()),
-                self.account_names.clone(),
-            ))
-            .merge(crate::files_location_api::routes(
-                s.pool.clone(),
-                self.locations.clone(),
-            ))
+            .merge(self.files_routes(s))
             .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
             .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))
             .merge(sla_api::routes(s.pool.clone(), s.catalog.clone()))

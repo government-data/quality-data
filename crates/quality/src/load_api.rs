@@ -24,10 +24,10 @@ use crate::rules_api;
 use crate::source::valid_name;
 
 /// `PUT /quality/datasets/{dataset}/load`.
-pub fn routes(catalog: Arc<dyn DraftCatalog>) -> Router {
+pub fn routes(catalog: Arc<dyn DraftCatalog>, pool: Option<sqlx::PgPool>) -> Router {
     Router::new()
         .route("/quality/datasets/{dataset}/load", put(change))
-        .with_state(catalog)
+        .with_state((catalog, pool))
 }
 
 /// The route's OpenAPI path and schemas.
@@ -180,11 +180,18 @@ fn from_block(from: &ReadFrom, window: Option<&Window>, load: Option<&str>) -> S
 /// `Err` names the refusal (`strategy`, `load`, `needs_window`,
 /// `window_field`, `window_days`, `no_source`, `mapping`).
 pub fn with_load(yaml: &str, body: &LoadBody) -> Result<String, &'static str> {
+    with_load_of(yaml, body, false)
+}
+
+/// [`with_load`] for a files source when `files` (decision 0114, ruling 11
+/// of 2026-12-21): an `incremental` load reads every new file whole, so it
+/// needs no window (one given still filters what each cut evaluates).
+pub fn with_load_of(yaml: &str, body: &LoadBody, files: bool) -> Result<String, &'static str> {
     let mapping = Mapping::parse(yaml).map_err(|_| "mapping")?;
     let from = mapping.from.as_ref().ok_or("no_source")?;
     let window = new_window(&mapping, body)?;
     let windowed = window.is_some() || from.value.window.is_some();
-    if body.strategy == "incremental" && !windowed {
+    if body.strategy == "incremental" && !windowed && !files {
         return Err("needs_window");
     }
     let block = from_block(&from.value, window.as_ref(), load_line(body)?.as_deref());
@@ -221,7 +228,7 @@ fn refuse(code: StatusCode, error: &str) -> Response {
         (status = 422, description = "`strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field); `needs_window`: `incremental` with no window given nor in the mapping; `window_field`: the window's field is not a mapped date; `window_days`: not 1 to 3660; `no_source`: the mapping reads no table; `mapping`: it does not read"),
         (status = 503)))]
 async fn change(
-    State(catalog): State<Arc<dyn DraftCatalog>>,
+    State((catalog, pool)): State<(Arc<dyn DraftCatalog>, Option<sqlx::PgPool>)>,
     Extension(caller): Extension<Caller>,
     Path(dataset): Path<String>,
     Json(body): Json<LoadBody>,
@@ -234,7 +241,13 @@ async fn change(
         Ok(None) => return refuse(StatusCode::NOT_FOUND, "not_found"),
         Err((code, error)) => return refuse(code, error),
     };
-    let text = match with_load(&yaml, &body) {
+    let files = match (&pool, Mapping::parse(&yaml).ok().and_then(|m| m.from)) {
+        (Some(pool), Some(from)) => crate::files_api::is_files_source(pool, &from.value.source)
+            .await
+            .unwrap_or(false),
+        _ => false,
+    };
+    let text = match with_load_of(&yaml, &body, files) {
         Ok(text) => text,
         Err(why) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, why),
     };
@@ -385,6 +398,10 @@ mod tests {
             with_load(&unwindowed, &body("incremental")),
             Err("needs_window")
         );
+        // A files source's reads every new file whole: no window needed.
+        let files = with_load_of(&unwindowed, &body("incremental"), true).unwrap();
+        assert!(files.contains("strategy: incremental"), "{files}");
+        assert!(Mapping::parse(&files).unwrap().incremental().is_none());
         let w = |field: &str, days| LoadBody {
             window: Some(LoadWindow {
                 field: field.into(),

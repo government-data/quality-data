@@ -57,15 +57,18 @@ function loadForm(dataset: DatasetOut, driver: string | undefined) {
   const [refused, setRefused] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
   const logged = () => !driver || LOGGED.includes(driver);
+  // A files source's incremental load adds every new file whole: no date
+  // window, overlap or corrections (decision 0114, amendment of 2026-12-24).
+  const files = driver === "files";
   const windowed = () =>
     dates().includes(windowField()) && windowDays() >= 1 && windowDays() <= MAX_WINDOW_DAYS;
   const takesOverlap = () =>
-    strategy() === "incremental" || (strategy() === "upsert" && by() === "date");
+    !files && (strategy() === "incremental" || (strategy() === "upsert" && by() === "date"));
   const takesReload = () => ["incremental", "upsert", "cdc"].includes(strategy());
   const ready = () => {
     switch (strategy()) {
       case "incremental":
-        return windowed() && (corrections() !== "fingerprint" || logged());
+        return files || (windowed() && (corrections() !== "fingerprint" || logged()));
       case "upsert":
         return by() === "date" ? field() !== "" : version().trim() !== "";
       case "cdc":
@@ -99,6 +102,7 @@ function loadForm(dataset: DatasetOut, driver: string | undefined) {
     busy,
     setBusy,
     logged,
+    files,
     windowed,
     takesOverlap,
     takesReload,
@@ -216,7 +220,7 @@ const LoadOptions: Component<{ f: LoadForm }> = (props) => {
           <small>{t("quality:loadDialog.overlapHint")}</small>
         </label>
       </Show>
-      <Show when={strategy() === "incremental"}>
+      <Show when={strategy() === "incremental" && !props.f.files}>
         <label class="qd-field">
           <span>{t("quality:loadDialog.corrections")}</span>
           <select value={corrections()} onChange={(e) => setCorrections(e.currentTarget.value)}>
@@ -270,9 +274,10 @@ export const LoadDialog: Component<{
         field: s === "upsert" && by() === "date" ? field() : null,
         version: s === "upsert" && by() === "version" ? version().trim() : null,
         overlap_days: takesOverlap() ? overlap() : null,
-        corrections: s === "incremental" ? corrections() : null,
+        corrections: s === "incremental" && !f.files ? corrections() : null,
         reload: takesReload() && reload() ? reload() : null,
-        window: s === "incremental" ? { field: f.windowField(), days: f.windowDays() } : null,
+        window:
+          s === "incremental" && !f.files ? { field: f.windowField(), days: f.windowDays() } : null,
       });
       toast("info", t("quality:loadDialog.saved", { dataset: props.dataset.name }));
       mappingsChanged();
@@ -308,8 +313,11 @@ export const LoadDialog: Component<{
           </select>
           <small>{t(`quality:loadDialog.help.${strategy()}`)}</small>
         </label>
-        <Show when={strategy() === "incremental"}>
+        <Show when={strategy() === "incremental" && !f.files}>
           <WindowFields f={f} />
+        </Show>
+        <Show when={strategy() === "incremental" && f.files}>
+          <p class="qd-hint">{t("quality:loadDialog.filesIncremental")}</p>
         </Show>
         <Show when={strategy() === "upsert"}>
           <UpsertKey f={f} />

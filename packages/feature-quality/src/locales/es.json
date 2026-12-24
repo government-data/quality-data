@@ -251,6 +251,7 @@
       "source_database_not_listed": "la base de datos de la tabla no está listada; ábrela en el explorador de la fuente",
       "window_column_not_listed": "la fuente no lista la columna de la ventana",
       "load_field_not_listed": "la fuente no lista el campo por el que avanza la carga",
+      "incremental_needs_window": "una carga incremental de una tabla necesita una ventana: el campo de fecha por el que avanza",
       "fingerprint_not_supported": "la huella por día solo está disponible en SQL Server y PostgreSQL",
       "cdc_not_supported": "la carga por cambios (cdc) solo está disponible en SQL Server y PostgreSQL",
       "changes_not_tracked": "la tabla no registra sus cambios: activa Change Tracking en SQL Server, o crea el slot qd_<dataset> con test_decoding en PostgreSQL",
@@ -268,7 +269,9 @@
       "file_unreadable": "el archivo no se pudo leer en su formato declarado (no es texto o una comilla nunca se cierra)",
       "file_limits": "el archivo supera los límites de un libro (tamaño, compresión o celdas); divídelo o guárdalo sin el contenido extra",
       "file_too_large": "el archivo pasa de 2 GiB; divídelo",
-      "file_not_arrived": "no ha llegado ningún archivo de la serie para la fecha de este corte; súbelo y vuelve a correr el corte",
+      "file_structure_changed_many": "{{count}} archivos cambiaron de estructura y su conjunto dice detener el corte: {{files}}. Acepta el cambio o descarta cada archivo en la página de archivos de la fuente, y vuelve a correr el corte",
+      "file_structure_changed": "el archivo {{file}} cambió de estructura ({{change}}) y su conjunto dice detener el corte: acepta el cambio o descarta el archivo en la página de archivos de la fuente, y vuelve a correr el corte",
+      "file_not_arrived": "no hay ningún archivo nuevo del conjunto que este corte pueda leer; agrega o sube un archivo del conjunto y vuelve a correr el corte",
       "layout_not_saved": "la parte de archivos que el mapeo lee no tiene formato guardado",
       "lake_unavailable": "el lago no respondió al leer o escribir los archivos; se puede correr de nuevo",
       "converter_unavailable": "el convertidor de archivos no pudo trabajar ahora; se puede correr de nuevo",
@@ -1351,7 +1354,8 @@
       "needs_window": "La carga incremental necesita una ventana: elige el campo fecha y los días.",
       "window_field": "El campo de la ventana debe ser un campo fecha del mapping.",
       "window_days": "Los días de la ventana van de 1 a 3660."
-    }
+    },
+    "filesIncremental": "Cada corte agrega completos los archivos nuevos o reemplazados del conjunto; sin ventana de fechas. Un archivo reemplazado corrige sus filas."
   },
   "ownerPeople": {
     "title": "{{Owners}}",
@@ -1641,7 +1645,7 @@
       "boolean": "Sí/No"
     },
     "refused": {
-      "bucket_not_layers": "Ese bucket no está marcado para capas (Ajustes → Lago) o la plataforma aún no creó sus catálogos: espera un minuto o elige otro.",
+      "bucket_not_layers": "Ese bucket no está marcado para capas (Configuración → Lago) o la plataforma aún no creó sus catálogos: espera un minuto o elige otro.",
       "bucket_fixed": "Este dataset ya tiene sus capas en otro bucket: su bucket no cambia.",
       "bucket_not_location": "La fuente lee sus archivos de un bucket de datos: el dataset va a ese mismo bucket.",
       "not_sampled": "No hay una muestra guardada de ese mapeo.",
@@ -1702,7 +1706,16 @@
     },
     "addRule": "Añadir regla",
     "addRuleHint": "Abrir el editor en el archivo del campo con una regla nueva, sin guardar",
-    "bucketOnlyNotLayers": "El bucket {{bucket}}, de donde la fuente lee sus archivos, aún no está marcado para capas: el dataset va a ese bucket, así que no se puede publicar hasta que un administrador lo marque («Usar para capas» en Ajustes → Lago)."
+    "bucketOnlyNotLayers": "El bucket {{bucket}}, de donde la fuente lee sus archivos, aún no está marcado para capas: el dataset va a ese bucket, así que no se puede publicar hasta que un administrador lo marque («Usar para capas» en Configuración → Lago).",
+    "load": {
+      "label": "Cómo carga cada corte sus archivos",
+      "snapshot": "El archivo más reciente, completo",
+      "replace": "El más reciente reemplaza todo lo anterior",
+      "incremental": "Cada archivo nuevo se agrega completo",
+      "snapshotHint": "Cada corte lee el último archivo del conjunto.",
+      "replaceHint": "Cada corte lee el último archivo; las filas de los anteriores dejan de leerse.",
+      "incrementalHint": "Cada corte agrega los archivos nuevos o reemplazados, completos; no hace falta una ventana de fechas."
+    }
   },
   "files": {
     "menu": "Archivos y formatos",
@@ -1851,8 +1864,8 @@
     "noSeries": "Aún no hay tablas que mapear: ninguna serie tiene su formato confirmado. Pulsa «Detectar formato» en un archivo de cada serie, revísalo y guárdalo; su tabla aparece entonces en el explorador.",
     "unmatched": "sin serie",
     "unmatchedHint": "Ningún formato guardado lee este archivo: detecta su formato para crear su serie.",
-    "treeEmpty": "Aún no hay tablas: confirma el formato de una serie en «Archivos y formatos».",
-    "treeEmptyAsk": "Aún no hay tablas: quien administra las fuentes confirma el formato de cada serie en «Archivos y formatos».",
+    "treeEmpty": "Aún no hay tablas: confirma el formato de un conjunto en «Archivos, conjuntos y tablas».",
+    "treeEmptyAsk": "Aún no hay tablas: quien administra las fuentes confirma el formato de cada conjunto en «Archivos, conjuntos y tablas».",
     "sheet": {
       "label": "Hoja",
       "rows": "{{name}} ({{rows}} filas)",
@@ -1869,5 +1882,164 @@
     },
     "markIt": "Márcalo en Configuración → Lago.",
     "askAdmin": "Pide a un administrador que lo marque en Configuración → Lago."
+  },
+  "flow": {
+    "menu": "Archivos, conjuntos y tablas",
+    "done": "listo",
+    "back": "← Fuentes",
+    "title": "Archivos de {{source}}",
+    "intro": "Cada paso dice si está listo (✔) o qué falta (⚠), con el botón que lo resuelve. Los archivos de un mismo conjunto comparten formato: se confirma una vez y los nuevos entran solos.",
+    "location": {
+      "title": "Ubicación",
+      "missing": {
+        "data": "el bucket no está marcado como de datos",
+        "layers": "el bucket no está marcado para capas"
+      },
+      "landing": "Los archivos se suben aquí, a la carpeta de llegada de la plataforma.",
+      "lake": "Los archivos se leen en su sitio, en el bucket {{bucket}} del lago{{prefix}}; las capas de sus tablas (bronce, plata, oro) van al mismo bucket.",
+      "s3": "Los archivos se leen en su sitio, en el bucket {{bucket}} de un almacén compatible con S3{{prefix}}.",
+      "prefix": ", prefijo {{prefix}}",
+      "why": {
+        "data": "El bucket {{bucket}} aún no está marcado como bucket de datos ni para capas: sus tablas no se pueden publicar.",
+        "layers": "El bucket {{bucket}} es de datos pero aún no está marcado para capas: sus tablas no se pueden publicar. (Si se acaba de marcar, la plataforma está creando sus catálogos.)"
+      },
+      "askAdmin": "Un administrador del lago (permiso «Administrar máquinas») debe marcarlo «Usar para capas»:",
+      "settings": "Configuración → Lago",
+      "mark": "Marcar para capas",
+      "marking": "Marcando…",
+      "catalogs": "Marcado para capas. La plataforma crea sus catálogos (unos minutos); este paso se pone en ✔ cuando estén.",
+      "refused": "El lago no aceptó marcarlo ({{code}}). Revísalo en",
+      "confirmTitle": "¿Marcar {{bucket}} para capas?",
+      "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata y oro, junto a los archivos. Se activa el versionado y se quitan las reglas que borran objetos actuales. Una vez tenga tablas, la marca no se puede quitar."
+    },
+    "files": {
+      "title": "Archivos",
+      "missing": {
+        "none": "aún no hay archivos"
+      },
+      "noSet": "sin conjunto",
+      "several": "en dos conjuntos",
+      "verdict": {
+        "matches": "como su formato",
+        "changed": "cambió",
+        "accepted": "aceptado",
+        "discarded": "descartado"
+      },
+      "top": "(raíz)",
+      "count_one": "{{count}} archivo",
+      "count_other": "{{count}} archivos",
+      "countNoSet_one": "{{count}} sin conjunto",
+      "countNoSet_other": "{{count}} sin conjunto",
+      "countChanged_one": "{{count}} cambió",
+      "countChanged_other": "{{count}} cambiaron",
+      "inSub": "Sus archivos están en subcarpetas.",
+      "newSet": "Nuevo conjunto desde este archivo",
+      "unchecked_one": "{{count}} archivo aún no se compara con el formato de su conjunto.",
+      "unchecked_other": "{{count}} archivos aún no se comparan con el formato de su conjunto.",
+      "check": "Compararlos ahora",
+      "held": "con problema"
+    },
+    "sets": {
+      "title": "Conjuntos",
+      "missing": {
+        "none": "aún no hay conjuntos",
+        "changed": "hay archivos que cambiaron de estructura",
+        "several": "hay archivos en dos conjuntos",
+        "unmatched": "hay archivos sin conjunto"
+      },
+      "none": "Aún no hay conjuntos. Confirma el formato de un conjunto propuesto, o crea uno desde un archivo.",
+      "newTitle": "Formato del conjunto, detectado en {{file}}",
+      "proposed": "Conjuntos propuestos",
+      "proposedHint": "Uno por subcarpeta (o por nombre, para los archivos sueltos). Confirma el formato en su archivo de muestra: los demás archivos del conjunto se leen igual.",
+      "proposal_one": "{{pattern}} · {{count}} archivo · muestra {{sample}}",
+      "proposal_other": "{{pattern}} · {{count}} archivos · muestra {{sample}}",
+      "confirmFormat": "Confirmar formato",
+      "unmatched_one": "{{count}} archivo no está en ningún conjunto: ningún corte lo lee.",
+      "unmatched_other": "{{count}} archivos no están en ningún conjunto: ningún corte los lee.",
+      "several_one": "{{count}} archivo está en dos conjuntos: ajusta sus patrones para que quede en uno.",
+      "several_other": "{{count}} archivos están en dos conjuntos: ajusta sus patrones para que cada uno quede en uno.",
+      "summary_one": "archivos {{pattern}} · formato v{{version}} · {{count}} archivo · {{columns}} columnas",
+      "summary_other": "archivos {{pattern}} · formato v{{version}} · {{count}} archivos · {{columns}} columnas",
+      "changedCount_one": "{{count}} cambió",
+      "changedCount_other": "{{count}} cambiaron",
+      "discardedCount_one": "{{count}} descartado",
+      "discardedCount_other": "{{count}} descartados",
+      "notMapped": "Su tabla aún no está mapeada.",
+      "mappedBy": "Lo lee: {{datasets}}",
+      "onChange": "Si llega un archivo con otra estructura",
+      "skip": "lo deja fuera y el corte sigue",
+      "stop": "detiene el corte",
+      "accept": "Aceptar el cambio",
+      "discard": "Descartar el archivo",
+      "rename": "Renombrar",
+      "newName": "Nombre nuevo",
+      "deleteTitle": "¿Eliminar el conjunto {{set}}?",
+      "deleteConfirm": "Se elimina el conjunto y su formato; sus archivos quedan donde están, sin conjunto. Si una tabla publicada lo lee, no se elimina.",
+      "refused": {
+        "set_in_use": "Lo lee una tabla publicada ({{datasets}}): elimina o cambia ese dataset primero.",
+        "cannot_accept": "No se puede aceptar: {{reason}}",
+        "not_found": "El conjunto o el archivo ya no está.",
+        "not_changed": "Ese archivo ya no espera una decisión.",
+        "set_exists": "Ya hay un conjunto con ese nombre.",
+        "name": "El nombre no se admite: minúsculas, números y guion bajo, empezando por una letra.",
+        "on_change": "Elige «lo deja fuera» o «detiene el corte».",
+        "forbidden": "No tienes permiso para esto en esta fuente."
+      }
+    },
+    "change": {
+      "source_column_gone": "ya no trae la columna {{columns}}",
+      "sheet_gone": "el libro ya no trae la hoja {{item}}",
+      "layout_mismatch": "está escrito de otra forma: cambió {{item}}",
+      "items": {
+        "separator": "el separador",
+        "encoding": "la codificación",
+        "header": "el encabezado"
+      },
+      "file_width_changed": "trae otro número de campos por fila",
+      "file_columns_reordered": "trae las columnas {{columns}} en otro orden",
+      "file_unreadable": "no se pudo leer con su formato (¿otro tipo de archivo?)",
+      "file_limits": "pasa los límites de lectura (columnas o largo de línea)",
+      "file_new_columns": "trae columnas nuevas: {{columns}}",
+      "file_type_drift": "los valores de {{columns}} ya no son del tipo guardado"
+    },
+    "tables": {
+      "title": "Tablas",
+      "missing": {
+        "sets": "primero, un conjunto",
+        "unmapped": "hay conjuntos sin mapear"
+      },
+      "dataset": "Dataset",
+      "map": "Mapear",
+      "mapping": "Convirtiendo una muestra…",
+      "notReady": "Primero, la ubicación: el bucket debe estar marcado para capas.",
+      "refused": "No se pudo mapear ({{code}}).",
+      "stage": {
+        "queued": "en cola: {{dataset}}",
+        "mapping": "perfilando: {{dataset}}",
+        "sampled": "propuesta lista: {{dataset}}",
+        "failed": "falló: {{dataset}}"
+      },
+      "review": "Revisar y publicar",
+      "hint": "En el formulario del mapeo se eligen los campos, la llave y cómo carga cada corte sus archivos; al publicar se abre su primer corte."
+    },
+    "cut": {
+      "title": "Publicar y primer corte",
+      "missing": {
+        "tables": "primero, una tabla publicada",
+        "failed": "el último corte falló",
+        "pending": "falta un corte terminado"
+      },
+      "none": "aún sin cortes",
+      "noTables": "Aparece aquí cada dataset publicado de esta fuente con su último corte.",
+      "state": {
+        "extracting": "extrayendo {{cut}}",
+        "evaluating": "evaluando {{cut}}",
+        "done": "corte {{cut}} listo",
+        "failed": "corte {{cut}} falló"
+      },
+      "records": "{{n}} registros",
+      "open": "Ver cortes",
+      "run": "Correr un corte ahora"
+    }
   }
 }

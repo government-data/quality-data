@@ -34,6 +34,12 @@ export interface NewTableState {
   ownersField: string | null;
   /** Where its layers go: `qd-lake` or a data bucket marked for layers. */
   bucket: string;
+  /**
+   * How its cuts load it (a files source's table, decision 0114): `snapshot`
+   * (each cut its newest file), `replace` or `incremental` (every new file
+   * added whole); none: the server's default.
+   */
+  load?: string;
 }
 
 /** A column as proposed: mapped, its checked roles, its cells and its validations. */
@@ -150,6 +156,7 @@ export function choices(s: NewTableState): Choices {
     timeliness: s.timeliness,
     owners_field: s.ownersField,
     bucket: s.bucket,
+    load: s.load ?? null,
     columns: mapped.map((c) => {
       const proposed = new Map(c.proposal.validations.map((v) => [v.id, v.severity]));
       const severities = Object.fromEntries(
@@ -204,6 +211,7 @@ export function restoredState(was: NewTableState, kept: Partial<NewTableState>):
         ? kept.ownersField
         : was.ownersField,
     bucket: typeof kept.bucket === "string" ? kept.bucket : was.bucket,
+    load: typeof kept.load === "string" ? kept.load : was.load,
   };
 }
 

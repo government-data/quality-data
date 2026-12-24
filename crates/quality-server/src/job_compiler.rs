@@ -435,6 +435,7 @@ impl TrinoJobs {
             .unwrap_or_default();
         let source_columns = columns::spelled(&mapping, &columns);
         let driver = self.driver(&from.value.source).await?;
+        loads::windowless_incremental(&mapping, driver.as_deref())?;
         let version = mapping.keyed().and_then(|k| k.version);
         let (mut changes, mut counted) = (None, None);
         if let Some(quality::load_keyed::KeyedRead::Changes { from: v0, to: v1 }) = changed {

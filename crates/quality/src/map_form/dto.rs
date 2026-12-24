@@ -125,6 +125,10 @@ pub struct ProposalOut {
     /// The one bucket it may go to, when it is set already: its files
     /// source's data bucket, or where a dataset of that name lives.
     pub bucket_only: Option<String>,
+    /// A files source's table (decision 0114, amendment of 2026-12-24):
+    /// the form offers how its files load (whole, replacing, or each new
+    /// file added).
+    pub files: bool,
 }
 
 /// The dashboard's title for a table (`DemoDB.dbo.ClientesDemo` →
@@ -265,6 +269,7 @@ pub fn proposal(
     ProposalOut {
         buckets: vec![crate::layers_bucket::PLATFORM.to_string()],
         bucket_only: None,
+        files: false,
         columns: p
             .columns
             .iter()

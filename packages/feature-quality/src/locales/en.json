@@ -251,6 +251,7 @@
       "source_database_not_listed": "the table's database is not listed; open it in the source's explorer",
       "window_column_not_listed": "the source does not list the window's column",
       "load_field_not_listed": "the source does not list the field the load advances by",
+      "incremental_needs_window": "an incremental load of a table needs a window: the date field it advances by",
       "fingerprint_not_supported": "the fingerprint per day is only available on SQL Server and PostgreSQL",
       "cdc_not_supported": "loading by changes (cdc) is only available on SQL Server and PostgreSQL",
       "changes_not_tracked": "the table does not track its changes: enable Change Tracking on SQL Server, or create the slot qd_<dataset> with test_decoding on PostgreSQL",
@@ -268,7 +269,9 @@
       "file_unreadable": "the file could not be read as its declared format (not text, or a quote never closed)",
       "file_limits": "the file exceeds the workbook limits (size, compression or cells); split it or save it without the extra content",
       "file_too_large": "the file is over 2 GiB; split it",
-      "file_not_arrived": "no file of the series has arrived for this cut's date; upload it, then run the cut again",
+      "file_structure_changed_many": "{{count}} files changed their structure and their set says to stop the cut: {{files}}. Accept the change or discard each file on the source's files page, then run the cut again",
+      "file_structure_changed": "the file {{file}} changed its structure ({{change}}) and its set says to stop the cut: accept the change or discard the file on the source's files page, then run the cut again",
+      "file_not_arrived": "there is no new file of the set this cut can read; add or upload a file of the set, then run the cut again",
       "layout_not_saved": "the files part the mapping reads has no saved layout",
       "lake_unavailable": "the lake did not answer while reading or writing the files; it can run again",
       "converter_unavailable": "the files converter could not work now; it can run again",
@@ -1351,7 +1354,8 @@
       "needs_window": "An incremental load needs a window: choose the date field and the days.",
       "window_field": "The window's field must be a date field of the mapping.",
       "window_days": "The window's days go from 1 to 3660."
-    }
+    },
+    "filesIncremental": "Each cut adds the set's new or replaced files whole; no date window. A replaced file corrects its rows."
   },
   "ownerPeople": {
     "title": "{{Owners}}",
@@ -1702,7 +1706,16 @@
     },
     "addRule": "Add rule",
     "addRuleHint": "Open the editor on the field's file with a new rule, unsaved",
-    "bucketOnlyNotLayers": "The bucket {{bucket}}, which the source reads its files from, is not marked for layers yet: the dataset goes to that bucket, so it cannot be published until an administrator marks it (\"Use for layers\" in Settings → Lake)."
+    "bucketOnlyNotLayers": "The bucket {{bucket}}, which the source reads its files from, is not marked for layers yet: the dataset goes to that bucket, so it cannot be published until an administrator marks it (\"Use for layers\" in Settings → Lake).",
+    "load": {
+      "label": "How each cut loads its files",
+      "snapshot": "The newest file, whole",
+      "replace": "The newest replaces everything before",
+      "incremental": "Each new file added whole",
+      "snapshotHint": "Each cut reads the set's newest file.",
+      "replaceHint": "Each cut reads the newest file; earlier files' rows are no longer read.",
+      "incrementalHint": "Each cut adds the new or replaced files, whole; no date window is needed."
+    }
   },
   "files": {
     "menu": "Files and layouts",
@@ -1851,8 +1864,8 @@
     "noSeries": "No tables to map yet: no series has its layout confirmed. Press \"Detect layout\" on one file of each series, check it and save it; its table then shows in the explorer.",
     "unmatched": "no series",
     "unmatchedHint": "No saved layout reads this file: detect its layout to make its series.",
-    "treeEmpty": "No tables yet: confirm a series' layout in \"Files and layouts\".",
-    "treeEmptyAsk": "No tables yet: whoever manages sources confirms each series' layout in \"Files and layouts\".",
+    "treeEmpty": "No tables yet: confirm a set's format in \"Files, sets and tables\".",
+    "treeEmptyAsk": "No tables yet: whoever manages sources confirms each set's format in \"Files, sets and tables\".",
     "sheet": {
       "label": "Sheet",
       "rows": "{{name}} ({{rows}} rows)",
@@ -1869,5 +1882,164 @@
     },
     "markIt": "Mark it in Settings → Lake.",
     "askAdmin": "Ask an administrator to mark it in Settings → Lake."
+  },
+  "flow": {
+    "menu": "Files, sets and tables",
+    "done": "done",
+    "back": "← Sources",
+    "title": "Files of {{source}}",
+    "intro": "Each step says whether it is done (✔) or what is missing (⚠), with the button that fixes it. The files of one set share a format: it is confirmed once and new files join by themselves.",
+    "location": {
+      "title": "Location",
+      "missing": {
+        "data": "the bucket is not marked as a data bucket",
+        "layers": "the bucket is not marked for layers"
+      },
+      "landing": "Files are uploaded here, to the platform's landing folder.",
+      "lake": "Files are read in place, in the lake bucket {{bucket}}{{prefix}}; their tables' layers (bronze, silver, gold) go to the same bucket.",
+      "s3": "Files are read in place, in the bucket {{bucket}} of an S3-compatible store{{prefix}}.",
+      "prefix": ", prefix {{prefix}}",
+      "why": {
+        "data": "The bucket {{bucket}} is not marked as a data bucket nor for layers yet: its tables cannot be published.",
+        "layers": "The bucket {{bucket}} is a data bucket but not marked for layers yet: its tables cannot be published. (If it was just marked, the platform is making its catalogs.)"
+      },
+      "askAdmin": "A lake administrator (the \"Manage machines\" permission) must mark it \"Use for layers\":",
+      "settings": "Settings → Lake",
+      "mark": "Mark for layers",
+      "marking": "Marking…",
+      "catalogs": "Marked for layers. The platform is making its catalogs (a few minutes); this step turns ✔ once they are there.",
+      "refused": "The lake did not accept the mark ({{code}}). Check it in",
+      "confirmTitle": "Mark {{bucket}} for layers?",
+      "confirm": "The bucket {{bucket}} becomes a data bucket with layers: this source's tables keep their bronze, silver and gold there, beside the files. Versioning is turned on and rules deleting current objects are removed. Once it holds tables, the mark cannot be removed."
+    },
+    "files": {
+      "title": "Files",
+      "missing": {
+        "none": "no files yet"
+      },
+      "noSet": "no set",
+      "several": "in two sets",
+      "verdict": {
+        "matches": "as its format",
+        "changed": "changed",
+        "accepted": "accepted",
+        "discarded": "discarded"
+      },
+      "top": "(top)",
+      "count_one": "{{count}} file",
+      "count_other": "{{count}} files",
+      "countNoSet_one": "{{count}} in no set",
+      "countNoSet_other": "{{count}} in no set",
+      "countChanged_one": "{{count}} changed",
+      "countChanged_other": "{{count}} changed",
+      "inSub": "Its files are in sub-folders.",
+      "newSet": "New set from this file",
+      "unchecked_one": "{{count}} file is not compared with its set's format yet.",
+      "unchecked_other": "{{count}} files are not compared with their set's format yet.",
+      "check": "Compare them now",
+      "held": "with a problem"
+    },
+    "sets": {
+      "title": "Sets",
+      "missing": {
+        "none": "no sets yet",
+        "changed": "some files changed structure",
+        "several": "some files are in two sets",
+        "unmatched": "some files are in no set"
+      },
+      "none": "No sets yet. Confirm the format of a proposed set, or make one from a file.",
+      "newTitle": "The set's format, detected in {{file}}",
+      "proposed": "Proposed sets",
+      "proposedHint": "One per sub-folder (or by name, for loose files). Confirm the format on its sample file: the set's other files are read the same way.",
+      "proposal_one": "{{pattern}} · {{count}} file · sample {{sample}}",
+      "proposal_other": "{{pattern}} · {{count}} files · sample {{sample}}",
+      "confirmFormat": "Confirm format",
+      "unmatched_one": "{{count}} file is in no set: no cut reads it.",
+      "unmatched_other": "{{count}} files are in no set: no cut reads them.",
+      "several_one": "{{count}} file is in two sets: adjust their patterns so it is in one.",
+      "several_other": "{{count}} files are in two sets: adjust their patterns so each is in one.",
+      "summary_one": "files {{pattern}} · format v{{version}} · {{count}} file · {{columns}} columns",
+      "summary_other": "files {{pattern}} · format v{{version}} · {{count}} files · {{columns}} columns",
+      "changedCount_one": "{{count}} changed",
+      "changedCount_other": "{{count}} changed",
+      "discardedCount_one": "{{count}} discarded",
+      "discardedCount_other": "{{count}} discarded",
+      "notMapped": "Its table is not mapped yet.",
+      "mappedBy": "Read by: {{datasets}}",
+      "onChange": "When a file with another structure arrives",
+      "skip": "leave it out, the cut goes on",
+      "stop": "stop the cut",
+      "accept": "Accept the change",
+      "discard": "Discard the file",
+      "rename": "Rename",
+      "newName": "New name",
+      "deleteTitle": "Delete the set {{set}}?",
+      "deleteConfirm": "The set and its format are deleted; its files stay where they are, in no set. If a published table reads it, it is not deleted.",
+      "refused": {
+        "set_in_use": "A published table reads it ({{datasets}}): delete or change that dataset first.",
+        "cannot_accept": "It cannot be accepted: {{reason}}",
+        "not_found": "The set or the file is gone.",
+        "not_changed": "That file no longer waits for a decision.",
+        "set_exists": "There is a set with that name already.",
+        "name": "The name is not accepted: lower case, digits and underscore, starting with a letter.",
+        "on_change": "Choose \"leave it out\" or \"stop the cut\".",
+        "forbidden": "You may not do this on this source."
+      }
+    },
+    "change": {
+      "source_column_gone": "no longer has the column {{columns}}",
+      "sheet_gone": "the workbook no longer has the sheet {{item}}",
+      "layout_mismatch": "is written another way: its {{item}} changed",
+      "items": {
+        "separator": "separator",
+        "encoding": "encoding",
+        "header": "header"
+      },
+      "file_width_changed": "has another number of fields per row",
+      "file_columns_reordered": "has the columns {{columns}} in another order",
+      "file_unreadable": "could not be read with its format (another kind of file?)",
+      "file_limits": "goes past the reading limits (columns or line length)",
+      "file_new_columns": "has new columns: {{columns}}",
+      "file_type_drift": "the values of {{columns}} are no longer of the saved type"
+    },
+    "tables": {
+      "title": "Tables",
+      "missing": {
+        "sets": "a set first",
+        "unmapped": "some sets are not mapped"
+      },
+      "dataset": "Dataset",
+      "map": "Map",
+      "mapping": "Converting a sample…",
+      "notReady": "The location first: the bucket must be marked for layers.",
+      "refused": "It could not be mapped ({{code}}).",
+      "stage": {
+        "queued": "queued: {{dataset}}",
+        "mapping": "profiling: {{dataset}}",
+        "sampled": "proposal ready: {{dataset}}",
+        "failed": "failed: {{dataset}}"
+      },
+      "review": "Review and publish",
+      "hint": "The map's form sets the fields, the key and how each cut loads its files; publishing opens its first cut."
+    },
+    "cut": {
+      "title": "Publish and first cut",
+      "missing": {
+        "tables": "a published table first",
+        "failed": "the last cut failed",
+        "pending": "a finished cut is missing"
+      },
+      "none": "no cuts yet",
+      "noTables": "Each published dataset of this source shows here with its newest cut.",
+      "state": {
+        "extracting": "extracting {{cut}}",
+        "evaluating": "evaluating {{cut}}",
+        "done": "cut {{cut}} done",
+        "failed": "cut {{cut}} failed"
+      },
+      "records": "{{n}} records",
+      "open": "Open cuts",
+      "run": "Run a cut now"
+    }
   }
 }

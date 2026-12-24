@@ -1,0 +1,284 @@
+//! A files source's page (decision 0114, amendment of 2026-12-24): where
+//! its files are and whether that bucket is ready, its files with the sets
+//! that take each and their verdicts, its sets with their counts and the
+//! datasets mapping them, and the sets proposed for files no set takes.
+//! Read only: names, counts and codes, never a value.
+
+use std::collections::BTreeMap;
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sqlx::PgPool;
+use utoipa::ToSchema;
+
+use crate::files_location::LastListing;
+use crate::files_sets::{self, Check, Set};
+
+/// A file of the source, as the page lists it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OverviewFile {
+    pub folder: String,
+    pub name: String,
+    pub size: i64,
+    /// `current`, `replaced` or `gone`.
+    pub state: String,
+    #[schema(value_type = String, format = DateTime)]
+    pub landed_at: DateTime<Utc>,
+    /// The sets taking it (`series.part`): none, one or several.
+    pub sets: Vec<String>,
+    /// Its verdict in each set that checked it.
+    pub checks: Vec<FileVerdict>,
+}
+
+/// A file's verdict in one set.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct FileVerdict {
+    /// `series.part`.
+    pub set: String,
+    #[serde(flatten)]
+    pub check: Check,
+}
+
+/// A set, as the page lists it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OverviewSet {
+    pub series: String,
+    pub part: String,
+    pub folder: String,
+    pub pattern: Option<String>,
+    /// `skip` or `stop`: what a cut does with a changed file.
+    pub on_change: String,
+    /// The newest version's number, and how many there are.
+    pub version: i32,
+    pub versions: usize,
+    /// Its table's columns (every version's), as Trino names them.
+    pub columns: Vec<String>,
+    /// The current files it takes, and how many of them are in each state
+    /// (`unchecked`: not checked yet).
+    pub files: usize,
+    pub matches: usize,
+    pub changed: usize,
+    pub accepted: usize,
+    pub discarded: usize,
+    pub unchecked: usize,
+    /// The datasets mapping it (none: its table is still to map).
+    pub datasets: Vec<String>,
+}
+
+/// The page's state, but its location (the route adds it).
+#[derive(Debug, Clone, Default, Serialize, ToSchema)]
+pub struct Overview {
+    /// `landing`, `lake` or `s3`.
+    pub location: String,
+    pub bucket: Option<String>,
+    pub prefix: Option<String>,
+    pub uploads: bool,
+    /// A lake bucket: whether it is a data bucket (none: unknown or not a
+    /// lake location).
+    pub data_bucket: Option<bool>,
+    /// A lake bucket: whether its layers are installed (its datasets may
+    /// be published); none: unknown or not a lake location.
+    pub layers: Option<bool>,
+    pub last: Option<LastListing>,
+    pub files: Vec<OverviewFile>,
+    pub sets: Vec<OverviewSet>,
+    /// Current files no set takes, several take, whose structure changed,
+    /// and not checked yet.
+    pub unmatched: usize,
+    pub several: usize,
+    pub changed: usize,
+    pub unchecked: usize,
+}
+
+type FileRow = (String, String, String, i64, String, DateTime<Utc>);
+
+/// The files and sets of `source` (`mappings`: every dataset's, to name
+/// who maps each set).
+pub async fn of(
+    pool: &PgPool,
+    source: &str,
+    mappings: &[crate::catalog::DatasetMapping],
+) -> Result<Overview, sqlx::Error> {
+    let sets = files_sets::sets(pool, source, None).await?;
+    let checks = files_sets::checks(pool, source, None).await?;
+    let rows: Vec<FileRow> = sqlx::query_as(
+        "SELECT folder, name, sha256, size, state, landed_at FROM quality.source_files
+          WHERE source = $1 AND state IN ('current', 'gone')
+          ORDER BY folder, name LIMIT 5000",
+    )
+    .bind(source)
+    .fetch_all(pool)
+    .await?;
+    Ok(assemble(source, &sets, &checks, rows, mappings))
+}
+
+fn assemble(
+    source: &str,
+    sets: &[Set],
+    checks: &BTreeMap<(String, String), Vec<Check>>,
+    rows: Vec<FileRow>,
+    mappings: &[crate::catalog::DatasetMapping],
+) -> Overview {
+    let name_of = |s: &Set| format!("{}.{}", s.series, s.part);
+    let rules: Vec<_> = sets.iter().map(Set::rule).collect();
+    let mut out = Overview::default();
+    let mut counts: Vec<[usize; 6]> = vec![[0; 6]; sets.len()];
+    for (folder, name, sha256, size, state, landed_at) in rows {
+        let takes = quality_files::sets::sets_of(&rules, &folder, &name);
+        let mut verdicts = Vec::new();
+        for &i in &takes {
+            let s = &sets[i];
+            let c = checks
+                .get(&(s.series.clone(), s.part.clone()))
+                .and_then(|c| c.iter().find(|c| c.name == name && c.sha256 == sha256));
+            if state != "current" {
+                continue;
+            }
+            counts[i][0] += 1;
+            let slot = match c.map(|c| c.state.as_str()) {
+                Some("matches") => 1,
+                Some("changed") => 2,
+                Some("accepted") => 3,
+                Some("discarded") => 4,
+                _ => 5,
+            };
+            counts[i][slot] += 1;
+            if let Some(c) = c {
+                verdicts.push(FileVerdict {
+                    set: name_of(s),
+                    check: c.clone(),
+                });
+            }
+        }
+        if state == "current" {
+            out.unmatched += usize::from(takes.is_empty());
+            out.several += usize::from(takes.len() > 1);
+            out.changed += usize::from(verdicts.iter().any(|v| v.check.state == "changed"));
+            out.unchecked += usize::from(verdicts.len() < takes.len());
+        }
+        out.files.push(OverviewFile {
+            folder,
+            name,
+            size,
+            state,
+            landed_at,
+            sets: takes.iter().map(|&i| name_of(&sets[i])).collect(),
+            checks: verdicts,
+        });
+    }
+    out.sets = sets
+        .iter()
+        .zip(counts)
+        .map(
+            |(s, [files, matches, changed, accepted, discarded, unchecked])| OverviewSet {
+                series: s.series.clone(),
+                part: s.part.clone(),
+                folder: s.folder.clone(),
+                pattern: s.pattern.clone(),
+                on_change: s.on_change.clone(),
+                version: s.versions.first().map_or(1, |v| v.0),
+                versions: s.versions.len(),
+                columns: crate::files_layouts::column_names(&s.table.names()),
+                files,
+                matches,
+                changed,
+                accepted,
+                discarded,
+                unchecked,
+                datasets: crate::files_sets_ops::mapped_by(mappings, source, (&s.series, &s.part)),
+            },
+        )
+        .collect();
+    out
+}
+
+/// The sets proposed for the current files of `files` no set takes.
+#[must_use]
+pub fn proposal(o: &Overview) -> Vec<quality_files::sets::Proposed> {
+    let free: Vec<(&str, &str)> = o
+        .files
+        .iter()
+        .filter(|f| f.state == "current" && f.sets.is_empty())
+        .filter(|f| crate::files::listed_verdict(&f.name).is_none())
+        .map(|f| (f.folder.as_str(), f.name.as_str()))
+        .collect();
+    let taken: Vec<&str> = o.sets.iter().map(|s| s.series.as_str()).collect();
+    quality_files::sets::propose(
+        &free,
+        &taken,
+        |n| crate::files_layouts::suggest(n).series,
+        |dir| {
+            let mut s = crate::files_layouts::column_names(&[dir]).remove(0);
+            if !s.starts_with(|c: char| c.is_ascii_lowercase()) {
+                s = format!("s_{s}");
+            }
+            s.truncate(63);
+            s
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn set(series: &str, pattern: &str) -> Set {
+        let mut l = quality_files::detect(b"Id;Valor\n1;10\n").unwrap();
+        l.confirm_all("a", "t");
+        Set {
+            series: series.into(),
+            part: series.into(),
+            folder: "files".into(),
+            pattern: Some(pattern.into()),
+            on_change: "skip".into(),
+            table: l.clone(),
+            versions: vec![(1, l, "f".into())],
+        }
+    }
+
+    #[test]
+    fn files_are_counted_by_the_sets_taking_them_and_their_verdicts() {
+        let sets = [set("a", "a/*"), set("csv", "*.csv")];
+        let check = |name: &str, state: &str| Check {
+            name: name.into(),
+            sha256: "x".into(),
+            state: state.into(),
+            version: Some(1),
+            change: None,
+            resolved_by: None,
+        };
+        let mut checks = BTreeMap::new();
+        checks.insert(
+            ("a".to_string(), "a".to_string()),
+            vec![check("a/1.csv", "matches"), check("a/2.txt", "changed")],
+        );
+        let row = |n: &str| {
+            (
+                "files".into(),
+                n.into(),
+                "x".into(),
+                1,
+                "current".into(),
+                Utc::now(),
+            )
+        };
+        let o = assemble(
+            "s",
+            &sets,
+            &checks,
+            vec![row("a/1.csv"), row("a/2.txt"), row("b/3.txt")],
+            &[],
+        );
+        assert_eq!(
+            (o.unmatched, o.several, o.changed, o.unchecked),
+            (1, 1, 1, 1)
+        );
+        assert_eq!(o.sets[0].files, 2);
+        assert_eq!((o.sets[0].matches, o.sets[0].changed), (1, 1));
+        assert_eq!(o.sets[1].unchecked, 1);
+        let p = proposal(&o);
+        assert_eq!(p.len(), 1);
+        assert_eq!(p[0].pattern, "b/*");
+        assert_eq!(p[0].series, "b");
+    }
+}

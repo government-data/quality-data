@@ -416,8 +416,14 @@ fn an_incremental_load_advances_by_its_windows_field() {
         let m = Mapping::parse(&with(&ok)).unwrap_or_else(|e| panic!("{ok}: {e:?}"));
         assert_eq!(m.incremental().is_some(), ok.contains("incremental"), "{ok}");
     }
+    // With no window, nothing else: a files source's (every new file whole).
+    let bare = Mapping::parse(&with(", load: { strategy: incremental }")).unwrap();
+    assert!(bare.incremental().is_none());
+    assert_eq!(bare.strategy(), quality::mapping::LoadStrategy::Incremental);
     for bad in [
-        ", load: { strategy: incremental }".to_string(),
+        ", load: { strategy: incremental, overlap_days: 3 }".to_string(),
+        ", load: { strategy: incremental, field: FechaNacimiento }".to_string(),
+        ", load: { strategy: incremental, corrections: fingerprint }".to_string(),
         format!("{window}, load: {{ strategy: incremental, field: Ingresos }}"),
         format!("{window}, load: {{ strategy: incremental, overlap_days: 32 }}"),
         format!("{window}, load: {{ strategy: snapshot, overlap_days: 3 }}"),

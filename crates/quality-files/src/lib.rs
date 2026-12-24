@@ -37,6 +37,7 @@ pub mod location;
 mod matching;
 mod records;
 mod select;
+pub mod sets;
 pub mod sheet;
 mod sniff;
 mod split;

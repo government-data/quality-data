@@ -389,6 +389,17 @@ async fn land_spooled(
         "a file landed"
     );
     crate::files_metrics::landed(source);
+    // Checked against its set's format at once, in the background: the
+    // answer stays 201, the file is marked on the source's page (and a
+    // changed structure logged) before any cut.
+    let (pool, src, store) = (api.pool.clone(), source.to_string(), lake.clone());
+    tokio::spawn(async move {
+        if let Err(e) =
+            crate::files_sets::check_pending(&pool, &src, store.as_ref(), None, 50).await
+        {
+            tracing::warn!(source = src, "checking a landed file: {e}");
+        }
+    });
     if replaces {
         out(StatusCode::CREATED, "replaced")
     } else {

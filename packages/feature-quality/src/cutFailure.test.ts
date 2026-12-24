@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failureText, failureWords, fileFailure } from "./cutFailure";
+import { failureText, failureWords, fileFailure, heldFiles } from "./cutFailure";
 
 describe("a files cut's failure", () => {
   it("reads the file, the code and the columns a convert step names", () => {
@@ -17,6 +17,38 @@ describe("a files cut's failure", () => {
     });
     expect(fileFailure("Table 'x' does not exist")).toBeUndefined();
     expect(fileFailure(null)).toBeUndefined();
+  });
+
+  it("says a cut stopped by a changed file: the file, its change and what to do", () => {
+    const cut = {
+      failed_at: "extract",
+      error: "file_structure_changed",
+      detail: "file ventas/v3.csv: source_column_gone: valor",
+    };
+    const w = failureWords(cut);
+    expect(w.detail).toBeUndefined();
+    expect(w.why?.key).toBe("quality:cuts.why.file_structure_changed");
+    const text = failureText(cut, w);
+    expect(text).toContain("ventas/v3.csv");
+    expect(text).toContain("valor");
+    expect(text).not.toContain("source_column_gone");
+  });
+
+  it("names every file a cut stopped on, each with its change", () => {
+    const cut = {
+      error: "file_structure_changed",
+      detail: "file a.csv: file_new_columns: valor, canal; file b.csv: file_new_columns: canal",
+    };
+    expect(heldFiles(cut.detail)?.map((h) => [h.file, h.columns])).toEqual([
+      ["a.csv", ["valor", "canal"]],
+      ["b.csv", ["canal"]],
+    ]);
+    const w = failureWords(cut);
+    expect(w.why?.key).toBe("quality:cuts.why.file_structure_changed_many");
+    const text = failureText(cut, w);
+    expect(text).toContain("a.csv");
+    expect(text).toContain("b.csv");
+    expect(text).not.toContain("file_new_columns");
   });
 
   it("says a column gone from a file in the files' words, naming both, with no raw line", () => {

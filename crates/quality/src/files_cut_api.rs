@@ -48,6 +48,11 @@ pub struct CutFile {
     pub rejected: u64,
     pub blank: u64,
     pub reasons: Vec<RejectReason>,
+    /// Held out of the cut: its structure changed (`{code, item?,
+    /// columns?}`), never loaded until accepted or discarded on the
+    /// source's page.
+    #[schema(value_type = Option<Object>)]
+    pub held: Option<Value>,
 }
 
 /// Rejected rows of a column (none: the whole row) for a reason.
@@ -87,11 +92,12 @@ fn of_tally(name: String, correction: bool, converted: bool, t: &Value) -> CutFi
         rejected: n("rejected"),
         blank: n("blank"),
         reasons,
+        held: None,
     }
 }
 
 /// A pick's name, correction, whether converted, and its tally.
-type PickRow = (String, bool, bool, Option<Value>);
+type PickRow = (String, bool, bool, Option<Value>, Option<Value>);
 
 /// The files a cut read.
 #[utoipa::path(
@@ -123,7 +129,7 @@ async fn files(
     // The picks are the newest convert run's, done or failed: a failed
     // cut lists its own run's files.
     let rows: Result<Vec<PickRow>, sqlx::Error> = sqlx::query_as(
-        "SELECT p.name, p.correction, p.key IS NOT NULL, c.tally FROM quality.file_picks p
+        "SELECT p.name, p.correction, p.key IS NOT NULL, c.tally, p.held FROM quality.file_picks p
            LEFT JOIN quality.file_conversions c ON c.key = p.key
           WHERE p.dataset = $1 AND p.cut = $2 ORDER BY p.name",
     )
@@ -134,8 +140,9 @@ async fn files(
     match rows {
         Ok(rows) => Json(
             rows.into_iter()
-                .map(|(name, correction, converted, t)| {
-                    of_tally(name, correction, converted, &t.unwrap_or_default())
+                .map(|(name, correction, converted, t, held)| CutFile {
+                    held,
+                    ..of_tally(name, correction, converted, &t.unwrap_or_default())
                 })
                 .collect::<Vec<_>>(),
         )
