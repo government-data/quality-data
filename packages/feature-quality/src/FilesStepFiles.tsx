@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import { createEffect, createResource, createSignal, For, Show, type Component } from "solid-js";
 import { formatDateTime } from "@knime-orchestador/i18n";
 import { BucketListing } from "./BucketListing";
 import { Upload } from "./FilesDialog";
@@ -99,9 +99,24 @@ export const FilesStepFiles: Component<{
   again: () => void;
 }> = (props) => {
   const [where, { refetch }] = createResource(
-    () => [props.source, props.o.last?.listed_at ?? ""] as const,
+    () => [props.source, props.o.last?.listed_at ?? "", String(props.o.data_bucket)] as const,
     ([s]) => locationApi.listing(s),
   );
+  // Never listed (or the bucket marked since the page opened): listed
+  // now, once, as soon as the person's rights are known.
+  let asked = false;
+  createEffect(() => {
+    const l = where();
+    if (asked || !l || l.uploads || l.last || l.waiting || !props.rights.manages) return;
+    asked = true;
+    void locationApi
+      .listNow(props.source)
+      .catch(() => undefined)
+      .then(() => {
+        void refetch();
+        props.again();
+      });
+  });
   const [checking, setChecking] = createSignal(false);
   const check = async () => {
     setChecking(true);

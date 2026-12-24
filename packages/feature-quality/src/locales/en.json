@@ -1898,13 +1898,13 @@
       "prefix": ", prefix {{prefix}}",
       "why": {
         "data": "The bucket {{bucket}} is not marked as a data bucket nor for layers yet: its tables cannot be published.",
-        "layers": "The bucket {{bucket}} is a data bucket but not marked for layers yet: its tables cannot be published."
+        "layers": "The bucket {{bucket}} is a data bucket but not marked for layers yet: its tables cannot be published. (If it was just marked, the platform is making its catalogs.)"
       },
       "askAdmin": "A lake administrator (the \"Manage machines\" permission) must mark it \"Use for layers\":",
       "settings": "Settings → Lake",
       "mark": "Mark for layers",
       "marking": "Marking…",
-      "catalogs": "Marked. The platform makes its catalogs within a minute; this step turns ✔ once they are there.",
+      "catalogs": "Marked for layers. The platform is making its catalogs (a few minutes); this step turns ✔ once they are there.",
       "refused": "The lake did not accept the mark ({{code}}). Check it in",
       "confirmTitle": "Mark {{bucket}} for layers?",
       "confirm": "The bucket {{bucket}} becomes a data bucket with layers: this source's tables keep their bronze, silver and gold there, beside the files. Versioning is turned on and rules deleting current objects are removed. Once it holds tables, the mark cannot be removed."

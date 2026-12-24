@@ -1898,13 +1898,13 @@
       "prefix": ", prefijo {{prefix}}",
       "why": {
         "data": "El bucket {{bucket}} aún no está marcado como bucket de datos ni para capas: sus tablas no se pueden publicar.",
-        "layers": "El bucket {{bucket}} es de datos pero aún no está marcado para capas: sus tablas no se pueden publicar."
+        "layers": "El bucket {{bucket}} es de datos pero aún no está marcado para capas: sus tablas no se pueden publicar. (Si se acaba de marcar, la plataforma está creando sus catálogos.)"
       },
       "askAdmin": "Un administrador del lago (permiso «Administrar máquinas») debe marcarlo «Usar para capas»:",
       "settings": "Configuración → Lago",
       "mark": "Marcar para capas",
       "marking": "Marcando…",
-      "catalogs": "Marcado. La plataforma crea sus catálogos en un minuto; este paso se pone en ✔ cuando estén.",
+      "catalogs": "Marcado para capas. La plataforma crea sus catálogos (unos minutos); este paso se pone en ✔ cuando estén.",
       "refused": "El lago no aceptó marcarlo ({{code}}). Revísalo en",
       "confirmTitle": "¿Marcar {{bucket}} para capas?",
       "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata y oro, junto a los archivos. Se activa el versionado y se quitan las reglas que borran objetos actuales. Una vez tenga tablas, la marca no se puede quitar."

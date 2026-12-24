@@ -278,8 +278,8 @@ fn pattern_of(names: &[&str]) -> String {
 }
 
 /// Proposes sets for the files no set takes (`files`: folder and name,
-/// newest last): one per sub-folder (its rule `sub/folder/*`), and the
-/// files right in a folder grouped by the series their names suggest
+/// newest last): one per sub-folder holding no sub-folder (its rule
+/// `sub/folder/*`), and the files right in another folder grouped by the series their names suggest
 /// (`suggest`: a name's series); a sub-folder's set is named by its last
 /// folder (`plain`: a name made a plain one). Names already taken by
 /// `taken` (sets saved) get a number.
@@ -290,10 +290,24 @@ pub fn propose(
     plain: impl Fn(&str) -> String,
 ) -> Vec<Proposed> {
     let mut groups: BTreeMap<(String, String), Vec<&str>> = BTreeMap::new();
+    // A folder holding sub-folders too: its own files go by name (a
+    // `dir/*` set would take the sub-folders' files as well).
+    let parent = |folder: &str, dir: &str| {
+        files.iter().any(|(f, n)| {
+            *f == folder
+                && n.rsplit_once('/')
+                    .is_some_and(|(d, _)| d.len() > dir.len() && d.starts_with(&format!("{dir}/")))
+        })
+    };
     for (folder, name) in files {
         let key = match name.rsplit_once('/') {
+            Some((dir, base)) if parent(folder, dir) => format!("s:{}", suggest(base)),
             Some((dir, _)) => format!("d:{dir}"),
             None => format!("s:{}", suggest(name)),
+        };
+        let key = match name.rsplit_once('/') {
+            Some((dir, _)) if key.starts_with("s:") => format!("{key}\u{0}{dir}"),
+            _ => key,
         };
         groups
             .entry(((*folder).to_string(), key))
@@ -308,7 +322,14 @@ pub fn propose(
                 format!("{dir}/*"),
                 plain(dir.rsplit('/').next().unwrap_or(dir)),
             ),
-            None => (pattern_of(&names), key[2..].to_string()),
+            None => (
+                pattern_of(&names),
+                key[2..]
+                    .split('\u{0}')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string(),
+            ),
         };
         let mut series = base.clone();
         let mut k = 2;
@@ -453,6 +474,8 @@ mod tests {
             ("files", "qd/clientes/c_2026-12-01.csv"),
             ("files", "qd/clientes/c_2026-12-02.csv"),
             ("files", "qd/ventas/v.txt"),
+            ("files", "qd/zonas_1.csv"),
+            ("files", "qd/zonas_2.csv"),
             ("files", "maestro_20261201.csv"),
             ("files", "maestro_20261202.csv"),
             ("files", "otro.csv"),
@@ -483,6 +506,7 @@ mod tests {
                 ("ventas", "qd/ventas/*", 1),
                 ("maestro", "maestro_*.csv", 2),
                 ("otro_2", "otro.csv", 1),
+                ("zonas", "qd/zonas_*.csv", 2),
             ]
         );
         assert_eq!(p[0].sample, "qd/clientes/c_2026-12-02.csv");

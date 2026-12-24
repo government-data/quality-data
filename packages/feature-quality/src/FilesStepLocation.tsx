@@ -1,4 +1,4 @@
-import { createSignal, Show, type Component } from "solid-js";
+import { createResource, createSignal, Show, type Component } from "solid-js";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { LAKE_SETTINGS } from "./BucketHelp";
 import type { Step } from "./filesFlow";
@@ -35,6 +35,12 @@ export const FilesStepLocation: Component<{
   const [failed, setFailed] = createSignal<string>();
   const [marked, setMarked] = createSignal(false);
   const need = () => (props.step.state === "missing" ? props.step.need : undefined);
+  // Marked in the core already, its catalogs not made yet: said, no button.
+  const [inCore] = createResource(
+    () => (props.rights.marks && need() === "layers" ? props.o.bucket : undefined),
+    (b) => lakeMarks.marked(b).catch(() => false),
+  );
+  const preparing = () => marked() || inCore() === true;
   const mark = async () => {
     const bucket = props.o.bucket;
     if (!bucket) return;
@@ -62,7 +68,7 @@ export const FilesStepLocation: Component<{
               {t(`quality:flow.location.why.${n()}`, { bucket: props.o.bucket ?? "" })}
             </p>
             <Show
-              when={props.rights.marks}
+              when={props.rights.marks || preparing()}
               fallback={
                 <p class="qd-hint">
                   {t("quality:flow.location.askAdmin")}{" "}
@@ -72,14 +78,20 @@ export const FilesStepLocation: Component<{
                 </p>
               }
             >
-              <button type="button" class="fk-btn fk-btn--primary" onClick={() => setAsking(true)}>
-                {t("quality:flow.location.mark")}
-              </button>
+              <Show when={!preparing()}>
+                <button
+                  type="button"
+                  class="fk-btn fk-btn--primary"
+                  onClick={() => setAsking(true)}
+                >
+                  {t("quality:flow.location.mark")}
+                </button>
+              </Show>
             </Show>
           </>
         )}
       </Show>
-      <Show when={marked() && need()}>
+      <Show when={preparing() && need() === "layers"}>
         <p class="qd-hint">{t("quality:flow.location.catalogs")}</p>
       </Show>
       <Show when={failed()}>
