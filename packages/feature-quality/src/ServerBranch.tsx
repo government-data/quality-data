@@ -15,6 +15,7 @@ import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { onItsWay } from "./sources";
 import { filesWithoutTables } from "./filesApi";
+import { filesPagePath } from "./filesTabs";
 
 /** How often a listing on its way is asked again. */
 const POLL_MS = 2000;
@@ -40,10 +41,6 @@ const ownMenu = (
   again: () => Promise<void>,
   openPage: () => void,
 ) => sourceMenu(p.source, p.manages, () => void again(), p.onChanged, p.lands, openPage);
-
-/** A files source's page (decision 0114, amendment of 2026-12-24). */
-export const filesPagePath = (source: string) =>
-  `/quality/sources/${encodeURIComponent(source)}/files`;
 
 /** _Map tables_ of a source's own database, or of one of its schemas, for whoever may map. */
 const ownMaps = (

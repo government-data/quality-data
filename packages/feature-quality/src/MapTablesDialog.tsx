@@ -1,13 +1,15 @@
 import { createResource, createSignal, For, onCleanup, Show, type Component } from "solid-js";
 import { formatNumber } from "@knime-orchestador/i18n";
+import { useNavigate } from "@solidjs/router";
 import { Modal, toast } from "@knime-orchestador/feature-kit/ui";
 import { QualityError, sourcesApi, type DatasetOut } from "./api";
 import { sourceSchemas, withDatasets } from "./explorer";
 import { reveal } from "./explorerCache";
 import { ListingStatus } from "./ListingStatus";
-import { openFiles } from "./FilesDialog";
 import { filesWithoutTables } from "./filesApi";
 import { FilesMapHint } from "./FilesMapHint";
+import { startSet } from "./FilesStepSets";
+import { filesPagePath } from "./filesTabs";
 import { defaultName, mapRows, nameProblems, type MapRow, type NameProblem } from "./mapTables";
 import { loading, tableKey, watchMap } from "./mapWatch";
 import { loadOpenMaps, openMapOf } from "./mapOpen";
@@ -185,25 +187,32 @@ const TableRow: Component<{
   );
 };
 
-/** A files source with no table yet (decision 0114): why, and the way to its files. */
+/**
+ * A files source with no table yet (decision 0114): why, and the way to its
+ * files: its page's Sets tab, the file to confirm opened there.
+ */
 const FilesHint: Component<{
   at: MapTablesAt;
   listing: Parameters<typeof filesWithoutTables>[1];
   onClose: () => void;
-}> = (props) => (
-  <Show when={props.at.files && filesWithoutTables("files", props.listing)}>
-    <FilesMapHint
-      source={props.at.source}
-      manages={!!props.at.files?.manages}
-      onOpenFiles={(detect) => {
-        // Read before closing: the dialog's props are gone once it is.
-        const { source, files } = props.at;
-        openFiles(source, !!files?.lands, !!files?.manages, detect);
-        props.onClose();
-      }}
-    />
-  </Show>
-);
+}> = (props) => {
+  const navigate = useNavigate();
+  return (
+    <Show when={props.at.files && filesWithoutTables("files", props.listing)}>
+      <FilesMapHint
+        source={props.at.source}
+        manages={!!props.at.files?.manages}
+        onOpenFiles={(detect) => {
+          // Read before closing: the dialog's props are gone once it is.
+          const { source } = props.at;
+          props.onClose();
+          navigate(filesPagePath(source, detect ? "conjuntos" : "archivos"));
+          if (detect) startSet(detect);
+        }}
+      />
+    </Show>
+  );
+};
 
 /** The tables picked, by `ref`, with the dataset each becomes, in the order picked; and those refused. */
 function usePicks() {

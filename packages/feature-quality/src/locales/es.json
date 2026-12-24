@@ -1889,7 +1889,17 @@
     "done": "listo",
     "back": "← Fuentes",
     "title": "Archivos de {{source}}",
-    "intro": "Cada paso dice si está listo (✔) o qué falta (⚠), con el botón que lo resuelve. Los archivos de un mismo conjunto comparten formato: se confirma una vez y los nuevos entran solos.",
+    "intro": "Cada pestaña es un paso: ✔ listo, ⚠ falta algo ahí (con el botón que lo resuelve), ○ espera. Los archivos de un mismo conjunto comparten formato: se confirma una vez y los nuevos entran solos.",
+    "tabs": "Pasos",
+    "status": {
+      "done": "Listo",
+      "attention": "Falta algo",
+      "waiting": "Espera"
+    },
+    "tabTitle": "{{step}}: {{state}}",
+    "after": "Este paso espera al paso «{{step}}».",
+    "goTo": "Ir a {{step}}",
+    "toSets": "Decidir en Conjuntos",
     "location": {
       "title": "Ubicación",
       "missing": {
