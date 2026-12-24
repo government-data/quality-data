@@ -1944,6 +1944,7 @@
       "unchecked_other": "{{count}} archivos aún no se comparan con el formato de su conjunto.",
       "check": "Compararlos ahora",
       "held": "con problema",
+      "gone": "ya no está en el bucket (sus filas se conservan)",
       "seenBy": {
         "event": "recibido por evento",
         "listing": "recibido por listado",

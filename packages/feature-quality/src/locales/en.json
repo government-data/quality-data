@@ -1944,6 +1944,7 @@
       "unchecked_other": "{{count}} files are not compared with their set's format yet.",
       "check": "Compare them now",
       "held": "with a problem",
+      "gone": "gone from the bucket (its rows are kept)",
       "seenBy": {
         "event": "received by event",
         "listing": "received by listing",

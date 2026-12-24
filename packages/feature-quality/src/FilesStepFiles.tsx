@@ -23,7 +23,10 @@ const SeenBy: Component<{ by?: string | null }> = (props) => (
 
 /** A file's pills: the set taking it (or none, or several) and its verdict. */
 const FilePills: Component<{ f: OverviewFile }> = (props) => (
-  <>
+  <Show
+    when={props.f.state !== "gone"}
+    fallback={<small class="qd-pill qd-pill--warning">{t("quality:flow.files.gone")}</small>}
+  >
     <SeenBy by={props.f.seen_by} />
     <Show
       when={props.f.sets.length}
@@ -45,7 +48,7 @@ const FilePills: Component<{ f: OverviewFile }> = (props) => (
         </small>
       )}
     </For>
-  </>
+  </Show>
 );
 
 /** A folder of the tree, opened to show the files it holds directly. */
@@ -81,7 +84,7 @@ const FolderRow: Component<{
                 {sizeOf(f.size)} · {formatDateTime(f.landed_at)}
               </small>{" "}
               <FilePills f={f} />{" "}
-              <Show when={props.manages && f.sets.length === 0}>
+              <Show when={props.manages && f.state === "current" && f.sets.length === 0}>
                 <button
                   type="button"
                   class="fk-btn fk-btn--sm"
