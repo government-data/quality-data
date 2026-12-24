@@ -44,6 +44,23 @@ export function failureWords(cut: {
   error?: string | null;
   detail?: string | null;
 }): FailureWords {
+  // A set saying "stop the cut" on a changed file (amendment of
+  // 2026-12-24): the file and its change, and what to do on the page.
+  const held = cut.error === "file_structure_changed" ? fileFailure(cut.detail) : undefined;
+  if (held) {
+    const change = t(`quality:flow.change.${held.code}`, {
+      defaultValue: held.code,
+      columns: held.columns.join(", "),
+      added: held.columns.join(", "),
+      item: held.item ?? "",
+    });
+    return {
+      why: {
+        key: "quality:cuts.why.file_structure_changed",
+        values: { file: held.file, change },
+      },
+    };
+  }
   const f = cut.failed_at === "convert" ? fileFailure(cut.detail) : undefined;
   if (f && cut.error === f.code) {
     return {

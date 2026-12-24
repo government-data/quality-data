@@ -3,6 +3,7 @@ import { formatNumber } from "@knime-orchestador/i18n";
 import { cutsApi, type CutOut } from "./api";
 import { CutFiles } from "./CutFiles";
 import { datasetsOf } from "./filesFlow";
+import { failureText, failureWords } from "./cutFailure";
 import { t } from "./i18n";
 import { runCut } from "./runCut";
 import { openRun } from "./runDialogState";
@@ -65,8 +66,11 @@ const DatasetCut: Component<{ dataset: string; cut?: CutOut; runs: boolean }> = 
           >
             {t("quality:flow.cut.open")}
           </button>
-          <Show when={c().detail || c().error}>
-            <p class="qd-error qd-wrap">{c().detail ?? c().error}</p>
+          <Show when={c().state === "failed" && c().error}>
+            <p class="qd-error qd-wrap">{failureText(c(), failureWords(c()))}</p>
+            <Show when={failureWords(c()).detail}>
+              {(d) => <p class="qd-hint qd-wrap">{d()}</p>}
+            </Show>
           </Show>
           <CutFiles dataset={props.dataset} cut={c().cut} />
         </>

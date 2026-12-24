@@ -19,6 +19,21 @@ describe("a files cut's failure", () => {
     expect(fileFailure(null)).toBeUndefined();
   });
 
+  it("says a cut stopped by a changed file: the file, its change and what to do", () => {
+    const cut = {
+      failed_at: "extract",
+      error: "file_structure_changed",
+      detail: "file ventas/v3.csv: source_column_gone: valor",
+    };
+    const w = failureWords(cut);
+    expect(w.detail).toBeUndefined();
+    expect(w.why?.key).toBe("quality:cuts.why.file_structure_changed");
+    const text = failureText(cut, w);
+    expect(text).toContain("ventas/v3.csv");
+    expect(text).toContain("valor");
+    expect(text).not.toContain("source_column_gone");
+  });
+
   it("says a column gone from a file in the files' words, naming both, with no raw line", () => {
     const cut = {
       failed_at: "convert",

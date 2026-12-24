@@ -269,6 +269,7 @@
       "file_unreadable": "el archivo no se pudo leer en su formato declarado (no es texto o una comilla nunca se cierra)",
       "file_limits": "el archivo supera los límites de un libro (tamaño, compresión o celdas); divídelo o guárdalo sin el contenido extra",
       "file_too_large": "el archivo pasa de 2 GiB; divídelo",
+      "file_structure_changed": "el archivo {{file}} cambió de estructura ({{change}}) y su conjunto dice detener el corte: acepta el cambio o descarta el archivo en la página de archivos de la fuente, y vuelve a correr el corte",
       "file_not_arrived": "no hay ningún archivo nuevo del conjunto que este corte pueda leer; agrega o sube un archivo del conjunto y vuelve a correr el corte",
       "layout_not_saved": "la parte de archivos que el mapeo lee no tiene formato guardado",
       "lake_unavailable": "el lago no respondió al leer o escribir los archivos; se puede correr de nuevo",

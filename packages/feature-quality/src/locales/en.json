@@ -269,6 +269,7 @@
       "file_unreadable": "the file could not be read as its declared format (not text, or a quote never closed)",
       "file_limits": "the file exceeds the workbook limits (size, compression or cells); split it or save it without the extra content",
       "file_too_large": "the file is over 2 GiB; split it",
+      "file_structure_changed": "the file {{file}} changed its structure ({{change}}) and its set says to stop the cut: accept the change or discard the file on the source's files page, then run the cut again",
       "file_not_arrived": "there is no new file of the set this cut can read; add or upload a file of the set, then run the cut again",
       "layout_not_saved": "the files part the mapping reads has no saved layout",
       "lake_unavailable": "the lake did not answer while reading or writing the files; it can run again",

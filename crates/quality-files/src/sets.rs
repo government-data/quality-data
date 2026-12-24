@@ -72,7 +72,7 @@ pub const DRIFT: &str = "file_type_drift";
 pub enum Verdict {
     /// Read exactly as `version` (the newest it matches).
     Matches { version: i32 },
-    /// No version reads it as it is: what differs from the newest.
+    /// No version reads it as it is: the smallest change.
     Changed(Change),
 }
 
@@ -106,8 +106,15 @@ fn judge<'a>(
     versions: &[(i32, &'a Layout)],
     mut one: impl FnMut(&'a Layout) -> Result<Plan, Mismatch>,
 ) -> Verdict {
-    let mut newest: Option<Change> = None;
-    for (i, (version, layout)) in versions.iter().enumerate() {
+    // The smallest change: a version reading the file with fewer new or
+    // drifting columns beats a newer one, any such beats a mismatch (the
+    // newest's), ties go to the newer.
+    let rank = |c: &Change| match c.code.as_str() {
+        NEW_COLUMNS | DRIFT => (0, c.columns.len()),
+        _ => (1, 0),
+    };
+    let mut best: Option<Change> = None;
+    for (version, layout) in versions {
         let change = match one(layout) {
             Ok(plan) => match of_plan(plan) {
                 None => return Verdict::Matches { version: *version },
@@ -115,11 +122,11 @@ fn judge<'a>(
             },
             Err(m) => of_mismatch(m),
         };
-        if i == 0 {
-            newest = Some(change);
+        if best.as_ref().is_none_or(|b| rank(&change) < rank(b)) {
+            best = Some(change);
         }
     }
-    Verdict::Changed(newest.unwrap_or_else(|| Change {
+    Verdict::Changed(best.unwrap_or_else(|| Change {
         code: crate::LayoutCode::LayoutMismatch.code().into(),
         ..Change::default()
     }))
@@ -127,7 +134,8 @@ fn judge<'a>(
 
 /// A text file's first bytes against the set's versions, newest first:
 /// the newest version that reads it exactly (no new column, no drift), or
-/// what differs from the newest.
+/// the smallest change (fewest new columns; else what differs from the
+/// newest).
 #[must_use]
 pub fn verdict(versions: &[(i32, &Layout)], sample: &[u8]) -> Verdict {
     judge(versions, |l| {
@@ -377,6 +385,28 @@ mod tests {
             verdict(&[(1, &v1)], BASE.as_bytes()),
             Verdict::Matches { version: 1 }
         );
+    }
+
+    #[test]
+    fn a_changed_file_names_its_smallest_change_across_the_versions() {
+        let v1 = layout(BASE);
+        // v2 accepted a file without Valor; a file with Valor and Zona is v1
+        // plus Zona, not v2 plus Valor and Zona.
+        let v2 = layout("Id;Nombre\n1;Ana\n2;Luis\n3;Eva\n");
+        let both = "Id;Nombre;Valor;Zona\n1;Ana;10;N\n2;Luis;20;S\n3;Eva;30;E\n";
+        let Verdict::Changed(c) = verdict(&[(2, &v2), (1, &v1)], both.as_bytes()) else {
+            panic!("a new column is a change");
+        };
+        assert_eq!(
+            (c.code.as_str(), c.columns.clone()),
+            (NEW_COLUMNS, vec!["Zona".into()])
+        );
+        // A file no version reads says what differs from the newest.
+        let comma = "Id,Nombre\n1,Ana\n2,Luis\n";
+        let Verdict::Changed(c) = verdict(&[(2, &v2), (1, &v1)], comma.as_bytes()) else {
+            panic!("another separator is a change");
+        };
+        assert_eq!(c.item.as_deref(), Some("separator"));
     }
 
     #[test]
