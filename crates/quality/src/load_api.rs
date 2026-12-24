@@ -398,6 +398,10 @@ mod tests {
             with_load(&unwindowed, &body("incremental")),
             Err("needs_window")
         );
+        // A files source's reads every new file whole: no window needed.
+        let files = with_load_of(&unwindowed, &body("incremental"), true).unwrap();
+        assert!(files.contains("strategy: incremental"), "{files}");
+        assert!(Mapping::parse(&files).unwrap().incremental().is_none());
         let w = |field: &str, days| LoadBody {
             window: Some(LoadWindow {
                 field: field.into(),

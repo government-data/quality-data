@@ -284,6 +284,7 @@ fn day(d: u32) -> NaiveDate {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one story: three cuts and their files
 async fn an_incremental_cut_converts_the_new_files_once_with_their_rejects() {
     let f = fixture().await;
     let first = csv(20);

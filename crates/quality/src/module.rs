@@ -139,14 +139,26 @@ impl QualityModule {
         self
     }
 
-    /// A files source's page (decision 0114, amendment of 2026-12-24).
-    fn sets_routes(&self, s: &SourceServices) -> Router {
-        crate::files_sets_api::routes(crate::files_sets_api::Ports {
-            pool: s.pool.clone(),
-            catalog: s.catalog.clone(),
-            lake: self.lake_files.clone(),
-            locations: self.locations.clone(),
-        })
+    /// A files source's routes (decision 0114): its files, where they are,
+    /// and its page's sets (amendment of 2026-12-24).
+    fn files_routes(&self, s: &SourceServices) -> Router {
+        crate::files_api::routes_full(
+            s.pool.clone(),
+            (self.lake_files.clone(), self.locations.clone()),
+            self.account_names.clone(),
+        )
+        .merge(crate::files_location_api::routes(
+            s.pool.clone(),
+            self.locations.clone(),
+        ))
+        .merge(crate::files_sets_api::routes(
+            crate::files_sets_api::Ports {
+                pool: s.pool.clone(),
+                catalog: s.catalog.clone(),
+                lake: self.lake_files.clone(),
+                locations: self.locations.clone(),
+            },
+        ))
     }
 
     /// With the adapter to files sources' buckets (decision 0114,
@@ -414,16 +426,7 @@ impl Module for QualityModule {
                 (self.lake_files.clone(), self.locations.clone()),
             )
             .merge(crate::seed_history::routes(s.pool.clone()))
-            .merge(crate::files_api::routes_full(
-                s.pool.clone(),
-                (self.lake_files.clone(), self.locations.clone()),
-                self.account_names.clone(),
-            ))
-            .merge(crate::files_location_api::routes(
-                s.pool.clone(),
-                self.locations.clone(),
-            ))
-            .merge(self.sets_routes(s))
+            .merge(self.files_routes(s))
             .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
             .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))
             .merge(sla_api::routes(s.pool.clone(), s.catalog.clone()))
