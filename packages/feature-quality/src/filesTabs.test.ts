@@ -49,6 +49,15 @@ const none = new Map<string, string | undefined>();
 const statuses = (o: Overview, cuts = none) => flowTabs(o, cuts).map((t) => t.status);
 
 describe("a files source's tabs", () => {
+  it("a bucket being prepared for layers waits; one not marked needs action", () => {
+    const tabs = flowTabs(
+      overview({ layers: false, layers_progress: { stage: "catalogs", done: 3, total: 4 } }),
+      none,
+    );
+    expect(tabs[0]!.status).toBe("waiting");
+    expect(flowTabs(overview({ layers: false }), none)[0]!.status).toBe("attention");
+  });
+
   it("a new source: its location and files need action, the rest waits", () => {
     const o = overview({ layers: false });
     expect(statuses(o)).toEqual(["attention", "attention", "waiting", "waiting", "waiting"]);

@@ -5,6 +5,7 @@ import {
   filesIn,
   filesStep,
   folderTree,
+  layersBar,
   locationStep,
   setsStep,
   tablesStep,
@@ -135,5 +136,55 @@ describe("a files source's steps", () => {
     expect(c.map((x) => [x.file.name, x.change.code, x.change.columns])).toEqual([
       ["y/3.csv", "source_column_gone", ["B"]],
     ]);
+  });
+});
+
+describe("a files source's bucket being prepared for layers", () => {
+  // The user's case (2026-12-24): a dashed bucket, its catalogs `lake_pw_flujo`…
+  const progress = (stage: string, done: number, failed_at?: string) => ({
+    stage,
+    done,
+    total: 4,
+    ...(failed_at ? { failed_at } : {}),
+  });
+  const pw = (o: Partial<Overview>) => overview({ bucket: "pw-flujo", data_bucket: true, ...o });
+
+  it("a bucket not marked for layers says only that, with no bar", () => {
+    const o = pw({ layers: false, layers_progress: progress("layers", 1) });
+    expect(locationStep(o)).toEqual({ state: "missing", need: "layers" });
+    expect(layersBar(o)).toBeUndefined();
+    const notData = pw({ data_bucket: false, layers: false, layers_progress: progress("data", 0) });
+    expect(locationStep(notData)).toEqual({ state: "missing", need: "data" });
+    expect(layersBar(notData)).toBeUndefined();
+  });
+
+  it("a marked bucket whose catalogs are on their way is preparing, with its bar", () => {
+    const queued = pw({ layers: false, layers_progress: progress("queued", 2) });
+    expect(locationStep(queued)).toEqual({ state: "missing", need: "preparing" });
+    expect(layersBar(queued)).toEqual({ percent: 50, stage: "queued" });
+    const making = pw({ layers: false, layers_progress: progress("catalogs", 3) });
+    expect(locationStep(making)).toEqual({ state: "missing", need: "preparing" });
+    expect(layersBar(making)).toEqual({ percent: 75, stage: "catalogs" });
+    const failed = pw({
+      layers: false,
+      layers_progress: progress("catalogs", 3, "2026-12-24T22:54:34Z"),
+    });
+    expect(layersBar(failed)).toEqual({
+      percent: 75,
+      stage: "catalogs",
+      failedAt: "2026-12-24T22:54:34Z",
+    });
+  });
+
+  it("a marked bucket with its catalogs is done, with no bar", () => {
+    const o = pw({ layers: true, layers_progress: progress("ready", 4) });
+    expect(locationStep(o).state).toBe("done");
+    expect(layersBar(o)).toBeUndefined();
+    expect(layersBar(o, true)).toBeUndefined();
+  });
+
+  it("marked from the page a moment ago shows the bar before the page's state says so", () => {
+    const o = pw({ layers: false, layers_progress: progress("layers", 1) });
+    expect(layersBar(o, true)).toEqual({ percent: 50, stage: "queued" });
   });
 });

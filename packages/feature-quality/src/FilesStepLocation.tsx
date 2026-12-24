@@ -1,11 +1,12 @@
-import { createResource, createSignal, Show, type Component } from "solid-js";
+import { createSignal, Show, type Component } from "solid-js";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { LAKE_SETTINGS } from "./BucketHelp";
-import type { Step } from "./filesFlow";
+import { layersBar, LAYERS_STAGES, type LayersBar, type Step } from "./filesFlow";
 import { refusalOf } from "./filesApi";
 import { t } from "./i18n";
 import type { Rights } from "./SourceFilesPage";
 import { lakeMarks, type Overview } from "./setsApi";
+import { formatDateTime } from "@knime-orchestador/i18n";
 
 /** Where the files are, in words. */
 function whereText(o: Overview): string {
@@ -35,12 +36,9 @@ export const FilesStepLocation: Component<{
   const [failed, setFailed] = createSignal<string>();
   const [marked, setMarked] = createSignal(false);
   const need = () => (props.step.state === "missing" ? props.step.need : undefined);
-  // Marked in the core already, its catalogs not made yet: said, no button.
-  const [inCore] = createResource(
-    () => (props.rights.marks && need() === "layers" ? props.o.bucket : undefined),
-    (b) => lakeMarks.marked(b).catch(() => false),
-  );
-  const preparing = () => marked() || inCore() === true;
+  // Not marked (or not a data bucket): said, with the way to mark it.
+  const unmarked = () => (need() === "data" || need() === "layers") && !marked();
+  const bar = () => layersBar(props.o, marked());
   const mark = async () => {
     const bucket = props.o.bucket;
     if (!bucket) return;
@@ -64,14 +62,14 @@ export const FilesStepLocation: Component<{
       <Show when={props.o.location !== "landing"}>
         <p class="qd-hint">{t(`quality:flow.location.events.${props.o.events ?? "listing"}`)}</p>
       </Show>
-      <Show when={need()}>
+      <Show when={unmarked() && need()}>
         {(n) => (
           <>
             <p class="qd-error">
               {t(`quality:flow.location.why.${n()}`, { bucket: props.o.bucket ?? "" })}
             </p>
             <Show
-              when={props.rights.marks || preparing()}
+              when={props.rights.marks}
               fallback={
                 <p class="qd-hint">
                   {t("quality:flow.location.askAdmin")}{" "}
@@ -81,22 +79,14 @@ export const FilesStepLocation: Component<{
                 </p>
               }
             >
-              <Show when={!preparing()}>
-                <button
-                  type="button"
-                  class="fk-btn fk-btn--primary"
-                  onClick={() => setAsking(true)}
-                >
-                  {t("quality:flow.location.mark")}
-                </button>
-              </Show>
+              <button type="button" class="fk-btn fk-btn--primary" onClick={() => setAsking(true)}>
+                {t("quality:flow.location.mark")}
+              </button>
             </Show>
           </>
         )}
       </Show>
-      <Show when={preparing() && need() === "layers"}>
-        <p class="qd-hint">{t("quality:flow.location.catalogs")}</p>
-      </Show>
+      <Show when={bar()}>{(b) => <PreparingBar bar={b()} bucket={props.o.bucket ?? ""} />}</Show>
       <Show when={failed()}>
         {(code) => (
           <p class="qd-error">
@@ -118,5 +108,51 @@ export const FilesStepLocation: Component<{
         onConfirm={() => void mark()}
       />
     </>
+  );
+};
+
+/**
+ * A bucket the platform is preparing for layers: the stages done as a bar,
+ * the one under way named under it, and a failed try said (it is tried
+ * again by itself).
+ */
+const PreparingBar: Component<{ bar: LayersBar; bucket: string }> = (props) => {
+  const label = () => t(`quality:flow.location.stage.${props.bar.stage}`, { bucket: props.bucket });
+  const step = () =>
+    t("quality:flow.location.stageOf", {
+      n: LAYERS_STAGES.indexOf(props.bar.stage as never) + 1,
+      total: LAYERS_STAGES.length,
+    });
+  return (
+    <div class={`qd-prep${props.bar.failedAt ? " qd-prep--warn" : ""}`}>
+      <p class="qd-hint">{t("quality:flow.location.catalogs")}</p>
+      <div
+        class="qd-prep__bar"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={props.bar.percent}
+        aria-valuetext={label()}
+      >
+        <div class="qd-prep__done" style={{ width: `${props.bar.percent}%` }} />
+        <div
+          class="qd-prep__now"
+          style={{
+            left: `${props.bar.percent}%`,
+            width: `${100 / LAYERS_STAGES.length}%`,
+          }}
+        />
+      </div>
+      <p class="qd-prep__stage">
+        <strong>{label()}</strong> <span class="qd-hint">{step()}</span>
+      </p>
+      <Show when={props.bar.failedAt}>
+        {(at) => (
+          <p class="qd-hint">
+            {t("quality:flow.location.failedTry", { at: formatDateTime(at()) })}
+          </p>
+        )}
+      </Show>
+    </div>
   );
 };

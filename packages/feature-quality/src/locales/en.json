@@ -1904,7 +1904,8 @@
       "title": "Location",
       "missing": {
         "data": "the bucket is not marked as a data bucket",
-        "layers": "the bucket is not marked for layers"
+        "layers": "the bucket is not marked for layers",
+        "preparing": "the platform is preparing the bucket"
       },
       "landing": "Files are uploaded here, to the platform's landing folder.",
       "lake": "Files are read in place, in the lake bucket {{bucket}}{{prefix}}; their tables' layers (bronze, silver, gold) go to the same bucket.",
@@ -1912,13 +1913,21 @@
       "prefix": ", prefix {{prefix}}",
       "why": {
         "data": "The bucket {{bucket}} is not marked as a data bucket nor for layers yet: its tables cannot be published.",
-        "layers": "The bucket {{bucket}} is a data bucket but not marked for layers yet: its tables cannot be published. (If it was just marked, the platform is making its catalogs.)"
+        "layers": "The bucket {{bucket}} is a data bucket but not marked for layers yet: its tables cannot be published."
       },
       "askAdmin": "A lake administrator (the \"Manage machines\" permission) must mark it \"Use for layers\":",
       "settings": "Settings → Lake",
       "mark": "Mark for layers",
       "marking": "Marking…",
       "catalogs": "Marked for layers. The platform is making its catalogs (a few minutes); this step turns ✔ once they are there.",
+      "stage": {
+        "data": "Marking it as a data bucket",
+        "layers": "Marking it for layers",
+        "queued": "Waiting for the platform to start making its catalogs",
+        "catalogs": "Making its catalogs in Trino (lake, lake_maint and gold of {{bucket}}) and its gold tables"
+      },
+      "stageOf": "step {{n}} of {{total}}",
+      "failedTry": "The last try failed ({{at}}); the platform tries again by itself, every few minutes at first and at most every 30 minutes. If it keeps failing, the install's logs (Monitoring → Logs by run) say why.",
       "refused": "The lake did not accept the mark ({{code}}). Check it in",
       "confirmTitle": "Mark {{bucket}} for layers?",
       "confirm": "The bucket {{bucket}} becomes a data bucket with layers: this source's tables keep their bronze, silver and gold there, beside the files. Versioning is turned on and rules deleting current objects are removed. Once it holds tables, the mark cannot be removed.",

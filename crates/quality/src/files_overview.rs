@@ -84,6 +84,9 @@ pub struct Overview {
     /// A lake bucket: whether its layers are installed (its datasets may
     /// be published); none: unknown or not a lake location.
     pub layers: Option<bool>,
+    /// A lake bucket: how far it is from taking the source's datasets
+    /// (marked, install queued, catalogs made); none: not a lake location.
+    pub layers_progress: Option<crate::layers_progress::LayersProgress>,
     pub last: Option<LastListing>,
     /// A lake bucket: whether the lake tells quality of its files as they
     /// arrive (`on`) or not yet (`pending`, `events_error` why); none:

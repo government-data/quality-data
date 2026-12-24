@@ -51,6 +51,8 @@ function stateOf(id: FlowTab, step: Step, all: Map<FlowTab, Step>): TabState {
   if (after) return { id, step, status: "waiting", after };
   // A first cut on its way needs nobody's action; a failed one does.
   if (id === "publicar" && step.need === "pending") return { id, step, status: "waiting" };
+  // A bucket the platform is preparing for layers needs nobody's action.
+  if (id === "ubicacion" && step.need === "preparing") return { id, step, status: "waiting" };
   return { id, step, status: "attention" };
 }
 

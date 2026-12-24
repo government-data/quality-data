@@ -45,6 +45,8 @@ pub struct Ports {
     pub catalog: Option<Arc<dyn Catalog>>,
     pub lake: Option<Arc<dyn LakeFiles>>,
     pub locations: Option<Arc<dyn Locations>>,
+    /// The core's layers buckets (for the location's progress).
+    pub layers: Option<Arc<dyn crate::layers_install::LakeLayers>>,
 }
 
 /// The routes.
@@ -245,6 +247,27 @@ async fn state(p: &Ports, source: &str) -> Result<Overview, Box<Response>> {
             .await
             .ok()
             .map(|ls| ls.contains(bucket));
+        let marked = match &p.layers {
+            Some(l) => l
+                .buckets()
+                .await
+                .ok()
+                .map(|bs| bs.iter().any(|b| &b.bucket == bucket)),
+            None => None,
+        };
+        let installed = o.layers == Some(true);
+        let install = crate::layers_progress::install_facts(&p.pool, bucket, installed)
+            .await
+            .ok()
+            .flatten();
+        o.layers_progress = Some(crate::layers_progress::progress(
+            &crate::layers_progress::Facts {
+                data_bucket: o.data_bucket,
+                marked,
+                installed,
+                install,
+            },
+        ));
     }
     if let Ok(Some((state, error))) = crate::files_events_subs::state_of(&p.pool, source).await {
         o.events = Some(state);
