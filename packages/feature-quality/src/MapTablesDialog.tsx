@@ -196,9 +196,10 @@ const FilesHint: Component<{
       source={props.at.source}
       manages={!!props.at.files?.manages}
       onOpenFiles={(detect) => {
-        const f = props.at.files;
+        // Read before closing: the dialog's props are gone once it is.
+        const { source, files } = props.at;
+        openFiles(source, !!files?.lands, !!files?.manages, detect);
         props.onClose();
-        openFiles(props.at.source, !!f?.lands, !!f?.manages, detect);
       }}
     />
   </Show>
