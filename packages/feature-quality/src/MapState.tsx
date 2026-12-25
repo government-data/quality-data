@@ -6,7 +6,13 @@ import { t } from "./i18n";
 import { loadOpenMaps, openMapsApi, type OpenMap } from "./mapOpen";
 import { openNewTable } from "./mapForm/host";
 import { loading, tableKey, watchMap } from "./mapWatch";
+import { failureReason } from "./mapStage";
+import { failText } from "./reason";
 import { openMenu, type MenuItem } from "./TreeMenu";
+
+/** Why an open map failed, in words: its reason and the engine's words. */
+export const openFailure = (m: OpenMap): string =>
+  failureReason({ error: m.error ?? "", detail: m.detail ?? undefined });
 
 /** Opens the map form on a waiting proposal. */
 export const reviewMap = (source: string, m: OpenMap) =>
@@ -20,7 +26,8 @@ export async function retryMap(source: string, m: OpenMap) {
     watchMap(out.job, out.dataset, source, m.table, toast("info", queued, undefined, null));
   } catch (err) {
     const exists = err instanceof QualityError && err.status === 409;
-    toast("error", t(exists ? "quality:sources.map.exists" : "quality:sources.map.refused"));
+    if (exists) toast("error", t("quality:sources.map.exists"));
+    else toast("error", t("quality:sources.map.failed.map", { dataset: m.dataset }), failText(err));
   }
 }
 
@@ -30,8 +37,8 @@ export async function discardMap(source: string, m: OpenMap) {
     await openMapsApi.discard(m.job);
     const said = m.stage === "failed" ? "discardedFailure" : "discarded";
     toast("success", t(`quality:mapOpen.${said}`, { dataset: m.dataset }));
-  } catch {
-    toast("error", t("quality:mapOpen.discardRefused", { dataset: m.dataset }));
+  } catch (err) {
+    toast("error", t("quality:mapOpen.discardRefused", { dataset: m.dataset }), failText(err));
   }
   await loadOpenMaps(source);
 }
@@ -57,9 +64,7 @@ export function stateText(m: OpenMap): string {
   const since = new Date(m.since).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   if (m.stage === "sampled") return t("quality:mapOpen.sampled", { dataset: m.dataset });
   if (m.stage === "failed")
-    return m.error
-      ? t("quality:mapOpen.failed", { dataset: m.dataset, reason: m.error })
-      : t("quality:mapOpen.failedBare", { dataset: m.dataset });
+    return t("quality:mapOpen.failed", { dataset: m.dataset, reason: openFailure(m) });
   return t(`quality:explorer.loading.${m.stage}`, { dataset: m.dataset, since });
 }
 

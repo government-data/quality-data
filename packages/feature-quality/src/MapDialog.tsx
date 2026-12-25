@@ -3,6 +3,7 @@ import { Modal, toast } from "@knime-orchestador/feature-kit/ui";
 import { QualityError, sourcesApi } from "./api";
 import { t } from "./i18n";
 import { watchMap } from "./mapWatch";
+import { failedTo } from "./reason";
 import { datasetName } from "./explorer";
 import { validName } from "./sources";
 
@@ -35,7 +36,11 @@ export const MapDialog: Component<{ source: string; table?: string; onClose: () 
       props.onClose();
     } catch (err) {
       const exists = err instanceof QualityError && err.status === 409;
-      setRefused(t(exists ? "quality:sources.map.exists" : "quality:sources.map.refused"));
+      setRefused(
+        exists
+          ? t("quality:sources.map.exists")
+          : failedTo(t("quality:sources.map.failed.map", { dataset: dataset() }), err),
+      );
     }
   };
 

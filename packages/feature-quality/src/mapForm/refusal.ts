@@ -1,6 +1,7 @@
 /** A refused map-form call, in words (decision 0111): its reason and what it names. */
 import { QualityError } from "../apiCore";
 import { t } from "../i18n";
+import { failText, whyOf } from "../reason";
 
 const KNOWN = [
   "not_sampled",
@@ -41,11 +42,16 @@ export function refusal(err: unknown): string {
       ? (err.body as { error?: string; detail?: string | string[] } | undefined)
       : undefined;
   const reason = body?.error;
-  if (!reason || !KNOWN.includes(reason)) return t("quality:mapForm.refused.other");
+  // Not one of the form's own: said generically, then why in words.
+  if (!reason || !KNOWN.includes(reason))
+    return `${t("quality:mapForm.refused.other")} ${failText(err)}`;
   const detail = Array.isArray(body.detail)
     ? body.detail.map(detailWord).join("; ")
     : detailWord(body.detail ?? "");
-  return t(`quality:mapForm.refused.${reason}`, { detail });
+  // Its detail is in the text; the request id follows.
+  const id = whyOf(err).requestId;
+  const text = t(`quality:mapForm.refused.${reason}`, { detail });
+  return id ? `${text} ${t("quality:reason.request", { id })}` : text;
 }
 
 /** A dimension's, severity's or type's name, as the form shows it. */

@@ -8969,12 +8969,19 @@
           "dataset": {
             "type": "string"
           },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The engine's words on the failed statement, when a run reported any\n(one line; it may quote a value, as the cuts' dialog shows it)."
+          },
           "error": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What the job said when it failed (the worker's words, no value)."
+            "description": "Why the job failed: the reason's code (`table_not_listed`, the\nengine's class…; `engine` when nothing more is known)."
           },
           "sampled": {
             "type": "boolean",
@@ -9094,12 +9101,19 @@
             "type": "string",
             "description": "The dataset it is to become."
           },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The engine's words on the failed statement, if a run reported any."
+          },
           "error": {
             "type": [
               "string",
               "null"
             ],
-            "description": "What the job said when it failed (the worker's words, no value)."
+            "description": "Why it failed: the reason's code (`engine` when nothing more is known)."
           },
           "job": {
             "type": "string"

@@ -88,8 +88,12 @@ pub struct MapProgress {
     pub dataset: String,
     /// The map job's state: `queued`, `running`, `done` or `failed`.
     pub state: String,
-    /// What the job said when it failed (the worker's words, no value).
+    /// Why the job failed: the reason's code (`table_not_listed`, the
+    /// engine's class…; `engine` when nothing more is known).
     pub error: Option<String>,
+    /// The engine's words on the failed statement, when a run reported any
+    /// (one line; it may quote a value, as the cuts' dialog shows it).
+    pub detail: Option<String>,
     /// The sample is profiled and waits for the form (decision 0111): the
     /// person publishes it with `POST /quality/maps/{job}/publish`.
     pub sampled: bool,
@@ -283,10 +287,25 @@ async fn progress(
     } else {
         false
     };
+    let (error, detail) = if state == "failed" {
+        match crate::job_failure::cause(&api.pool, job).await {
+            Ok(cause) => (
+                crate::job_failure::shown_error(error, cause.as_ref()),
+                cause.and_then(|c| c.message),
+            ),
+            Err(e) => {
+                tracing::warn!("map progress: its cause: {e}");
+                (error, None)
+            }
+        }
+    } else {
+        (None, None)
+    };
     let out = MapProgress {
         sampled,
         dataset,
-        error: (state == "failed").then_some(error).flatten(),
+        error,
+        detail,
         state,
         cut,
     };

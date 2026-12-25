@@ -5,7 +5,7 @@ import { sourcesApi } from "./api";
 import { mappingsChanged } from "./explorerCache";
 import { loadOpenMaps } from "./mapOpen";
 import { t } from "./i18n";
-import { stage, type MapRunning, type MapStage } from "./mapStage";
+import { failureReason, stage, type MapRunning, type MapStage } from "./mapStage";
 import { openNewTable } from "./mapForm/host";
 
 /** How often a map in course is asked about. */
@@ -93,7 +93,7 @@ export function watchMap(
       toast("success", t("quality:sources.map.ready", { dataset, records }), undefined, null);
     } else if (now.at === "failed") {
       const title = t(`quality:sources.map.failed.${now.step}`, { dataset });
-      toast("error", title, now.error || undefined, null);
+      toast("error", title, failureReason(now), null);
     } else {
       mark(key, dataset, now.at);
       setTimeout(() => void tick(), EVERY_MS);

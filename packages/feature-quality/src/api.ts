@@ -7,7 +7,7 @@
 
 import { type components } from "@knime-orchestador/api-client";
 import { sessionExpired } from "@knime-orchestador/feature-kit";
-import { api, csrf, done, noCatalog, QualityError } from "./apiCore";
+import { api, csrf, done, noCatalog, QualityError, requestIdOf } from "./apiCore";
 
 export { noCatalog, QualityError };
 
@@ -105,7 +105,7 @@ export interface Me {
 export async function me(): Promise<Me> {
   const res = await fetch("/api/access/me", { credentials: "include" });
   if (res.status === 401) sessionExpired();
-  if (!res.ok) throw new QualityError(res.status, undefined);
+  if (!res.ok) throw new QualityError(res.status, undefined, requestIdOf(res));
   return (await res.json()) as Me;
 }
 

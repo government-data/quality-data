@@ -62,8 +62,10 @@ pub struct OpenMap {
     /// `queued`, `mapping` (profiling), `sampled` (a proposal waits for
     /// review) or `failed`.
     pub stage: String,
-    /// What the job said when it failed (the worker's words, no value).
+    /// Why it failed: the reason's code (`engine` when nothing more is known).
     pub error: Option<String>,
+    /// The engine's words on the failed statement, if a run reported any.
+    pub detail: Option<String>,
     /// When it was asked for.
     #[schema(value_type = String, format = DateTime)]
     pub since: DateTime<Utc>,
@@ -168,7 +170,7 @@ async fn open_maps(
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     };
-    let open: Vec<OpenMap> = rows
+    let mut open: Vec<OpenMap> = rows
         .into_iter()
         .filter_map(
             |(job, dataset, state, error, key, table, other, since, sampled, discarded)| {
@@ -184,11 +186,22 @@ async fn open_maps(
                     name: table_name,
                     stage: stage.to_string(),
                     error: (stage == "failed").then_some(error).flatten(),
+                    detail: None,
                     since,
                 })
             },
         )
         .collect();
+    // A failure says its cause (the bundle refused, the engine's words).
+    for m in open.iter_mut().filter(|m| m.stage == "failed") {
+        match crate::job_failure::cause(&pool, m.job).await {
+            Ok(cause) => {
+                m.error = crate::job_failure::shown_error(m.error.take(), cause.as_ref());
+                m.detail = cause.and_then(|c| c.message);
+            }
+            Err(e) => tracing::warn!("open maps: a failure's cause: {e}"),
+        }
+    }
     Json(open).into_response()
 }
 

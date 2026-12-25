@@ -6,7 +6,7 @@
  */
 
 import type { components } from "@knime-orchestador/api-client";
-import { api, csrf, done, QualityError } from "./apiCore";
+import { api, csrf, done, QualityError, requestIdOf } from "./apiCore";
 
 export type LandedFile = components["schemas"]["LandedFile"];
 export type SavedLayout = components["schemas"]["Saved"];
@@ -303,7 +303,7 @@ export const filesApi = {
       },
     );
     const body: unknown = await res.json().catch(() => undefined);
-    if (!res.ok) throw new QualityError(res.status, body);
+    if (!res.ok) throw new QualityError(res.status, body, requestIdOf(res));
     return body as components["schemas"]["LandedOut"];
   },
 };

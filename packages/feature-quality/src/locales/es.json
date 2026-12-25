@@ -107,7 +107,6 @@
       "datasetHint": "Minúsculas, números y _; empieza con letra.",
       "submit": "Perfilar y proponer",
       "queued": "Perfilando {{dataset}}: te avisamos cuando la propuesta esté lista.",
-      "refused": "Revisa la tabla, el dataset o la muestra.",
       "ready": "{{dataset}} está listo: {{records}} registros evaluados.",
       "exists": "Ya hay un dataset con ese nombre.",
       "failed": {
@@ -860,7 +859,6 @@
   "mapOpen": {
     "sampled": "Propuesta lista: necesita revisión ({{dataset}})",
     "failed": "Falló el perfilado de {{dataset}}: {{reason}}",
-    "failedBare": "Falló el perfilado de {{dataset}}",
     "review": "Revisar propuesta",
     "reviewShort": "Revisar",
     "retry": "Reintentar",
@@ -1928,7 +1926,7 @@
       },
       "stageOf": "paso {{n}} de {{total}}",
       "failedTry": "El último intento falló ({{at}}); la plataforma lo intenta de nuevo sola, cada pocos minutos al principio y como mucho cada 30 minutos. Si sigue fallando, los registros de la instalación (Monitorización → Logs por ejecución) dicen por qué.",
-      "refused": "El lago no aceptó marcarlo ({{code}}). Revísalo en",
+      "refused": "El lago no aceptó marcarlo. {{why}} Revísalo en",
       "confirmTitle": "¿Marcar {{bucket}} para capas?",
       "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata y oro, junto a los archivos. Se activa el versionado y se quitan las reglas que borran objetos actuales. Una vez tenga tablas, la marca no se puede quitar.",
       "events": {
@@ -2046,7 +2044,6 @@
       "map": "Mapear",
       "mapping": "Convirtiendo una muestra…",
       "notReady": "Primero, la ubicación: el bucket debe estar marcado para capas.",
-      "refused": "No se pudo mapear ({{code}}).",
       "stage": {
         "queued": "en cola: {{dataset}}",
         "mapping": "perfilando: {{dataset}}",
@@ -2076,5 +2073,41 @@
       "open": "Ver cortes",
       "run": "Correr un corte ahora"
     }
+  },
+  "reason": {
+    "code": {
+      "table_not_listed": "la tabla no estaba en el último listado de la fuente (pudo estarse listando en ese momento): lista la fuente de nuevo y vuelve a mapear",
+      "source_table_not_listed": "la tabla del mapeo no está en el último listado de la fuente: lista la fuente de nuevo",
+      "engine": "el motor terminó la tarea con un error y no dijo la causa; el registro de la ejecución en el orquestador la tiene",
+      "network": "no hubo respuesta del servidor: revisa la conexión e inténtalo de nuevo",
+      "forbidden": "no tienes permiso para esto",
+      "unauthorized": "la sesión terminó: vuelve a ingresar",
+      "not_found": "lo que se pidió ya no existe",
+      "no_such_map": "ese mapeo ya no existe",
+      "no_job": "la tarea ya no existe",
+      "job_incomplete": "a la tarea le faltan datos (la fuente o la tabla)",
+      "invalid_run": "la ejecución no es válida",
+      "unavailable": "el servicio no está disponible ahora; inténtalo de nuevo",
+      "catalog_unreachable": "no se pudo leer el catálogo (Dolt) de la configuración; inténtalo de nuevo",
+      "catalog_not_configured": "la instalación aún no tiene catálogo de configuración",
+      "trino_unavailable": "Trino no respondió; se puede intentar de nuevo",
+      "core_unavailable": "la plataforma no respondió; se puede intentar de nuevo",
+      "statement_failed": "una consulta del motor falló",
+      "dataset_exists": "ya hay un dataset con ese nombre",
+      "bucket_fixed": "el bucket de un dataset ya mapeado no se puede cambiar",
+      "bucket_not_layers": "el bucket aún no está marcado para capas",
+      "in_use": "otra parte de la configuración lo usa",
+      "compile_failed": "la tarea no se pudo preparar para el motor",
+      "dataset": "el nombre del dataset no se admite: minúsculas, números y _, empezando por una letra",
+      "table": "la tabla no se entiende o la fuente no la lista: escríbela como la nombra la fuente (esquema.tabla)",
+      "sample": "la muestra pedida no se admite",
+      "no_such_source": "la fuente no existe",
+      "catalog_unavailable": "no se pudo leer el catálogo (Dolt) de la configuración; inténtalo de nuevo"
+    },
+    "unknown": "El servidor lo rechazó con el código «{{code}}».",
+    "status": "El servidor respondió {{status}}.",
+    "unavailable": "No se sabe la causa; inténtalo de nuevo.",
+    "said": "El servidor dijo: «{{message}}».",
+    "request": "Solicitud: {{id}}."
   }
 }

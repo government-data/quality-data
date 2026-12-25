@@ -7,15 +7,24 @@
 import { createApiClient } from "@knime-orchestador/api-client";
 import { sessionExpired } from "@knime-orchestador/feature-kit";
 
-/** A refused call: its status, and the body the API sent with it. */
+/**
+ * A refused call: its status, the body the API sent with it, and the
+ * request's id (`X-Request-Id`, which every answer of the installation
+ * carries and the logs name), for support.
+ */
 export class QualityError extends Error {
   constructor(
     readonly status: number,
     readonly body: unknown,
+    readonly requestId?: string,
   ) {
     super(`quality API ${status}`);
   }
 }
+
+/** The id the installation gave a request, if its answer names one. */
+export const requestIdOf = (response: Response): string | undefined =>
+  response.headers?.get("x-request-id") ?? undefined;
 
 /** Whether a refusal says the installation has no catalog (not that it failed). */
 export const noCatalog = (e: unknown): boolean =>
@@ -31,7 +40,7 @@ export async function done<T>(
 ): Promise<T> {
   const { data, error, response } = await call;
   if (response.status === 401) sessionExpired();
-  if (!response.ok) throw new QualityError(response.status, error);
+  if (!response.ok) throw new QualityError(response.status, error, requestIdOf(response));
   return data as T;
 }
 

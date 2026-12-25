@@ -8,7 +8,6 @@ import {
   acceptedText,
   formatOf,
   inSomeSeries,
-  refusalOf,
   sizeOf,
   validName,
   type Detected,
@@ -20,6 +19,7 @@ import { BucketListing } from "./BucketListing";
 import { locationApi } from "./filesLocation";
 import { LayoutEditor } from "./LayoutEditor";
 import { t } from "./i18n";
+import { refusedWith } from "./reason";
 import { LoadFailed } from "./Notify";
 
 /** The files source whose files are shown, and what the person may do there. */
@@ -41,13 +41,11 @@ export const openFiles = (
 
 /** A refusal as the dialog says it; a format refused, named. */
 function refusalText(e: unknown): string {
-  const code = refusalOf(e) ?? "unavailable";
   const format = formatOf(e);
   const named = format
     ? t(`quality:files.formats.${format}`, { defaultValue: format })
     : t("quality:files.formats.binary");
-  return t(`quality:files.refused.${code}`, {
-    defaultValue: code,
+  return refusedWith("quality:files.refused", e, {
     format: named,
     accepted: acceptedText(acceptedOf(e)),
   });

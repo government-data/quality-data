@@ -1,12 +1,5 @@
 import { createSignal, For, onMount, Show, type Component } from "solid-js";
-import {
-  failureOf,
-  failureText,
-  lastLines,
-  locationApi,
-  whereText,
-  type ListingOut,
-} from "./filesLocation";
+import { failureTextOf, lastLines, locationApi, whereText, type ListingOut } from "./filesLocation";
 import { t } from "./i18n";
 
 /**
@@ -32,7 +25,7 @@ export const BucketListing: Component<{
       await locationApi.listNow(props.source);
       props.onListed();
     } catch (e) {
-      setFailed(failureText(failureOf(e)));
+      setFailed(failureTextOf(e));
     } finally {
       setBusy(false);
     }

@@ -6,7 +6,7 @@
  * contract (as the releases' own), so these two calls are typed here.
  */
 import { sessionExpired } from "@knime-orchestador/feature-kit";
-import { QualityError } from "../apiCore";
+import { QualityError, requestIdOf } from "../apiCore";
 
 /** Where the people's API is, as the typed client's base. */
 const BASE = "/quality/api/quality/configuration";
@@ -35,7 +35,8 @@ export interface ExportChanges {
 async function call(path: string): Promise<Response> {
   const r = await fetch(`${BASE}${path}`, { credentials: "include" });
   if (r.status === 401) sessionExpired();
-  if (!r.ok) throw new QualityError(r.status, await r.json().catch(() => undefined));
+  if (!r.ok)
+    throw new QualityError(r.status, await r.json().catch(() => undefined), requestIdOf(r));
   return r;
 }
 
