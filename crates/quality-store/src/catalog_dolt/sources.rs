@@ -20,6 +20,17 @@ impl DoltCatalog {
         source: &str,
     ) -> Result<Option<String>, sqlx::Error> {
         let (pool, _entry) = self.pool(database).await?;
+        // Asked first: a missing table read would be logged as an error by
+        // Dolt on every load judged (and fire `errors_logged`).
+        let tables: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM information_schema.tables
+              WHERE table_schema = DATABASE() AND table_name = 'sources'",
+        )
+        .fetch_one(&pool)
+        .await?;
+        if tables == 0 {
+            return Ok(None);
+        }
         match sqlx::query("SELECT body FROM sources WHERE name = ?")
             .bind(source)
             .fetch_optional(&pool)
