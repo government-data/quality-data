@@ -1,7 +1,5 @@
 /* A source's loads watched (decision 0115). */
-.qd-loads .card + .card,
-.qd-loads .card + details,
-.qd-loads details + .card {
+.qd-loads .card {
   margin-top: var(--space-4);
 }
 
