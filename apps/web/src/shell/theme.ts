@@ -12,10 +12,14 @@ export const THEMES: Theme[] = ["light", "dark", "auto"];
 
 const STORAGE_KEY = "starlight-theme";
 
+/** The theme a stored value names: empty or anything else, the system's. */
+export function themeOf(value: string | null): Theme {
+  return value === "light" || value === "dark" ? value : "auto";
+}
+
 function stored(): Theme {
   try {
-    const v = localStorage.getItem(STORAGE_KEY);
-    return v === "light" || v === "dark" ? v : "auto";
+    return themeOf(localStorage.getItem(STORAGE_KEY));
   } catch {
     return "auto";
   }
@@ -42,7 +46,26 @@ export function setTheme(t: Theme): void {
   setCurrent(t);
 }
 
-/** Apply the remembered theme, before the app paints. */
+/**
+ * Whether a `storage` event changed the theme: its key, or every key at
+ * once (`clear()`, a null key).
+ */
+export function touchesTheme(key: string | null): boolean {
+  return key === null || key === STORAGE_KEY;
+}
+
+/**
+ * Apply the remembered theme, before the app paints, and follow it when it
+ * is chosen in another document of this origin: the core's shell around a
+ * module's frame, or another tab. The browser tells every other document of
+ * the origin (`storage` event), not the one that wrote it.
+ */
 export function initTheme(): void {
   apply(current());
+  window.addEventListener("storage", (e) => {
+    if (e.storageArea !== localStorage || !touchesTheme(e.key)) return;
+    const t = stored();
+    apply(t);
+    setCurrent(t);
+  });
 }
