@@ -4,8 +4,12 @@
 //! | Call | Needs, on each dataset |
 //! | --- | --- |
 //! | `GET /quality/configuration/changes` | `quality:ViewRules` (others left out) |
-//! | `GET /quality/configuration/exports?datasets=a,b` | `quality:ManageDatasets` and `quality:ViewRules` |
+//! | `GET /quality/configuration/exports?datasets=a,b&sources=s` | `quality:ManageDatasets` and `quality:ViewRules`; a source's `quality:ManageSources` |
 //!
+//! A source the release declared whose `monitoring:` (decision 0115) was
+//! edited here since is listed too (for `quality:ViewSources` on it) and
+//! exported as the release's `catalog/sources/<s>.yaml` with that section
+//! written again; recorded as `source:<s>`.
 //! A dataset whose files came from the newest applied configuration
 //! release and changed on `main` since is listed with its files; an export
 //! downloads a `.zip`: the changed files as `main` has them at their
@@ -24,7 +28,7 @@ use contracts::{AuditEntry, Caller, Change};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::config_export::{changed, sha256, unified_diff, zip, FileChange};
+use crate::config_export::{changed, sha256, source_change, unified_diff, zip, FileChange};
 use crate::config_release::flow::ReleaseCatalog;
 use crate::config_release::{Record, ReleaseStore};
 use crate::draft_api::{MANAGE, VIEW};
@@ -70,6 +74,39 @@ async fn changes_of(api: &Api, release: &Record, dataset: &str) -> Result<Vec<Fi
     Ok(changed(dataset, base.as_ref(), main.as_ref()))
 }
 
+/// How a source's export is recorded among the datasets'.
+fn source_key(source: &str) -> String {
+    format!("source:{source}")
+}
+
+fn views_source(caller: &Caller, source: &str) -> bool {
+    caller.can(crate::source_api::VIEW, &format!("source/{source}"))
+}
+
+fn manages_source(caller: &Caller, source: &str) -> bool {
+    caller.can(crate::source_api::MANAGE, &format!("source/{source}"))
+}
+
+/// `source`'s file, if its `monitoring:` changed on `main` since `release`
+/// (the release's text `yaml`).
+async fn source_changes_of(
+    api: &Api,
+    release: &Record,
+    source: &str,
+    yaml: &str,
+) -> Result<Vec<FileChange>, String> {
+    let Some(upstream) = release.upstream_commit.as_deref() else {
+        return Ok(Vec::new());
+    };
+    let base = api.catalog.source_document_at(upstream, source).await?;
+    let main = api.catalog.source_document_at("main", source).await?;
+    Ok(
+        source_change(source, Some(yaml), base.as_deref(), main.as_deref())
+            .into_iter()
+            .collect(),
+    )
+}
+
 /// Whether every changed file is on `main` as it was last exported.
 async fn already_exported(api: &Api, dataset: &str, files: &[FileChange]) -> Result<bool, String> {
     let exported = api
@@ -90,7 +127,9 @@ async fn already_exported(api: &Api, dataset: &str, files: &[FileChange]) -> Res
 async fn list(State(api): State<Api>, Extension(caller): Extension<Caller>) -> Response {
     let release = match api.store.last_applied().await {
         Ok(Some(r)) => r,
-        Ok(None) => return Json(json!({ "release": null, "datasets": [] })).into_response(),
+        Ok(None) => {
+            return Json(json!({ "release": null, "datasets": [], "sources": [] })).into_response()
+        }
         Err(e) => return unavailable(&e.to_string()),
     };
     let mut out = Vec::new();
@@ -116,13 +155,70 @@ async fn list(State(api): State<Api>, Extension(caller): Extension<Caller>) -> R
             "may_export": manages(&caller, dataset),
         }));
     }
-    Json(json!({ "release": release.version, "datasets": out })).into_response()
+    let sources = match listed_sources(&api, &caller, &release).await {
+        Ok(s) => s,
+        Err(e) => return unavailable(&e),
+    };
+    Json(json!({ "release": release.version, "datasets": out, "sources": sources })).into_response()
+}
+
+/// The release's sources with a `monitoring:` to export the caller may see.
+async fn listed_sources(
+    api: &Api,
+    caller: &Caller,
+    release: &Record,
+) -> Result<Vec<Value>, String> {
+    let yamls = api
+        .store
+        .sources(&release.version)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for (source, yaml) in yamls.iter().filter(|(s, _)| views_source(caller, s)) {
+        let files = source_changes_of(api, release, source, yaml).await?;
+        if files.is_empty() {
+            continue;
+        }
+        let key = source_key(source);
+        let exported = already_exported(api, &key, &files).await?;
+        let last = api
+            .store
+            .last_export(&key)
+            .await
+            .map_err(|e| e.to_string())?
+            .map(|(at, by)| json!({ "at": at, "by": by }));
+        out.push(json!({
+            "source": source,
+            "files": files,
+            "exported": exported,
+            "last_export": last,
+            "may_export": manages_source(caller, source),
+        }));
+    }
+    Ok(out)
 }
 
 #[derive(Deserialize)]
 struct ExportQuery {
     /// Comma-separated dataset names.
+    #[serde(default)]
     datasets: String,
+    /// Comma-separated source names (their `monitoring:`).
+    #[serde(default)]
+    sources: String,
+}
+
+/// A comma-separated list, trimmed, sorted, without repeats.
+fn names(list: &str) -> Vec<String> {
+    let mut out: Vec<String> = list
+        .split(',')
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .map(str::to_string)
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// The export's `.zip` of `changes` `(dataset, files)`.
@@ -183,19 +279,19 @@ async fn export(
     Extension(caller): Extension<Caller>,
     Query(q): Query<ExportQuery>,
 ) -> Response {
-    let mut datasets: Vec<String> = q
-        .datasets
-        .split(',')
-        .map(str::trim)
-        .filter(|d| !d.is_empty())
-        .map(str::to_string)
-        .collect();
-    datasets.sort();
-    datasets.dedup();
-    if datasets.is_empty() || !datasets.iter().all(|d| crate::source::valid_name(d)) {
+    let datasets = names(&q.datasets);
+    let sources = names(&q.sources);
+    if datasets.is_empty() && sources.is_empty()
+        || !datasets
+            .iter()
+            .chain(&sources)
+            .all(|d| crate::source::valid_name(d))
+    {
         return refuse(StatusCode::BAD_REQUEST, "datasets");
     }
-    if !datasets.iter().all(|d| manages(&caller, d)) {
+    if !datasets.iter().all(|d| manages(&caller, d))
+        || !sources.iter().all(|s| manages_source(&caller, s))
+    {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
     let release = match api.store.last_applied().await {
@@ -209,6 +305,20 @@ async fn export(
             Ok(f) if f.is_empty() => {}
             Ok(f) => changes.push((d.clone(), f)),
             Err(e) => return unavailable(&e),
+        }
+    }
+    if !sources.is_empty() {
+        let yamls = match api.store.sources(&release.version).await {
+            Ok(y) => y,
+            Err(e) => return unavailable(&e.to_string()),
+        };
+        for s in &sources {
+            let Some(yaml) = yamls.get(s) else { continue };
+            match source_changes_of(&api, &release, s, yaml).await {
+                Ok(f) if f.is_empty() => {}
+                Ok(f) => changes.push((source_key(s), f)),
+                Err(e) => return unavailable(&e),
+            }
         }
     }
     if changes.is_empty() {
@@ -234,10 +344,17 @@ async fn export(
         return unavailable(&e.to_string());
     }
     for d in &names {
-        let entry = AuditEntry {
-            action: MANAGE,
-            resource: format!("configuration/export/{d}"),
-            change: Change::Created,
+        let entry = match d.strip_prefix("source:") {
+            Some(s) => AuditEntry {
+                action: crate::source_api::MANAGE,
+                resource: format!("configuration/export/source/{s}"),
+                change: Change::Created,
+            },
+            None => AuditEntry {
+                action: MANAGE,
+                resource: format!("configuration/export/{d}"),
+                change: Change::Created,
+            },
         };
         if let Err(e) = caller.audit(entry).await {
             return unavailable(&e);

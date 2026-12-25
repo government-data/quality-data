@@ -2224,6 +2224,10 @@
       "source": "valor de la fuente",
       "newFiles": "por defecto en archivos que solo cargan los nuevos",
       "rows": "por defecto en una tabla"
+    },
+    "export": {
+      "hint": "La configuración {{release}} de la entidad declaró esta fuente y su seguimiento de cargas cambió aquí desde entonces. Exporta el cambio para llevarlo a su repositorio: un .zip con el archivo de la fuente (la sección monitoring: escrita de nuevo, el resto como vino), changes.patch y export.json.",
+      "done": "Se descargó la exportación del seguimiento de cargas de la fuente."
     }
   }
 }

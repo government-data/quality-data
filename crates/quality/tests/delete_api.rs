@@ -293,6 +293,12 @@ async fn fixture() -> Fixture {
              VALUES ($1, DATE '2026-11-01', 'R1', 3, 1)",
             "INSERT INTO quality.cut_origins (dataset, cut, source, table_name)
              VALUES ($1, DATE '2026-11-01', 'src', 'T')",
+            "INSERT INTO quality.load_observations
+                 (run, source, source_table, dataset, cut, rows_loaded, slot, verdict)
+             VALUES (gen_random_uuid()::text, 'src', $1, $1, DATE '2026-11-01', 3, 'all', 'learning')",
+            "INSERT INTO quality.load_baselines
+                 (source, source_table, slot, center, dispersion, n, state)
+             VALUES ('src', $1, 'all', 3, 0, 1, '{}')",
         ] {
             sqlx::query(sql).bind(dataset).execute(&db.pool).await.unwrap();
         }
@@ -403,7 +409,9 @@ impl Fixture {
                   + (SELECT count(*) FROM quality.cuts WHERE dataset = $1)
                   + (SELECT count(*) FROM quality.run_summary WHERE dataset = $1)
                   + (SELECT count(*) FROM quality.rule_results WHERE dataset = $1)
-                  + (SELECT count(*) FROM quality.cut_origins WHERE dataset = $1)",
+                  + (SELECT count(*) FROM quality.cut_origins WHERE dataset = $1)
+                  + (SELECT count(*) FROM quality.load_observations WHERE dataset = $1)
+                  + (SELECT count(*) FROM quality.load_baselines WHERE source_table = $1)",
         )
         .bind(dataset)
         .fetch_one(&self.db.pool)
@@ -424,7 +432,7 @@ impl Fixture {
 #[tokio::test]
 async fn a_dataset_is_deleted_for_good() {
     let f = fixture().await;
-    assert_eq!(f.rows("loans").await, 5);
+    assert_eq!(f.rows("loans").await, 7);
     let (status, out) = f.delete(false, "/quality/datasets/loans", "loan").await;
     assert_eq!(
         (status, out["error"].as_str()),
@@ -476,7 +484,7 @@ async fn a_dataset_is_deleted_for_good() {
     assert!(!f.in_lake("loans_bronze.loans"), "its bronze table");
     assert!(!f.in_lake("loans_silver.loans"), "its silver table");
     assert!(!f.main.has("loans"), "its mapping and rules off main");
-    assert_eq!(f.rows("cards").await, 5, "another dataset stays");
+    assert_eq!(f.rows("cards").await, 7, "another dataset stays");
     assert!(f.in_lake("cards_bronze.cards") && f.in_lake("cards_silver.cards"));
     assert_eq!(
         f.last_audit(),
@@ -581,7 +589,7 @@ async fn a_dataset_read_by_others_or_in_an_approved_campaign_is_not_deleted() {
         f.main.has("loans") && f.main.has("cards"),
         "nothing changed"
     );
-    assert_eq!(f.rows("loans").await, 5);
+    assert_eq!(f.rows("loans").await, 7);
     // Withdrawn, it no longer holds the dataset.
     sqlx::query("UPDATE quality.campaigns SET state = 'withdrawn', withdrawn_at = now()")
         .execute(&f.db.pool)
@@ -603,7 +611,7 @@ async fn a_dataset_deleted_keeping_its_metadata_comes_back_with_its_rules() {
     assert_eq!(out["rules_files"], json!(["reglas_globales.yaml"]));
     assert_eq!(out["fields"], 2);
     assert!(!f.main.has("loans"), "off main");
-    assert_eq!(f.rows("loans").await, 5, "its history stays");
+    assert_eq!(f.rows("loans").await, 7, "its history stays");
     assert!(f.in_lake("loans_bronze.loans") && f.in_lake("loans_silver.loans"));
     let on = "SELECT count(*) FROM quality.schedules WHERE dataset = $1 AND enabled";
     assert_eq!(f.count(on, "loans").await, 0, "no more cuts");

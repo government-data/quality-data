@@ -302,6 +302,7 @@ impl Module for QualityModule {
             migration!("0024_load_empty_verdict"),
             migration!("0025_notifications"),
             migration!("0026_reference_refusals"),
+            migration!("0027_release_sources"),
         ]
     }
 

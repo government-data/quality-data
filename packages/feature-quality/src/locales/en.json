@@ -2224,6 +2224,10 @@
       "source": "the source's value",
       "newFiles": "by default for files loaded only by new files",
       "rows": "by default for a table"
+    },
+    "export": {
+      "hint": "The entity's configuration {{release}} declared this source and its loads' watch changed here since. Export the change to take it to its repository: a .zip with the source's file (the monitoring: section written again, the rest as it came), changes.patch and export.json.",
+      "done": "The export of the source's loads' watch was downloaded."
     }
   }
 }

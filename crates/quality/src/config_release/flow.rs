@@ -46,6 +46,15 @@ pub trait ReleaseCatalog: Send + Sync {
     ) -> Result<Option<(String, Vec<(String, String)>)>, String> {
         self.files_at(commit, dataset).await
     }
+    /// A source's document (its `monitoring:`, decision 0115) at
+    /// `reference` (`main`, a commit); `None` without one.
+    async fn source_document_at(
+        &self,
+        _reference: &str,
+        _source: &str,
+    ) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     /// The commit a branch is at; `None` if there is no such branch.
     async fn commit_of(&self, _reference: &str) -> Result<Option<String>, String> {
         Ok(None)

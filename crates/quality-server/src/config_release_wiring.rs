@@ -65,6 +65,17 @@ impl ReleaseCatalog for DoltSnapshots {
         Ok(files.map(|f| (f.mapping, f.rules)))
     }
 
+    async fn source_document_at(
+        &self,
+        reference: &str,
+        source: &str,
+    ) -> Result<Option<String>, String> {
+        self.0
+            .source_document_at(DATABASE, reference, source)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     async fn commit_of(&self, reference: &str) -> Result<Option<String>, String> {
         self.0
             .branch_commit(DATABASE, reference)

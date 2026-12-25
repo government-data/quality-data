@@ -49,6 +49,9 @@ async fn fixture() -> Fixture {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.load_observations OWNER TO app",
+        "ALTER TABLE quality.load_anomalies OWNER TO app",
+        "ALTER TABLE quality.load_baselines OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -161,6 +164,27 @@ async fn a_deletion_and_an_approval_of_the_same_source_go_one_after_the_other() 
         source_store::put(&f.app, &Mirror, &core(&secrets))
             .await
             .unwrap();
+        // Its loads watched (decision 0115), and another source's.
+        for source in ["core", "other"] {
+            sqlx::query(
+                "INSERT INTO quality.load_observations
+                     (run, source, source_table, dataset, cut, rows_loaded, slot, verdict)
+                 VALUES ($1 || '-run', $1, 'T', 'd', DATE '2026-11-01', 0, 'all', 'anomaly')",
+            )
+            .bind(source)
+            .execute(&f.db.pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO quality.load_anomalies (observation, source, source_table, direction)
+                 SELECT id, source, source_table, 'zero' FROM quality.load_observations
+                  WHERE source = $1",
+            )
+            .bind(source)
+            .execute(&f.db.pool)
+            .await
+            .unwrap();
+        }
         // A deletion holds it: an approval that reads it waits.
         let deleting = source_store::hold(&f.app, "core", true)
             .await
@@ -174,6 +198,14 @@ async fn a_deletion_and_an_approval_of_the_same_source_go_one_after_the_other() 
         assert!(waiting.is_err(), "the approval waits for the deletion");
         // Deleted: the approval then finds no source, and is refused.
         assert!(source_store::delete_held(deleting, "core").await.unwrap());
+        let left: Vec<(String,)> = sqlx::query_as(
+            "SELECT source FROM quality.load_observations
+             UNION ALL SELECT source FROM quality.load_anomalies",
+        )
+        .fetch_all(&f.db.pool)
+        .await
+        .unwrap();
+        assert_eq!(left, vec![("other".to_string(),), ("other".to_string(),)]);
         assert!(source_store::hold(&f.app, "core", false)
             .await
             .unwrap()

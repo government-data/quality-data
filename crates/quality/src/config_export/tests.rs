@@ -88,3 +88,39 @@ fn the_zip_carries_each_entry_stored_with_its_crc() {
     assert!(z.windows(7).any(|w| w == b"a/b.txt"));
     assert_eq!(zip(&[("x".into(), vec![1])]), zip(&[("x".into(), vec![1])]));
 }
+
+#[test]
+fn a_sources_monitoring_is_written_back_into_its_file_keeping_the_rest() {
+    let release = "# Entregas\ndriver: files\nlocation: {bucket: files, prefix: ventas/}\nmonitoring:\n  sensitivity: 3\n\n# after\nfields: {}\n";
+    let main = "monitoring:\n  enabled: true\n  sensitivity: 4\n";
+    let got = with_monitoring(release, Some(main));
+    assert_eq!(
+        got,
+        "# Entregas\ndriver: files\nlocation: {bucket: files, prefix: ventas/}\nmonitoring:\n  enabled: true\n  sensitivity: 4\n\n# after\nfields: {}\n"
+    );
+    // A file with none gets it at the end; none on main takes it out.
+    assert_eq!(
+        with_monitoring("driver: files", Some(main)),
+        format!("driver: files\n{main}")
+    );
+    assert_eq!(
+        with_monitoring(release, None),
+        "# Entregas\ndriver: files\nlocation: {bucket: files, prefix: ventas/}\n\n# after\nfields: {}\n"
+    );
+    let c = source_change(
+        "entregas",
+        Some(release),
+        Some("monitoring:\n  sensitivity: 3\n"),
+        Some(main),
+    )
+    .unwrap();
+    assert_eq!(c.path, "catalog/sources/entregas.yaml");
+    assert!(c.after.as_deref().unwrap().contains("sensitivity: 4"));
+    assert!(
+        unified_diff(&c.path, c.before.as_deref(), c.after.as_deref())
+            .contains("+  sensitivity: 4")
+    );
+    // Unchanged, or no release text kept: nothing to export.
+    assert!(source_change("entregas", Some(release), Some(main), Some(main)).is_none());
+    assert!(source_change("entregas", None, None, Some(main)).is_none());
+}
