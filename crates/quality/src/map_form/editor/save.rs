@@ -252,9 +252,16 @@ pub async fn save(
         mapping: cur.mapping_text.clone(),
         rules: cur.rules.clone(),
     };
-    let after = quality_map_writer::apply(dataset, &before, &edits, ctx).map_err(|e| {
+    let mut after = quality_map_writer::apply(dataset, &before, &edits, ctx).map_err(|e| {
         Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "write").with(&e.to_string())
     })?;
+    // A rules file the save changes is written formatted (decision 0117),
+    // then checked; one it leaves alone is not rewritten.
+    for (file, text) in after.rules.iter_mut() {
+        if before.rules.get(file) != Some(text) {
+            *text = crate::rules_format::formatted(text);
+        }
+    }
     let old = super::super::check::errors(&before.mapping, &before.rules);
     let new: Vec<String> = super::super::check::errors(&after.mapping, &after.rules)
         .into_iter()

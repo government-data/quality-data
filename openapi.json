@@ -3395,6 +3395,43 @@
         }
       }
     },
+    "/quality/rules/format": {
+      "post": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "A rules file formatted as a save writes it (decision 0117), each rule's\ncode and what was left as written. Reads and writes no catalog.",
+        "operationId": "quality_format_rules",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FormatBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormatOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/rules/schema": {
       "get": {
         "tags": [
@@ -7813,12 +7850,16 @@
       },
       "DeployedOut": {
         "type": "object",
-        "description": "`main`'s commit after the deploy.",
+        "description": "`main`'s commit after the deploy, and the file as it was written\n(formatted, decision 0117).",
         "required": [
-          "commit"
+          "commit",
+          "yaml"
         ],
         "properties": {
           "commit": {
+            "type": "string"
+          },
+          "yaml": {
             "type": "string"
           }
         }
@@ -8580,6 +8621,49 @@
           }
         }
       },
+      "FormatBody": {
+        "type": "object",
+        "description": "A rules file to format.",
+        "required": [
+          "yaml"
+        ],
+        "properties": {
+          "yaml": {
+            "type": "string"
+          }
+        }
+      },
+      "FormatOut": {
+        "type": "object",
+        "description": "A rules file formatted.",
+        "required": [
+          "yaml",
+          "changed",
+          "rules",
+          "left"
+        ],
+        "properties": {
+          "changed": {
+            "type": "boolean",
+            "description": "Whether formatting changed the text: what a save would change."
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOut"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RuleCodeOut"
+            }
+          },
+          "yaml": {
+            "type": "string"
+          }
+        }
+      },
       "Goal": {
         "oneOf": [
           {
@@ -9044,6 +9128,25 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "LeftOut": {
+        "type": "object",
+        "description": "What the formatter left as written: `unreadable` (the file), or\n`flow_rule` at `line`.",
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string"
           }
         }
       },
@@ -11287,6 +11390,28 @@
           }
         }
       },
+      "RuleCodeOut": {
+        "type": "object",
+        "description": "One rule's code, as the formatted file writes it.",
+        "required": [
+          "id",
+          "line",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "description": "Its first line in the formatted text, 1-based.",
+            "minimum": 0
+          }
+        }
+      },
       "RuleOut": {
         "type": "object",
         "description": "A rule of the dataset that names the field.",
@@ -11307,6 +11432,13 @@
               "string",
               "null"
             ]
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its code as the file writes it once formatted (decision 0117)."
           },
           "dimension": {
             "type": [
@@ -11842,6 +11974,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "yaml": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file as it was written: formatted (decision 0117); `null` when\nseveral files were (_Split by field_)."
           }
         }
       },
@@ -12919,7 +13058,8 @@
           "check",
           "label",
           "alert",
-          "severity"
+          "severity",
+          "code"
         ],
         "properties": {
           "alert": {
@@ -12929,6 +13069,10 @@
           "check": {
             "type": "string",
             "description": "The rule's pattern (`required`, `format`, `range`, `unique`)."
+          },
+          "code": {
+            "type": "string",
+            "description": "The rule as the map writes it, formatted (decision 0117)."
           },
           "detail": {
             "type": [

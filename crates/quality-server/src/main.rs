@@ -5,7 +5,7 @@
 //!   * `serve` (the default when no argument is given) — migrate the
 //!     module's database and serve (see [`serve`]).
 //!   * `openapi` — print the module's OpenAPI document.
-//!   * `quality rules lint | explain | tidy` — the rule language on local
+//!   * `quality rules lint | explain | tidy | format` — the rule language on local
 //!     files, against their mappings (see [`quality`]).
 //!   * `quality catalog import` — a dataset's mapping and rules into the
 //!     catalog (see [`quality_catalog`]).

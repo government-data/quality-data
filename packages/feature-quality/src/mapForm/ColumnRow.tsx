@@ -4,6 +4,8 @@ import type { ValidationOut } from "./api";
 import { DimensionPicker } from "./DimensionPicker";
 import { offered, toggled, withDimension, withoutDimension, type ColumnState } from "./newTable";
 import { named } from "./refusal";
+import { CodeDetails } from "../RuleCode";
+import { withSeverity } from "../codeSeverity";
 
 const SEVERITIES = ["blocking", "major", "minor"];
 
@@ -66,6 +68,7 @@ const Validations: Component<{
           >
             <For each={SEVERITIES}>{(s) => <option value={s}>{named("severity", s)}</option>}</For>
           </select>
+          <CodeDetails id={v.id} code={withSeverity(v.code, props.kept[v.id])} />
         </div>
       );
     }}

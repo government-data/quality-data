@@ -1,6 +1,7 @@
 import { For, Match, Show, Switch, type Component } from "solid-js";
 import { Spiral } from "@knime-orchestador/feature-kit/ui";
-import type { CheckOut, FindingOut, RuleView } from "./api";
+import type { CheckOut, FindingOut, FormatOut, RuleView } from "./api";
+import { CodeTab } from "./RuleCode";
 import { isStyle } from "./editor";
 import { LintIcon } from "./LintIcon";
 import { t } from "./i18n";
@@ -118,13 +119,14 @@ const RulesRead: Component<{ rules: RuleView[] }> = (props) => (
   </Show>
 );
 
-export type Tab = "problems" | "style" | "read" | "result";
+export type Tab = "problems" | "style" | "read" | "code" | "result";
 
 /**
  * The panel under the editor, in the same card, in tabs: _Problems_ (lint's errors and
  * warnings on what the rules say), _Style_ (how the file is written,
- * decision 0041), _As read_ (each rule in words) and _Result_ (the last
- * test, decision 0043); a click on a finding goes to its line.
+ * decision 0041), _As read_ (each rule in words), _Code_ (each rule as a
+ * save writes it, and what formatting changes, decision 0117) and _Result_
+ * (the last test, decision 0043); a click on a finding goes to its line.
  */
 export const ReadPanel: Component<{
   check?: CheckOut;
@@ -145,6 +147,8 @@ export const ReadPanel: Component<{
   columns?: Columns;
   /** A test's values shown whole (decision 0069). */
   reveal?: TestReveal;
+  /** The text as typed, its file, and the same formatted (decision 0117). */
+  code?: { text: string; file: string; formatted?: FormatOut & { of: string } };
 }> = (props) => {
   const tab = () => props.tab;
   const setTab = (x: Tab) => props.onTab(x);
@@ -157,6 +161,15 @@ export const ReadPanel: Component<{
     { id: "problems", label: t("quality:editor.tabs.problems"), count: problems().length },
     { id: "style", label: t("quality:editor.tabs.style"), count: style().length },
     { id: "read", label: t("quality:editor.asRead"), count: props.check?.rules.length },
+    ...(props.code
+      ? [
+          {
+            id: "code" as Tab,
+            label: t("quality:editor.tabs.code"),
+            count: props.code.formatted?.rules.length,
+          },
+        ]
+      : []),
     { id: "result", label: t("quality:editor.test.tab"), count: tested() },
   ];
   return (
@@ -218,6 +231,16 @@ export const ReadPanel: Component<{
               </Match>
               <Match when={tab() === "read"}>
                 <RulesRead rules={c().rules} />
+              </Match>
+              <Match when={tab() === "code" && props.code}>
+                {(code) => (
+                  <CodeTab
+                    text={code().text}
+                    file={code().file}
+                    formatted={code().formatted}
+                    onGo={props.onGo}
+                  />
+                )}
               </Match>
             </Switch>
           )}

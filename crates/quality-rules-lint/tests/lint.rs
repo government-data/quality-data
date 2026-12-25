@@ -108,7 +108,8 @@ fn reports_what_keeps_a_rule_from_compiling_with_suggestions() {
         &schema()
     )
     .blocks());
-    assert_eq!(codes("  - id: [\n"), [Code::Syntax]);
+    // Left as written, and said (decision 0117).
+    assert_eq!(codes("  - id: [\n"), [Code::Syntax, Code::NotFormatted]);
 }
 
 #[test]

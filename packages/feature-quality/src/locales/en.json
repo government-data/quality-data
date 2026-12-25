@@ -517,14 +517,15 @@
     },
     "error": "Error",
     "warning": "Warning",
-    "tidy": "Tidy",
-    "tidyHint": "Removes needless quotes and spaces, leaves one blank line between rules and folds long expressions. It reads the same; Ctrl+Z undoes it.",
+    "tidy": "Format",
+    "tidyHint": "Write the file as the platform saves it: each rule's keys in one order, expressions with upper-case keywords and single spaces, two spaces a level, no needless quotes or spaces, one blank line between rules and long values folded. It reads the same; Ctrl+Z undoes it.",
     "addAlert": "Add suggested alert",
     "addAlertTitle": "Writes «alert: {{alert}}» on the rule, the alert its check proposes. It is saved with the file.",
-    "tidyStuck": "Nothing to tidy: the file does not read for another reason. Fix the error marked and try again.",
+    "tidyStuck": "Could not format: the file does not read. Fix the error marked and try again.",
     "tabs": {
       "problems": "Problems",
-      "style": "Style"
+      "style": "Style",
+      "code": "Code"
     },
     "noStyle": "No style warnings.",
     "noRules": "No rule reads yet.",
@@ -2272,5 +2273,21 @@
     "open": "Open the dashboard",
     "savedOn": "Source quality dashboard turned on.",
     "savedOff": "Source quality dashboard turned off: Analytics removes it."
+  },
+  "code": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyTitle": "Copy the code",
+    "copyRule": "Copy the code of {{rule}}",
+    "saveChanges": "Saving applies the format: see the change",
+    "saveSame": "The file is already formatted: saving does not change it.",
+    "none": "No rule yet.",
+    "title": "Rule code",
+    "show": "Show code",
+    "hide": "Hide code",
+    "left": {
+      "unreadable": "The file does not read: it is saved as written, not formatted.",
+      "flow_rule": "The rule on line {{line}} is written in braces over several lines: it is left as it is."
+    }
   }
 }

@@ -68,6 +68,9 @@ pub struct SavedOut {
     pub id: String,
     pub branch: String,
     pub commit: String,
+    /// The file as it was written: formatted (decision 0117); `null` when
+    /// several files were (_Split by field_).
+    pub yaml: Option<String>,
 }
 
 /// A rules file's name: letters, digits, `_` and `-`, then `.yaml`.
@@ -169,6 +172,9 @@ pub(crate) async fn save_on(
         Err(Refused(code, error)) => return refuse(code, error),
     };
     let on = (!create).then_some(branch.as_str());
+    // Written formatted, then checked (decision 0117).
+    let formatted = crate::rules_format::formatted(yaml);
+    let yaml = formatted.as_str();
     let adds = match check(catalog, dataset, (file, on), yaml).await {
         Ok(checked) if checked.errors.is_empty() => checked.adds,
         Ok(checked) => {
@@ -236,6 +242,7 @@ pub(crate) async fn save_on(
         id: id.to_string(),
         branch,
         commit,
+        yaml: Some(formatted),
     };
     (status, Json(out)).into_response()
 }

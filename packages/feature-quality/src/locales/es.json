@@ -517,14 +517,15 @@
     },
     "error": "Error",
     "warning": "Aviso",
-    "tidy": "Ordenar",
-    "tidyHint": "Se quitan las comillas y los espacios que sobran, se separan las reglas con una línea en blanco y se parten las expresiones largas. Se lee igual; Ctrl+Z lo deshace.",
+    "tidy": "Formatear",
+    "tidyHint": "Escribir el archivo como lo guarda la plataforma: las claves de cada regla en un orden, las expresiones con sus palabras clave en mayúscula y un espacio, dos espacios por nivel, sin comillas ni espacios que sobran, una línea en blanco entre reglas y lo largo partido. Se lee igual; Ctrl+Z lo deshace.",
     "addAlert": "Agregar alerta sugerida",
     "addAlertTitle": "Escribir en la regla «alert: {{alert}}», la alerta que su verificación propone. Se guarda con el archivo.",
-    "tidyStuck": "No se pudo ordenar: el archivo no se lee por otra causa. Corregir el error marcado e intentar de nuevo.",
+    "tidyStuck": "No se pudo formatear: el archivo no se lee. Corregir el error marcado e intentar de nuevo.",
     "tabs": {
       "problems": "Problemas",
-      "style": "Estilo"
+      "style": "Estilo",
+      "code": "Código"
     },
     "noStyle": "Sin avisos de estilo.",
     "noRules": "Ninguna regla se lee todavía.",
@@ -2272,5 +2273,21 @@
     "open": "Abrir el tablero",
     "savedOn": "Tablero de calidad de la fuente activado.",
     "savedOff": "Tablero de calidad de la fuente desactivado: Análisis lo retira."
+  },
+  "code": {
+    "copy": "Copiar",
+    "copied": "Copiado",
+    "copyTitle": "Copiar el código",
+    "copyRule": "Copiar el código de {{rule}}",
+    "saveChanges": "Al guardar se aplica el formato: ver el cambio",
+    "saveSame": "El archivo ya tiene el formato: guardar no lo cambia.",
+    "none": "Ninguna regla todavía.",
+    "title": "Código de la regla",
+    "show": "Ver código",
+    "hide": "Ocultar código",
+    "left": {
+      "unreadable": "El archivo no se lee: se guarda tal como está escrito, sin formatear.",
+      "flow_rule": "La regla de la línea {{line}} está escrita entre llaves en varias líneas: se deja como está."
+    }
   }
 }
