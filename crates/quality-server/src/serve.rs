@@ -138,6 +138,7 @@ fn background(
         outside.readers.clone(),
     );
     crate::platform_sync::spawn(core.clone(), pool.clone());
+    crate::notices_wiring::spawn(core, pool.clone());
     crate::platform_sync::spawn_lake_pause(core.clone());
     let labels = quality::owner_labels::Labels::new(catalog.clone());
     crate::platform_sync::spawn_labels(core.clone(), labels.clone());

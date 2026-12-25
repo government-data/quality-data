@@ -107,6 +107,7 @@ async fn app() -> (testkit::TestDb, PgPool) {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.cut_waits OWNER TO app",
         "ALTER TABLE quality.chain_starts OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
         "ALTER TABLE quality.source_deletions OWNER TO app",

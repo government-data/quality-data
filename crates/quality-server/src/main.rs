@@ -37,6 +37,7 @@ mod locations_wiring;
 mod metrics_port;
 mod metrics_wiring;
 mod modules;
+mod notices_wiring;
 mod orchestrator_wiring;
 mod owners;
 mod people;

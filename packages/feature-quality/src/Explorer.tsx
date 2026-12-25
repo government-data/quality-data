@@ -8,7 +8,6 @@ import { ConsoleHost } from "./Console";
 import { DeleteHost } from "./DeleteDialog";
 import { RuleDeleteHost } from "./RuleDelete";
 import { TreeMenuHost } from "./TreeMenu";
-import { RunHost } from "./RunDialog";
 import { mappings } from "./explorerCache";
 import { LakeDatasets } from "./DatasetBranch";
 import { DeclaredBranch } from "./DeclaredBranch";
@@ -170,7 +169,6 @@ export const Explorer: Component = () => {
       <DeleteHost />
       <RuleDeleteHost />
       <TreeMenuHost />
-      <RunHost />
       <MapTablesHost />
       <SourceActionsHost />
       <FilesHost />

@@ -93,6 +93,7 @@ pub mod mapping;
 pub mod mapping_field;
 pub mod mapping_rename;
 pub mod module;
+pub mod notices;
 pub mod orchestrator_callers;
 pub mod owner_delegations;
 pub mod owner_directory;
