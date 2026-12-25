@@ -155,7 +155,7 @@ pub async fn keep(
 /// their fires, the loads' state, the SLAs, the campaigns' numbers of it,
 /// the map's samples, and its jobs but those running, with their bundles,
 /// reports and chains.
-const ALL_ROWS: [&str; 18] = [
+const ALL_ROWS: [&str; 19] = [
     "DELETE FROM quality.run_summary WHERE dataset = $1",
     "DELETE FROM quality.cuts WHERE dataset = $1",
     "DELETE FROM quality.schedule_fires
@@ -171,6 +171,7 @@ const ALL_ROWS: [&str; 18] = [
     "DELETE FROM quality.campaign_progress WHERE dataset = $1",
     "DELETE FROM quality.map_samples WHERE dataset = $1",
     "DELETE FROM quality.bundle_refusals WHERE dataset = $1",
+    "DELETE FROM quality.reference_refusals WHERE dataset = $1",
     "DELETE FROM quality.job_reports
       WHERE run IN (SELECT run FROM quality.job_bundles WHERE dataset = $1)",
     "DELETE FROM quality.job_bundles WHERE dataset = $1",

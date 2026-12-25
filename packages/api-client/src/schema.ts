@@ -2224,6 +2224,11 @@ export interface components {
              */
             records?: number | null;
             /**
+             * @description Failed as `reference_cut_missing|_running|_failed`: the dataset its
+             *     rules read whose cut of the day was not ready.
+             */
+            reference?: string | null;
+            /**
              * Format: int32
              * @description 1, and one more each time it was replaced.
              */

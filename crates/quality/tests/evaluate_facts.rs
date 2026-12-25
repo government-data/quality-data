@@ -80,6 +80,7 @@ async fn app_db() -> (testkit::TestDb, sqlx::PgPool) {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.reference_refusals OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
@@ -141,6 +142,14 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
         FactsError::Refused("reference_cut_missing"),
         "groups has no such cut yet"
     );
+    let kept: (String, String) = sqlx::query_as(
+        "SELECT class, reference FROM quality.reference_refusals
+          WHERE dataset = 'loans' AND cut = DATE '2026-10-31'",
+    )
+    .fetch_one(&app)
+    .await
+    .unwrap();
+    assert_eq!(kept, ("reference_cut_missing".into(), "groups".into()));
     sqlx::query(
         "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
          VALUES ('groups', DATE '2026-10-31', '0b9c6a1e-0000-4000-8000-000000000004', now())",

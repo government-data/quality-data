@@ -249,6 +249,9 @@ pub struct CutOut {
     /// Failed: the engine's message of the statement that failed, as its
     /// run reported it (Trino's words, on one line), when it gave one.
     pub detail: Option<String>,
+    /// Failed as `reference_cut_missing|_running|_failed`: the dataset its
+    /// rules read whose cut of the day was not ready.
+    pub reference: Option<String>,
 }
 
 /// Which screen asks: `pipelines` (the default) or `rules`.
@@ -356,8 +359,11 @@ pub(crate) async fn recent_cuts(
                      CASE WHEN e.state = 'failed' THEN 'extract' ELSE 'evaluate' END) END AS failed_at,
                 CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_class, v.error, e.error) END
                     AS error,
-                m.detail
+                m.detail, rf.reference
            FROM quality.cuts c
+           LEFT JOIN quality.reference_refusals rf
+             ON rf.dataset = c.dataset AND rf.cut = c.cut AND c.state = 'failed'
+            AND rf.class = c.failed_class
            LEFT JOIN LATERAL (
                 SELECT st->>'message' AS detail
                   FROM quality.job_bundles b

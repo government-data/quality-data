@@ -7084,6 +7084,13 @@
             "format": "int64",
             "description": "The records its evaluation read, once evaluated."
           },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Failed as `reference_cut_missing|_running|_failed`: the dataset its\nrules read whose cut of the day was not ready."
+          },
           "run": {
             "type": "integer",
             "format": "int32",

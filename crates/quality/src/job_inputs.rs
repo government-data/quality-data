@@ -371,10 +371,20 @@ async fn facts_of(
     let load = cut_load(pool, dataset, cut).await?;
     let mut pins = Vec::new();
     for (name, (ns, table, other)) in referenced {
-        reference_ready(pool, &other, cut).await?;
-        let load = cut_load(pool, &other, cut)
-            .await?
-            .ok_or(FactsError::Refused("reference_cut_missing"))?;
+        let ready = match reference_ready(pool, &other, cut).await {
+            Ok(()) => cut_load(pool, &other, cut)
+                .await?
+                .ok_or(FactsError::Refused("reference_cut_missing")),
+            Err(e) => Err(e),
+        };
+        let load = match ready {
+            Ok(load) => load,
+            Err(FactsError::Refused(class)) => {
+                note_reference_refusal(pool, dataset, cut, class, &other).await;
+                return Err(FactsError::Refused(class));
+            }
+            Err(e) => return Err(e),
+        };
         let across = reference_across(pool, &snapshot.others, &other, cut).await?;
         pins.push(ReferenceFacts {
             name,
@@ -500,6 +510,34 @@ async fn reference_ready(pool: &PgPool, dataset: &str, cut: NaiveDate) -> Result
         Some((state, derived)) if state == "done" || derived => Ok(()),
         Some((state, _)) if state == "failed" => Err(FactsError::Refused("reference_cut_failed")),
         Some(_) => Err(FactsError::Refused("reference_cut_running")),
+    }
+}
+
+/// Keeps which referenced dataset refused `dataset`'s cut of `cut`
+/// (`quality.reference_refusals`), so the failed cut names it. Best
+/// effort: a failure to keep it is logged, the refusal stands.
+async fn note_reference_refusal(
+    pool: &PgPool,
+    dataset: &str,
+    cut: NaiveDate,
+    class: &'static str,
+    reference: &str,
+) {
+    tracing::info!(dataset, %cut, reference, error = class, "a referenced dataset's cut is not ready");
+    let kept = sqlx::query(
+        "INSERT INTO quality.reference_refusals (dataset, cut, class, reference)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (dataset, cut) DO UPDATE
+            SET class = EXCLUDED.class, reference = EXCLUDED.reference, refused_at = now()",
+    )
+    .bind(dataset)
+    .bind(cut)
+    .bind(class)
+    .bind(reference)
+    .execute(pool)
+    .await;
+    if let Err(e) = kept {
+        tracing::warn!(dataset, "keeping a reference's refusal: {e}");
     }
 }
 

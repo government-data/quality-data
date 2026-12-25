@@ -246,6 +246,35 @@ fn a_failed_cut_says_why() {
 }
 
 #[test]
+fn a_cut_refused_for_a_missing_reference_names_it() {
+    let mut c = open_cut(&["prepare", "extract", "derive", "domains", "evaluate"]);
+    c.dataset = "clientes_naturales".into();
+    c.state = Some("failed".into());
+    c.failed_at = Some("evaluate".into());
+    c.error = Some("reference_cut_missing".into());
+    c.reference = Some("detallado_operaciones".into());
+    let n = notice(&c).unwrap();
+    valid(&n);
+    let d = es(&n.body["detail"]);
+    assert!(
+        d.starts_with(
+            "Falló al evaluar: detallado_operaciones, que sus reglas consultan, no tiene corte"
+        ),
+        "{d}"
+    );
+    assert!(!d.contains("motor"), "{d}");
+    let en = n.body["detail"]["en"].as_str().unwrap();
+    assert!(
+        en.contains("detallado_operaciones, which its rules read, has no cut"),
+        "{en}"
+    );
+    // Without the dataset kept, the general words.
+    c.reference = None;
+    let n = notice(&c).unwrap();
+    assert!(es(&n.body["detail"]).contains("falta el corte de hoy"));
+}
+
+#[test]
 fn a_failed_listing_is_told_and_removable() {
     let n = listing(&ListingFailed {
         source: "pw_flujo".into(),

@@ -138,6 +138,7 @@ struct CutRow {
     failed_at: Option<String>,
     error: Option<String>,
     detail: Option<String>,
+    reference: Option<String>,
     wait_reason: Option<String>,
     wait_subject: Option<String>,
 }
@@ -158,7 +159,7 @@ async fn full(
                     AS failed_at,
                 CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_class, v.error, e.error) END
                     AS error,
-                m.detail, w.reason AS wait_reason, w.subject AS wait_subject
+                m.detail, rf.reference, w.reason AS wait_reason, w.subject AS wait_subject
            FROM quality.cuts c
            JOIN unnest($1::text[], $2::date[]) AS want(dataset, cut)
              ON want.dataset = c.dataset AND want.cut = c.cut
@@ -188,6 +189,9 @@ async fn full(
                    AND st->>'state' = 'failed' AND st ? 'message'
                  ORDER BY r.received_at DESC
                  LIMIT 1) m ON true
+           LEFT JOIN quality.reference_refusals rf
+             ON rf.dataset = c.dataset AND rf.cut = c.cut AND c.state = 'failed'
+            AND rf.class = c.failed_class
            LEFT JOIN quality.cut_waits w
              ON w.dataset = c.dataset AND w.cut = c.cut
             AND w.noted_at > now() - make_interval(mins => $3)
@@ -234,6 +238,7 @@ fn state_of(r: CutRow) -> CutState {
         failed_at: r.failed_at,
         error: r.error,
         detail: r.detail.map(|d| crate::job_failure::one_line(&d)),
+        reference: r.reference,
     }
 }
 
