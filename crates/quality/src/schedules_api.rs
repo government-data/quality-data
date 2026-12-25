@@ -38,6 +38,10 @@ pub struct ScheduleTiming {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger: Option<ScheduleTrigger>,
     pub enabled: bool,
+    /// The orchestrator's task it fires on (decision 0118); left out while
+    /// the orchestrator took no declaration, or its task is not declared.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flow: Option<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -74,6 +78,10 @@ pub struct Step {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Fired {
     pub steps: Vec<Step>,
+    /// The chain's labels, shown with its runs in the orchestrator
+    /// (decision 0118).
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub labels: serde_json::Map<String, Value>,
 }
 
 #[derive(Clone)]
@@ -102,11 +110,16 @@ fn caller(api: &Api, headers: &HeaderMap) -> Result<(), Refusal> {
 
 async fn list(State(api): State<Api>, headers: HeaderMap) -> Result<Json<Schedules>, Refusal> {
     caller(&api, &headers)?;
+    let topology = crate::orchestrator_flows::current();
     let schedules = schedule_store::list(&api.pool)
         .await
         .map_err(internal)?
         .into_iter()
         .map(|s| ScheduleTiming {
+            flow: topology
+                .as_ref()
+                .and_then(|t| t.task_for_schedule(&s.spec.target))
+                .map(|key| crate::orchestrator_flows::flow_ref(&key)),
             id: s.id,
             cron: s.spec.cron,
             timezone: s.spec.timezone,
@@ -115,6 +128,26 @@ async fn list(State(api): State<Api>, headers: HeaderMap) -> Result<Json<Schedul
         })
         .collect();
     Ok(Json(Schedules { schedules }))
+}
+
+/// A fire's chain's labels: a cut's dataset and day, or a job's kind and
+/// what it names.
+fn fire_labels(
+    target: &Target,
+    fire_at: DateTime<Utc>,
+    timezone: &str,
+) -> serde_json::Map<String, Value> {
+    match target {
+        Target::Cut { dataset, .. } => {
+            let cut = cut_date(fire_at, timezone).map(|d| d.to_string()).ok();
+            crate::orchestrator_flows::labels("cut", Some(dataset), &json!({ "cut": cut }))
+        }
+        Target::Job {
+            kind,
+            dataset,
+            parameters,
+        } => crate::orchestrator_flows::labels(kind, dataset.as_deref(), parameters),
+    }
 }
 
 /// The fingerprint of a mapping's columns: the lower-case hex SHA-256 of
@@ -260,6 +293,7 @@ async fn fire(
         waits?;
     }
     let mut tx = api.pool.begin().await.map_err(internal)?;
+    let labels = fire_labels(&schedule.spec.target, f.fire_at, &schedule.spec.timezone);
     let steps = match &schedule.spec.target {
         Target::Cut { dataset, rerun } => {
             let date = cut_date(f.fire_at, &schedule.spec.timezone)
@@ -301,7 +335,7 @@ async fn fire(
             }]
         }
     };
-    let fired = Fired { steps };
+    let fired = Fired { steps, labels };
     let inserted = sqlx::query(
         "INSERT INTO quality.schedule_fires (schedule, fire_at, steps) VALUES ($1, $2, $3)
          ON CONFLICT DO NOTHING",

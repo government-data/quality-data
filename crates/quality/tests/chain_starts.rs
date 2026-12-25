@@ -79,7 +79,12 @@ impl Catalog for Referring {
 struct Started(Mutex<Vec<(Uuid, Vec<Value>)>>);
 #[async_trait::async_trait]
 impl Chains for Started {
-    async fn start(&self, job: Uuid, steps: &[Step]) -> Result<String, String> {
+    async fn start(
+        &self,
+        job: Uuid,
+        steps: &[Step],
+        _task: Option<&quality::chain_starts::ChainTask>,
+    ) -> Result<String, String> {
         let steps = steps
             .iter()
             .map(|s| serde_json::to_value(s).unwrap())

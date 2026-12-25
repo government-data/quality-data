@@ -705,6 +705,11 @@ async fn a_schedules_fire_answers_its_chain_once() {
         steps[2]["parameters"],
         json!({ "dataset": "loans", "cut": "2026-10-31" })
     );
+    assert_eq!(
+        first["labels"],
+        json!({ "kind": "cut", "dataset": "loans", "cut": "2026-10-31" }),
+        "what the orchestrator shows with its runs (decision 0118)"
+    );
     let (_, again) = answer(
         router
             .clone()
@@ -723,7 +728,7 @@ async fn a_schedules_fire_answers_its_chain_once() {
             .unwrap(),
     )
     .await;
-    assert_eq!(blocked, json!({ "steps": [] }));
+    assert_eq!(blocked["steps"], json!([]));
     let gone = Request::post(format!(
         "/internal/quality/v1/schedules/{}/fires",
         uuid::Uuid::nil()
@@ -777,6 +782,7 @@ impl quality::chain_starts::Chains for Started {
         &self,
         job: uuid::Uuid,
         steps: &[quality::schedules_api::Step],
+        _task: Option<&quality::chain_starts::ChainTask>,
     ) -> Result<String, String> {
         if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
             return Err("unreachable".into());

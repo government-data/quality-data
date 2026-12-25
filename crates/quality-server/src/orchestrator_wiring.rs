@@ -3,11 +3,16 @@
 //! (`https://<master>/modules/orchestrator/internal` by default, the
 //! master as `CORE_URL` names it), with the master's machine certificate
 //! and a token of the module's machine client for the audience
-//! `orchestrator` (`ORCHESTRATOR_AUDIENCE`). At start, the module's own
-//! flow (`POST …/core-flow {engine: trino, line: -, timeout_secs}`,
-//! idempotent, tried until made); then every two seconds the jobs a
-//! person asked for and the cuts a person opened, not handed over yet,
-//! start their chains (`POST …/chains {job_id, steps}`).
+//! `orchestrator` (`ORCHESTRATOR_AUDIENCE`). At start, the module's
+//! processes and tasks (decision 0118: `PUT …/module-flows`, a process per
+//! source and a task per dataset, [`quality::orchestrator_flows`]), declared
+//! again when they change (looked at every 30 seconds, and at once when a
+//! job names one not declared yet) and at least every 10 minutes; an
+//! orchestrator without that route (404) gets the old single flow (`POST
+//! …/core-flow {engine: trino, line: -, timeout_secs}`). Both tried until
+//! taken. Then every two seconds the jobs a person asked for and the cuts
+//! a person opened, not handed over yet, start their chains (`POST
+//! …/chains {job_id, steps, flow?, labels?}`).
 //!
 //! Gold's install (the ruling of 2026-12-01 on gap B): every minute, the
 //! module that provides `sql-query` and its version, as the core's
@@ -18,7 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use quality::catalog::Catalog;
-use quality::chain_starts::{hand_over, Chains};
+use quality::chain_starts::{hand_over, ChainTask, Chains};
 use quality::schedules_api::Step;
 use quality_store::PgPool;
 use serde_json::{json, Value};
@@ -33,6 +38,24 @@ const FLOW_TIMEOUT_SECS: u64 = 3600;
 
 /// The capability of the engine gold lives in.
 const QUERY_ENGINE: &str = "sql-query";
+
+/// What the orchestrator did with a declaration.
+enum Declared {
+    Taken,
+    /// No such route: an orchestrator older than decision 0118.
+    NotKnown,
+    Failed,
+}
+
+/// How often the topology is read again, in hand-over rounds (2 s each).
+const TOPOLOGY_ROUNDS: u32 = 15;
+
+/// How often, in rounds, a declaration is tried again while the old flow
+/// is in use (10 minutes).
+const LEGACY_ROUNDS: u32 = 300;
+
+/// The longest a declaration is not sent again.
+const DECLARE_EVERY: Duration = Duration::from_secs(600);
 
 struct Orchestrator {
     http: reqwest::Client,
@@ -64,6 +87,62 @@ impl Orchestrator {
         .map_err(|e| format!("the orchestrator: {}", e.without_url()))
     }
 
+    async fn put(&self, path: &str, body: &Value) -> Result<reqwest::Response, String> {
+        let token = self
+            .token
+            .get()
+            .await
+            .ok_or("no token for the orchestrator")?;
+        crate::core::with_request_id(
+            self.http
+                .put(format!("{}{path}", self.base))
+                .bearer_auth(token),
+        )
+        .json(body)
+        .send()
+        .await
+        .map_err(|e| format!("the orchestrator: {}", e.without_url()))
+    }
+
+    /// Declares the module's processes and tasks.
+    async fn declare(&self, body: &Value) -> Declared {
+        match self.put("/module-flows", body).await {
+            Ok(r) if r.status().is_success() => {
+                let done: Value = r.json().await.unwrap_or(Value::Null);
+                let changed = ["made", "changed", "retired", "deleted"]
+                    .iter()
+                    .any(|k| done[*k].as_u64().unwrap_or(0) > 0);
+                if changed {
+                    tracing::info!(
+                        made = done["made"].as_u64(),
+                        changed = done["changed"].as_u64(),
+                        retired = done["retired"].as_u64(),
+                        deleted = done["deleted"].as_u64(),
+                        kept_open = done["kept_open"].as_u64(),
+                        "the module's processes and tasks are in the orchestrator"
+                    );
+                }
+                Declared::Taken
+            }
+            Ok(r) if r.status().as_u16() == 404 => Declared::NotKnown,
+            Ok(r) => {
+                let status = r.status().as_u16();
+                let body: Value = r.json().await.unwrap_or(Value::Null);
+                tracing::warn!(
+                    status,
+                    error = body["error"].as_str(),
+                    detail = body["detail"].as_str(),
+                    "the module's processes and tasks: not taken"
+                );
+                Declared::Failed
+            }
+            Err(e) => {
+                tracing::warn!("the module's processes and tasks: {e}");
+                Declared::Failed
+            }
+        }
+    }
+
     /// Makes the module's flow, or finds it made; `false` to try again.
     async fn flow(&self) -> bool {
         let body = json!({ "engine": "trino", "line": "-", "timeout_secs": self.flow_timeout });
@@ -93,11 +172,25 @@ impl Orchestrator {
 
 #[async_trait::async_trait]
 impl Chains for Orchestrator {
-    async fn start(&self, job: Uuid, steps: &[Step]) -> Result<String, String> {
-        let res = self
-            .post("/chains", &json!({ "job_id": job, "steps": steps }))
-            .await?;
+    async fn start(
+        &self,
+        job: Uuid,
+        steps: &[Step],
+        task: Option<&ChainTask>,
+    ) -> Result<String, String> {
+        let mut body = json!({ "job_id": job, "steps": steps });
+        if let Some(t) = task {
+            body["flow"] = quality::orchestrator_flows::flow_ref(&t.key);
+            body["labels"] = Value::Object(t.labels.clone());
+        }
+        let res = self.post("/chains", &body).await?;
         let status = res.status();
+        if status.as_u16() == 409 {
+            quality::orchestrator_flows::ask_redeclare();
+            return Err(format!(
+                "the orchestrator answered {status}: its task is declared again"
+            ));
+        }
         if !status.is_success() {
             return Err(format!("the orchestrator answered {status}"));
         }
@@ -138,18 +231,7 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
             &audience,
         ),
     };
-    let handing = pool.clone();
-    tokio::spawn(async move {
-        while !orchestrator.flow().await {
-            tokio::time::sleep(Duration::from_secs(30)).await;
-        }
-        loop {
-            if let Err(e) = hand_over(&handing, &orchestrator, catalog.as_deref()).await {
-                tracing::warn!("handing jobs to the orchestrator: {e}");
-            }
-            tokio::time::sleep(Duration::from_secs(2)).await;
-        }
-    });
+    hand_over_loop(orchestrator, pool.clone(), catalog);
     let (core, pool) = (core.clone(), pool.clone());
     let layers = crate::layers_wiring::CoreLayers(core.clone());
     let lake: std::sync::Arc<dyn quality::files_api::LakeFiles> = std::sync::Arc::new(
@@ -218,6 +300,113 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
+}
+
+/// Declares the module's processes and tasks (or makes the old flow), then
+/// hands jobs over every two seconds, declaring again when due or asked.
+fn hand_over_loop(orchestrator: Orchestrator, handing: PgPool, catalog: Option<Arc<dyn Catalog>>) {
+    tokio::spawn(async move {
+        let mut tasks = Tasks::default();
+        let mut failed = 0;
+        loop {
+            match tasks
+                .declare(&orchestrator, &handing, catalog.as_deref())
+                .await
+            {
+                Some(Declared::Taken) => break,
+                Some(Declared::NotKnown) | None => {
+                    if orchestrator.flow().await {
+                        break;
+                    }
+                }
+                // Refused (a name a person's folder has): the old flow,
+                // and the declaration tried again every 10 minutes.
+                Some(Declared::Failed) => {
+                    failed += 1;
+                    if failed >= 3 && orchestrator.flow().await {
+                        break;
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        }
+        let mut round: u32 = 0;
+        loop {
+            round = round.wrapping_add(1);
+            let due = round.is_multiple_of(TOPOLOGY_ROUNDS);
+            let asked = quality::orchestrator_flows::take_redeclare();
+            let retry = !tasks.taken && round.is_multiple_of(LEGACY_ROUNDS);
+            if (tasks.taken && (due || asked)) || retry {
+                tasks.forced = asked;
+                tasks
+                    .declare(&orchestrator, &handing, catalog.as_deref())
+                    .await;
+            }
+            if let Err(e) = hand_over(&handing, &orchestrator, catalog.as_deref()).await {
+                tracing::warn!("handing jobs to the orchestrator: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    });
+}
+
+/// The module's processes and tasks as last declared (decision 0118).
+#[derive(Default)]
+struct Tasks {
+    references: quality::orchestrator_flows_read::References,
+    /// The last declaration taken, and when.
+    sent: Option<(String, std::time::Instant)>,
+    /// Whether the orchestrator takes declarations.
+    taken: bool,
+    /// Asked for: the same declaration is sent again after 30 seconds.
+    forced: bool,
+}
+
+impl Tasks {
+    /// Reads the topology and declares it when it changed or is due; `None`
+    /// when it could not be read (no catalog: the old flow).
+    async fn declare(
+        &mut self,
+        orchestrator: &Orchestrator,
+        pool: &PgPool,
+        catalog: Option<&dyn Catalog>,
+    ) -> Option<Declared> {
+        let catalog = catalog?;
+        let topology =
+            match quality::orchestrator_flows_read::read(pool, catalog, &mut self.references).await
+            {
+                Ok(t) => t,
+                Err(e) => {
+                    tracing::warn!("the module's processes and tasks were not read: {e}");
+                    return if self.taken {
+                        Some(Declared::Failed)
+                    } else {
+                        None
+                    };
+                }
+            };
+        let body = topology.declaration("trino", "-", orchestrator.flow_timeout);
+        let text = body.to_string();
+        let every = if self.forced {
+            Duration::from_secs(30)
+        } else {
+            DECLARE_EVERY
+        };
+        let fresh = self
+            .sent
+            .as_ref()
+            .is_some_and(|(t, at)| *t == text && at.elapsed() < every);
+        if fresh {
+            return Some(Declared::Taken);
+        }
+        let declared = orchestrator.declare(&body).await;
+        if matches!(declared, Declared::Taken) {
+            self.sent = Some((text, std::time::Instant::now()));
+            self.taken = true;
+            quality::orchestrator_flows::set_current(Some(topology));
+        }
+        Some(declared)
+    }
 }
 
 /// The layers buckets less those whose leftovers were deleted, so every

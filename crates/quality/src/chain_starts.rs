@@ -64,11 +64,52 @@ pub const AFTER_LISTING: &[&str] = &[crate::map_run::KIND, "records"];
 /// The most jobs handed over in one round.
 const ROUND: i64 = 50;
 
+/// The orchestrator's task a chain runs in, and its labels (decision
+/// 0118, [`crate::orchestrator_flows`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChainTask {
+    pub key: String,
+    pub labels: serde_json::Map<String, Value>,
+}
+
+/// How long a job naming a dataset or source the orchestrator does not
+/// have a task for yet waits for the next declaration, in seconds; then it
+/// runs in the platform's «otros trabajos».
+const WAITS_FOR_TASK_SECS: i32 = 90;
+
 /// The port to the orchestrator.
 #[async_trait]
 pub trait Chains: Send + Sync {
-    /// Starts `job`'s chain of `steps`; the orchestrator's chain id.
-    async fn start(&self, job: Uuid, steps: &[Step]) -> Result<String, String>;
+    /// Starts `job`'s chain of `steps`, in `task` when the orchestrator
+    /// keeps quality's tasks; the orchestrator's chain id.
+    async fn start(
+        &self,
+        job: Uuid,
+        steps: &[Step],
+        task: Option<&ChainTask>,
+    ) -> Result<String, String>;
+}
+
+/// Where a job's chain runs: `Ok(None)` on the old flow (no topology
+/// taken), `Err(())` when it waits for the next declaration.
+fn task_of(
+    routed: impl FnOnce(&crate::orchestrator_flows::Topology) -> crate::orchestrator_flows::Routed,
+    labels: serde_json::Map<String, Value>,
+    may_wait: bool,
+) -> Result<Option<ChainTask>, ()> {
+    use crate::orchestrator_flows::{current, Routed};
+    let Some(topology) = current() else {
+        return Ok(None);
+    };
+    let key = match routed(&topology) {
+        Routed::Task(key) => key,
+        Routed::Unknown if may_wait => {
+            crate::orchestrator_flows::ask_redeclare();
+            return Err(());
+        }
+        Routed::Unknown => "platform:other".to_string(),
+    };
+    Ok(Some(ChainTask { key, labels }))
 }
 
 /// A job's one step: its kind, and what its bundle is asked with (its
@@ -111,8 +152,9 @@ async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Erro
     let serial: Vec<String> = ONE_PER_DATASET.iter().map(|k| (*k).to_owned()).collect();
     let per_source: Vec<String> = ONE_PER_SOURCE.iter().map(|k| (*k).to_owned()).collect();
     let after_listing: Vec<String> = AFTER_LISTING.iter().map(|k| (*k).to_owned()).collect();
-    let jobs: Vec<(Uuid, String, Option<String>, Value)> = sqlx::query_as(
-        "SELECT j.id, j.kind, j.dataset, j.parameters FROM quality.jobs j
+    let jobs: Vec<(Uuid, String, Option<String>, Value, bool)> = sqlx::query_as(
+        "SELECT j.id, j.kind, j.dataset, j.parameters,
+                j.created_at > now() - make_interval(secs => $7) FROM quality.jobs j
           WHERE j.kind = ANY($1) AND j.state = 'queued'
             AND j.created_at > now() - interval '1 hour'
             AND NOT EXISTS (SELECT 1 FROM quality.chain_starts c WHERE c.job = j.id)
@@ -141,13 +183,14 @@ async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Erro
     .bind(&per_source)
     .bind(&after_listing)
     .bind(crate::source_tables::KIND)
+    .bind(f64::from(WAITS_FOR_TASK_SECS))
     .fetch_all(pool)
     .await?;
     let mut started = 0;
     // One per dataset in this round too: the oldest goes first.
     let mut handed: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
     let mut sources: std::collections::HashSet<String> = std::collections::HashSet::new();
-    for (id, kind, dataset, parameters) in jobs {
+    for (id, kind, dataset, parameters, young) in jobs {
         if let (true, Some(d)) = (ONE_PER_DATASET.contains(&kind.as_str()), dataset.as_ref()) {
             if !handed.insert((kind.clone(), d.clone())) {
                 continue;
@@ -164,7 +207,15 @@ async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Erro
             steps.push(setup);
         }
         steps.push(step_of(&kind, dataset.as_deref(), &parameters));
-        started += u32::from(keep(pool, chains, id, &kind, &steps).await?);
+        let labels = crate::orchestrator_flows::labels(&kind, dataset.as_deref(), &parameters);
+        let Ok(task) = task_of(
+            |t| t.task_for_job(&kind, dataset.as_deref(), &parameters),
+            labels,
+            young,
+        ) else {
+            continue;
+        };
+        started += u32::from(keep(pool, chains, id, &kind, &steps, task.as_ref()).await?);
     }
     Ok(started)
 }
@@ -258,9 +309,10 @@ async fn opened_cuts(
     chains: &dyn Chains,
     catalog: &dyn Catalog,
 ) -> Result<u32, sqlx::Error> {
-    let cuts: Vec<(Uuid, String, String, bool)> = sqlx::query_as(
+    let cuts: Vec<(Uuid, String, String, bool, bool)> = sqlx::query_as(
         "SELECT j.id, c.dataset, c.cut::text,
-                j.created_at > now() - make_interval(hours => $2) FROM quality.cuts c
+                j.created_at > now() - make_interval(hours => $2),
+                j.created_at > now() - make_interval(secs => $3) FROM quality.cuts c
            JOIN quality.jobs j ON j.id = c.extract_job
           WHERE c.schedule_id IS NULL AND c.state = 'extracting'
             AND j.kind = 'extract' AND j.state = 'queued'
@@ -270,10 +322,11 @@ async fn opened_cuts(
     )
     .bind(ROUND)
     .bind(i32::try_from(crate::cut_order::LONGEST_WAIT_HOURS).unwrap_or(6))
+    .bind(f64::from(WAITS_FOR_TASK_SECS))
     .fetch_all(pool)
     .await?;
     let mut started = 0;
-    for (job, dataset, cut, may_wait) in cuts {
+    for (job, dataset, cut, may_wait, young) in cuts {
         let (mapping, domains, snapshot) = match catalog.snapshot(&dataset).await {
             Ok(Some(s)) => match Mapping::parse(&s.mapping) {
                 Ok(m) => (m, crate::job_inputs::checks_domains(&s), s),
@@ -308,7 +361,15 @@ async fn opened_cuts(
         if let Some(setup) = catalog_of_cut(pool, &mapping).await? {
             steps.insert(0, setup);
         }
-        let started_now = keep(pool, chains, job, "extract", &steps).await?;
+        let labels = crate::orchestrator_flows::labels(
+            "cut",
+            Some(&dataset),
+            &json!({ "cut": cut, "source": mapping.from.as_ref().map(|f| f.value.source.clone()) }),
+        );
+        let Ok(task) = task_of(|t| t.task_for_cut(&dataset), labels, young) else {
+            continue;
+        };
+        let started_now = keep(pool, chains, job, "extract", &steps, task.as_ref()).await?;
         if started_now {
             if let Ok(day) = cut.parse() {
                 crate::notices::read::clear_wait(pool, &dataset, day).await?;
@@ -326,8 +387,9 @@ async fn keep(
     job: Uuid,
     kind: &str,
     steps: &[Step],
+    task: Option<&ChainTask>,
 ) -> Result<bool, sqlx::Error> {
-    match chains.start(job, steps).await {
+    match chains.start(job, steps, task).await {
         Ok(chain) => {
             // Its steps kept as a fire keeps them: a cut's notification
             // counts them (decision 0113 of the core, slice 3).
@@ -340,7 +402,8 @@ async fn keep(
             .bind(json!({ "steps": steps }))
             .execute(pool)
             .await?;
-            tracing::info!(job = %job, kind, chain, "chain started");
+            let task = task.map(|t| t.key.as_str());
+            tracing::info!(job = %job, kind, chain, task, "chain started");
             Ok(true)
         }
         Err(e) => {
