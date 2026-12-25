@@ -76,6 +76,8 @@ pub struct Topology {
     pub folders: Vec<(String, String)>,
     pub tasks: Vec<Task>,
     datasets: BTreeSet<String>,
+    /// Each dataset's source, when it reads one the topology has.
+    dataset_sources: BTreeMap<String, String>,
     sources: BTreeSet<String>,
     /// A source's other databases' catalog keys, to their source.
     catalogs: BTreeMap<String, String>,
@@ -106,6 +108,20 @@ fn platform_key(task: &str) -> String {
 
 fn source_folder(source: &str) -> String {
     format!("source:{source}")
+}
+
+/// The action whoever sees a process in the orchestrator must hold
+/// (decision 0118, "Permissions"): a source's process, on that source; the
+/// platform's, whose work touches every source's data (gold, maintenance,
+/// deletions, the console), on every source.
+pub const SEE_PROCESS: &str = "quality:ViewSources";
+
+/// The resource [`SEE_PROCESS`] is asked on for the process `folder`.
+fn process_resource(folder: &str) -> String {
+    match folder.strip_prefix("source:") {
+        Some(source) => format!("source/{source}"),
+        None => "source/*".into(),
+    }
 }
 
 /// What a process is called.
@@ -146,7 +162,11 @@ impl Topology {
             });
         }
         let names: BTreeSet<String> = datasets.iter().map(|d| d.dataset.clone()).collect();
+        let mut dataset_sources = BTreeMap::new();
         for d in datasets {
+            if let Some(s) = d.source.as_deref().filter(|s| sources.contains(*s)) {
+                dataset_sources.insert(d.dataset.clone(), s.to_string());
+            }
             let folder = match d.source.as_deref().filter(|s| sources.contains(*s)) {
                 Some(s) => source_folder(s),
                 None => PLATFORM.into(),
@@ -171,6 +191,7 @@ impl Topology {
             folders,
             tasks,
             datasets: names,
+            dataset_sources,
             catalogs: catalogs
                 .iter()
                 .filter(|(_, s)| sources.contains(s))
@@ -186,7 +207,8 @@ impl Topology {
         json!({
             "owner": OWNER, "engine": engine, "line": line, "timeout_secs": timeout_secs,
             "folders": self.folders.iter()
-                .map(|(key, name)| json!({ "key": key, "name": name }))
+                .map(|(key, name)| json!({ "key": key, "name": name, "permission": {
+                    "action": SEE_PROCESS, "resource": process_resource(key) } }))
                 .collect::<Vec<_>>(),
             "flows": self.tasks.iter()
                 .map(|t| json!({ "key": t.key, "folder": t.folder, "name": t.name,
@@ -235,6 +257,12 @@ impl Topology {
         Routed::Task(platform_key("other"))
     }
 
+    /// The source `dataset` reads, when the topology has it.
+    #[must_use]
+    pub fn source_of_dataset(&self, dataset: &str) -> Option<&str> {
+        self.dataset_sources.get(dataset).map(String::as_str)
+    }
+
     /// The task a cut of `dataset` runs in.
     #[must_use]
     pub fn task_for_cut(&self, dataset: &str) -> Routed {
@@ -264,9 +292,19 @@ impl Topology {
 }
 
 /// A chain's labels: its kind (`cut` for a cut's chain), dataset, cut and
-/// source, as the job names them.
+/// source, as the job names them; a dataset's source, when the job names
+/// none, from the topology in use (a schedule's fire names only the cut).
 #[must_use]
 pub fn labels(kind: &str, dataset: Option<&str>, parameters: &Value) -> Map<String, Value> {
+    labels_in(current().as_deref(), kind, dataset, parameters)
+}
+
+fn labels_in(
+    topology: Option<&Topology>,
+    kind: &str,
+    dataset: Option<&str>,
+    parameters: &Value,
+) -> Map<String, Value> {
     let mut out = Map::new();
     out.insert("kind".into(), json!(kind));
     if let Some(d) = dataset {
@@ -275,6 +313,12 @@ pub fn labels(kind: &str, dataset: Option<&str>, parameters: &Value) -> Map<Stri
     for key in ["cut", "source"] {
         if let Some(v) = parameters.get(key).and_then(Value::as_str) {
             out.insert(key.into(), json!(v));
+        }
+    }
+    if !out.contains_key("source") {
+        let source = dataset.and_then(|d| topology?.source_of_dataset(d));
+        if let Some(s) = source {
+            out.insert("source".into(), json!(s));
         }
     }
     out.retain(|_, v| v.as_str().is_some_and(|t| (1..=200).contains(&t.len())));
@@ -362,6 +406,26 @@ mod tests {
         assert!(t.tasks.iter().any(|x| x.key == "listing:files"));
         let body = t.declaration("trino", "-", 3600);
         assert_eq!(body["owner"], "quality");
+        let permissions: Vec<(&str, &str)> = body["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                (
+                    f["key"].as_str().unwrap(),
+                    f["permission"]["resource"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            permissions,
+            [
+                ("platform", "source/*"),
+                ("source:erp", "source/erp"),
+                ("source:files", "source/files")
+            ]
+        );
+        assert_eq!(body["folders"][1]["permission"]["action"], SEE_PROCESS);
         assert_eq!(body["flows"].as_array().unwrap().len(), t.tasks.len());
     }
 
@@ -408,7 +472,8 @@ mod tests {
 
     #[test]
     fn labels_carry_what_the_job_names() {
-        let l = labels(
+        let l = labels_in(
+            None,
             "cut",
             Some("clients"),
             &json!({"cut": "2026-12-25", "by": "x"}),
@@ -417,5 +482,17 @@ mod tests {
             Value::Object(l),
             json!({"kind": "cut", "dataset": "clients", "cut": "2026-12-25"})
         );
+        let t = topology();
+        let fired = labels_in(
+            Some(&t),
+            "cut",
+            Some("clients"),
+            &json!({"cut": "2026-12-25"}),
+        );
+        assert_eq!(fired["source"], "erp", "a fire names the dataset's source");
+        let derived = labels_in(Some(&t), "cut", Some("derived"), &json!({}));
+        assert!(!derived.contains_key("source"));
+        let named = labels_in(Some(&t), "tables", None, &json!({"source": "erp__other"}));
+        assert_eq!(named["source"], "erp__other", "what the job names wins");
     }
 }
