@@ -52,6 +52,7 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.load_observations OWNER TO app",
         "ALTER TABLE quality.load_anomalies OWNER TO app",
         "ALTER TABLE quality.load_baselines OWNER TO app",
+        "ALTER TABLE quality.load_measure_baselines OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }

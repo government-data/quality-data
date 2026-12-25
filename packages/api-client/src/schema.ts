@@ -3068,6 +3068,16 @@ export interface components {
             /** @description The mapping and the dashboard (`quality:ManageDatasets`). */
             manage: boolean;
         };
+        /**
+         * @description A load's other measures watched (the same rules judge them; only a
+         *     rise is out of range).
+         */
+        MeasuresBody: {
+            /** @description How long a load took. */
+            duration: boolean;
+            /** @description The share of a files load's rows sent to rejects. */
+            rejected_share: boolean;
+        };
         /** @description `main`'s commit after the settings were written. */
         MonitoringSaved: {
             commit: string;
@@ -3982,6 +3992,8 @@ export interface components {
         };
         /** @description A source's monitoring settings. */
         SettingsBody: {
+            /** @description Both on when left out. */
+            measures?: components["schemas"]["MeasuresBody"];
             notify: components["schemas"]["NotifyBody"];
             rules: components["schemas"]["RulesBody"];
             tables?: {

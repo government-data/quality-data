@@ -2214,7 +2214,11 @@
       "saved": "Configuración guardada en main.",
       "refused": "No se guardó: {{why}}",
       "zeroBySeries": "Según la serie (sí en archivos que solo cargan los nuevos)",
-      "zeroHint": "Una carga sin filas no queda entonces fuera de rango ni se aprende."
+      "zeroHint": "Una carga sin filas no queda entonces fuera de rango ni se aprende.",
+      "measures": "Otras medidas",
+      "measuresHint": "Se aprende lo habitual de cada una y se avisa solo cuando sube: la parte de las filas de un archivo que fue a rechazos (por encima de 2 puntos) y lo que tardó la carga (por encima de 1 minuto).",
+      "rejectedShare": "Vigilar las filas rechazadas",
+      "duration": "Vigilar la duración de la carga"
     },
     "zero": {
       "label": "Cero filas es normal: {{value}} ({{why}})",

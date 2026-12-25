@@ -3,7 +3,8 @@
 //! and upserted as the operation advances: a cut from its chain's start to
 //! its end ([`cut`]), a files source's failed listing and files whose
 //! structure changed ([`files`]), deletions in the background, configuration
-//! releases waiting for approval and campaign sends ([`ops`]).
+//! releases waiting for approval and campaign sends ([`ops`]), and a
+//! source's loads out of range ([`loads`]).
 //!
 //! Each producer is a pure function from the operation's state (read from
 //! the module's tables by [`read`]) to the notification's body, or none.
@@ -19,6 +20,7 @@
 
 pub mod cut;
 pub mod files;
+pub mod loads;
 pub mod ops;
 pub mod read;
 pub mod reconcile;

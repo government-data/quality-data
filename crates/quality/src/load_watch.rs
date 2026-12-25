@@ -4,19 +4,22 @@
 //! seasonal slot) judges it against what it learned
 //! (`quality_load_watch`); a load out of range is kept, logged at WARN
 //! ("load out of range", which Grafana's `load_anomaly` mails), shown in
-//! the metrics and told in the platform's bell. The settings are the
-//! source's document in the catalog (`monitoring:`), on `main`.
+//! the metrics and told in the platform's bell (made from the kept rows by
+//! [`crate::notices::loads`]). With the same learner, its other measures:
+//! the share of a files load's rows rejected and how long it took (a rise
+//! only, `measure` on the WARN line). The settings are the source's
+//! document in the catalog (`monitoring:`), on `main`.
 
 use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate};
-use quality_load_watch::{self as lw, Series, Settings, Verdict};
+use quality_load_watch::{self as lw, Measure, Series, Settings, Verdict};
 pub use quality_load_watch::{Band, Direction};
 use serde_json::Value;
 use sqlx::PgPool;
 
 use crate::load_watch_metrics::{self as metrics, Newest};
-use crate::load_watch_store::{self as store, Measured};
+use crate::load_watch_store::{self as store, Judged, Measured};
 use crate::run_report_api::{RunReport, StatementState};
 
 /// The statement whose one row is the rows a load brought.
@@ -34,33 +37,10 @@ pub trait SourceDocuments: Send + Sync {
     async fn write(&self, source: &str, body: &str, author: &str) -> Result<String, String>;
 }
 
-/// A load out of range as the bell tells it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Notice {
-    pub source: String,
-    pub table: String,
-    pub dataset: String,
-    pub cut: NaiveDate,
-    pub loaded: i64,
-    pub band: Option<Band>,
-    pub direction: lw::Direction,
-    pub level_shift: bool,
-}
-
-/// Where loads out of range are told besides the log: the platform's bell.
-#[async_trait::async_trait]
-pub trait LoadNotices: Send + Sync {
-    /// A load out of range of a series (one notification per series).
-    async fn out_of_range(&self, n: &Notice);
-    /// The series has no load out of range open any more.
-    async fn cleared(&self, source: &str, table: &str);
-}
-
 /// What the watch reaches besides the database.
 #[derive(Clone, Default)]
 pub struct Watch {
     pub documents: Option<Arc<dyn SourceDocuments>>,
-    pub notices: Option<Arc<dyn LoadNotices>>,
     /// The accounts' e-mails, for who decided on a load.
     pub names: Option<Arc<dyn crate::files::AccountNames>>,
     /// The catalog's mappings, for a series' kind (a files set loaded only
@@ -72,7 +52,6 @@ impl std::fmt::Debug for Watch {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Watch")
             .field("documents", &self.documents.is_some())
-            .field("notices", &self.notices.is_some())
             .field("names", &self.names.is_some())
             .field("catalog", &self.catalog.is_some())
             .finish()
@@ -217,10 +196,35 @@ async fn judge(
     let band = before.band(&rules);
     let rows = u64::try_from(loaded).unwrap_or(0);
     let (after, verdict) = lw::observe(before, &rules, rows);
-    let Some(observation) = store::keep_observation(&mut tx, &m, slot, band, verdict).await? else {
+    let mut judged = Vec::new();
+    let mut learned = Vec::new();
+    for (measure, value) in other_measures(&settings, &m) {
+        let before = store::measure_baseline_for_update(&mut tx, key, measure).await?;
+        let band = lw::band_for(&before, &rules, measure.floor());
+        let (after, verdict) = lw::observe_measure(before, &rules, measure, value);
+        judged.push(Judged {
+            measure,
+            value,
+            band,
+            verdict,
+        });
+        learned.push((measure, after));
+    }
+    let Some(observation) = store::keep_observation(
+        &mut tx,
+        &m,
+        slot,
+        (band, verdict),
+        (&judged, settings.notify.bell),
+    )
+    .await?
+    else {
         return Ok(());
     };
     store::keep_baseline(&mut tx, key, &after).await?;
+    for (measure, after) in &learned {
+        store::keep_measure_baseline(&mut tx, key, *measure, after).await?;
+    }
     store::keep_anomaly(&mut tx, (observation, &m), band, verdict).await?;
     tx.commit().await?;
     metrics::set(
@@ -235,8 +239,34 @@ async fn judge(
             duration_ms,
         },
     );
-    told(pool, watch, &settings, &m, (band, verdict)).await;
+    told(&settings, &m, (band, verdict));
+    for j in &judged {
+        told_measure(&settings, &m, j);
+    }
     Ok(())
+}
+
+/// The load's other measures the source watches, with their values: the
+/// share of rows rejected (a files load that read some) and the duration.
+fn other_measures(settings: &Settings, m: &Measured) -> Vec<(Measure, f64)> {
+    let mut out = Vec::new();
+    if settings.measures.rejected_share {
+        if let Some(rejected) = m.rejected {
+            let read = m.loaded.saturating_add(rejected);
+            if read > 0 {
+                // Shares of counts: the precision lost past 2^53 rows does not matter.
+                #[allow(clippy::cast_precision_loss)]
+                out.push((Measure::RejectedShare, rejected as f64 / read as f64));
+            }
+        }
+    }
+    if settings.measures.duration {
+        if let Some(ms) = m.duration_ms.filter(|ms| *ms > 0) {
+            #[allow(clippy::cast_precision_loss)]
+            out.push((Measure::Duration, ms as f64));
+        }
+    }
+    out
 }
 
 /// A files source's table is its set's (`series.part`): the set's name,
@@ -266,28 +296,14 @@ fn whole(rows: f64) -> i64 {
     rows.round().clamp(0.0, 9.0e15) as i64
 }
 
-/// The verdict told: a load out of range logged at WARN and in the bell;
-/// a normal load closes the bell's notice once nothing is open.
-async fn told(
-    pool: &PgPool,
-    watch: &Watch,
-    settings: &Settings,
-    m: &Measured,
-    (band, verdict): (Option<Band>, Verdict),
-) {
+/// The verdict told: a load out of range logged at WARN (the bell's
+/// notice is made from the rows kept, [`crate::notices::loads`]).
+fn told(settings: &Settings, m: &Measured, (band, verdict): (Option<Band>, Verdict)) {
     let Some(direction) = verdict.direction() else {
         tracing::info!(
             source = m.source, table = m.table, dataset = m.dataset, cut = %m.cut, run = m.run,
             loaded = m.loaded, verdict = verdict.label(), "load judged"
         );
-        if verdict == Verdict::Normal {
-            if let (Some(n), Ok(0)) = (
-                &watch.notices,
-                store::open_count(pool, &m.source, &m.table).await,
-            ) {
-                n.cleared(&m.source, &m.table).await;
-            }
-        }
         return;
     };
     let shift = matches!(verdict, Verdict::LevelShift(_));
@@ -297,6 +313,7 @@ async fn told(
         dataset = m.dataset,
         cut = %m.cut,
         run = m.run,
+        measure = "rows",
         loaded = m.loaded,
         expected_low = band.map(|b| whole(b.low)),
         expected_high = band.map(|b| whole(b.high)),
@@ -305,20 +322,29 @@ async fn told(
         notify = settings.notify.label(),
         "load out of range"
     );
-    if !settings.notify.bell {
+}
+
+/// One of the load's other measures told: out of range at WARN, as rows
+/// are (`measure`, `value` and the band in its unit: a share, or
+/// milliseconds), else nothing (its rows' line said it was judged).
+fn told_measure(settings: &Settings, m: &Measured, j: &Judged) {
+    let Some(direction) = j.verdict.direction() else {
         return;
-    }
-    if let Some(n) = &watch.notices {
-        n.out_of_range(&Notice {
-            source: m.source.clone(),
-            table: m.table.clone(),
-            dataset: m.dataset.clone(),
-            cut: m.cut,
-            loaded: m.loaded,
-            band,
-            direction,
-            level_shift: shift,
-        })
-        .await;
-    }
+    };
+    tracing::warn!(
+        source = m.source,
+        table = m.table,
+        dataset = m.dataset,
+        cut = %m.cut,
+        run = m.run,
+        measure = j.measure.as_str(),
+        value = j.value,
+        loaded = m.loaded,
+        expected_low = j.band.map(|b| b.low),
+        expected_high = j.band.map(|b| b.high),
+        direction = direction.as_str(),
+        level_shift = matches!(j.verdict, Verdict::LevelShift(_)),
+        notify = settings.notify.label(),
+        "load out of range"
+    );
 }

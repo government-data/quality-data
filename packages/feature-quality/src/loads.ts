@@ -136,6 +136,9 @@ export interface SettingsForm {
   rules: RulesForm;
   mail: boolean;
   bell: boolean;
+  /** Also watch a files load's rejected share, and every load's duration. */
+  rejectedShare: boolean;
+  duration: boolean;
   tables: OverrideForm[];
 }
 
@@ -158,6 +161,8 @@ export function toForm(s: SettingsBody): SettingsForm {
     },
     mail: s.notify.mail,
     bell: s.notify.bell,
+    rejectedShare: s.measures?.rejected_share ?? true,
+    duration: s.measures?.duration ?? true,
     tables: Object.entries(s.tables ?? {}).map(([table, o]) => ({
       table,
       enabled: choice(o.enabled),
@@ -244,5 +249,10 @@ export function fromForm(f: SettingsForm): SettingsBody {
     };
     if (Object.values(body).some((v) => v != null)) tables[o.table.trim()] = body;
   }
-  return { rules, notify: { mail: f.mail, bell: f.bell }, tables };
+  return {
+    rules,
+    notify: { mail: f.mail, bell: f.bell },
+    measures: { rejected_share: f.rejectedShare, duration: f.duration },
+    tables,
+  };
 }

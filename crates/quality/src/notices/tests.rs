@@ -413,6 +413,46 @@ fn a_campaign_send_counts_its_mails() {
 }
 
 #[test]
+fn a_series_out_of_range_is_one_removable_notice() {
+    use super::loads::{load, MeasureNews, RowsNews, SeriesNews};
+    let mut s = SeriesNews {
+        source: "entregas".into(),
+        table: "movs".into(),
+        open: 2,
+        rows: Some(RowsNews {
+            dataset: "movimientos".into(),
+            cut: day(),
+            loaded: 12,
+            low: Some(90.0),
+            high: Some(110.0),
+            direction: "down".into(),
+            level_shift: false,
+        }),
+        measures: vec![MeasureNews {
+            measure: "duration".into(),
+            dataset: "movimientos".into(),
+            cut: day(),
+            value: 600_000.0,
+            high: Some(120_000.0),
+            level_shift: false,
+        }],
+    };
+    let n = load(&s).unwrap();
+    valid(&n);
+    assert_eq!(n.key, "quality:load-anomaly:entregas:movs");
+    assert!(n.removable);
+    assert_eq!(n.body["audience"]["resource"], "source/entregas");
+    assert_eq!(n.body["link"], "/apps/quality/sources/entregas/monitoring");
+    let es = es(&n.body["detail"]);
+    assert!(es.contains("12"), "{es}");
+    assert!(es.contains("10.0"), "{es}");
+    assert!(es.contains('2'), "{es}");
+    s.rows = None;
+    s.measures.clear();
+    assert!(load(&s).is_none());
+}
+
+#[test]
 fn the_same_body_has_the_same_digest() {
     let c = open_cut(&["prepare", "extract", "evaluate"]);
     let a = notice(&c).unwrap();

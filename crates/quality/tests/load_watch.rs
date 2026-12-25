@@ -114,7 +114,24 @@ fn run_id(i: usize) -> String {
     format!("0b9c6a1e-0000-4000-8000-{i:012}")
 }
 
-fn extract(run: &str, dataset: &str) -> Bundle {
+fn extract(run: &str, dataset: &str, rejects: bool) -> Bundle {
+    let count = |id: &str| BundleStatement {
+        id: id.into(),
+        sql: "SELECT count(*) AS n FROM t".into(),
+        expects: Expect::Rows {
+            columns: vec![("n".into(), "bigint".into())],
+            max_rows: 1,
+        },
+        run_as: RunAs::Job,
+        reads_source: false,
+        only_if_rows: None,
+        lock: None,
+        needs: None,
+    };
+    let mut statements = vec![count(quality::load_watch::LOADED)];
+    if rejects {
+        statements.push(count(quality::load_watch::REJECTED));
+    }
     Bundle {
         job_id: run.into(),
         kind: "extract".into(),
@@ -126,19 +143,7 @@ fn extract(run: &str, dataset: &str) -> Bundle {
         catalog_commit: Some("c0ffee".into()),
         compiler_version: "test".into(),
         placeholders: vec![],
-        statements: vec![BundleStatement {
-            id: quality::load_watch::LOADED.into(),
-            sql: "SELECT count(*) AS n FROM t".into(),
-            expects: Expect::Rows {
-                columns: vec![("n".into(), "bigint".into())],
-                max_rows: 1,
-            },
-            run_as: RunAs::Job,
-            reads_source: false,
-            only_if_rows: None,
-            lock: None,
-            needs: None,
-        }],
+        statements,
     }
 }
 
@@ -174,6 +179,7 @@ async fn fixture() -> Fixture {
         "load_observations",
         "load_baselines",
         "load_anomalies",
+        "load_measure_baselines",
     ] {
         sqlx::query(&format!("ALTER TABLE quality.{t} OWNER TO app"))
             .execute(&db.pool)
@@ -202,7 +208,6 @@ async fn fixture() -> Fixture {
     let docs = Arc::new(Docs::default());
     let watch = Arc::new(Watch {
         documents: Some(docs.clone() as Arc<dyn SourceDocuments>),
-        notices: None,
         names: None,
         catalog: Some(Arc::new(Movs)),
     });
@@ -248,8 +253,14 @@ impl Fixture {
 
     /// An extract run `i` of `dataset` done, reporting `rows`.
     async fn load_of(&self, dataset: &str, i: usize, rows: i64) {
+        self.load_with(dataset, i, rows, None).await;
+    }
+
+    /// An extract run `i` of `dataset` done, reporting `rows` loaded and
+    /// `rejected` sent to rejects (a files load).
+    async fn load_with(&self, dataset: &str, i: usize, rows: i64, rejected: Option<i64>) {
         let run = run_id(i);
-        let b = extract(&run, dataset);
+        let b = extract(&run, dataset, rejected.is_some());
         sqlx::query(
             "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
              VALUES ($1, 'extract', $4, DATE '2026-12-21', $2, $3, 'runner')",
@@ -261,10 +272,12 @@ impl Fixture {
         .execute(&self.app)
         .await
         .unwrap();
-        let report = json!({
-            "digest": b.digest(), "state": "done",
-            "statements": [{ "id": "loaded_rows", "state": "done", "rows": [[rows]] }]
-        });
+        let mut statements =
+            vec![json!({ "id": "loaded_rows", "state": "done", "rows": [[rows]] })];
+        if let Some(r) = rejected {
+            statements.push(json!({ "id": "rejected_rows", "state": "done", "rows": [[r]] }));
+        }
+        let report = json!({ "digest": b.digest(), "state": "done", "statements": statements });
         let req = Request::post(format!("/internal/quality/v1/runs/{run}/report"))
             .header("content-type", "application/json")
             .header("authorization", "Bearer token-runner")
@@ -472,4 +485,50 @@ async fn a_files_set_of_new_files_takes_no_new_file_as_empty() {
     assert_eq!(status, StatusCode::OK, "{out}");
     f.load_of("movs", 7, 0).await;
     assert_eq!(f.verdicts().await.last().unwrap(), "anomaly");
+}
+
+#[tokio::test]
+async fn a_rise_of_rejected_rows_is_out_of_range_and_told_in_the_bell() {
+    let f = fixture().await;
+    for i in 0..6 {
+        f.load_with("movs", i, 100, Some(0)).await;
+    }
+    f.load_with("movs", 6, 100, Some(40)).await;
+    assert_eq!(f.verdicts().await[6], "normal", "the rows are as usual");
+    let m: Value = sqlx::query_scalar(
+        "SELECT measures FROM quality.load_observations ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&f.app)
+    .await
+    .unwrap();
+    assert_eq!(m["rejected_share"]["verdict"], "anomaly", "{m}");
+    assert_eq!(m["rejected_share"]["direction"], "up");
+    assert!((m["rejected_share"]["value"].as_f64().unwrap() - 40.0 / 140.0).abs() < 1e-9);
+    assert!(m["rejected_share"]["high"].as_f64().unwrap() <= 0.03, "{m}");
+    assert_eq!(m["duration"]["verdict"], "normal", "{m}");
+    let baselines: i64 = sqlx::query_scalar("SELECT count(*) FROM quality.load_measure_baselines")
+        .fetch_one(&f.app)
+        .await
+        .unwrap();
+    assert_eq!(baselines, 2, "rejected share and duration");
+
+    // The bell: one notice for the series, removable, naming the share.
+    let wanted = quality::notices::reconcile::wanted(&f._db.pool, &Default::default())
+        .await
+        .unwrap();
+    let n = wanted
+        .iter()
+        .find(|n| n.key == "quality:load-anomaly:entregas:movs")
+        .expect("the series' notice");
+    assert!(n.removable);
+    let es = n.body["detail"]["es"].as_str().unwrap();
+    assert!(es.contains("rechazó el 28.6 %"), "{es}");
+    // A usual load after: nothing left to tell.
+    f.load_with("movs", 7, 100, Some(0)).await;
+    let wanted = quality::notices::reconcile::wanted(&f._db.pool, &Default::default())
+        .await
+        .unwrap();
+    assert!(!wanted
+        .iter()
+        .any(|n| n.key.starts_with("quality:load-anomaly:")));
 }

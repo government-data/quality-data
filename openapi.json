@@ -9459,6 +9459,24 @@
           }
         }
       },
+      "MeasuresBody": {
+        "type": "object",
+        "description": "A load's other measures watched (the same rules judge them; only a\nrise is out of range).",
+        "required": [
+          "rejected_share",
+          "duration"
+        ],
+        "properties": {
+          "duration": {
+            "type": "boolean",
+            "description": "How long a load took."
+          },
+          "rejected_share": {
+            "type": "boolean",
+            "description": "The share of a files load's rows sent to rejects."
+          }
+        }
+      },
       "MonitoringSaved": {
         "type": "object",
         "description": "`main`'s commit after the settings were written.",
@@ -12012,6 +12030,10 @@
           "notify"
         ],
         "properties": {
+          "measures": {
+            "$ref": "#/components/schemas/MeasuresBody",
+            "description": "Both on when left out."
+          },
           "notify": {
             "$ref": "#/components/schemas/NotifyBody"
           },

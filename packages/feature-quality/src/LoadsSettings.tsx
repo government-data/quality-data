@@ -157,6 +157,35 @@ const RulesFields: Component<{
   );
 };
 
+/** Which other measures of a load are watched (a rise only). */
+const MeasuresFields: Component<{
+  f: SettingsForm;
+  setF: SetStoreFunction<SettingsForm>;
+  ro: boolean;
+}> = (props) => (
+  <div class="qd-form-options">
+    <small class="qd-hint">{t("quality:loads.settings.measuresHint")}</small>
+    <label class="qd-check">
+      <input
+        type="checkbox"
+        checked={props.f.rejectedShare}
+        disabled={props.ro}
+        onChange={(e) => props.setF("rejectedShare", e.currentTarget.checked)}
+      />
+      {t("quality:loads.settings.rejectedShare")}
+    </label>
+    <label class="qd-check">
+      <input
+        type="checkbox"
+        checked={props.f.duration}
+        disabled={props.ro}
+        onChange={(e) => props.setF("duration", e.currentTarget.checked)}
+      />
+      {t("quality:loads.settings.duration")}
+    </label>
+  </div>
+);
+
 /** A table's (or set's) own values, each empty to take the source's. */
 const OverrideFields: Component<{
   o: OverrideForm;
@@ -314,6 +343,8 @@ export const LoadsSettings: Component<{
         </Show>
       </div>
       <RulesFields f={f} setF={setF} errors={errors()} ro={ro()} />
+      <h3 class="qd-loads-sub">{t("quality:loads.settings.measures")}</h3>
+      <MeasuresFields f={f} setF={setF} ro={ro()} />
       <h3 class="qd-loads-sub">{t("quality:loads.settings.tables")}</h3>
       <Show
         when={f.tables.length > 0}

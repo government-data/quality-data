@@ -488,3 +488,133 @@ pub async fn campaign_sends(pool: &PgPool) -> Result<Vec<CampaignSend>, sqlx::Er
         )
         .collect())
 }
+
+/// Each series of an existing source with something to tell in the bell
+/// (decision 0115): its newest load out of range still open and how many
+/// are, or its newest load when that was a level shift, and that load's
+/// other measures out of range; only loads judged while the source told
+/// the bell.
+pub async fn load_series(pool: &PgPool) -> Result<Vec<super::loads::SeriesNews>, sqlx::Error> {
+    use super::loads::{RowsNews, SeriesNews};
+    type Open = (
+        String,
+        String,
+        i64,
+        String,
+        NaiveDate,
+        i64,
+        Option<f64>,
+        Option<f64>,
+        String,
+    );
+    let open: Vec<Open> = sqlx::query_as(
+        "SELECT DISTINCT ON (a.source, a.source_table) a.source, a.source_table,
+                count(*) OVER (PARTITION BY a.source, a.source_table) AS open,
+                o.dataset, o.cut, o.rows_loaded, a.expected_low, a.expected_high, a.direction
+           FROM quality.load_anomalies a
+           JOIN quality.load_observations o ON o.id = a.observation
+          WHERE a.state = 'open' AND o.bell
+            AND EXISTS (SELECT 1 FROM quality.sources s WHERE s.name = a.source)
+          ORDER BY a.source, a.source_table, a.at DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    type Newest = (
+        String,
+        String,
+        String,
+        NaiveDate,
+        i64,
+        Option<f64>,
+        Option<f64>,
+        String,
+        Option<String>,
+        Option<Value>,
+    );
+    let newest: Vec<Newest> = sqlx::query_as(
+        "SELECT n.source, n.source_table, n.dataset, n.cut, n.rows_loaded, n.expected_low,
+                n.expected_high, n.verdict, a.direction, n.measures
+           FROM (SELECT DISTINCT ON (source, source_table) *
+                   FROM quality.load_observations
+                  ORDER BY source, source_table, at DESC, id DESC) n
+           LEFT JOIN quality.load_anomalies a ON a.observation = n.id
+          WHERE n.bell AND EXISTS (SELECT 1 FROM quality.sources s WHERE s.name = n.source)",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut out: std::collections::BTreeMap<(String, String), SeriesNews> = Default::default();
+    for (source, table, count, dataset, cut, loaded, low, high, direction) in open {
+        out.insert(
+            (source.clone(), table.clone()),
+            SeriesNews {
+                source,
+                table,
+                open: count,
+                rows: Some(RowsNews {
+                    dataset,
+                    cut,
+                    loaded,
+                    low,
+                    high,
+                    direction,
+                    level_shift: false,
+                }),
+                measures: Vec::new(),
+            },
+        );
+    }
+    for (source, table, dataset, cut, loaded, low, high, verdict, direction, measures) in newest {
+        let measures = measures_out(measures.as_ref(), &dataset, cut);
+        let shift = verdict == "level_shift";
+        if !shift && measures.is_empty() {
+            continue;
+        }
+        let s = out
+            .entry((source.clone(), table.clone()))
+            .or_insert_with(|| SeriesNews {
+                source,
+                table,
+                ..SeriesNews::default()
+            });
+        if shift && s.rows.is_none() {
+            s.rows = Some(RowsNews {
+                dataset,
+                cut,
+                loaded,
+                low,
+                high,
+                direction: direction.unwrap_or_else(|| "up".into()),
+                level_shift: true,
+            });
+        }
+        s.measures = measures;
+    }
+    Ok(out.into_values().collect())
+}
+
+/// A load's other measures out of range, from its `measures` column.
+fn measures_out(
+    measures: Option<&Value>,
+    dataset: &str,
+    cut: NaiveDate,
+) -> Vec<super::loads::MeasureNews> {
+    let Some(Value::Object(m)) = measures else {
+        return Vec::new();
+    };
+    m.iter()
+        .filter_map(|(measure, v)| {
+            let verdict = v["verdict"].as_str()?;
+            if !matches!(verdict, "anomaly" | "level_shift") {
+                return None;
+            }
+            Some(super::loads::MeasureNews {
+                measure: measure.clone(),
+                dataset: dataset.to_owned(),
+                cut,
+                value: v["value"].as_f64()?,
+                high: v["high"].as_f64(),
+                level_shift: verdict == "level_shift",
+            })
+        })
+        .collect()
+}

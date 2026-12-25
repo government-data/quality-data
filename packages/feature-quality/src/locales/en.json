@@ -2214,7 +2214,11 @@
       "saved": "Settings saved on main.",
       "refused": "Not saved: {{why}}",
       "zeroBySeries": "By series (yes for files loaded only by new files)",
-      "zeroHint": "A load with no row is then not out of range nor learned."
+      "zeroHint": "A load with no row is then not out of range nor learned.",
+      "measures": "Other measures",
+      "measuresHint": "Each one's usual value is learned and only a rise is told: the share of a file's rows sent to rejects (over 2 points) and how long the load took (over 1 minute).",
+      "rejectedShare": "Watch rejected rows",
+      "duration": "Watch the load's duration"
     },
     "zero": {
       "label": "Zero rows is normal: {{value}} ({{why}})",

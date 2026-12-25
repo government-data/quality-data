@@ -303,6 +303,7 @@ impl Module for QualityModule {
             migration!("0025_notifications"),
             migration!("0026_reference_refusals"),
             migration!("0027_release_sources"),
+            migration!("0028_load_measures"),
         ]
     }
 

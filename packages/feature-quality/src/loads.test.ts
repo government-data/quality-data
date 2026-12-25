@@ -25,6 +25,7 @@ const settings: SettingsBody = {
     zero_is_normal: false,
   },
   notify: { mail: true, bell: true },
+  measures: { rejected_share: true, duration: false },
   tables: { "dbo.Asesores": { sensitivity: 4, zero_is_normal: true } },
 };
 

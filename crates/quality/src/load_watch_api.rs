@@ -67,6 +67,7 @@ pub fn routes(pool: PgPool, watch: Arc<Watch>, catalog: Option<Arc<dyn Catalog>>
         RulesBody,
         OverridesBody,
         NotifyBody,
+        MeasuresBody,
         SeriesView,
         LoadRow,
         AnomalyRow,
@@ -112,11 +113,33 @@ pub struct NotifyBody {
     pub bell: bool,
 }
 
+/// A load's other measures watched (the same rules judge them; only a
+/// rise is out of range).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+pub struct MeasuresBody {
+    /// The share of a files load's rows sent to rejects.
+    pub rejected_share: bool,
+    /// How long a load took.
+    pub duration: bool,
+}
+
+impl Default for MeasuresBody {
+    fn default() -> Self {
+        Self {
+            rejected_share: true,
+            duration: true,
+        }
+    }
+}
+
 /// A source's monitoring settings.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct SettingsBody {
     pub rules: RulesBody,
     pub notify: NotifyBody,
+    /// Both on when left out.
+    #[serde(default)]
+    pub measures: MeasuresBody,
     #[serde(default)]
     pub tables: BTreeMap<String, OverridesBody>,
 }
@@ -136,6 +159,10 @@ impl From<&Settings> for SettingsBody {
             notify: NotifyBody {
                 mail: s.notify.mail,
                 bell: s.notify.bell,
+            },
+            measures: MeasuresBody {
+                rejected_share: s.measures.rejected_share,
+                duration: s.measures.duration,
             },
             tables: s
                 .tables
@@ -173,6 +200,10 @@ impl SettingsBody {
             notify: lw::Notify {
                 mail: self.notify.mail,
                 bell: self.notify.bell,
+            },
+            measures: lw::Measures {
+                rejected_share: self.measures.rejected_share,
+                duration: self.measures.duration,
             },
             tables: self
                 .tables
@@ -534,12 +565,6 @@ async fn decide(
         tracing::error!("load watch: audit: {e}");
     }
     tracing::info!(source, table, anomaly = %id, decision = state, "load out of range decided");
-    if let (Some(n), Ok(0)) = (
-        &api.watch.notices,
-        store::open_count(&api.pool, &source, &table).await,
-    ) {
-        n.cleared(&source, &table).await;
-    }
     StatusCode::NO_CONTENT.into_response()
 }
 

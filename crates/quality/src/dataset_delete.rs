@@ -181,7 +181,9 @@ const ALL_ROWS: [&str; 20] = [
                                          WHERE o.source = gone.source
                                            AND o.source_table = gone.source_table
                                            AND o.dataset <> $1))
-     DELETE FROM quality.load_baselines l USING series s
+          b AS (DELETE FROM quality.load_baselines l USING series s
+                 WHERE l.source = s.source AND l.source_table = s.source_table)
+     DELETE FROM quality.load_measure_baselines l USING series s
       WHERE l.source = s.source AND l.source_table = s.source_table",
     "DELETE FROM quality.job_reports
       WHERE run IN (SELECT run FROM quality.job_bundles WHERE dataset = $1)",

@@ -298,10 +298,11 @@ pub async fn delete(pool: &PgPool, name: &str) -> Result<bool, sqlx::Error> {
 /// What the loads' watch kept of a source (decision 0115): its loads,
 /// loads out of range and baselines, gone with it (the bell's notices
 /// follow at the next round).
-pub const LOAD_ROWS: [&str; 3] = [
+pub const LOAD_ROWS: [&str; 4] = [
     "DELETE FROM quality.load_anomalies WHERE source = $1",
     "DELETE FROM quality.load_observations WHERE source = $1",
     "DELETE FROM quality.load_baselines WHERE source = $1",
+    "DELETE FROM quality.load_measure_baselines WHERE source = $1",
 ];
 
 async fn forget_loads(
