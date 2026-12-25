@@ -62,6 +62,7 @@ pub fn format_report(yaml: &str) -> Formatted {
     let same = |text: &str| meaning(text).as_ref() == Some(&before);
     let keep = |text: String, next: String| if same(&next) { next } else { text };
     let mut text = keep(start.clone(), tidy::whitespace(&start));
+    text = keep(text.clone(), key_spaces(&text));
     text = keep(text.clone(), indent::reindent(&text));
     text = keep(text.clone(), reorder::expand(&text));
     let (ordered, _) = reorder::reorder(&text);
@@ -74,6 +75,54 @@ pub fn format_report(yaml: &str) -> Formatted {
     let lines: Vec<&str> = text.lines().collect();
     let left = flow_rules(&lines, false);
     Formatted { yaml: text, left }
+}
+
+/// `key:   value` as `key: value` (one space after a key's colon), outside
+/// block scalars; comments and flow values are left as they are.
+fn key_spaces(yaml: &str) -> String {
+    let col = |l: &str| l.len() - l.trim_start_matches(' ').len();
+    let mut block: Option<usize> = None;
+    let mut out: Vec<String> = Vec::new();
+    for line in yaml.lines() {
+        if let Some(at) = block {
+            if line.trim().is_empty() || col(line) > at {
+                out.push(line.to_string());
+                continue;
+            }
+            block = None;
+        }
+        if indent::opens_block(line) {
+            block = Some(col(line));
+        }
+        out.push(collapse_after_key(line).unwrap_or_else(|| line.to_string()));
+    }
+    let mut joined = out.join("\n");
+    if yaml.ends_with('\n') {
+        joined.push('\n');
+    }
+    joined
+}
+
+/// `line` with the spaces after its key's colon made one, when it has a
+/// key followed by more than one space and a value.
+fn collapse_after_key(line: &str) -> Option<String> {
+    let mut lead = line.len() - line.trim_start_matches(' ').len();
+    while line[lead..].starts_with("- ") {
+        lead += 2;
+        lead += line[lead..].len() - line[lead..].trim_start_matches(' ').len();
+    }
+    let rest = &line[lead..];
+    let colon = rest.find(':')?;
+    let key = &rest[..colon];
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return None;
+    }
+    let after = &rest[colon + 1..];
+    let value = after.trim_start_matches(' ');
+    if after.len() - value.len() < 2 || value.is_empty() || value.starts_with('#') {
+        return None;
+    }
+    Some(format!("{}{key}: {value}", &line[..lead]))
 }
 
 /// The rules written as a flow map, by line (`several_lines`: only those
@@ -461,6 +510,15 @@ mod tests {
         );
         assert_eq!(format(&out), out);
         assert_eq!(meaning(&out), meaning(MESSY));
+    }
+
+    #[test]
+    fn one_space_after_a_keys_colon() {
+        let yaml = "rules:\n  - id:   A\n    check:    required\n    note: |\n      a:   b\n";
+        assert_eq!(
+            key_spaces(yaml),
+            "rules:\n  - id: A\n    check: required\n    note: |\n      a:   b\n"
+        );
     }
 
     #[test]
