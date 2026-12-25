@@ -97,6 +97,8 @@ fn plain_is_safe(text: &str) -> bool {
         && !text.ends_with(char::is_whitespace)
         && !text.chars().any(char::is_control)
         && !looks_like_date(text)
+        // A sign alone (`"("`, `"\\"`) reads better quoted (decision 0117).
+        && text.chars().any(char::is_alphanumeric)
 }
 
 fn looks_like_date(text: &str) -> bool {

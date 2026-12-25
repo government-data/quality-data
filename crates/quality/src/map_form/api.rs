@@ -159,13 +159,13 @@ async fn proposal_of(
             .and_then(|(d, _)| owners::matches(&kept.profile, d));
         let p = proposal::proposed(&kept.profile, &catalog, &opts);
         let control = owners::control(&p, directory.as_ref().map(|(d, _)| d.as_str()));
-        let mut out = super::dto::proposal(
-            &p,
-            &kept.profile.table,
-            control,
-            &catalog,
-            super::language(),
-        );
+        let texts = Patterns::of_job(&kept.parameters).texts();
+        let shown = super::dto::Shown {
+            catalog: &catalog,
+            language: super::language(),
+            texts: &texts,
+        };
+        let mut out = super::dto::proposal(&p, &kept.profile.table, control, shown);
         let layers = crate::gold_install::installed_layers(&api.pool)
             .await
             .map_err(internal)?;
@@ -228,7 +228,12 @@ async fn read(
     }
     answer(
         StatusCode::OK,
-        editor::read(&api.pool, api.catalog.as_ref(), &caller, &dataset).await,
+        editor::read(
+            (&api.pool, api.catalog.as_ref(), &api.patterns),
+            &caller,
+            &dataset,
+        )
+        .await,
     )
 }
 

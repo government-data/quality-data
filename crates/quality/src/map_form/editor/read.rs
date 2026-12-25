@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use quality_columns::ColumnFacts;
-use quality_dimensions::{Catalog, Language};
+use quality_dimensions::Catalog;
 use quality_proposal::{ColumnProposal, Options};
 use quality_rules::model::{Dimension, Measures, RulesFile};
 use serde::Serialize;
@@ -27,6 +27,8 @@ pub struct RuleOut {
     pub alert: Option<String>,
     /// Written by a map (`origin: { process: map }`).
     pub from_map: bool,
+    /// Its code as the file writes it once formatted (decision 0117).
+    pub code: Option<String>,
 }
 
 /// What the defaults would add to a field, offered unchecked.
@@ -103,6 +105,9 @@ pub struct Current {
     pub mapping: Mapping,
     pub rules: BTreeMap<String, String>,
     pub parsed: BTreeMap<String, RulesFile>,
+    /// Each rule's code once its file is formatted, by file and id
+    /// (decision 0117).
+    pub codes: BTreeMap<(String, String), String>,
 }
 
 impl Current {
@@ -182,6 +187,7 @@ pub fn field_rules(parsed: &BTreeMap<String, RulesFile>, field: &str) -> Vec<Rul
                 dimension: r.dimension.as_ref().map(|d| d.value.name().into()),
                 alert: r.alert.as_ref().map(|a| a.value.clone()),
                 from_map: r.origin.as_ref().is_some_and(|o| o.process == "map"),
+                code: None,
             });
         }
     }
@@ -202,13 +208,8 @@ pub fn facts_of(f: &FieldMapping, declared: Option<&str>) -> ColumnFacts {
 
 /// What the defaults would add to `have`: roles, cells and validations it
 /// lacks, by name and id.
-pub fn suggestions(
-    proposed: &ColumnProposal,
-    have: &FieldOut,
-    catalog: &Catalog,
-    language: Language,
-) -> SuggestionsOut {
-    let column = dto::column(proposed, catalog, language, None);
+pub fn suggestions(proposed: &ColumnProposal, have: &FieldOut, shown: dto::Shown<'_>) -> SuggestionsOut {
+    let column = dto::column(proposed, shown, None);
     SuggestionsOut {
         roles: column
             .roles

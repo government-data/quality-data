@@ -4,6 +4,7 @@
 //! domain type, and the domain never sees these.
 
 use quality_dimensions::{Catalog, CheckSpec, FormatSpec, Language, MeasureSpec};
+use quality_map_writer::{PatternTexts, RuleContext};
 use quality_proposal::{Addable, ColumnProposal, TableProposal, Validation};
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -53,6 +54,8 @@ pub struct ValidationOut {
     pub severity: String,
     /// Its parameters as the rule writes them (`named: email`, `min: 0`).
     pub detail: Option<String>,
+    /// The rule as the map writes it, formatted (decision 0117).
+    pub code: String,
 }
 
 /// One column as the form shows it.
@@ -155,8 +158,34 @@ fn detail(v: &Validation) -> Option<String> {
     }
 }
 
-/// A validation in `language`.
-pub fn validation(v: &Validation, catalog: &Catalog, language: Language) -> ValidationOut {
+/// What showing a validation needs: the catalog, the language of the
+/// screen and the installation's patterns (its code).
+#[derive(Debug, Clone, Copy)]
+pub struct Shown<'a> {
+    pub catalog: &'a Catalog,
+    pub language: Language,
+    pub texts: &'a PatternTexts,
+}
+
+/// The rule `v` of `field` as the map writes it, formatted (decision 0117).
+pub fn rule_code(field: &str, v: &Validation, catalog: &Catalog, texts: &PatternTexts) -> String {
+    let ctx = RuleContext {
+        catalog,
+        language: crate::proposal::RULES_LANGUAGE,
+        patterns: texts,
+    };
+    let item = quality_map_writer::render::rule_item(field, v, ctx, 2).join("\n");
+    let file = crate::rules_format::formatted(&format!("rules:\n{item}\n"));
+    quality_rules::lint::rules_code(&file)
+        .into_iter()
+        .next()
+        .map(|r| r.code)
+        .unwrap_or(item)
+}
+
+/// A validation of `field` as `shown`.
+pub fn validation(field: &str, v: &Validation, shown: Shown<'_>) -> ValidationOut {
+    let (catalog, language) = (shown.catalog, shown.language);
     let text = |name: &str| catalog.text(name, language).unwrap_or(name).to_string();
     ValidationOut {
         id: v.id.clone(),
@@ -166,6 +195,7 @@ pub fn validation(v: &Validation, catalog: &Catalog, language: Language) -> Vali
         alert: text(&v.spec.alert),
         severity: v.spec.severity.name().into(),
         detail: detail(v),
+        code: rule_code(field, v, catalog, shown.texts),
     }
 }
 
@@ -179,8 +209,8 @@ fn cell_out(dimension: quality_rules::model::Dimension, spec: &MeasureSpec) -> C
     }
 }
 
-/// The ways to add each dimension, in `language`.
-pub fn addable(all: &[Addable], catalog: &Catalog, language: Language) -> Vec<AddableOut> {
+/// The ways to add each dimension to `field`.
+pub fn addable(field: &str, all: &[Addable], shown: Shown<'_>) -> Vec<AddableOut> {
     all.iter()
         .map(|a| AddableOut {
             dimension: a.dimension.name().into(),
@@ -188,20 +218,15 @@ pub fn addable(all: &[Addable], catalog: &Catalog, language: Language) -> Vec<Ad
             validations: a
                 .validations
                 .iter()
-                .map(|v| validation(v, catalog, language))
+                .map(|v| validation(field, v, shown))
                 .collect(),
             unavailable: a.unavailable.map(|u| u.name().into()),
         })
         .collect()
 }
 
-/// A column in `language`; `date` is the table's update date field.
-pub fn column(
-    c: &ColumnProposal,
-    catalog: &Catalog,
-    language: Language,
-    date: Option<&str>,
-) -> ColumnOut {
+/// A column as `shown`; `date` is the table's update date field.
+pub fn column(c: &ColumnProposal, shown: Shown<'_>, date: Option<&str>) -> ColumnOut {
     ColumnOut {
         column: c.column.clone(),
         field: c.field.clone(),
@@ -229,12 +254,12 @@ pub fn column(
         validations: c
             .validations
             .iter()
-            .map(|v| validation(v, catalog, language))
+            .map(|v| validation(&c.field, v, shown))
             .collect(),
         addable: addable(
-            &quality_proposal::addable(c, catalog, date),
-            catalog,
-            language,
+            &c.field,
+            &quality_proposal::addable(c, shown.catalog, date),
+            shown,
         ),
     }
 }
@@ -263,8 +288,7 @@ pub fn proposal(
     p: &TableProposal,
     table: &str,
     owners: Option<ProposedOwnersOut>,
-    catalog: &Catalog,
-    language: Language,
+    shown: Shown<'_>,
 ) -> ProposalOut {
     ProposalOut {
         buckets: vec![crate::layers_bucket::PLATFORM.to_string()],
@@ -275,7 +299,7 @@ pub fn proposal(
             .iter()
             .map(|c| {
                 let date = p.timeliness.as_ref().map(|t| t.date.as_str());
-                with_table_cells(column(c, catalog, language, date), p)
+                with_table_cells(column(c, shown, date), p)
             })
             .collect(),
         key: p.key.clone(),

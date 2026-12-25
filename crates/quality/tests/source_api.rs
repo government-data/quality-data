@@ -435,6 +435,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/people/{account}/owner",
             "/quality/rules/alerts",
             "/quality/rules/check",
+            "/quality/rules/format",
             "/quality/rules/schema",
             "/quality/rules/test",
             "/quality/rules/tests/{job}",

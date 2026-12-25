@@ -343,13 +343,14 @@
       "syntax": {
         "lost_value": "a # starts a comment and cuts the value off here, so what follows cannot be read; put that value in quotes",
         "unclosed_quote": "a quote opens here and its line does not close it, so what follows cannot be read; close it",
-        "continued": "this line goes on the value above at its key's indent and reads as a new key, so what follows cannot be read; indent it further or use >- (Tidy does it)",
-        "block_on_map": "a >- or | here makes a single text of what must be a list of names with their values, so it cannot be read; take it away and put it on each name (Tidy does it)"
+        "continued": "this line goes on the value above at its key's indent and reads as a new key, so what follows cannot be read; indent it further or use >- (Format does it)",
+        "block_on_map": "a >- or | here makes a single text of what must be a list of names with their values, so it cannot be read; take it away and put it on each name (Format does it)"
       },
       "qr207": "These quotes are not closed on their line: what follows, up to the next quote, goes into the value",
       "qr208": "This line goes on the value above at its key's indent, and reads as a new key: indent it further or use >-",
       "qr209": "{{block}} makes {{key}} a single text, but {{key}} is a list of names with their values: take {{block}} away from here and put it on each name",
       "qr210": "This rule is about {{field}}: it goes in its own file, {{file}}",
+      "qr212": "Not formatted: the file does not read or the rule is written as a flow map ({ … }); it is saved as written",
       "qr211": "{{key}} repeats what {{name}} already says: it is not needed"
     },
     "explain": {
@@ -441,7 +442,7 @@
       "examplesOnTrino": "The rules' examples are not run here: a rule test runs them on Trino.",
       "error": "error",
       "warning": "warning",
-      "usage": "Usage: quality-server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · quality-server quality rules tidy FILE... [--check]",
+      "usage": "Usage: quality-server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · quality-server quality rules tidy|format FILE... [--check]",
       "mapping": {
         "parse": "The mapping cannot be read: {{message}}",
         "unknownKey": "The key {{field}} is not among the mapping's fields",
@@ -465,6 +466,9 @@
         "notCompiled": "Not imported: {{cause}} (it does not compile as an evaluate compiles it).",
         "imported": "{{dataset}}: {{files}} rules files in the catalog, commit {{commit}}."
       },
+      "formatted": "{{file}}: formatted",
+      "unformatted": "{{file}}: not formatted",
+      "unformattedFiles": "Some files are not formatted: quality-server quality rules format FILE...",
       "tidied": "{{file}}: tidied",
       "untidy": "{{file}}: not tidy",
       "untidyFiles": "Some files are not tidy: quality-server quality rules tidy FILE..."

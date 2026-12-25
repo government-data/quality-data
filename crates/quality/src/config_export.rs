@@ -68,7 +68,12 @@ pub fn changed(dataset: &str, base: Option<&Files>, main: Option<&Files>) -> Vec
         .into_iter()
         .filter_map(|file| {
             let before = text_of(base, &file).map(str::to_string);
-            let after = main.and_then(|m| text_of(m, &file)).map(str::to_string);
+            let mut after = main.and_then(|m| text_of(m, &file)).map(str::to_string);
+            // A rules file exported goes formatted (decision 0117); one
+            // `main` did not change is not exported.
+            if file != "mapping" && before != after {
+                after = after.map(|a| crate::rules_format::formatted(&a));
+            }
             let change = match (&before, &after) {
                 (Some(b), Some(a)) if b == a => return None,
                 (None, None) => return None,

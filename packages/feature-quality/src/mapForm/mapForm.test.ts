@@ -28,6 +28,7 @@ const unique = (name: string): AddableOut => ({
       alert: "Llave duplicada",
       severity: "blocking",
       detail: null,
+      code: "",
     },
   ],
 });
@@ -64,6 +65,7 @@ const column = (name: string, over: Partial<ColumnOut> = {}): ColumnOut => ({
       alert: "Vacío",
       severity: "minor",
       detail: null,
+      code: "",
     },
   ],
   addable: addable(name),

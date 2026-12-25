@@ -119,9 +119,10 @@ async fn land(
             crate::refusal::catalog_code(&e),
         )
     };
+    // The skeleton, formatted as the rules are (decision 0117).
     let skeleton = [(
         GLOBAL_FILE.to_string(),
-        quality_map_writer::global_skeleton(dataset),
+        crate::rules_format::formatted(&quality_map_writer::global_skeleton(dataset)),
     )];
     let all: Vec<(String, String)> = files.rules.clone().into_iter().collect();
     let on_main: &[(String, String)] = if live { &all } else { &skeleton };
@@ -211,6 +212,10 @@ pub async fn publish(
     }
     if let Some(load) = choices.load.as_deref().filter(|l| *l != "snapshot") {
         files.mapping = with_load(ports.pool, &files.mapping, load).await?;
+    }
+    // Written formatted, then checked (decision 0117).
+    for text in files.rules.values_mut() {
+        *text = crate::rules_format::formatted(text);
     }
     let errors = super::check::errors(&files.mapping, &files.rules);
     if !errors.is_empty() {

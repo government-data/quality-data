@@ -362,6 +362,7 @@ impl Module for QualityModule {
         doc.merge(<lake_tables::LakeTablesDoc as utoipa::OpenApi>::openapi());
         doc.merge(<draft_api::DraftDoc as utoipa::OpenApi>::openapi());
         doc.merge(<rules_api::RulesDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::rules_format::FormatDoc as utoipa::OpenApi>::openapi());
         doc.merge(<edit_api::EditDoc as utoipa::OpenApi>::openapi());
         doc.merge(<deploy_api::DeployDoc as utoipa::OpenApi>::openapi());
         doc.merge(<split_api::SplitDoc as utoipa::OpenApi>::openapi());
@@ -404,6 +405,7 @@ impl Module for QualityModule {
         let drafts_catalog = d.clone();
         let drafts = draft_api::routes(d.clone(), self.sources.as_ref().map(|s| s.pool.clone()))
             .merge(rules_api::routes(d.clone()))
+            .merge(crate::rules_format::routes())
             .merge(edit_api::routes(d.clone()))
             .merge(deploy_api::routes(d.clone()))
             .merge(split_api::routes(d.clone()))

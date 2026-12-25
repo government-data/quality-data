@@ -5,6 +5,7 @@ import { Chips } from "./ColumnRow";
 import { DimensionPicker } from "./DimensionPicker";
 import { offered, toggled, withDimension, withoutDimension, type ColumnState } from "./newTable";
 import { named } from "./refusal";
+import { CodeDetails } from "../RuleCode";
 
 type Add = Extract<ChangeIn, { op: "add_field" }>;
 
@@ -110,18 +111,25 @@ export const AddedPanel: Component<{
       <h4>{t("quality:mapForm.col.validations")}</h4>
       <For each={offered(asState(props.u, props.add))}>
         {(v) => (
-          <label class="qd-check" title={v.detail ?? v.alert}>
-            <input
-              type="checkbox"
-              checked={(props.add.validations ?? []).includes(v.id)}
-              onChange={(e) =>
-                set({
-                  validations: toggled(props.add.validations ?? [], v.id, e.currentTarget.checked),
-                })
-              }
-            />
-            {v.label} · {named("severity", v.severity)}
-          </label>
+          <>
+            <label class="qd-check" title={v.detail ?? v.alert}>
+              <input
+                type="checkbox"
+                checked={(props.add.validations ?? []).includes(v.id)}
+                onChange={(e) =>
+                  set({
+                    validations: toggled(
+                      props.add.validations ?? [],
+                      v.id,
+                      e.currentTarget.checked,
+                    ),
+                  })
+                }
+              />
+              {v.label} · {named("severity", v.severity)}
+            </label>
+            <CodeDetails id={v.id} code={v.code} />
+          </>
         )}
       </For>
     </aside>

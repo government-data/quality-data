@@ -195,7 +195,8 @@ async fn add(
     // starts them (decision 0106); a catalog that cannot leaves it to the
     // first save of the file.
     if starts {
-        let skeleton = crate::rules_skeleton::global_skeleton(&dataset);
+        let skeleton =
+            crate::rules_format::formatted(&crate::rules_skeleton::global_skeleton(&dataset));
         let file = crate::draft_catalog::FileEdit {
             branch: "main",
             dataset: &dataset,
