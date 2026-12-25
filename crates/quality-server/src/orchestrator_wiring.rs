@@ -39,6 +39,19 @@ const FLOW_TIMEOUT_SECS: u64 = 3600;
 /// The capability of the engine gold lives in.
 const QUERY_ENGINE: &str = "sql-query";
 
+/// A declaration's body without its processes' permissions.
+fn without_permissions(body: &Value) -> Value {
+    let mut body = body.clone();
+    if let Some(folders) = body["folders"].as_array_mut() {
+        for f in folders {
+            if let Some(f) = f.as_object_mut() {
+                f.remove("permission");
+            }
+        }
+    }
+    body
+}
+
 /// What the orchestrator did with a declaration.
 enum Declared {
     Taken,
@@ -104,9 +117,35 @@ impl Orchestrator {
         .map_err(|e| format!("the orchestrator: {}", e.without_url()))
     }
 
-    /// Declares the module's processes and tasks.
+    /// Declares the module's processes and tasks. An orchestrator that
+    /// takes no `permission` on a process (older than decision 0118's
+    /// permissions: it refuses the field, 422) gets them without it, logged:
+    /// there whoever sees its flows sees every process.
     async fn declare(&self, body: &Value) -> Declared {
-        match self.put("/module-flows", body).await {
+        let mut answer = self.put("/module-flows", body).await;
+        if let Ok(r) = answer {
+            answer = if r.status().as_u16() == 422 {
+                let text = r.text().await.unwrap_or_default();
+                if text.contains("unknown field `permission`") {
+                    tracing::warn!(
+                        "the orchestrator takes no permission on processes: declared without \
+                         them, so whoever sees its flows sees every process"
+                    );
+                    self.put("/module-flows", &without_permissions(body)).await
+                } else {
+                    let why: String = text.chars().take(300).collect();
+                    tracing::warn!(
+                        status = 422,
+                        error = %why,
+                        "the module's processes and tasks: not taken"
+                    );
+                    return Declared::Failed;
+                }
+            } else {
+                Ok(r)
+            };
+        }
+        match answer {
             Ok(r) if r.status().is_success() => {
                 let done: Value = r.json().await.unwrap_or(Value::Null);
                 let changed = ["made", "changed", "retired", "deleted"]
@@ -505,5 +544,19 @@ mod tests {
         assert_eq!(due(&json!([lake])), None);
         let version = due(&json!([lake, engine])).unwrap();
         assert!(version.contains("query-trino"), "{version}");
+    }
+
+    #[test]
+    fn an_older_orchestrator_gets_the_processes_without_permissions() {
+        let body = json!({ "owner": "quality", "folders": [
+            { "key": "platform", "name": "p",
+              "permission": { "action": "quality:ViewSources", "resource": "source/*" } }
+        ], "flows": [] });
+        let plain = without_permissions(&body);
+        assert_eq!(
+            plain["folders"][0],
+            json!({ "key": "platform", "name": "p" })
+        );
+        assert_eq!(plain["owner"], "quality");
     }
 }
