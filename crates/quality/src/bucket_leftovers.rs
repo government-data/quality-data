@@ -154,14 +154,19 @@ async fn namespaces_of(
 }
 
 /// Drops the gold of every retired bucket once gold's last install done
-/// left it out and none is under way, then records it; a bucket a dataset
-/// lives in again is taken back instead. The buckets whose gold went.
+/// left it out and none is under way, then records it; then its gold
+/// namespace with the views left in it ([`TableCatalog::drop_namespace`]),
+/// so the core may unmark the bucket. A bucket a dataset lives in again is
+/// taken back instead. The buckets left with no gold namespace (they may
+/// be unmarked); a namespace the lake did not drop is tried again at the
+/// next round.
 pub async fn drop_retired_gold(
     pool: &PgPool,
     lake: &dyn TableCatalog,
 ) -> Result<Vec<String>, String> {
-    let pending: Vec<String> = sqlx::query_scalar(
-        "SELECT bucket FROM quality.retired_layers_buckets WHERE gold_dropped_at IS NULL",
+    let pending: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT bucket, gold_dropped_at IS NOT NULL FROM quality.retired_layers_buckets
+          WHERE namespace_dropped_at IS NULL",
     )
     .fetch_all(pool)
     .await
@@ -184,30 +189,54 @@ pub async fn drop_retired_gold(
     let installed = crate::gold_install::installed_layers(pool)
         .await
         .map_err(|e| e.to_string())?;
-    let mut dropped = Vec::new();
-    for bucket in pending {
+    let mut freed = Vec::new();
+    for (bucket, gold_dropped) in pending {
         if living.contains(&bucket) {
             take_back(pool, &bucket).await.map_err(|e| e.to_string())?;
             continue;
         }
-        if under_way || installed.contains(&bucket) {
-            continue;
+        if !gold_dropped {
+            if under_way || installed.contains(&bucket) {
+                continue;
+            }
+            for table in lake.tables(&bucket, GOLD).await? {
+                lake.drop_table(&bucket, GOLD, &table).await?;
+            }
+            forget_listed(pool, &bucket, GOLD, None).await;
+            sqlx::query(
+                "UPDATE quality.retired_layers_buckets SET gold_dropped_at = now() WHERE bucket = $1",
+            )
+            .bind(&bucket)
+            .execute(pool)
+            .await
+            .map_err(|e| e.to_string())?;
+            tracing::info!(bucket, "a retired layers bucket's gold dropped");
         }
-        for table in lake.tables(&bucket, GOLD).await? {
-            lake.drop_table(&bucket, GOLD, &table).await?;
+        // Its tables gone, the views keep the namespace: dropped with them.
+        match lake.drop_namespace(&bucket, GOLD).await {
+            Ok(_) => {}
+            Err(e) => {
+                tracing::warn!(
+                    bucket,
+                    "a retired layers bucket's gold namespace not dropped: {e}"
+                );
+                continue;
+            }
         }
-        forget_listed(pool, &bucket, GOLD, None).await;
         sqlx::query(
-            "UPDATE quality.retired_layers_buckets SET gold_dropped_at = now() WHERE bucket = $1",
+            "UPDATE quality.retired_layers_buckets SET namespace_dropped_at = now() WHERE bucket = $1",
         )
         .bind(&bucket)
         .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
-        tracing::info!(bucket, "a retired layers bucket's gold dropped");
-        dropped.push(bucket);
+        tracing::info!(
+            bucket,
+            "a retired layers bucket's gold namespace dropped with its views"
+        );
+        freed.push(bucket);
     }
-    Ok(dropped)
+    Ok(freed)
 }
 
 /// The lake's last listing without `bucket`'s `namespace` (or only its
@@ -299,7 +328,7 @@ async fn known_buckets(pool: &PgPool) -> Result<BTreeMap<String, (bool, bool)>, 
         out.entry(b).or_default();
     }
     let rows: Vec<(String, bool)> = sqlx::query_as(
-        "SELECT bucket, gold_dropped_at IS NULL FROM quality.retired_layers_buckets",
+        "SELECT bucket, namespace_dropped_at IS NULL FROM quality.retired_layers_buckets",
     )
     .fetch_all(pool)
     .await?;
@@ -415,7 +444,8 @@ async fn delete_leftovers(
         let retired = sqlx::query(
             "INSERT INTO quality.retired_layers_buckets (bucket, retired_by) VALUES ($1, $2)
              ON CONFLICT (bucket) DO UPDATE
-                SET retired_at = now(), retired_by = EXCLUDED.retired_by, gold_dropped_at = NULL",
+                SET retired_at = now(), retired_by = EXCLUDED.retired_by, gold_dropped_at = NULL,
+                    namespace_dropped_at = NULL",
         )
         .bind(&bucket)
         .bind(caller.account.as_str())

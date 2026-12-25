@@ -45,9 +45,15 @@ impl Sealer for Plain {
     }
 }
 
-/// The lake's tables, as `(bucket, namespace, table)`.
+/// The lake's tables, as `(bucket, namespace, table)`; the namespaces
+/// holding views (gold's `v_*`), which keep a namespace with no table; and
+/// how many namespace drops the core refuses next.
 #[derive(Default)]
-struct Lake(Mutex<Vec<(String, String, String)>>);
+struct Lake(
+    Mutex<Vec<(String, String, String)>>,
+    Mutex<Vec<(String, String)>>,
+    Mutex<u32>,
+);
 #[async_trait::async_trait]
 impl TableCatalog for Lake {
     async fn ensure_namespace(&self, _: &str, _: &str) -> Result<(), String> {
@@ -78,9 +84,42 @@ impl TableCatalog for Lake {
             .iter()
             .filter(|(b, _, _)| b == bucket)
             .map(|(_, n, _)| n.clone())
+            .chain(
+                self.1
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(b, _)| b == bucket)
+                    .map(|(_, n)| n.clone()),
+            )
             .collect();
+        out.sort();
         out.dedup();
         Ok(out)
+    }
+    async fn drop_namespace(&self, bucket: &str, namespace: &str) -> Result<bool, String> {
+        let mut refuse = self.2.lock().unwrap();
+        if *refuse > 0 {
+            *refuse -= 1;
+            return Err("the lake: 503".into());
+        }
+        if self.has(bucket, namespace) {
+            return Err("the lake: 409 namespace_has_tables".into());
+        }
+        let mut views = self.1.lock().unwrap();
+        let before = views.len();
+        views.retain(|(b, n)| !(b == bucket && n == namespace));
+        Ok(views.len() < before)
+    }
+}
+
+impl Lake {
+    fn has(&self, bucket: &str, namespace: &str) -> bool {
+        self.0
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(b, n, _)| b == bucket && n == namespace)
     }
 }
 
@@ -179,6 +218,12 @@ async fn fixture() -> Fixture {
         ("qd-lake", "quality_gold", "findings"),
     ] {
         lake.0.lock().unwrap().push((b.into(), n.into(), t.into()));
+    }
+    for b in ["datos-a", "pruebas", "qd-lake"] {
+        lake.1
+            .lock()
+            .unwrap()
+            .push((b.into(), "quality_gold".into()));
     }
     let router = QualityModule::default()
         .with_tables(lake.clone())
@@ -349,11 +394,35 @@ async fn a_bucket_with_no_dataset_is_retired_and_its_gold_goes_after_an_install(
     .execute(&f.db.pool)
     .await
     .unwrap();
+    // Its tables go; the core refuses the namespace once: kept for the
+    // next round, not said free.
+    *f.lake.2.lock().unwrap() = 1;
+    let gone = quality::bucket_leftovers::drop_retired_gold(&f.db.pool, f.lake.as_ref())
+        .await
+        .unwrap();
+    assert!(gone.is_empty());
+    assert!(!f.has("pruebas", "quality_gold"));
+    let names = f.lake.namespaces("pruebas").await.unwrap();
+    assert_eq!(names, ["quality_gold"], "its views keep the namespace");
+    let (_, v) = f
+        .ask(true, "GET", "/quality/lake/leftovers", Value::Null)
+        .await;
+    assert_eq!(v["buckets"][1]["gold_pending"], json!(true));
+    // The next round drops the namespace with its views, once.
     let gone = quality::bucket_leftovers::drop_retired_gold(&f.db.pool, f.lake.as_ref())
         .await
         .unwrap();
     assert_eq!(gone, ["pruebas"]);
-    assert!(!f.has("pruebas", "quality_gold"));
+    assert!(f.lake.namespaces("pruebas").await.unwrap().is_empty());
+    let again = quality::bucket_leftovers::drop_retired_gold(&f.db.pool, f.lake.as_ref())
+        .await
+        .unwrap();
+    assert!(again.is_empty());
+    assert_eq!(
+        f.lake.namespaces("datos-a").await.unwrap(),
+        ["quality_gold", "ventas_bronze", "viejo_silver"],
+        "a living bucket's gold is never dropped"
+    );
     assert!(f.has("datos-a", "quality_gold") && f.has("qd-lake", "quality_gold"));
     let (_, v) = f
         .ask(true, "GET", "/quality/lake/leftovers", Value::Null)
