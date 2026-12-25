@@ -99,7 +99,8 @@
   font-size: 0.9375rem;
 }
 
-.qd-loads-override {
+.qd-fieldset.qd-loads-override {
+  flex-direction: row;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
@@ -108,6 +109,10 @@
 
 .qd-loads-override + .qd-loads-override {
   margin-top: var(--space-3);
+}
+
+.qd-loads-override > .qd-field {
+  justify-items: start;
 }
 
 .qd-loads-override .qd-field input {
