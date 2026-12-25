@@ -3379,3 +3379,50 @@ a.qd-rule-add:hover span {
     animation: none;
   }
 }
+
+/* A rule's code (decision 0117): read-only, monospace, with _Copy_. */
+.qd-rule-code {
+  margin: 0 0 var(--space-3);
+}
+
+.qd-rule-code__head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-1);
+}
+
+.qd-rule-code__text {
+  margin: 0;
+  white-space: pre;
+  user-select: text;
+}
+
+.qd-code-details {
+  flex-basis: 100%;
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.qd-code-details > summary {
+  cursor: pointer;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.qd-code-details[open] > summary {
+  margin-bottom: var(--space-1);
+}
+
+.qd-code-tab__diff {
+  margin-bottom: var(--space-3);
+}
+
+.qd-code-tab__diff > summary {
+  cursor: pointer;
+  margin-bottom: var(--space-2);
+}
+
+.qd-validation .qd-code-details {
+  grid-column: 1 / -1;
+}

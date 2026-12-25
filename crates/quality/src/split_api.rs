@@ -97,6 +97,7 @@ async fn split(
     };
     let author = format!("{0} <{0}@accounts.invalid>", caller.account);
     let message = format!("catalog: split {dataset} by field");
+    let changes = crate::rules_format::formatted_files(&changes);
     let edit = FilesEdit {
         branch: &branch,
         dataset: &dataset,
@@ -124,7 +125,12 @@ async fn split(
         tracing::error!("split: audit: {e}");
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable");
     }
-    let out = SavedOut { id, branch, commit };
+    let out = SavedOut {
+        id,
+        branch,
+        commit,
+        yaml: None,
+    };
     (StatusCode::CREATED, Json(out)).into_response()
 }
 

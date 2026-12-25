@@ -216,6 +216,7 @@ export type DraftOut = components["schemas"]["DraftOut"];
 export type DraftHistory = components["schemas"]["DraftHistory"];
 export type DraftCommit = components["schemas"]["DraftCommit"];
 export type FileChange = components["schemas"]["FileChange"];
+export type FormatOut = components["schemas"]["FormatOut"];
 export type MainChange = components["schemas"]["MainChange"];
 
 export const draftsApi = {
@@ -280,6 +281,12 @@ export const rulesApi = {
   /** A rules file tidied (decision 0041): it reads the same. */
   tidy: (yaml: string) =>
     done(api.POST("/quality/rules/tidy", { body: { yaml }, headers: csrf() })),
+  /**
+   * A rules file formatted as a save writes it (decision 0117): the text,
+   * whether it changes, each rule's code and what was left as written.
+   */
+  format: (yaml: string) =>
+    done(api.POST("/quality/rules/format", { body: { yaml }, headers: csrf() })),
   /** Tests a rules file as typed on the dataset's latest cut (decision 0043); `rule` only it. */
   test: (dataset: string, yaml: string, rule?: string, columns: string[] = []) =>
     done(

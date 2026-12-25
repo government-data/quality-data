@@ -32,4 +32,5 @@ duckdb-examples = ["quality-rules-sql/duckdb-dialect"]
 [dev-dependencies]
 quality-rules-lint = { workspace = true, features = ["duckdb-examples"] }
 duckdb.workspace = true
+proptest.workspace = true
 texts.workspace = true

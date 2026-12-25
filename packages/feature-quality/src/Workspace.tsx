@@ -151,6 +151,7 @@ export const Workspace: Component<{
             },
           }}
           onRule={(id) => goToRule(props.text, id, props.onGo)}
+          code={{ text: props.text, file: props.file, formatted: props.checker.formatted() }}
         />
       </div>
       <Show when={docked()}>

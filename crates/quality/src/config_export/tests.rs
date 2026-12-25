@@ -142,3 +142,17 @@ fn a_sources_monitoring_is_written_back_into_its_file_keeping_the_rest() {
         Some("monitoring:\n  sensitivity: 3\n")
     );
 }
+
+#[test]
+fn an_exported_rules_file_goes_formatted() {
+    let release = "dataset: d\nrules:\n  - id: A\n    field: x\n    check: required\n";
+    let edited = "dataset: d\nrules:\n  - field: \"x\"\n    id: A\n    check: required\n    severity: major\n";
+    let base = files("m\n", &[("x.yaml", release)]);
+    let main = files("m\n", &[("x.yaml", edited)]);
+    let got = changed("d", Some(&base), Some(&main));
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        got[0].after.as_deref(),
+        Some("dataset: d\nrules:\n  - id: A\n    field: x\n    check: required\n    severity: major\n")
+    );
+}

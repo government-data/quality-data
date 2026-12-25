@@ -41,7 +41,7 @@ fn style(yaml: &str) -> Vec<(Code, u64, u64)> {
     lint(yaml, &schema())
         .findings
         .into_iter()
-        .filter(|f| f.code.id().starts_with("QR2") && f.code.id() >= "QR200")
+        .filter(|f| f.code.id().starts_with("QR2") && f.code != Code::NotFormatted)
         .map(|f| {
             assert_eq!(f.severity(), Severity::Warning, "{f:?}");
             let at = f.at.expect("a place");

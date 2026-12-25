@@ -17,7 +17,9 @@ use quality_proposal::ColumnProposal;
 use sqlx::PgPool;
 
 use self::read::{Current, FieldOut, MapFormOut, MayOut, UnmappedOut};
+use super::dto::Shown;
 use super::{dto, Refused};
+use crate::proposal::Patterns;
 use crate::draft_api::{DraftCatalog, APPROVE, MANAGE};
 use crate::edit_api::EDIT;
 use crate::mapping::Mapping;
@@ -35,6 +37,14 @@ pub async fn current(catalog: &dyn DraftCatalog, dataset: &str) -> Result<Curren
         .iter()
         .filter_map(|(f, y)| quality_rules::model::parse(y).ok().map(|p| (f.clone(), p)))
         .collect();
+    let codes = rules
+        .iter()
+        .flat_map(|(f, y)| {
+            quality_rules::lint::rules_code(&crate::rules_format::formatted(y))
+                .into_iter()
+                .map(move |r| ((f.clone(), r.id), r.code))
+        })
+        .collect();
     Ok(Current {
         dataset: dataset.to_string(),
         commit: files.commit,
@@ -42,6 +52,7 @@ pub async fn current(catalog: &dyn DraftCatalog, dataset: &str) -> Result<Curren
         mapping,
         rules,
         parsed,
+        codes,
     })
 }
 
@@ -133,9 +144,9 @@ pub fn proposals(
     Proposals { fields, columns }
 }
 
-fn field_out(cur: &Current, name: &str, p: Option<&ColumnProposal>, catalog: &Catalog) -> FieldOut {
+fn field_out(cur: &Current, name: &str, p: Option<&ColumnProposal>, shown: Shown<'_>) -> FieldOut {
     let f = &cur.mapping.fields[name].value;
-    let language = super::language();
+    let catalog = shown.catalog;
     let kind = serde_json::to_value(f.kind)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))
@@ -155,23 +166,28 @@ fn field_out(cur: &Current, name: &str, p: Option<&ColumnProposal>, catalog: &Ca
             .into_iter()
             .map(|d| d.name().to_string())
             .collect(),
-        rules: read::field_rules(&cur.parsed, name),
+        rules: read::field_rules(&cur.parsed, name)
+            .into_iter()
+            .map(|mut r| {
+                r.code = cur.codes.get(&(r.file.clone(), r.id.clone())).cloned();
+                r
+            })
+            .collect(),
         suggestions: read::SuggestionsOut::default(),
         addable: Vec::new(),
     };
     if let Some(p) = p {
-        out.suggestions = read::suggestions(p, &out, catalog, language);
+        out.suggestions = read::suggestions(p, &out, shown);
         let date = read::timeliness_date(cur.measures());
         let all = quality_proposal::addable(p, catalog, date.as_deref());
-        out.addable = dto::addable(&all, catalog, language);
+        out.addable = dto::addable(name, &all, shown);
     }
     out
 }
 
 /// The form for `dataset` as `caller` may use it.
 pub async fn read(
-    pool: &PgPool,
-    catalog: &dyn DraftCatalog,
+    (pool, catalog, patterns): (&PgPool, &dyn DraftCatalog, &Patterns),
     caller: &Caller,
     dataset: &str,
 ) -> Result<MapFormOut, Refused> {
@@ -185,13 +201,18 @@ pub async fn read(
         .map_err(internal)?;
     let columns = listed(pool, &cur.mapping).await.map_err(internal)?;
     let p = proposals(&cur, &columns, &dims);
-    let language = super::language();
+    let texts = patterns.texts();
+    let shown = Shown {
+        catalog: &dims,
+        language: super::language(),
+        texts: &texts,
+    };
     let date = read::timeliness_date(cur.measures());
     let fields = cur
         .mapping
         .fields
         .keys()
-        .map(|name| field_out(&cur, name, p.fields.get(name), &dims))
+        .map(|name| field_out(&cur, name, p.fields.get(name), shown))
         .collect();
     let unmapped = p
         .columns
@@ -201,7 +222,7 @@ pub async fn read(
             let proposal = read::proposed_for(facts.clone(), &field, (false, false), &dims)?;
             Some(UnmappedOut {
                 declared_type: facts.declared_type.clone(),
-                proposal: dto::column(&proposal, &dims, language, date.as_deref()),
+                proposal: dto::column(&proposal, shown, date.as_deref()),
             })
         })
         .collect();

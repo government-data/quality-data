@@ -2922,6 +2922,7 @@ name = "quality-rules-lint"
 version = "0.1.0"
 dependencies = [
  "duckdb",
+ "proptest",
  "quality-rules-compile",
  "quality-rules-lint",
  "quality-rules-model",

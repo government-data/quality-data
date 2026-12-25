@@ -343,13 +343,14 @@
       "syntax": {
         "lost_value": "un # empieza un comentario y corta aquí el valor, así que lo que sigue no se puede leer; poner ese valor entre comillas",
         "unclosed_quote": "unas comillas se abren aquí y no se cierran en la línea, así que lo que sigue no se puede leer; cerrarlas",
-        "continued": "esta línea sigue el valor de arriba con la sangría de su clave y se lee como una clave nueva, así que lo que sigue no se puede leer; ponerle más sangría o usar >- (Ordenar lo hace)",
-        "block_on_map": "un >- o | aquí vuelve un solo texto lo que debe ser una lista de nombres con su valor, así que no se puede leer; quitarlo y ponerlo en cada nombre (Ordenar lo hace)"
+        "continued": "esta línea sigue el valor de arriba con la sangría de su clave y se lee como una clave nueva, así que lo que sigue no se puede leer; ponerle más sangría o usar >- (Formatear lo hace)",
+        "block_on_map": "un >- o | aquí vuelve un solo texto lo que debe ser una lista de nombres con su valor, así que no se puede leer; quitarlo y ponerlo en cada nombre (Formatear lo hace)"
       },
       "qr207": "Estas comillas no se cierran en la línea: lo que sigue, hasta la próxima comilla, queda dentro del valor",
       "qr208": "Esta línea sigue el valor de arriba con la sangría de su clave, y se lee como una clave nueva: ponerle más sangría o usar >-",
       "qr209": "{{block}} vuelve {{key}} un solo texto, pero {{key}} es una lista de nombres con su valor: quitar {{block}} de aquí y ponerlo en cada nombre",
       "qr210": "Esta regla es de {{field}}: va en su archivo, {{file}}",
+      "qr212": "No se formatea: el archivo no se lee o la regla está escrita como un mapa entre llaves ({ … }); se guarda tal como está escrito",
       "qr211": "{{key}} repite lo que ya dice {{name}}: sobra"
     },
     "explain": {
@@ -441,7 +442,7 @@
       "examplesOnTrino": "Los ejemplos de las reglas no se ejecutan aquí: una prueba de reglas los ejecuta en Trino.",
       "error": "error",
       "warning": "aviso",
-      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy ARCHIVO... [--check]",
+      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy|format ARCHIVO... [--check]",
       "mapping": {
         "parse": "No se puede leer el mapeo: {{message}}",
         "unknownKey": "La llave {{field}} no está entre los campos del mapeo",
@@ -465,6 +466,9 @@
         "notCompiled": "No se importó: {{cause}} (no compila como lo compila una evaluación).",
         "imported": "{{dataset}}: {{files}} archivos de reglas en el catálogo, commit {{commit}}."
       },
+      "formatted": "{{file}}: formateado",
+      "unformatted": "{{file}}: sin formatear",
+      "unformattedFiles": "Hay archivos sin formatear: quality-server quality rules format ARCHIVO...",
       "tidied": "{{file}}: ordenado",
       "untidy": "{{file}}: sin ordenar",
       "untidyFiles": "Hay archivos sin ordenar: quality-server quality rules tidy ARCHIVO..."

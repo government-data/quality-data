@@ -1078,6 +1078,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/rules/format": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A rules file formatted as a save writes it (decision 0117), each rule's
+         *     code and what was left as written. Reads and writes no catalog.
+         */
+        post: operations["quality_format_rules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/rules/schema": {
         parameters: {
             query?: never;
@@ -2492,9 +2512,13 @@ export interface components {
             expected?: string | null;
             yaml: string;
         };
-        /** @description `main`'s commit after the deploy. */
+        /**
+         * @description `main`'s commit after the deploy, and the file as it was written
+         *     (formatted, decision 0117).
+         */
         DeployedOut: {
             commit: string;
+            yaml: string;
         };
         /**
          * @description A derived field and the dataset's fields it reads, each once, in order;
@@ -2734,6 +2758,18 @@ export interface components {
             /** Format: int64 */
             layouts: number;
         };
+        /** @description A rules file to format. */
+        FormatBody: {
+            yaml: string;
+        };
+        /** @description A rules file formatted. */
+        FormatOut: {
+            /** @description Whether formatting changed the text: what a save would change. */
+            changed: boolean;
+            left: components["schemas"]["LeftOut"][];
+            rules: components["schemas"]["RuleCodeOut"][];
+            yaml: string;
+        };
         /**
          * @description What a campaign aims at, per owner: close `target` % of the findings
          *     open at its start, or reach a score of at least `target`.
@@ -2909,6 +2945,14 @@ export interface components {
             stage: string;
             /** Format: int32 */
             total: number;
+        };
+        /**
+         * @description What the formatter left as written: `unreadable` (the file), or
+         *     `flow_rule` at `line`.
+         */
+        LeftOut: {
+            line?: number | null;
+            reason: string;
         };
         /** @description A namespace's tables no dataset owns. */
         Leftover: {
@@ -3714,10 +3758,19 @@ export interface components {
             checked: boolean;
             role: string;
         };
+        /** @description One rule's code, as the formatted file writes it. */
+        RuleCodeOut: {
+            code: string;
+            id: string;
+            /** @description Its first line in the formatted text, 1-based. */
+            line: number;
+        };
         /** @description A rule of the dataset that names the field. */
         RuleOut: {
             alert?: string | null;
             check?: string | null;
+            /** @description Its code as the file writes it once formatted (decision 0117). */
+            code?: string | null;
             dimension?: string | null;
             file: string;
             /** @description Written by a map (`origin: { process: map }`). */
@@ -3907,6 +3960,11 @@ export interface components {
             branch: string;
             commit: string;
             id: string;
+            /**
+             * @description The file as it was written: formatted (decision 0117); `null` when
+             *     several files were (_Split by field_).
+             */
+            yaml?: string | null;
         };
         /** @description A campaign's schedule. */
         Schedule: {
@@ -4330,6 +4388,8 @@ export interface components {
             alert: string;
             /** @description The rule's pattern (`required`, `format`, `range`, `unique`). */
             check: string;
+            /** @description The rule as the map writes it, formatted (decision 0117). */
+            code: string;
             /** @description Its parameters as the rule writes them (`named: email`, `min: 0`). */
             detail?: string | null;
             dimension: string;
@@ -7780,6 +7840,41 @@ export interface operations {
             };
             /** @description No catalog to read it */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_format_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormatBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

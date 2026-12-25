@@ -21,6 +21,7 @@ import {
 } from "./dimensions";
 import { toggled } from "./newTable";
 import { named } from "./refusal";
+import { CodeDetails } from "../RuleCode";
 
 const SEVERITIES = ["blocking", "major", "minor"];
 const SILVER = ["text", "number", "date", "boolean"];
@@ -67,6 +68,7 @@ const Rules: Component<{
             >
               {t("quality:mapForm.removeRule")}
             </button>
+            <Show when={r.code}>{(code) => <CodeDetails id={r.id} code={code()} />}</Show>
           </li>
         )}
       </For>
@@ -196,21 +198,24 @@ const Suggested: Component<{
     <p class="qd-hint">{t("quality:mapForm.suggestionsHint")}</p>
     <For each={props.offered}>
       {(v) => (
-        <label class="qd-check" title={v.detail ?? v.alert}>
-          <input
-            type="checkbox"
-            checked={props.added.includes(v.id)}
-            disabled={!props.editable}
-            onChange={(e) =>
-              e.currentTarget.checked
-                ? props.change({ op: "add_rule", field: props.field.field, id: v.id })
-                : props.drop(
-                    (c) => c.op === "add_rule" && c.field === props.field.field && c.id === v.id,
-                  )
-            }
-          />
-          {v.label} · {named("dimension", v.dimension)} · {named("severity", v.severity)}
-        </label>
+        <>
+          <label class="qd-check" title={v.detail ?? v.alert}>
+            <input
+              type="checkbox"
+              checked={props.added.includes(v.id)}
+              disabled={!props.editable}
+              onChange={(e) =>
+                e.currentTarget.checked
+                  ? props.change({ op: "add_rule", field: props.field.field, id: v.id })
+                  : props.drop(
+                      (c) => c.op === "add_rule" && c.field === props.field.field && c.id === v.id,
+                    )
+              }
+            />
+            {v.label} · {named("dimension", v.dimension)} · {named("severity", v.severity)}
+          </label>
+          <CodeDetails id={v.id} code={v.code} />
+        </>
       )}
     </For>
   </Show>

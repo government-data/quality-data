@@ -320,7 +320,7 @@ export const RuleEditorPage: Component = () => {
     void checker.now(yaml);
   });
 
-  const tidy = createTidy(text, setShown, checker.check);
+  const tidy = createTidy(text, setShown, checker.check, checker.formatted);
   const kept = ruleDraft(current, text, saved, show);
   const { onSaved, onDeployed } = afterSaving(current, () => search.draft, setSearch, refetch);
 
