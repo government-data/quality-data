@@ -180,7 +180,7 @@ const ALL_ROWS: [&str; 20] = [
                       WHERE NOT EXISTS (SELECT 1 FROM quality.load_observations o
                                          WHERE o.source = gone.source
                                            AND o.source_table = gone.source_table
-                                           AND o.dataset <> $1))
+                                           AND o.dataset <> $1)),
           b AS (DELETE FROM quality.load_baselines l USING series s
                  WHERE l.source = s.source AND l.source_table = s.source_table)
      DELETE FROM quality.load_measure_baselines l USING series s
