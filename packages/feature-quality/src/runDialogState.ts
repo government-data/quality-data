@@ -12,3 +12,13 @@ export const [shown, setShown] = createSignal<{ dataset: string; tab: RunTab }>(
 
 /** Opens a dataset's runs dialog on `tab` (from its menu in the tree, or a toast). */
 export const openRun = (dataset: string, tab: RunTab) => setShown({ dataset, tab });
+
+/**
+ * The dataset whose runs a link opens (`?runs=<dataset>`, the bell's
+ * notifications of a cut, core decision 0113), if the value is a dataset's
+ * name.
+ */
+export function runFromAddress(value: unknown): string | undefined {
+  const v = Array.isArray(value) ? value[0] : value;
+  return typeof v === "string" && /^[a-z][a-z0-9_]{0,62}$/.test(v) ? v : undefined;
+}

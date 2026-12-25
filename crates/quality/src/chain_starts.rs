@@ -222,9 +222,9 @@ async fn waits_for(
     mapping: &Mapping,
     snapshot: &crate::catalog::CatalogSnapshot,
     cut: &str,
-) -> Result<Option<String>, sqlx::Error> {
+) -> Result<Option<Waits>, sqlx::Error> {
     if !crate::gold_install::installed(pool).await? {
-        return Ok(Some("gold's install".to_owned()));
+        return Ok(Some(Waits("waits_for_gold", None)));
     }
     if let Some(from) = mapping.from.as_ref() {
         let key =
@@ -232,7 +232,7 @@ async fn waits_for(
                 .await?;
         if let Some(key) = key {
             if crate::job_inputs::listing_under_way(pool, &key).await? {
-                return Ok(Some(format!("the listing of {key}")));
+                return Ok(Some(Waits("waits_for_listing", Some(key))));
             }
         }
     }
@@ -242,9 +242,13 @@ async fn waits_for(
     Ok(
         crate::cut_order::waits_for(pool, catalog, dataset, snapshot, day, chrono::Utc::now())
             .await?
-            .map(|other| format!("the cut of {other}")),
+            .map(|other| Waits("waits_for_reference", Some(other))),
     )
 }
+
+/// What a cut waits for: the reason's code (as its notification names it,
+/// [`crate::notices::cut`]) and what it names (a catalog, a dataset).
+struct Waits(&'static str, Option<String>);
 
 /// The cuts a person opened, whose extraction is still queued (within
 /// its hour, past what it may wait for): each starts its chain (keyed by its extraction job), once, when
@@ -288,9 +292,14 @@ async fn opened_cuts(
             }
         };
         if may_wait {
-            if let Some(why) = waits_for(pool, catalog, &dataset, &mapping, &snapshot, &cut).await?
+            if let Some(Waits(why, of)) =
+                waits_for(pool, catalog, &dataset, &mapping, &snapshot, &cut).await?
             {
-                tracing::debug!(job = %job, dataset, why, "its cut waits");
+                tracing::debug!(job = %job, dataset, why, of, "its cut waits");
+                if let Ok(day) = cut.parse() {
+                    crate::notices::read::note_wait(pool, &dataset, day, why, of.as_deref())
+                        .await?;
+                }
                 continue;
             }
         }
@@ -299,7 +308,13 @@ async fn opened_cuts(
         if let Some(setup) = catalog_of_cut(pool, &mapping).await? {
             steps.insert(0, setup);
         }
-        started += u32::from(keep(pool, chains, job, "extract", &steps).await?);
+        let started_now = keep(pool, chains, job, "extract", &steps).await?;
+        if started_now {
+            if let Ok(day) = cut.parse() {
+                crate::notices::read::clear_wait(pool, &dataset, day).await?;
+            }
+        }
+        started += u32::from(started_now);
     }
     Ok(started)
 }
@@ -314,12 +329,15 @@ async fn keep(
 ) -> Result<bool, sqlx::Error> {
     match chains.start(job, steps).await {
         Ok(chain) => {
+            // Its steps kept as a fire keeps them: a cut's notification
+            // counts them (decision 0113 of the core, slice 3).
             sqlx::query(
-                "INSERT INTO quality.chain_starts (job, chain_id) VALUES ($1, $2)
+                "INSERT INTO quality.chain_starts (job, chain_id, steps) VALUES ($1, $2, $3)
                  ON CONFLICT DO NOTHING",
             )
             .bind(job)
             .bind(&chain)
+            .bind(json!({ "steps": steps }))
             .execute(pool)
             .await?;
             tracing::info!(job = %job, kind, chain, "chain started");

@@ -35,6 +35,7 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.cut_waits OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }

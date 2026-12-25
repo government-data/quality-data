@@ -198,9 +198,35 @@ async fn fire_waits(
         .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
     if let Some(other) = api.waits_for(dataset, date, fire_at).await? {
         tracing::debug!(schedule = %id, dataset, other, "its fire waits for another cut");
-        return Err(refused(StatusCode::TOO_EARLY, "waits_for_reference"));
+        return Err((
+            StatusCode::TOO_EARLY,
+            Json(json!({ "error": "waits_for_reference", "of": other })),
+        ));
     }
     Ok(())
+}
+
+/// A fire that waits (425) is noted for its cut's notification (what it
+/// waits for); one answered is no longer waiting. A failed note is only
+/// logged: the fire's answer does not depend on it.
+async fn note_fire_wait(
+    pool: &PgPool,
+    dataset: &str,
+    day: chrono::NaiveDate,
+    refusal: Option<&Refusal>,
+) {
+    let noted = match refusal {
+        Some((status, body)) if *status == StatusCode::TOO_EARLY => {
+            let reason = body.0["error"].as_str().unwrap_or("waits_for_reference");
+            let subject = body.0["of"].as_str();
+            crate::notices::read::note_wait(pool, dataset, day, reason, subject).await
+        }
+        Some(_) => Ok(()),
+        None => crate::notices::read::clear_wait(pool, dataset, day).await,
+    };
+    if let Err(e) = noted {
+        tracing::warn!(dataset, "a fire's wait was not noted: {e}");
+    }
 }
 
 async fn fire(
@@ -226,7 +252,12 @@ async fn fire(
         return Ok(Json(kept.0));
     }
     if let Target::Cut { dataset, .. } = &schedule.spec.target {
-        fire_waits(&api, id, dataset, f.fire_at, &schedule.spec.timezone).await?;
+        let day = cut_date(f.fire_at, &schedule.spec.timezone).ok();
+        let waits = fire_waits(&api, id, dataset, f.fire_at, &schedule.spec.timezone).await;
+        if let Some(day) = day {
+            note_fire_wait(&api.pool, dataset, day, waits.as_ref().err()).await;
+        }
+        waits?;
     }
     let mut tx = api.pool.begin().await.map_err(internal)?;
     let steps = match &schedule.spec.target {

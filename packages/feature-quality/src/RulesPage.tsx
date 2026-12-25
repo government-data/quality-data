@@ -119,9 +119,11 @@ const RulesTable: Component<{
  */
 export const RulesPage: Component = () => {
   // The dataset shown, from its ▤ in the tree (`?dataset=`).
-  const [search] = useSearchParams<{ dataset?: string }>();
+  const [search, setSearch] = useSearchParams<{ dataset?: string; campaigns?: string }>();
   const dataset = () => search.dataset ?? "";
-  const [campaigns, setCampaigns] = createSignal(false);
+  // A campaign send's notification links here with `?campaigns=1`.
+  const [campaigns, setCampaigns] = createSignal(search.campaigns === "1");
+  if (search.campaigns !== undefined) setSearch({ campaigns: undefined }, { replace: true });
   const [filter, setFilter] = createSignal<Filter>(NO_FILTER);
   const [sort, setSort] = createSignal<Sort>(BY_ID);
   // Asked again when a file is deployed, imported or restored (0051).
