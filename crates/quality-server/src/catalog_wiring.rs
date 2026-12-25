@@ -315,3 +315,21 @@ impl DraftCatalog for DoltSnapshots {
         })
     }
 }
+
+/// The sources' documents (decision 0115), on `main`.
+#[async_trait::async_trait]
+impl quality::load_watch::SourceDocuments for DoltSnapshots {
+    async fn read(&self, source: &str) -> Result<Option<String>, String> {
+        self.0
+            .source_document(quality::catalog::DATABASE, source)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn write(&self, source: &str, body: &str, author: &str) -> Result<String, String> {
+        self.0
+            .save_source_document(quality::catalog::DATABASE, source, body, author)
+            .await
+            .map_err(|e| e.to_string())
+    }
+}

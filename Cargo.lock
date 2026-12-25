@@ -2778,6 +2778,7 @@ dependencies = [
  "quality-dimensions",
  "quality-files",
  "quality-files-parquet",
+ "quality-load-watch",
  "quality-map-writer",
  "quality-proposal",
  "quality-rules",
@@ -2854,6 +2855,15 @@ dependencies = [
  "reqwest",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "quality-load-watch"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde",
+ "serde-saphyr",
 ]
 
 [[package]]

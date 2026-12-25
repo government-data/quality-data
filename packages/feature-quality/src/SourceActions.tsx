@@ -98,8 +98,11 @@ export function sourceMenu(
   onChanged: () => void,
   lands = false,
   openPage?: () => void,
+  openLoads?: () => void,
 ): MenuItem[] {
   const seed = { label: t("quality:seed.menu"), run: () => setSeeding(source.name) };
+  // Its loads watched (decision 0115), every source's.
+  const loads = openLoads ? [{ label: t("quality:loads.menu"), run: openLoads }] : [];
   // A files source (decision 0114): its page, from its files to its first
   // cut (amendment of 2026-12-24); the old dialog where no page opens.
   const files =
@@ -111,9 +114,10 @@ export function sourceMenu(
           },
         ]
       : [];
-  if (!manages) return [...files, seed];
+  if (!manages) return [...files, ...loads, seed];
   return [
     ...files,
+    ...loads,
     { label: t("quality:explorer.listAgain"), run: listAgain },
     { label: t("quality:common.edit"), run: () => setEditing({ source, onChanged }) },
     { label: t("quality:common.delete"), run: () => setDeleting({ source, onChanged }) },

@@ -98,6 +98,10 @@ pub fn extract(job: &Job<'_>, input: &ExtractInput<'_>) -> Result<Bundle, Compil
         }
     };
     steps.source_insert("load".into(), load);
+    steps.watch_count(
+        quality::load_watch::LOADED,
+        trino::load_count(&input.bronze, &cut, job.run)?,
+    );
     steps.job_read(
         "bronze_columns".into(),
         trino::table_columns(&input.bronze)?,
@@ -158,9 +162,16 @@ mod tests {
                 "earlier_load_rows",
                 "earlier_load",
                 "load",
+                "loaded_rows",
                 "bronze_columns"
             ]
         );
+        // The load's rows read back for its watch (decision 0115).
+        let loaded = &b.statements[6];
+        assert_eq!(loaded.run_as, RunAs::Job);
+        assert!(loaded
+            .sql
+            .starts_with("SELECT count(*) AS n FROM \"lake\".\"loans_bronze\".\"loans\""));
         let load = &b.statements[5];
         assert!(load.reads_source && load.run_as == RunAs::Job);
         assert!(load.sql.contains(

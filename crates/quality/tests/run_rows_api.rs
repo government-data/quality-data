@@ -182,6 +182,7 @@ async fn fixture_sealed(
                 sealer,
                 log: Some(Arc::new(Issued::default())),
                 links: None,
+                watch: None,
             },
         )
         .router();

@@ -84,6 +84,14 @@ pub fn extract_files(job: &Job<'_>, input: &FilesExtractInput<'_>) -> Result<Bun
             input.reject_paths,
         )?,
     );
+    steps.watch_count(
+        quality::load_watch::LOADED,
+        trino::load_count(&input.bronze, &cut, job.run)?,
+    );
+    steps.watch_count(
+        quality::load_watch::REJECTED,
+        trino::load_count(&rejects, &cut, job.run)?,
+    );
     steps.job_read(
         "bronze_columns".into(),
         trino::table_columns(&input.bronze)?,
@@ -139,7 +147,14 @@ mod tests {
         let b = extract_files(&job, &input).unwrap();
         assert!(b.well_formed(), "{b:#?}");
         let ids: Vec<&str> = b.statements.iter().map(|s| s.id.as_str()).collect();
-        assert!(ids.ends_with(&["earlier_rejects", "load", "rejects", "bronze_columns"]));
+        assert!(ids.ends_with(&[
+            "earlier_rejects",
+            "load",
+            "rejects",
+            "loaded_rows",
+            "rejected_rows",
+            "bronze_columns"
+        ]));
         let load = b.statements.iter().find(|s| s.id == "load").unwrap();
         assert!(load
             .sql

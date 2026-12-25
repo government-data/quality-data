@@ -121,6 +121,9 @@ pub struct RunReportServices {
     /// Who links people to owners when an evaluate gives the owners'
     /// directory (decision 0098); without it the directory is kept only.
     pub links: Option<Arc<crate::owner_links::Linker>>,
+    /// The loads' watch (decision 0115): each extract done judged; without
+    /// it, with the defaults and no bell.
+    pub watch: Option<Arc<crate::load_watch::Watch>>,
 }
 
 impl std::fmt::Debug for RunReportServices {
@@ -320,9 +323,24 @@ async fn report(
     if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
         after_cut(&api, &run, dataset, cut).await;
     }
-    crate::health_metrics::run_finished(&kind, r.state == RunState::Done);
-    logged(&run, &kind, (dataset.as_deref(), cut), &r);
+    reported(&api, &run, (&kind, dataset.as_deref(), cut), &r).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// After a report is kept: counted, logged, and an extract's load judged
+/// by the loads' watch (decision 0115).
+async fn reported(
+    api: &Api,
+    run: &str,
+    (kind, dataset, cut): (&str, Option<&str>, Option<chrono::NaiveDate>),
+    r: &RunReport,
+) {
+    crate::health_metrics::run_finished(kind, r.state == RunState::Done);
+    logged(run, kind, (dataset, cut), r);
+    if let ("extract", RunState::Done, Some(dataset), Some(cut)) = (kind, r.state, dataset, cut) {
+        let watch = api.services.watch.clone().unwrap_or_default();
+        crate::load_watch::extract_done(&api.pool, &watch, (run, dataset, cut), r).await;
+    }
 }
 
 /// What ran, on which dataset and cut, and how it ended (sdk decision

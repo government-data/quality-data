@@ -548,6 +548,17 @@ pub fn load_rows(t: &TablePath, cut: &Cut, load: &str) -> Result<Statement, Erro
     )))
 }
 
+/// A load's rows in `t`, as one column `n`: what the load brought, read
+/// back for its watch (decision 0115).
+pub fn load_count(t: &TablePath, cut: &Cut, load: &str) -> Result<Statement, Error> {
+    Ok(plain(format!(
+        "SELECT count(*) AS n FROM {} WHERE cut = {} AND {LOAD} = {}",
+        table(t)?,
+        cut.literal(),
+        quote_text(load)?
+    )))
+}
+
 /// A table's columns and their types as Trino declares them, in order:
 /// what an extract reports of bronze (ruling 64).
 pub fn table_columns(t: &TablePath) -> Result<Statement, Error> {

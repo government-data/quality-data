@@ -1,0 +1,260 @@
+//! A series' baseline and the verdict on a new load (decision 0115).
+//!
+//! While it learns (fewer than `warmup_runs` loads absorbed) its center is
+//! the median of the loads seen and its dispersion 1.4826 × their median
+//! absolute deviation (the normal's σ). Then each load inside the band
+//! moves both by an exponentially weighted step (`ALPHA`: recent loads
+//! weigh more): the center towards the load, the dispersion towards
+//! 1.2533 × its distance (the normal's σ from a mean absolute deviation).
+//! A load outside the band is not absorbed; three in a row on the same
+//! side are a level shift: the baseline starts again from them.
+
+use serde::{Deserialize, Serialize};
+
+use crate::settings::Rules;
+
+/// The weight of a new load in the moving center and dispersion.
+pub const ALPHA: f64 = 0.2;
+/// Loads in a row on one side that make a level shift.
+pub const SHIFT_RUNS: usize = 3;
+/// The loads kept to learn from.
+pub const KEPT: usize = 32;
+/// The band is never narrower than this many rows each side.
+pub const MIN_ROWS: f64 = 1.0;
+
+const MAD_TO_SIGMA: f64 = 1.4826;
+const MEAN_ABS_TO_SIGMA: f64 = 1.2533;
+
+/// Which side of the band a load fell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    Up,
+    Down,
+    /// No row, when no row is not normal.
+    Zero,
+}
+
+impl Direction {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Direction::Up => "up",
+            Direction::Down => "down",
+            Direction::Zero => "zero",
+        }
+    }
+}
+
+/// The range a load is expected in.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Band {
+    pub low: f64,
+    pub high: f64,
+}
+
+/// Loads out of range in a row on one side.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shift {
+    pub direction: Direction,
+    pub values: Vec<f64>,
+}
+
+/// What a series has learned.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Baseline {
+    pub center: f64,
+    pub dispersion: f64,
+    /// Loads absorbed since it (re)started.
+    pub n: u32,
+    /// Whether its center moves by steps (else it is the median of `recent`).
+    #[serde(default)]
+    pub settled: bool,
+    /// The last loads absorbed, at most [`KEPT`].
+    #[serde(default)]
+    pub recent: Vec<f64>,
+    #[serde(default)]
+    pub shift: Option<Shift>,
+}
+
+/// The verdict on one load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case", tag = "verdict", content = "direction")]
+pub enum Verdict {
+    /// Not judged: the series is off.
+    Off,
+    /// Absorbed while learning.
+    Learning,
+    /// Inside the band: absorbed.
+    Normal,
+    /// Outside: not absorbed.
+    Anomaly(Direction),
+    /// The third in a row on one side: the baseline started again.
+    LevelShift(Direction),
+}
+
+impl Verdict {
+    pub fn label(self) -> &'static str {
+        match self {
+            Verdict::Off => "off",
+            Verdict::Learning => "learning",
+            Verdict::Normal => "normal",
+            Verdict::Anomaly(_) => "anomaly",
+            Verdict::LevelShift(_) => "level_shift",
+        }
+    }
+
+    pub fn direction(self) -> Option<Direction> {
+        match self {
+            Verdict::Anomaly(d) | Verdict::LevelShift(d) => Some(d),
+            _ => None,
+        }
+    }
+}
+
+fn median(sorted: &[f64]) -> f64 {
+    let n = sorted.len();
+    match n {
+        0 => 0.0,
+        _ if n % 2 == 1 => sorted[n / 2],
+        _ => (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0,
+    }
+}
+
+fn sorted(v: &[f64]) -> Vec<f64> {
+    let mut s: Vec<f64> = v.iter().copied().filter(|x| x.is_finite()).collect();
+    s.sort_by(f64::total_cmp);
+    s
+}
+
+/// The median and the σ its median absolute deviation gives.
+pub fn robust(values: &[f64]) -> (f64, f64) {
+    let s = sorted(values);
+    let m = median(&s);
+    let dev = sorted(&s.iter().map(|x| (x - m).abs()).collect::<Vec<_>>());
+    (m, MAD_TO_SIGMA * median(&dev))
+}
+
+fn finite(x: f64) -> f64 {
+    if x.is_finite() {
+        x.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+impl Baseline {
+    /// A baseline started from `values` (a level shift's loads).
+    pub fn from_values(values: &[f64], r: &Rules) -> Self {
+        let mut b = Baseline::default();
+        for &v in values {
+            b = b.absorb(v, r);
+        }
+        b
+    }
+
+    /// Whether it has learned enough to judge.
+    pub fn ready(&self, r: &Rules) -> bool {
+        self.n >= r.warmup_runs.max(1)
+    }
+
+    /// The band, once ready.
+    pub fn band(&self, r: &Rules) -> Option<Band> {
+        if !self.ready(r) {
+            return None;
+        }
+        Some(band_of(self.center, self.dispersion, r))
+    }
+
+    /// `x` learned, as an accepted or normal load.
+    pub fn absorb(mut self, x: f64, r: &Rules) -> Self {
+        let x = finite(x);
+        self.recent.push(x);
+        if self.recent.len() > KEPT {
+            self.recent.remove(0);
+        }
+        self.n = self.n.saturating_add(1);
+        if self.settled {
+            let dev = (x - self.center).abs();
+            self.center = finite(self.center + ALPHA * (x - self.center));
+            self.dispersion =
+                finite((1.0 - ALPHA) * self.dispersion + ALPHA * MEAN_ABS_TO_SIGMA * dev);
+        } else {
+            let (c, d) = robust(&self.recent);
+            self.center = finite(c);
+            self.dispersion = finite(d);
+            self.settled = self.ready(r);
+        }
+        self
+    }
+}
+
+/// The band around `center`: ±max(k·dispersion, share·center, one row),
+/// never below zero.
+pub fn band_of(center: f64, dispersion: f64, r: &Rules) -> Band {
+    let half = (r.sensitivity * dispersion)
+        .max(r.min_relative_band * center.abs())
+        .max(MIN_ROWS);
+    let half = finite(half);
+    Band {
+        low: (center - half).max(0.0),
+        high: finite(center + half),
+    }
+}
+
+/// The verdict on a load of `rows`, and the baseline after it.
+pub fn observe(b: Baseline, r: &Rules, rows: u64) -> (Baseline, Verdict) {
+    // Precision past 2^53 rows does not matter here.
+    #[allow(clippy::cast_precision_loss)]
+    let x = rows as f64;
+    if !r.enabled {
+        return (b, Verdict::Off);
+    }
+    if rows == 0 && !r.zero_is_normal {
+        return (b, Verdict::Anomaly(Direction::Zero));
+    }
+    let Some(band) = b.band(r) else {
+        return (b.absorb(x, r), Verdict::Learning);
+    };
+    let direction = if x < band.low {
+        Direction::Down
+    } else if x > band.high {
+        Direction::Up
+    } else {
+        let mut b = b.absorb(x, r);
+        b.shift = None;
+        return (b, Verdict::Normal);
+    };
+    let mut b = b;
+    let mut shift = match b.shift.take() {
+        Some(s) if s.direction == direction => s,
+        _ => Shift {
+            direction,
+            values: Vec::new(),
+        },
+    };
+    shift.values.push(x);
+    if shift.values.len() >= SHIFT_RUNS {
+        return (
+            Baseline::from_values(&shift.values, r),
+            Verdict::LevelShift(direction),
+        );
+    }
+    b.shift = Some(shift);
+    (b, Verdict::Anomaly(direction))
+}
+
+/// An anomaly accepted as normal: absorbed, and out of the run of loads
+/// on its side (it no longer counts towards a level shift).
+pub fn accept(mut b: Baseline, r: &Rules, rows: u64) -> Baseline {
+    #[allow(clippy::cast_precision_loss)]
+    let x = rows as f64;
+    if let Some(s) = b.shift.as_mut() {
+        if let Some(i) = s.values.iter().position(|v| *v == x) {
+            s.values.remove(i);
+        }
+        if s.values.is_empty() {
+            b.shift = None;
+        }
+    }
+    b.absorb(x, r)
+}

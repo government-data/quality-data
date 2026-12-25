@@ -1,0 +1,284 @@
+//! The volume of each load, watched (decision 0115). An extract done
+//! reports the rows its load brought (`loaded_rows`, and for a files source
+//! `rejected_rows`); its series (the source's table, or files set, and a
+//! seasonal slot) judges it against what it learned
+//! (`quality_load_watch`); a load out of range is kept, logged at WARN
+//! ("load out of range", which Grafana's `load_anomaly` mails), shown in
+//! the metrics and told in the platform's bell. The settings are the
+//! source's document in the catalog (`monitoring:`), on `main`.
+
+use std::sync::Arc;
+
+use chrono::{Datelike, NaiveDate};
+use quality_load_watch::{self as lw, Settings, Verdict};
+pub use quality_load_watch::{Band, Direction};
+use serde_json::Value;
+use sqlx::PgPool;
+
+use crate::load_watch_metrics::{self as metrics, Newest};
+use crate::load_watch_store::{self as store, Measured};
+use crate::run_report_api::{RunReport, StatementState};
+
+/// The statement whose one row is the rows a load brought.
+pub const LOADED: &str = "loaded_rows";
+/// The statement whose one row is the rows a files load sent to rejects.
+pub const REJECTED: &str = "rejected_rows";
+
+/// A source's document in the catalog (`catalog/sources/<source>.yaml`'s
+/// `monitoring:`), on `main`.
+#[async_trait::async_trait]
+pub trait SourceDocuments: Send + Sync {
+    /// Its text, `None` when it has none.
+    async fn read(&self, source: &str) -> Result<Option<String>, String>;
+    /// Writes it on `main` as `author` (`Name <e-mail>`); `main`'s commit.
+    async fn write(&self, source: &str, body: &str, author: &str) -> Result<String, String>;
+}
+
+/// A load out of range as the bell tells it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Notice {
+    pub source: String,
+    pub table: String,
+    pub dataset: String,
+    pub cut: NaiveDate,
+    pub loaded: i64,
+    pub band: Option<Band>,
+    pub direction: lw::Direction,
+    pub level_shift: bool,
+}
+
+/// Where loads out of range are told besides the log: the platform's bell.
+#[async_trait::async_trait]
+pub trait LoadNotices: Send + Sync {
+    /// A load out of range of a series (one notification per series).
+    async fn out_of_range(&self, n: &Notice);
+    /// The series has no load out of range open any more.
+    async fn cleared(&self, source: &str, table: &str);
+}
+
+/// What the watch reaches besides the database.
+#[derive(Clone, Default)]
+pub struct Watch {
+    pub documents: Option<Arc<dyn SourceDocuments>>,
+    pub notices: Option<Arc<dyn LoadNotices>>,
+    /// The accounts' e-mails, for who decided on a load.
+    pub names: Option<Arc<dyn crate::files::AccountNames>>,
+}
+
+impl std::fmt::Debug for Watch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Watch")
+            .field("documents", &self.documents.is_some())
+            .field("notices", &self.notices.is_some())
+            .field("names", &self.names.is_some())
+            .finish()
+    }
+}
+
+impl Watch {
+    /// The source's settings: its document's, else the defaults (a
+    /// document that does not read, or a catalog that does not answer,
+    /// gives the defaults, logged).
+    pub async fn settings(&self, source: &str) -> Settings {
+        let Some(docs) = &self.documents else {
+            return Settings::default();
+        };
+        match docs.read(source).await {
+            Ok(text) => lw::parse(text.as_deref()).unwrap_or_else(|e| {
+                tracing::warn!(source, cause = %e, "load watch: the source's monitoring does not read: the defaults judge");
+                Settings::default()
+            }),
+            Err(e) => {
+                tracing::warn!(source, cause = %e, "load watch: the catalog did not answer: the defaults judge");
+                Settings::default()
+            }
+        }
+    }
+}
+
+/// The one count a statement of the report read back.
+fn count_of(r: &RunReport, id: &str) -> Option<i64> {
+    r.statements
+        .iter()
+        .find(|s| s.id == id && s.state == StatementState::Done)
+        .and_then(|s| s.rows.as_ref())
+        .and_then(|rows| rows.first())
+        .and_then(|row| row.first())
+        .and_then(Value::as_i64)
+        .filter(|n| *n >= 0)
+}
+
+/// The rows a report's load read, loaded and rejected: `None` without the
+/// count (a runner before decision 0115). A files load read what it loaded
+/// and rejected.
+pub fn counts(r: &RunReport) -> Option<(Option<i64>, i64, Option<i64>)> {
+    let loaded = count_of(r, LOADED)?;
+    let rejected = count_of(r, REJECTED);
+    let read = Some(loaded.saturating_add(rejected.unwrap_or(0)));
+    Some((read, loaded, rejected))
+}
+
+/// An extract done of `dataset`'s `cut`: its load judged and kept. Never
+/// fails the report: what goes wrong is logged.
+pub async fn extract_done(
+    pool: &PgPool,
+    watch: &Watch,
+    (run, dataset, cut): (&str, &str, NaiveDate),
+    r: &RunReport,
+) {
+    if let Err(e) = judge(pool, watch, (run, dataset, cut), r).await {
+        tracing::warn!(run, dataset, %cut, cause = %e, "load watch: the load was not judged");
+    }
+}
+
+async fn judge(
+    pool: &PgPool,
+    watch: &Watch,
+    (run, dataset, cut): (&str, &str, NaiveDate),
+    r: &RunReport,
+) -> Result<(), sqlx::Error> {
+    let Some((read, loaded, rejected)) = counts(r) else {
+        return Ok(());
+    };
+    // Where the cut read from, as its extract recorded it.
+    let origin: Option<(String, String, Option<i64>)> = sqlx::query_as(
+        "SELECT o.source, o.table_name,
+                (extract(epoch FROM now() - b.created_at) * 1000)::bigint
+           FROM quality.cut_origins o
+           LEFT JOIN quality.job_bundles b ON b.run = $3
+          WHERE o.dataset = $1 AND o.cut = $2",
+    )
+    .bind(dataset)
+    .bind(cut)
+    .bind(run)
+    .fetch_optional(pool)
+    .await?;
+    let Some((source, table, duration_ms)) = origin else {
+        return Ok(());
+    };
+    let table = files_set(pool, &source, &table).await?.unwrap_or(table);
+    let m = Measured {
+        run: run.into(),
+        source,
+        table,
+        dataset: dataset.into(),
+        cut,
+        read,
+        loaded,
+        rejected,
+        duration_ms,
+    };
+    let settings = watch.settings(&m.source).await;
+    let rules = settings.rules_of(&m.table);
+    let slot = lw::slot(&rules, cut.weekday().number_from_monday());
+    let key = (m.source.as_str(), m.table.as_str(), slot);
+    let mut tx = pool.begin().await?;
+    let before = store::baseline_for_update(&mut tx, key).await?;
+    let band = before.band(&rules);
+    let rows = u64::try_from(loaded).unwrap_or(0);
+    let (after, verdict) = lw::observe(before, &rules, rows);
+    let Some(observation) = store::keep_observation(&mut tx, &m, slot, band, verdict).await? else {
+        return Ok(());
+    };
+    store::keep_baseline(&mut tx, key, &after).await?;
+    store::keep_anomaly(&mut tx, (observation, &m), band, verdict).await?;
+    tx.commit().await?;
+    metrics::set(
+        &m.source,
+        &m.table,
+        Newest {
+            read,
+            loaded,
+            rejected,
+            band: band.map(|b| (b.low, b.high)),
+            out_of_range: verdict.direction().is_some(),
+            duration_ms,
+        },
+    );
+    told(pool, watch, &settings, &m, (band, verdict)).await;
+    Ok(())
+}
+
+/// A files source's table is its set's (`series.part`): the set's name,
+/// its series alone when its part is the same.
+async fn files_set(
+    pool: &PgPool,
+    source: &str,
+    table: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    if !crate::files_api::is_files_source(pool, source).await? {
+        return Ok(None);
+    }
+    Ok(Some(set_name(table)))
+}
+
+/// `series.part` as a set's name: `series` when both are the same.
+pub fn set_name(table: &str) -> String {
+    match table.split_once('.') {
+        Some((series, part)) if series.eq_ignore_ascii_case(part) => series.to_string(),
+        _ => table.to_string(),
+    }
+}
+
+/// Rows as a whole number, for the log.
+#[allow(clippy::cast_possible_truncation)]
+fn whole(rows: f64) -> i64 {
+    rows.round().clamp(0.0, 9.0e15) as i64
+}
+
+/// The verdict told: a load out of range logged at WARN and in the bell;
+/// a normal load closes the bell's notice once nothing is open.
+async fn told(
+    pool: &PgPool,
+    watch: &Watch,
+    settings: &Settings,
+    m: &Measured,
+    (band, verdict): (Option<Band>, Verdict),
+) {
+    let Some(direction) = verdict.direction() else {
+        tracing::info!(
+            source = m.source, table = m.table, dataset = m.dataset, cut = %m.cut, run = m.run,
+            loaded = m.loaded, verdict = verdict.label(), "load judged"
+        );
+        if verdict == Verdict::Normal {
+            if let (Some(n), Ok(0)) = (
+                &watch.notices,
+                store::open_count(pool, &m.source, &m.table).await,
+            ) {
+                n.cleared(&m.source, &m.table).await;
+            }
+        }
+        return;
+    };
+    let shift = matches!(verdict, Verdict::LevelShift(_));
+    tracing::warn!(
+        source = m.source,
+        table = m.table,
+        dataset = m.dataset,
+        cut = %m.cut,
+        run = m.run,
+        loaded = m.loaded,
+        expected_low = band.map(|b| whole(b.low)),
+        expected_high = band.map(|b| whole(b.high)),
+        direction = direction.as_str(),
+        level_shift = shift,
+        notify = settings.notify.label(),
+        "load out of range"
+    );
+    if !settings.notify.bell {
+        return;
+    }
+    if let Some(n) = &watch.notices {
+        n.out_of_range(&Notice {
+            source: m.source.clone(),
+            table: m.table.clone(),
+            dataset: m.dataset.clone(),
+            cut: m.cut,
+            loaded: m.loaded,
+            band,
+            direction,
+            level_shift: shift,
+        })
+        .await;
+    }
+}

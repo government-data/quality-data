@@ -65,6 +65,8 @@ quality-jobs = { path = "crates/quality-jobs" }
 # one, and AWS SigV4 for the lake's objects (a copy of the core's).
 quality-files = { path = "crates/quality-files" }
 quality-files-parquet = { path = "crates/quality-files-parquet" }
+# The volume of each load, watched (decision 0115): pure.
+quality-load-watch = { path = "crates/quality-load-watch" }
 sigv4 = { path = "crates/sigv4" }
 # Test-only harness (ephemeral Postgres via testcontainers); consumed only
 # from other crates' `[dev-dependencies]`, never a runtime dependency.

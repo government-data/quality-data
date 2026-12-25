@@ -4950,6 +4950,211 @@
         }
       }
     },
+    "/quality/sources/{source}/monitoring": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "A source's settings, loads, bands and loads out of range.",
+        "operationId": "quality_load_monitoring",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Writes a source's settings on `main`.",
+        "operationId": "quality_save_load_monitoring",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitoringSaved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "422": {
+            "description": "`{field}: {why}`: a value out of its range"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/monitoring/anomalies/{id}/accept": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Accepts a load out of range as normal: absorbed into its baseline.",
+        "operationId": "quality_accept_load_anomaly",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "`not_open`: already decided, or part of a level shift"
+          },
+          "422": {
+            "description": "`reason`: too long"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/sources/{source}/monitoring/anomalies/{id}/dismiss": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Dismisses a load out of range: kept out of its baseline.",
+        "operationId": "quality_dismiss_load_anomaly",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": "`not_open`"
+          },
+          "422": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/sources/{source}/sets/proposal": {
       "get": {
         "tags": [
@@ -5485,6 +5690,98 @@
           }
         }
       },
+      "AnomalyRow": {
+        "type": "object",
+        "description": "A load out of range, as the source's page lists it.",
+        "required": [
+          "id",
+          "observation",
+          "source_table",
+          "dataset",
+          "cut",
+          "run",
+          "rows_loaded",
+          "direction",
+          "state",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cut": {
+            "type": "string",
+            "format": "date"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "decided_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by_email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who decided, by e-mail, when the platform's accounts answer."
+          },
+          "direction": {
+            "type": "string"
+          },
+          "expected_high": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "expected_low": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "id": {
+            "type": "string"
+          },
+          "observation": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rows_loaded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "run": {
+            "type": "string"
+          },
+          "source_table": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
       "ApprovalOut": {
         "type": "object",
         "description": "What approving a draft would do.",
@@ -5521,6 +5818,53 @@
             "type": "integer",
             "description": "The accounts it would invite: reachable owners nobody is linked\nto whose directory e-mail has no account.",
             "minimum": 0
+          }
+        }
+      },
+      "BaselineRow": {
+        "type": "object",
+        "description": "A series' baseline in one slot, as the page shows it.",
+        "required": [
+          "source_table",
+          "slot",
+          "center",
+          "dispersion",
+          "n",
+          "shift_runs",
+          "updated_at"
+        ],
+        "properties": {
+          "center": {
+            "type": "number",
+            "format": "double"
+          },
+          "dispersion": {
+            "type": "number",
+            "format": "double"
+          },
+          "n": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shift_direction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shift_runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "slot": {
+            "type": "string"
+          },
+          "source_table": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -6958,6 +7302,19 @@
               "null"
             ],
             "description": "The mapped date field its window is on, with `window_days`."
+          }
+        }
+      },
+      "DecisionBody": {
+        "type": "object",
+        "description": "A decision on a load out of range.",
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, at most 500 characters."
           }
         }
       },
@@ -8756,6 +9113,85 @@
           }
         }
       },
+      "LoadRow": {
+        "type": "object",
+        "description": "One load of a series, as the source's page lists it.",
+        "required": [
+          "id",
+          "run",
+          "dataset",
+          "cut",
+          "rows_loaded",
+          "slot",
+          "verdict",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cut": {
+            "type": "string",
+            "format": "date"
+          },
+          "dataset": {
+            "type": "string"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "expected_high": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "expected_low": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rows_loaded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rows_read": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "rows_rejected": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "run": {
+            "type": "string"
+          },
+          "slot": {
+            "type": "string"
+          },
+          "verdict": {
+            "type": "string"
+          }
+        }
+      },
       "LoadWindow": {
         "type": "object",
         "description": "A date window: a mapped date field and the days before each cut.",
@@ -9016,6 +9452,58 @@
           }
         }
       },
+      "MonitoringSaved": {
+        "type": "object",
+        "description": "`main`'s commit after the settings were written.",
+        "required": [
+          "commit"
+        ],
+        "properties": {
+          "commit": {
+            "type": "string"
+          }
+        }
+      },
+      "MonitoringView": {
+        "type": "object",
+        "description": "A source's loads watched.",
+        "required": [
+          "source",
+          "settings",
+          "written",
+          "manages",
+          "series",
+          "anomalies"
+        ],
+        "properties": {
+          "anomalies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnomalyRow"
+            }
+          },
+          "manages": {
+            "type": "boolean",
+            "description": "Whether the caller may change them and decide on loads."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesView"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/SettingsBody"
+          },
+          "source": {
+            "type": "string"
+          },
+          "written": {
+            "type": "boolean",
+            "description": "Whether the settings were written (else the defaults)."
+          }
+        }
+      },
       "NewDraftBody": {
         "type": "object",
         "description": "A rules file of `main`, edited: the draft it starts.",
@@ -9045,6 +9533,22 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "NotifyBody": {
+        "type": "object",
+        "description": "Where a load out of range is told.",
+        "required": [
+          "mail",
+          "bell"
+        ],
+        "properties": {
+          "bell": {
+            "type": "boolean"
+          },
+          "mail": {
+            "type": "boolean"
           }
         }
       },
@@ -9141,6 +9645,52 @@
           "table": {
             "type": "string",
             "description": "The table as the map named it."
+          }
+        }
+      },
+      "OverridesBody": {
+        "type": "object",
+        "description": "Some of [`RulesBody`] for one table or set.",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "min_relative_band": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "sensitivity": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "warmup_runs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "weekly_seasonality": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "zero_is_normal": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -10646,6 +11196,45 @@
           }
         }
       },
+      "RulesBody": {
+        "type": "object",
+        "description": "How a series is judged.",
+        "required": [
+          "enabled",
+          "sensitivity",
+          "weekly_seasonality",
+          "warmup_runs",
+          "min_relative_band",
+          "zero_is_normal"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "min_relative_band": {
+            "type": "number",
+            "format": "double",
+            "description": "0 to 1: the band is never narrower than this share of the\nexpected value."
+          },
+          "sensitivity": {
+            "type": "number",
+            "format": "double",
+            "description": "`k`: out of range beyond ±k robust deviations (0.5 to 50)."
+          },
+          "warmup_runs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 to 100.",
+            "minimum": 0
+          },
+          "weekly_seasonality": {
+            "type": "boolean"
+          },
+          "zero_is_normal": {
+            "type": "boolean"
+          }
+        }
+      },
       "RulesFileOut": {
         "type": "object",
         "required": [
@@ -11334,6 +11923,84 @@
           },
           "step": {
             "type": "string"
+          }
+        }
+      },
+      "SeriesView": {
+        "type": "object",
+        "description": "A series: a table (or files set) of the source.",
+        "required": [
+          "table",
+          "mapped",
+          "loads",
+          "baselines",
+          "bands",
+          "open"
+        ],
+        "properties": {
+          "bands": {
+            "type": "object",
+            "description": "The band its next load is judged against in each slot (none while\nit learns): `{slot: [low, high]}`.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "double"
+              }
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "baselines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BaselineRow"
+            },
+            "description": "Its baselines, one per slot."
+          },
+          "loads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoadRow"
+            },
+            "description": "Its newest loads, newest first."
+          },
+          "mapped": {
+            "type": "boolean",
+            "description": "Whether a dataset maps it now."
+          },
+          "open": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "table": {
+            "type": "string"
+          }
+        }
+      },
+      "SettingsBody": {
+        "type": "object",
+        "description": "A source's monitoring settings.",
+        "required": [
+          "rules",
+          "notify"
+        ],
+        "properties": {
+          "notify": {
+            "$ref": "#/components/schemas/NotifyBody"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RulesBody"
+          },
+          "tables": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/OverridesBody"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },

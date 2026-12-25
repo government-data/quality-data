@@ -69,6 +69,7 @@ pub(crate) fn serving(
         .clone()
         .map(|d| d as Arc<dyn quality::catalog::Catalog>);
     let sealer: Arc<dyn Sealer> = Arc::new(BoxSealer(secret_box));
+    let watch = load_watch(dolt.as_ref(), outside);
     let lake = outside.core.clone().map(|c| Arc::new(CoreLake(c)));
     let manifests = lake.clone().map(|l| l as Arc<dyn ManifestStore>);
     let quality = match &lake {
@@ -76,7 +77,8 @@ pub(crate) fn serving(
         None => QualityModule::default(),
     }
     .with_sources(pool.clone(), sealer.clone(), catalog.clone())
-    .with_patterns(semantic_patterns()?);
+    .with_patterns(semantic_patterns()?)
+    .with_load_watch(watch.clone());
     let quality = match &outside.core {
         Some(core) => quality
             .with_lake_files(Arc::new(crate::lake_files_wiring::LakeObjects::over_core(
@@ -86,14 +88,7 @@ pub(crate) fn serving(
             .with_layers(Arc::new(crate::layers_wiring::CoreLayers(core.clone()))),
         None => quality,
     };
-    let quality = match &outside.locations {
-        Some(l) => quality.with_locations(l.clone()),
-        None => quality,
-    };
-    let quality = match &outside.links {
-        Some(links) => quality.with_links(links.clone()),
-        None => quality,
-    };
+    let quality = with_outside(quality, outside);
     let quality = match &outside.accounts {
         Some(accounts) => quality.with_campaigns(quality::campaigns_api::CampaignServices {
             pool: pool.clone(),
@@ -146,6 +141,7 @@ pub(crate) fn serving(
         sealer: Some(sealer.clone()),
         log: Some(log.clone()),
         links: outside.links.clone(),
+        watch: Some(watch),
     };
     let quality = quality
         .with_bundles(pool.clone(), bundles)
@@ -165,6 +161,40 @@ pub(crate) fn serving(
         None => quality,
     };
     Ok(ModuleRegistry::new().register(quality))
+}
+
+/// The module with what `outside` reaches: files sources' buckets and the
+/// owner links.
+fn with_outside(quality: QualityModule, outside: &Outside) -> QualityModule {
+    let quality = match &outside.locations {
+        Some(l) => quality.with_locations(l.clone()),
+        None => quality,
+    };
+    match &outside.links {
+        Some(links) => quality.with_links(links.clone()),
+        None => quality,
+    }
+}
+
+/// The loads' watch (decision 0115): the sources' documents on Dolt, the
+/// bell over the core.
+fn load_watch(
+    dolt: Option<&Arc<DoltSnapshots>>,
+    outside: &Outside,
+) -> Arc<quality::load_watch::Watch> {
+    Arc::new(quality::load_watch::Watch {
+        documents: dolt
+            .cloned()
+            .map(|d| d as Arc<dyn quality::load_watch::SourceDocuments>),
+        notices: outside.core.clone().map(|c| {
+            Arc::new(crate::load_notices::CoreNotices::new(c))
+                as Arc<dyn quality::load_watch::LoadNotices>
+        }),
+        names: outside.core.clone().map(|c| {
+            Arc::new(crate::owners::CoreAccountNames::new(c))
+                as Arc<dyn quality::files::AccountNames>
+        }),
+    })
 }
 
 /// An installation's own semantic patterns (decision 0090, ruling 41):
