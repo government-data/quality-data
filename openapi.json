@@ -2379,6 +2379,92 @@
         }
       }
     },
+    "/quality/lake/leftovers": {
+      "get": {
+        "tags": [
+          "cuts"
+        ],
+        "summary": "Every layers bucket's datasets and leftovers.",
+        "operationId": "quality_lake_leftovers",
+        "responses": {
+          "200": {
+            "description": "Each layers bucket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leftovers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "Manages not every dataset"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/lake/leftovers/{bucket}": {
+      "delete": {
+        "tags": [
+          "cuts"
+        ],
+        "summary": "Deletes a layers bucket's leftovers: its tables no dataset owns at\nonce, its gold once an install done without it (when no dataset lives\nthere).",
+        "operationId": "quality_delete_lake_leftovers",
+        "parameters": [
+          {
+            "name": "bucket",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeftoversDeleted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "`not_found`: nothing left over there"
+          },
+          "422": {
+            "description": "`confirm`: not the bucket; `not_layers`: not a bucket that may hold layers"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/lake/namespaces/{namespace}": {
       "delete": {
         "tags": [
@@ -2420,7 +2506,7 @@
             "description": "No table in that namespace"
           },
           "409": {
-            "description": "`in_use`: a dataset reads one of its tables; delete the dataset"
+            "description": "`in_use`: a dataset reads one of its tables; delete the dataset; `platform`: quality's own namespace"
           },
           "422": {
             "description": "`confirm`: not the namespace"
@@ -2535,7 +2621,7 @@
             "description": "No such table in the lake"
           },
           "409": {
-            "description": "`in_use`: a dataset reads it; delete the dataset"
+            "description": "`in_use`: a dataset reads it; delete the dataset; `platform`: quality's own namespace"
           },
           "422": {
             "description": "`confirm`: not `namespace.table`"
@@ -5868,6 +5954,43 @@
           }
         }
       },
+      "BucketLeftovers": {
+        "type": "object",
+        "description": "A layers bucket's datasets and leftovers.",
+        "required": [
+          "bucket",
+          "datasets",
+          "leftovers",
+          "retired",
+          "gold_pending"
+        ],
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The datasets living there."
+          },
+          "gold_pending": {
+            "type": "boolean",
+            "description": "Retired, its gold still to drop once an install done without it."
+          },
+          "leftovers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Leftover"
+            }
+          },
+          "retired": {
+            "type": "boolean",
+            "description": "Its leftovers were deleted: gold's install leaves it out."
+          }
+        }
+      },
       "Campaign": {
         "type": "object",
         "description": "A campaign as it is drafted.",
@@ -7083,6 +7206,13 @@
             ],
             "format": "int64",
             "description": "The records its evaluation read, once evaluated."
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Failed as `reference_cut_missing|_running|_failed`: the dataset its\nrules read whose cut of the day was not ready."
           },
           "run": {
             "type": "integer",
@@ -8829,6 +8959,61 @@
           }
         }
       },
+      "Leftover": {
+        "type": "object",
+        "description": "A namespace's tables no dataset owns.",
+        "required": [
+          "namespace",
+          "tables"
+        ],
+        "properties": {
+          "namespace": {
+            "type": "string"
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Leftovers": {
+        "type": "object",
+        "description": "Every layers bucket quality knows of.",
+        "required": [
+          "buckets"
+        ],
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BucketLeftovers"
+            }
+          }
+        }
+      },
+      "LeftoversDeleted": {
+        "type": "object",
+        "description": "What a deletion dropped, and whether gold waits for an install.",
+        "required": [
+          "dropped",
+          "gold_pending"
+        ],
+        "properties": {
+          "dropped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`namespace.table`, each dropped."
+          },
+          "gold_pending": {
+            "type": "boolean",
+            "description": "Gold is dropped once an install done without the bucket (minutes)."
+          }
+        }
+      },
       "LinkRefusal": {
         "type": "object",
         "description": "Why a change is refused: `forbidden`, `not_found`, `owner` or\n`groups`.",
@@ -9449,6 +9634,24 @@
           "manage": {
             "type": "boolean",
             "description": "The mapping and the dashboard (`quality:ManageDatasets`)."
+          }
+        }
+      },
+      "MeasuresBody": {
+        "type": "object",
+        "description": "A load's other measures watched (the same rules judge them; only a\nrise is out of range).",
+        "required": [
+          "rejected_share",
+          "duration"
+        ],
+        "properties": {
+          "duration": {
+            "type": "boolean",
+            "description": "How long a load took."
+          },
+          "rejected_share": {
+            "type": "boolean",
+            "description": "The share of a files load's rows sent to rejects."
           }
         }
       },
@@ -12005,6 +12208,10 @@
           "notify"
         ],
         "properties": {
+          "measures": {
+            "$ref": "#/components/schemas/MeasuresBody",
+            "description": "Both on when left out."
+          },
           "notify": {
             "$ref": "#/components/schemas/NotifyBody"
           },

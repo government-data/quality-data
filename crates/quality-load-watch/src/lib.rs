@@ -1,6 +1,8 @@
 //! The volume of each load, watched (decision 0115): per series (a source's
 //! table, or a files source's set, and a seasonal slot) the rows each load
-//! brought, judged against a robust baseline it learned. Pure: the quality
+//! brought, judged against a robust baseline it learned; with the same
+//! learner, the share of a files load's rows rejected and how long a load
+//! took (a rise only). Pure: the quality
 //! module stores the baselines and observations, logs, counts and notifies.
 
 pub mod baseline;
@@ -9,8 +11,11 @@ pub mod settings;
 #[cfg(test)]
 mod tests;
 
-pub use baseline::{accept, band_of, observe, Band, Baseline, Direction, Shift, Verdict};
-pub use settings::{parse, write, Notify, Overrides, Rules, Series, Settings, ZeroFrom};
+pub use baseline::{
+    accept, band_for, band_of, band_with, observe, observe_measure, Band, Baseline, Direction,
+    Measure, Shift, Verdict,
+};
+pub use settings::{parse, write, Measures, Notify, Overrides, Rules, Series, Settings, ZeroFrom};
 
 /// The weekdays' slots, Monday first (ISO 8601's order).
 pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];

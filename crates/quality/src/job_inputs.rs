@@ -371,10 +371,20 @@ async fn facts_of(
     let load = cut_load(pool, dataset, cut).await?;
     let mut pins = Vec::new();
     for (name, (ns, table, other)) in referenced {
-        reference_ready(pool, &other, cut).await?;
-        let load = cut_load(pool, &other, cut)
-            .await?
-            .ok_or(FactsError::Refused("reference_cut_missing"))?;
+        let ready = match reference_ready(pool, &other, cut).await {
+            Ok(()) => cut_load(pool, &other, cut)
+                .await?
+                .ok_or(FactsError::Refused("reference_cut_missing")),
+            Err(e) => Err(e),
+        };
+        let load = match ready {
+            Ok(load) => load,
+            Err(FactsError::Refused(class)) => {
+                crate::reference_refusals::note(pool, dataset, cut, class, &other).await;
+                return Err(FactsError::Refused(class));
+            }
+            Err(e) => return Err(e),
+        };
         let across = reference_across(pool, &snapshot.others, &other, cut).await?;
         pins.push(ReferenceFacts {
             name,

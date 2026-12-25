@@ -177,7 +177,8 @@ fn with_outside(quality: QualityModule, outside: &Outside) -> QualityModule {
 }
 
 /// The loads' watch (decision 0115): the sources' documents on Dolt, the
-/// bell over the core.
+/// accounts' names over the core (its bell's notices go with the others',
+/// [`quality::notices::reconcile`]).
 fn load_watch(
     dolt: Option<&Arc<DoltSnapshots>>,
     outside: &Outside,
@@ -187,10 +188,6 @@ fn load_watch(
         documents: dolt
             .cloned()
             .map(|d| d as Arc<dyn quality::load_watch::SourceDocuments>),
-        notices: outside.core.clone().map(|c| {
-            Arc::new(crate::load_notices::CoreNotices::new(c))
-                as Arc<dyn quality::load_watch::LoadNotices>
-        }),
         names: outside.core.clone().map(|c| {
             Arc::new(crate::owners::CoreAccountNames::new(c))
                 as Arc<dyn quality::files::AccountNames>

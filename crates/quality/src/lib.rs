@@ -3,6 +3,7 @@
 //! module's migrations, router and use cases (datasets, runs, queues) come
 //! with M2, through `contracts`.
 
+pub mod bucket_leftovers;
 pub mod bundle;
 pub mod bundle_api;
 pub mod campaigns;
@@ -109,6 +110,7 @@ pub mod proposal;
 pub mod queue_ready;
 pub mod records_api;
 pub mod records_run;
+pub mod reference_refusals;
 mod refusal;
 pub mod relations;
 pub mod relations_api;

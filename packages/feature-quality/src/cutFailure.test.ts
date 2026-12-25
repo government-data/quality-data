@@ -64,7 +64,9 @@ describe("a files cut's failure", () => {
     expect(text).toContain("Saldo");
     expect(text).not.toContain("vuelve a listar la fuente");
   });
+});
 
+describe("a database cut's failure", () => {
   it("keeps a database cut's reason and the engine's words", () => {
     const cut = {
       failed_at: "extract",
@@ -112,5 +114,25 @@ describe("a files cut's failure", () => {
     expect(failureText(cut, failureWords(cut))).toBe(
       failureText({ error: "file_unreadable" }, failureWords({ error: "file_unreadable" })),
     );
+  });
+});
+
+describe("a cut refused for a referenced dataset", () => {
+  it("names the dataset whose cut of the day was not ready", () => {
+    const w = failureWords({
+      failed_at: "evaluate",
+      error: "reference_cut_missing",
+      reference: "detallado_operaciones",
+    });
+    expect(w.why).toEqual({
+      key: "quality:cuts.why.reference_cut_missing_of",
+      values: { dataset: "detallado_operaciones" },
+    });
+    expect(w.detail).toBeUndefined();
+  });
+
+  it("keeps the general words when the dataset is not known", () => {
+    const w = failureWords({ failed_at: "evaluate", error: "reference_cut_missing" });
+    expect(w.why?.key).toBe("quality:cuts.why.reference_cut_missing");
   });
 });

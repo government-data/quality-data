@@ -64,7 +64,15 @@ export function failureWords(cut: {
   failed_at?: string | null;
   error?: string | null;
   detail?: string | null;
+  reference?: string | null;
 }): FailureWords {
+  // The day's cut of a dataset its rules read was missing, running or
+  // failed (2026-12-25): named, not "the engine ended".
+  if (cut.error?.startsWith("reference_cut_") && cut.reference) {
+    return {
+      why: { key: `quality:cuts.why.${cut.error}_of`, values: { dataset: cut.reference } },
+    };
+  }
   // A set saying "stop the cut" on changed files (amendment of
   // 2026-12-24): each file and its change, and what to do on the page.
   const held = cut.error === "file_structure_changed" ? heldFiles(cut.detail) : undefined;

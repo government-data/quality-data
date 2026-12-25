@@ -201,9 +201,14 @@ impl Baseline {
 /// The band around `center`: ±max(k·dispersion, share·center, one row),
 /// never below zero.
 pub fn band_of(center: f64, dispersion: f64, r: &Rules) -> Band {
+    band_with(center, dispersion, r, MIN_ROWS)
+}
+
+/// As [`band_of`], at least `floor` each side.
+pub fn band_with(center: f64, dispersion: f64, r: &Rules, floor: f64) -> Band {
     let half = (r.sensitivity * dispersion)
         .max(r.min_relative_band * center.abs())
-        .max(MIN_ROWS);
+        .max(floor);
     let half = finite(half);
     Band {
         low: (center - half).max(0.0),
@@ -225,10 +230,71 @@ pub fn observe(b: Baseline, r: &Rules, rows: u64) -> (Baseline, Verdict) {
         }
         return (b, Verdict::Anomaly(Direction::Zero));
     }
-    let Some(band) = b.band(r) else {
+    judged(b, r, x, MIN_ROWS, false)
+}
+
+/// Another measure of a load, judged by the same learner: only a rise is
+/// out of range (fewer rejects, or a faster load, is learned as normal).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Measure {
+    /// The share of a files load's rows sent to rejects (0 to 1).
+    RejectedShare,
+    /// How long the load took, in milliseconds (its bundle made to its
+    /// report: the runner's queue included).
+    Duration,
+}
+
+impl Measure {
+    pub const ALL: [Measure; 2] = [Measure::RejectedShare, Measure::Duration];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Measure::RejectedShare => "rejected_share",
+            Measure::Duration => "duration",
+        }
+    }
+
+    /// The band is never narrower than this each side: two points of
+    /// share, or a minute.
+    pub fn floor(self) -> f64 {
+        match self {
+            Measure::RejectedShare => 0.02,
+            Measure::Duration => 60_000.0,
+        }
+    }
+}
+
+/// The verdict on a load's `m` of `x` (a share, or milliseconds), and the
+/// baseline after it: learned while learning and when not above the band;
+/// above it out of range, three in a row a level shift, as rows are.
+pub fn observe_measure(b: Baseline, r: &Rules, m: Measure, x: f64) -> (Baseline, Verdict) {
+    if !r.enabled {
+        return (b, Verdict::Off);
+    }
+    let x = finite(x);
+    let x = if m == Measure::RejectedShare {
+        x.min(1.0)
+    } else {
+        x
+    };
+    judged(b, r, x, m.floor(), true)
+}
+
+/// The band of `b` for a measure whose band is at least `floor` wide each
+/// side, once ready.
+pub fn band_for(b: &Baseline, r: &Rules, floor: f64) -> Option<Band> {
+    if !b.ready(r) {
+        return None;
+    }
+    Some(band_with(b.center, b.dispersion, r, floor))
+}
+
+fn judged(b: Baseline, r: &Rules, x: f64, floor: f64, rises_only: bool) -> (Baseline, Verdict) {
+    let Some(band) = band_for(&b, r, floor) else {
         return (b.absorb(x, r), Verdict::Learning);
     };
-    let direction = if x < band.low {
+    let direction = if !rises_only && x < band.low {
         Direction::Down
     } else if x > band.high {
         Direction::Up

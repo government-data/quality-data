@@ -242,13 +242,16 @@
     "engineSaid": "The engine said: {{message}}",
     "why": {
       "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
+      "reference_cut_missing_of": "{{dataset}}, which its rules read, has no cut of this day and none scheduled for it; run it first, then this one",
       "table_metadata_broken": "the lake table {{table}}'s metadata cannot be read: a lake machine whose clock was behind wrote it. Check the machines' clocks (qd doctor's clock line); an empty table is made again by the platform itself",
       "lake_clock_behind": "the lake refused the write: a lake machine's clock is behind the engine's. Check the machines' clocks (qd doctor's clock line); the work runs again once they agree",
       "gold_not_installed": "the platform's lake is not ready yet (gold's install pending); run it again in a few minutes",
       "lake_moving": "the platform's lake paused its writes for a moment (its move into pools, or a pool leaving); it runs again by itself",
       "source_listing": "the source was being listed when the cut read it; run it again",
       "reference_cut_running": "today's cut of a dataset its rules read had not finished; run this again once it is done",
+      "reference_cut_running_of": "the day's cut of {{dataset}}, which its rules read, had not finished; run this again once it is done",
       "reference_cut_failed": "today's cut of a dataset its rules read failed; run it again, then this one",
+      "reference_cut_failed_of": "the day's cut of {{dataset}}, which its rules read, failed; run it again, then this one",
       "source_database_not_listed": "the table's database is not listed; open it in the source's explorer",
       "window_column_not_listed": "the source does not list the window's column",
       "load_field_not_listed": "the source does not list the field the load advances by",
@@ -1043,7 +1046,8 @@
       "referenced": "{{name}} was not deleted: the rules of {{names}} read it (references). Remove that reference first.",
       "campaign_active": "{{name}} was not deleted: the approved campaign {{names}} covers it. Withdraw it first.",
       "not_kept": "{{name}} has no kept metadata.",
-      "dataset_exists": "{{name}} is already mapped."
+      "dataset_exists": "{{name}} is already mapped.",
+      "platform": "{{name}} was not deleted: it is one of the platform's own schemas (gold and the shared ones). A bucket's gold leftovers go from “Layers leftovers in buckets”."
     },
     "namespace_one": "The lake folder is deleted with its table and all its data.",
     "namespace_other": "The lake folder is deleted with its {{count}} tables and all their data.",
@@ -2211,7 +2215,11 @@
       "saved": "Settings saved on main.",
       "refused": "Not saved: {{why}}",
       "zeroBySeries": "By series (yes for files loaded only by new files)",
-      "zeroHint": "A load with no row is then not out of range nor learned."
+      "zeroHint": "A load with no row is then not out of range nor learned.",
+      "measures": "Other measures",
+      "measuresHint": "Each one's usual value is learned and only a rise is told: the share of a file's rows sent to rejects (over 2 points) and how long the load took (over 1 minute).",
+      "rejectedShare": "Watch rejected rows",
+      "duration": "Watch the load's duration"
     },
     "zero": {
       "label": "Zero rows is normal: {{value}} ({{why}})",
@@ -2221,6 +2229,37 @@
       "source": "the source's value",
       "newFiles": "by default for files loaded only by new files",
       "rows": "by default for a table"
+    },
+    "export": {
+      "hint": "The entity's configuration {{release}} declared this source and its loads' watch changed here since. Export the change to take it to its repository: a .zip with the source's file (the monitoring: section written again, the rest as it came), changes.patch and export.json.",
+      "done": "The export of the source's loads' watch was downloaded."
+    }
+  },
+  "leftovers": {
+    "action": "Layers leftovers in buckets…",
+    "title": "Layers leftovers in buckets",
+    "intro": "Layer tables no dataset owns in each layers bucket: from deleted datasets, from tests, or the gold of a bucket no dataset lives in. While a bucket holds tables, it cannot be unmarked in Settings → Lake.",
+    "datasets": "Living here: {{names}}.",
+    "noDatasets": "No dataset lives here.",
+    "none": "No leftovers.",
+    "noBuckets": "There are no layers buckets besides qd-lake.",
+    "goes_one": "{{count}} table goes with all its data.",
+    "goes_other": "{{count}} tables go with all their data.",
+    "gold": "Its gold is read by every bucket's views: it goes a few minutes later, once gold's install leaves it out. Dashboards keep working meanwhile.",
+    "goldPending": "Retired: its gold goes once gold's install ends without this bucket (a few minutes).",
+    "unmark": "It holds no tables now: you may unmark it for layers in",
+    "settings": "Settings → Lake",
+    "delete": "Delete the leftovers",
+    "done_one": "{{count}} table of {{bucket}} deleted.",
+    "done_other": "{{count}} tables of {{bucket}} deleted.",
+    "doneGold_one": "{{count}} table of {{bucket}} deleted; its gold goes in a few minutes.",
+    "doneGold_other": "{{count}} tables of {{bucket}} deleted; its gold goes in a few minutes.",
+    "refused": {
+      "confirm": "Not deleted: the name typed is not {{bucket}}.",
+      "forbidden": "You may not delete layers leftovers.",
+      "not_found": "{{bucket}} has no leftovers now.",
+      "not_layers": "{{bucket}} is not a layers bucket.",
+      "other": "The leftovers {{bucket}} could not be read or deleted. Try again."
     }
   }
 }

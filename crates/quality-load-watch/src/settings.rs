@@ -118,6 +118,25 @@ impl Notify {
     }
 }
 
+/// Which of a load's other measures are watched (decision 0115,
+/// amendment of 2026-12-25): the share of rows rejected (files loads) and
+/// the duration. Both by default; judged with the source's rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Measures {
+    pub rejected_share: bool,
+    pub duration: bool,
+}
+
+impl Default for Measures {
+    fn default() -> Self {
+        Self {
+            rejected_share: true,
+            duration: true,
+        }
+    }
+}
+
 /// Some of [`Rules`], over the source's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -145,6 +164,8 @@ pub struct Overrides {
 pub struct Settings {
     pub rules: Rules,
     pub notify: Notify,
+    /// The other measures watched.
+    pub measures: Measures,
     /// By table (`DMTransaccional.dbo.DetalladoOperaciones`) or files set.
     pub tables: BTreeMap<String, Overrides>,
 }
@@ -208,6 +229,8 @@ struct Section {
     zero_is_normal: Option<bool>,
     #[serde(default)]
     notify: Notify,
+    #[serde(default)]
+    measures: Measures,
     #[serde(default)]
     tables: BTreeMap<String, Overrides>,
 }
@@ -303,6 +326,7 @@ pub fn parse(yaml: Option<&str>) -> Result<Settings, String> {
     Ok(Settings {
         rules,
         notify: s.notify,
+        measures: s.measures,
         tables: s.tables,
     })
 }
@@ -356,8 +380,8 @@ fn overrides_lines(o: &Overrides, indent: &str, out: &mut String) {
     }
 }
 
-/// `s` as a source's document: `monitoring:` with every field set, in one
-/// order (`zero_is_normal` only when the source sets it: else each series'
+/// `s` as a source's document: `monitoring:` with every field set (but
+/// `measures` when both are on), in one order (`zero_is_normal` only when the source sets it: else each series'
 /// default); [`parse`] reads it back as `s`.
 pub fn write(s: &Settings) -> String {
     let r = s.rules;
@@ -375,6 +399,13 @@ pub fn write(s: &Settings) -> String {
         "  notify:\n    mail: {}\n    bell: {}\n",
         s.notify.mail, s.notify.bell
     ));
+    // Written only when one is off: documents saved before stay the same.
+    if s.measures != Measures::default() {
+        out.push_str(&format!(
+            "  measures:\n    rejected_share: {}\n    duration: {}\n",
+            s.measures.rejected_share, s.measures.duration
+        ));
+    }
     if !s.tables.is_empty() {
         out.push_str("  tables:\n");
         for (name, o) in &s.tables {

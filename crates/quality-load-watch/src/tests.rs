@@ -161,12 +161,14 @@ proptest! {
         k in 0.5f64..50.0, warm in 1u32..100, share in 0.0f64..1.0,
         zero in proptest::option::of(any::<bool>()), weekly in any::<bool>(), on in any::<bool>(),
         mail in any::<bool>(), bell in any::<bool>(),
+        rejected in any::<bool>(), duration in any::<bool>(),
         tables in prop::collection::btree_map("[A-Za-z0-9_. \"\\\\-]{1,30}", (proptest::option::of(1u32..100), proptest::option::of(any::<bool>())), 0..4),
     ) {
         let s = Settings {
             rules: Rules { enabled: on, sensitivity: k, weekly_seasonality: weekly,
                            warmup_runs: warm, min_relative_band: share, zero_is_normal: zero },
             notify: Notify { mail, bell },
+            measures: Measures { rejected_share: rejected, duration },
             tables: tables.into_iter().filter(|(n, _)| !n.trim().is_empty())
                 .map(|(n, (w, z))| (n, Overrides { warmup_runs: w, zero_is_normal: z, ..Overrides::default() }))
                 .collect(),
@@ -350,4 +352,68 @@ fn a_constant_series_alerts_beyond_its_minimum_share() {
         Verdict::Anomaly(Direction::Up)
     );
     assert_eq!(observe(b, &r, 500).1, Verdict::Anomaly(Direction::Down));
+}
+
+proptest! {
+    #[test]
+    fn a_measure_is_never_out_of_range_downwards_and_stays_finite(
+        r in any_rules(), xs in prop::collection::vec(0.0f64..1e7, 0..40), m in prop_oneof![Just(Measure::RejectedShare), Just(Measure::Duration)],
+    ) {
+        let mut b = Baseline::default();
+        for x in xs {
+            let (nb, v) = observe_measure(b, &r, m, x);
+            prop_assert!(!matches!(v.direction(), Some(Direction::Down | Direction::Zero)));
+            b = nb;
+            prop_assert!(finite_baseline(&b));
+        }
+    }
+}
+
+#[test]
+fn a_rise_of_rejects_or_of_duration_is_out_of_range() {
+    let r = rules();
+    let mut b = Baseline::default();
+    for _ in 0..6 {
+        b = observe_measure(b, &r, Measure::RejectedShare, 0.0).0;
+    }
+    // Within two points: normal; past them, a rise.
+    assert_eq!(
+        observe_measure(b.clone(), &r, Measure::RejectedShare, 0.015).1,
+        Verdict::Normal
+    );
+    assert_eq!(
+        observe_measure(b, &r, Measure::RejectedShare, 0.30).1,
+        Verdict::Anomaly(Direction::Up)
+    );
+    let mut d = Baseline::default();
+    for ms in [600_000.0, 620_000.0, 590_000.0, 610_000.0, 605_000.0] {
+        d = observe_measure(d, &r, Measure::Duration, ms).0;
+    }
+    assert_eq!(
+        observe_measure(d.clone(), &r, Measure::Duration, 300_000.0).1,
+        Verdict::Normal
+    );
+    assert_eq!(
+        observe_measure(d, &r, Measure::Duration, 2_400_000.0).1,
+        Verdict::Anomaly(Direction::Up)
+    );
+}
+
+#[test]
+fn measures_are_written_only_when_one_is_off() {
+    let s = Settings::default();
+    assert!(!write(&s).contains("measures"));
+    let off = Settings {
+        measures: Measures {
+            rejected_share: true,
+            duration: false,
+        },
+        ..Settings::default()
+    };
+    let text = write(&off);
+    assert!(
+        text.contains("  measures:\n    rejected_share: true\n    duration: false\n"),
+        "{text}"
+    );
+    assert_eq!(parse(Some(&text)).unwrap(), off);
 }

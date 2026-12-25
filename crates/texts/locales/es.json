@@ -616,7 +616,13 @@
         "done": "Envío de la campaña «{{name}}»: listo",
         "failed": "Envío de la campaña «{{name}}»: falló",
         "stage": "{{done}} de {{total}} correos",
-        "detail": "Enviados {{sent}}, fallidos {{failed}}, no notificados {{notNotified}}."
+        "detail": "Envío {{occasion}}. Enviados {{sent}}, fallidos {{failed}}, no notificados {{notNotified}}.",
+        "occasion": {
+          "start": "de inicio",
+          "scheduled": "programado",
+          "cut": "tras un corte",
+          "reminder": "de recordatorio"
+        }
       },
       "why": {
         "bucket_fixed": "el bucket de un dataset ya mapeado no se puede cambiar",
@@ -668,8 +674,11 @@
         "not_found": "lo que se pidió ya no existe",
         "parameters_invalid": "el paso recibió parámetros que no entiende",
         "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; córrelo de nuevo y luego este",
+        "reference_cut_failed_of": "el corte de este día de {{dataset}}, que sus reglas consultan, falló; córrelo de nuevo y luego este",
         "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
+        "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tiene corte de este día ni uno programado para ese día; córrelo primero y luego este",
         "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; córrelo de nuevo cuando termine",
+        "reference_cut_running_of": "el corte de este día de {{dataset}}, que sus reglas consultan, no había terminado; córrelo de nuevo cuando termine",
         "sample": "la muestra pedida no se admite",
         "sheet_gone": "el libro no tiene una hoja que lee el mapeo; restáurala o vuelve a vincular la hoja renombrada desde el formulario de mapeo",
         "source_column_gone": "la fuente ya no tiene una columna que lee el mapeo (el explorador la marca); restáurala en la fuente o quita su campo del mapeo, y vuelve a listar la fuente",
@@ -689,6 +698,22 @@
         "waits_for_data_bucket": "el bucket de la fuente aún no está marcado como de datos; un administrador lo marca en Configuración → Lago y el corte sigue",
         "waits_for_file": "su conjunto de archivos no tiene un archivo nuevo desde el último corte; el horario espera a que llegue uno (hasta 6 horas)",
         "window_column_not_listed": "la fuente no lista la columna de la ventana"
+      },
+      "load": {
+        "title": "Carga fuera de rango: {{table}} ({{source}})",
+        "rows": "El corte {{cut}} de {{dataset}} trajo {{loaded}} filas: {{direction}}{{range}}.",
+        "range": " (se esperaban entre {{low}} y {{high}})",
+        "direction": {
+          "up": "más filas de las esperadas",
+          "down": "menos filas de las esperadas",
+          "zero": "ninguna fila"
+        },
+        "shift": "Es la tercera seguida: la línea base empezó de nuevo con estas cargas.",
+        "rejected": "El corte {{cut}} de {{dataset}} rechazó el {{value}} % de las filas que leyó{{range}}.",
+        "rejectedRange": " (se esperaba hasta el {{high}} %)",
+        "duration": "La carga del corte {{cut}} de {{dataset}} tardó {{value}} min{{range}}.",
+        "durationRange": " (se esperaba hasta {{high}} min)",
+        "open": "Cargas fuera de rango por decidir: {{count}}. Acéptelas como normales o descártelas en la página de cargas de la fuente."
       }
     }
   },

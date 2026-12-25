@@ -153,9 +153,9 @@ pub async fn keep(
 /// What an `all` deletion removes from PostgreSQL, in order: the results
 /// (their detail rows go with `run_summary`), the cuts, the schedules and
 /// their fires, the loads' state, the SLAs, the campaigns' numbers of it,
-/// the map's samples, and its jobs but those running, with their bundles,
-/// reports and chains.
-const ALL_ROWS: [&str; 18] = [
+/// the map's samples, its loads watched, and its jobs but those running,
+/// with their bundles, reports and chains.
+const ALL_ROWS: [&str; 20] = [
     "DELETE FROM quality.run_summary WHERE dataset = $1",
     "DELETE FROM quality.cuts WHERE dataset = $1",
     "DELETE FROM quality.schedule_fires
@@ -171,6 +171,20 @@ const ALL_ROWS: [&str; 18] = [
     "DELETE FROM quality.campaign_progress WHERE dataset = $1",
     "DELETE FROM quality.map_samples WHERE dataset = $1",
     "DELETE FROM quality.bundle_refusals WHERE dataset = $1",
+    "DELETE FROM quality.reference_refusals WHERE dataset = $1",
+    // Its loads watched (decision 0115), and its series' baselines no
+    // other dataset's loads feed (their anomalies go with the loads).
+    "WITH gone AS (DELETE FROM quality.load_observations WHERE dataset = $1
+                    RETURNING source, source_table),
+          series AS (SELECT DISTINCT source, source_table FROM gone
+                      WHERE NOT EXISTS (SELECT 1 FROM quality.load_observations o
+                                         WHERE o.source = gone.source
+                                           AND o.source_table = gone.source_table
+                                           AND o.dataset <> $1)),
+          b AS (DELETE FROM quality.load_baselines l USING series s
+                 WHERE l.source = s.source AND l.source_table = s.source_table)
+     DELETE FROM quality.load_measure_baselines l USING series s
+      WHERE l.source = s.source AND l.source_table = s.source_table",
     "DELETE FROM quality.job_reports
       WHERE run IN (SELECT run FROM quality.job_bundles WHERE dataset = $1)",
     "DELETE FROM quality.job_bundles WHERE dataset = $1",

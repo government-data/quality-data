@@ -93,8 +93,8 @@ impl ReleaseStore {
         sqlx::query(
             "INSERT INTO quality.configuration_releases
                 (version, sha256, repository, source_tag, source_commit, operator, state,
-                 datasets, reason, extras)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+                 datasets, reason, extras, sources)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         )
         .bind(&s.version)
         .bind(&s.sha256)
@@ -106,9 +106,33 @@ impl ReleaseStore {
         .bind(&datasets)
         .bind(reason)
         .bind((!s.extras.is_empty()).then(|| serde_json::json!(s.extras)))
+        .bind((!s.sources.is_empty()).then(|| {
+            serde_json::json!(s
+                .sources
+                .iter()
+                .map(|x| (x.name.clone(), x.yaml.clone()))
+                .collect::<std::collections::BTreeMap<_, _>>())
+        }))
         .execute(&self.pool)
         .await
         .map(|_| ())
+    }
+
+    /// The source files the release `version` carried, by name (none for
+    /// a release received before they were kept).
+    pub async fn sources(
+        &self,
+        version: &str,
+    ) -> Result<std::collections::BTreeMap<String, String>, sqlx::Error> {
+        let v: Option<serde_json::Value> = sqlx::query_scalar(
+            "SELECT sources FROM quality.configuration_releases WHERE version = $1",
+        )
+        .bind(version)
+        .fetch_optional(&self.pool)
+        .await?
+        .flatten();
+        Ok(v.and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default())
     }
 
     /// The map form's documents the release `version` carries.

@@ -8,7 +8,10 @@
 //! of [`crate::chain_starts`]; a schedule's fire, by not answering it yet
 //! (425): the orchestrator keeps the fire due and asks again. A cut waits
 //! for a referenced dataset whose cut of that day is open without its
-//! silver, or not open yet while one of its schedules fired that day; never
+//! silver, or not open yet while one of its schedules fires for that day
+//! (fired already or still to fire: 2026-12-25, a clientes cut opened
+//! before detallado's schedule fired ran, and its evaluate was refused
+//! `reference_cut_missing`); never
 //! for one whose rules read it back (they would wait for each other), and
 //! never past [`LONGEST_WAIT_HOURS`]: then it runs, and its evaluate says
 //! why if the other's silver is still not there.
@@ -92,8 +95,10 @@ pub async fn waits_for(
 }
 
 /// Whether `dataset`'s cut of `cut` is still to have its silver: open and
-/// not derived, or not open while one of its schedules fired that day at
-/// or before `at`.
+/// not derived, or not open while one of its enabled schedules fires for
+/// that day (before or after `at`). Not open and no schedule for that day:
+/// no cut to come, nothing to wait for (the evaluate then refuses it as
+/// `reference_cut_missing`, naming it).
 async fn pending(
     pool: &PgPool,
     dataset: &str,
@@ -122,21 +127,27 @@ async fn pending(
         if d != dataset || !s.spec.enabled {
             continue;
         }
-        if fired_on(&s.spec, cut, at) {
+        if fires_for(&s.spec, cut, at) {
             return Ok(true);
         }
     }
     Ok(false)
 }
 
-/// Whether the schedule fired at or before `at` for a cut of `cut`.
-fn fired_on(spec: &crate::schedule_store::ScheduleSpec, cut: NaiveDate, at: DateTime<Utc>) -> bool {
+/// Whether the schedule fires, within two days either side of `at`, for a
+/// cut of `cut`: already fired or still to fire.
+fn fires_for(
+    spec: &crate::schedule_store::ScheduleSpec,
+    cut: NaiveDate,
+    at: DateTime<Utc>,
+) -> bool {
     let when = spec.when();
+    let until = at + Duration::days(2);
     let mut t = at - Duration::days(2);
-    // At most every minute of two days.
-    for _ in 0..3000 {
+    // At most every minute of four days.
+    for _ in 0..6000 {
         match when.next(t) {
-            Ok(Some(next)) if next <= at => {
+            Ok(Some(next)) if next <= until => {
                 if cut_date(next, &spec.timezone).ok() == Some(cut) {
                     return true;
                 }
@@ -169,14 +180,17 @@ mod tests {
     }
 
     #[test]
-    fn a_schedule_fired_that_day_before_the_ask_counts() {
+    fn a_schedule_for_that_day_counts_fired_or_still_to_fire() {
         // Monday 2026-12-07, 05:00 in Bogotá is 10:00 UTC.
         let cut: NaiveDate = "2026-12-07".parse().unwrap();
         let at = Utc.with_ymd_and_hms(2026, 12, 7, 10, 0, 0).unwrap();
-        assert!(fired_on(&monday_at("5"), cut, at), "same minute");
-        assert!(!fired_on(&monday_at("6"), cut, at), "fires later that day");
+        assert!(fires_for(&monday_at("5"), cut, at), "same minute");
+        assert!(fires_for(&monday_at("6"), cut, at), "fires later that day");
+        let early = Utc.with_ymd_and_hms(2026, 12, 7, 6, 0, 0).unwrap();
+        assert!(fires_for(&monday_at("5"), cut, early), "before it fires");
+        // A Tuesday has no Monday schedule: no cut to come.
         let tuesday = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
-        assert!(!fired_on(
+        assert!(!fires_for(
             &monday_at("5"),
             "2026-12-08".parse().unwrap(),
             tuesday

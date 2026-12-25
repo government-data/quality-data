@@ -2,7 +2,7 @@
 //! each load's observation and each load out of range.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use quality_load_watch::{Band, Baseline, Verdict};
+use quality_load_watch::{Band, Baseline, Measure, Verdict};
 use serde::Serialize;
 use sqlx::{PgPool, Postgres, Transaction};
 use utoipa::ToSchema;
@@ -71,20 +71,100 @@ pub async fn keep_baseline(
     Ok(())
 }
 
-/// Keeps a load's observation; its id, or `None` when the run was kept
-/// already (a report is kept once).
+/// The series' baseline of `measure` in `slot`, locked until the
+/// transaction ends.
+pub async fn measure_baseline_for_update(
+    tx: &mut Transaction<'_, Postgres>,
+    (source, table, slot): (&str, &str, &str),
+    measure: Measure,
+) -> Result<Baseline, sqlx::Error> {
+    let state: Option<sqlx::types::Json<Baseline>> = sqlx::query_scalar(
+        "SELECT state FROM quality.load_measure_baselines
+          WHERE source = $1 AND source_table = $2 AND measure = $3 AND slot = $4 FOR UPDATE",
+    )
+    .bind(source)
+    .bind(table)
+    .bind(measure.as_str())
+    .bind(slot)
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(state.map(|s| s.0).unwrap_or_default())
+}
+
+/// Keeps the series' baseline of `measure` in `slot`.
+pub async fn keep_measure_baseline(
+    tx: &mut Transaction<'_, Postgres>,
+    (source, table, slot): (&str, &str, &str),
+    measure: Measure,
+    b: &Baseline,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO quality.load_measure_baselines
+             (source, source_table, measure, slot, center, dispersion, n, state)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (source, source_table, measure, slot) DO UPDATE
+            SET center = EXCLUDED.center, dispersion = EXCLUDED.dispersion, n = EXCLUDED.n,
+                state = EXCLUDED.state, updated_at = now()",
+    )
+    .bind(source)
+    .bind(table)
+    .bind(measure.as_str())
+    .bind(slot)
+    .bind(b.center)
+    .bind(b.dispersion)
+    .bind(i32::try_from(b.n).unwrap_or(i32::MAX))
+    .bind(sqlx::types::Json(b))
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// One of a load's other measures, judged.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Judged {
+    pub measure: Measure,
+    /// A share (0 to 1), or milliseconds.
+    pub value: f64,
+    pub band: Option<Band>,
+    pub verdict: Verdict,
+}
+
+/// The `measures` column of a load's measures judged.
+pub fn measures_json(judged: &[Judged]) -> Option<serde_json::Value> {
+    if judged.is_empty() {
+        return None;
+    }
+    let mut out = serde_json::Map::new();
+    for j in judged {
+        out.insert(
+            j.measure.as_str().to_string(),
+            serde_json::json!({
+                "value": j.value,
+                "low": j.band.map(|b| b.low),
+                "high": j.band.map(|b| b.high),
+                "verdict": j.verdict.label(),
+                "direction": j.verdict.direction().map(quality_load_watch::Direction::as_str),
+            }),
+        );
+    }
+    Some(serde_json::Value::Object(out))
+}
+
+/// Keeps a load's observation (its rows' verdict, its other measures'
+/// and whether the source tells the bell); its id, or `None` when the run
+/// was kept already (a report is kept once).
 pub async fn keep_observation(
     tx: &mut Transaction<'_, Postgres>,
     m: &Measured,
     slot: &str,
-    band: Option<Band>,
-    verdict: Verdict,
+    (band, verdict): (Option<Band>, Verdict),
+    (judged, bell): (&[Judged], bool),
 ) -> Result<Option<i64>, sqlx::Error> {
     sqlx::query_scalar(
         "INSERT INTO quality.load_observations
              (run, source, source_table, dataset, cut, rows_read, rows_loaded, rows_rejected,
-              duration_ms, slot, expected_low, expected_high, verdict)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+              duration_ms, slot, expected_low, expected_high, verdict, measures, bell)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          ON CONFLICT (run) DO NOTHING RETURNING id",
     )
     .bind(&m.run)
@@ -100,6 +180,8 @@ pub async fn keep_observation(
     .bind(band.map(|b| b.low))
     .bind(band.map(|b| b.high))
     .bind(verdict.label())
+    .bind(measures_json(judged))
+    .bind(bell)
     .fetch_optional(&mut **tx)
     .await
 }

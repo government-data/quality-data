@@ -87,6 +87,88 @@ pub fn changed(dataset: &str, base: Option<&Files>, main: Option<&Files>) -> Vec
         .collect()
 }
 
+/// The path of a source's file in the entity's repository.
+pub fn source_path(source: &str) -> String {
+    format!("catalog/sources/{source}.yaml")
+}
+
+/// Whether `line` starts a top-level key or ends the document's mapping:
+/// text at its first column (a comment there too).
+fn top_level(line: &str) -> bool {
+    line.chars().next().is_some_and(|c| !c.is_whitespace())
+}
+
+/// A source's file `yaml` (as the release carried it) with its top-level
+/// `monitoring:` section replaced by `section` (the catalog's document,
+/// `monitoring:` and its lines), or taken out when `None`; added at the
+/// end when the file had none. Every other line is kept as it was.
+pub fn with_monitoring(yaml: &str, section: Option<&str>) -> String {
+    let lines = lines(yaml);
+    let start = lines
+        .iter()
+        .position(|l| l.starts_with("monitoring:") || l.starts_with("monitoring :"));
+    let section = section.map(|s| {
+        let mut s = s.to_string();
+        if !s.ends_with('\n') {
+            s.push('\n');
+        }
+        s
+    });
+    let Some(start) = start else {
+        let mut out = yaml.to_string();
+        if let Some(s) = section {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            }
+            out.push_str(&s);
+        }
+        return out;
+    };
+    // The section's lines: up to the next top-level line, blank lines at
+    // its end left to what follows.
+    let mut end = start + 1;
+    while end < lines.len() && !top_level(lines[end]) {
+        end += 1;
+    }
+    while end > start + 1 && lines[end - 1].trim().is_empty() {
+        end -= 1;
+    }
+    let mut out: String = lines[..start].concat();
+    if let Some(s) = section {
+        out.push_str(&s);
+    }
+    out.push_str(&lines[end..].concat());
+    out
+}
+
+/// A source whose `monitoring:` changed on `main` (`main`) since the
+/// release (`base`, both as the catalog keeps them), as its repository
+/// file: the release's text (`release`) with the section written again.
+/// `None` when nothing changed, or when the release's text is not known
+/// (a release received before it was kept).
+pub fn source_change(
+    source: &str,
+    release: Option<&str>,
+    base: Option<&str>,
+    main: Option<&str>,
+) -> Option<FileChange> {
+    if base == main {
+        return None;
+    }
+    let before = release?;
+    let after = with_monitoring(before, main);
+    if after == before {
+        return None;
+    }
+    Some(FileChange {
+        file: "source".into(),
+        path: source_path(source),
+        change: "changed",
+        before: Some(before.to_string()),
+        after: Some(after),
+    })
+}
+
 /// A text's SHA-256, hex.
 pub fn sha256(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))

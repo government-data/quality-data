@@ -91,6 +91,12 @@ pub async fn wanted(
     );
     out.extend(read::releases(pool).await?.iter().map(super::ops::release));
     out.extend(
+        read::load_series(pool)
+            .await?
+            .iter()
+            .filter_map(super::loads::load),
+    );
+    out.extend(
         read::campaign_sends(pool)
             .await?
             .iter()

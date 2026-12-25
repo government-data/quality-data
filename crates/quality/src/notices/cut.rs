@@ -116,6 +116,9 @@ pub struct CutState {
     pub failed_at: Option<String>,
     pub error: Option<String>,
     pub detail: Option<String>,
+    /// The referenced dataset whose day's cut refused this one
+    /// (`reference_cut_missing|_running|_failed`).
+    pub reference: Option<String>,
 }
 
 /// The refusal classes that mean "not yet": the cut goes on once they pass.
@@ -229,9 +232,16 @@ fn detail(language: Language, c: &CutState, state: State) -> String {
                 "other"
             };
             let head = text(language, &format!("cut.failedAt.{at}"), &[]);
-            match &c.error {
-                Some(e) => lines.push(format!("{head}: {}.", reason(language, e))),
-                None => lines.push(format!("{head}.")),
+            match (&c.error, &c.reference) {
+                (Some(e), Some(r))
+                    if e.starts_with("reference_cut_")
+                        && super::has_text(&format!("why.{e}_of")) =>
+                {
+                    let why = text(language, &format!("why.{e}_of"), &[("dataset", r.clone())]);
+                    lines.push(format!("{head}: {why}."));
+                }
+                (Some(e), _) => lines.push(format!("{head}: {}.", reason(language, e))),
+                (None, _) => lines.push(format!("{head}.")),
             }
             if let Some(d) = c.detail.as_deref().filter(|d| !d.is_empty()) {
                 let k = if at == "convert" {

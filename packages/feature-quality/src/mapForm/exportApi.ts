@@ -26,10 +26,21 @@ export interface ExportDataset {
   may_export: boolean;
 }
 
+/** A source whose `monitoring:` changed here since the release (decision 0115). */
+export interface ExportSource {
+  source: string;
+  files: ExportFile[];
+  exported: boolean;
+  last_export: { at: string; by: string | null } | null;
+  may_export: boolean;
+}
+
 export interface ExportChanges {
   /** The applied release they diverge from; none before the first. */
   release: string | null;
   datasets: ExportDataset[];
+  /** Absent from a server before sources were exported. */
+  sources?: ExportSource[];
 }
 
 async function call(path: string): Promise<Response> {
@@ -47,9 +58,11 @@ export function fileName(disposition: string | null, fallback: string): string {
 
 export const exportApi = {
   changes: async (): Promise<ExportChanges> => (await call("/changes")).json(),
-  /** Downloads the export of `datasets`. */
-  download: async (datasets: string[]): Promise<void> => {
-    const r = await call(`/exports?${new URLSearchParams({ datasets: datasets.join(",") })}`);
+  /** Downloads the export of `datasets` (and of `sources`' monitoring). */
+  download: async (datasets: string[], sources: string[] = []): Promise<void> => {
+    const q = new URLSearchParams({ datasets: datasets.join(",") });
+    if (sources.length) q.set("sources", sources.join(","));
+    const r = await call(`/exports?${q}`);
     const url = URL.createObjectURL(await r.blob());
     const name = fileName(r.headers.get("content-disposition"), "configuracion-cambios.zip");
     const a = Object.assign(document.createElement("a"), { href: url, download: name });

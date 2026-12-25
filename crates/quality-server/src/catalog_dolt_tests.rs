@@ -447,6 +447,33 @@ async fn a_sources_watch_travels_in_the_release_and_an_edit_here_stays() {
         .await
         .unwrap();
     assert_eq!(sensitivity(f.catalog.read("core_db").await.unwrap()), 6.0);
+
+    // The edit is listed to export, and exported as the release's file
+    // with its monitoring written again (the rest kept).
+    let listed = f.changes().await;
+    assert_eq!(listed["sources"][0]["source"], "core_db", "{listed}");
+    assert_eq!(
+        listed["sources"][0]["files"][0]["path"],
+        "catalog/sources/core_db.yaml"
+    );
+    assert_eq!(listed["sources"][0]["exported"], false);
+    let (status, zip) = f
+        .call("/quality/configuration/exports?sources=core_db")
+        .await;
+    assert_eq!(status, axum::http::StatusCode::OK);
+    let text = String::from_utf8_lossy(&zip);
+    assert!(
+        text.contains("driver: postgres\nmonitoring:\n  sensitivity: 6\n"),
+        "{text}"
+    );
+    assert!(text.contains("+  sensitivity: 6"), "{text}");
+    assert!(f
+        .trail
+        .0
+        .lock()
+        .unwrap()
+        .contains(&"configuration/export/source/core_db".to_string()));
+    assert_eq!(f.changes().await["sources"][0]["exported"], true);
 }
 
 fn quality_load_watch_sensitivity(doc: Option<&str>) -> f64 {

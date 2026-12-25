@@ -42,6 +42,35 @@ impl DoltCatalog {
         }
     }
 
+    /// The source's document at `reference` (`main`, a branch or a
+    /// commit, as `AS OF` reads them); `None` without one, or without the
+    /// table there.
+    pub async fn source_document_at(
+        &self,
+        database: &str,
+        reference: &str,
+        source: &str,
+    ) -> Result<Option<String>, sqlx::Error> {
+        // Dolt takes no parameter in `AS OF`: a branch's or commit's name
+        // of letters, digits and `-_/.` only.
+        if reference.is_empty()
+            || !reference
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_/.".contains(c))
+        {
+            return Err(sqlx::Error::Protocol(format!(
+                "unexpected reference {reference:?}"
+            )));
+        }
+        let (pool, _entry) = self.pool(database).await?;
+        let sql = format!("SELECT body FROM sources AS OF '{reference}' WHERE name = ?");
+        match sqlx::query(&sql).bind(source).fetch_optional(&pool).await {
+            Ok(row) => row.map(|r| r.try_get("body")).transpose(),
+            Err(sqlx::Error::Database(e)) if e.message().contains("table not found") => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
     /// Writes the source's document on `main` as `author` (`Name
     /// <email>`); `main`'s commit after it (the same if nothing changed).
     pub async fn save_source_document(

@@ -616,7 +616,13 @@
         "done": "Campaign “{{name}}” send: done",
         "failed": "Campaign “{{name}}” send: failed",
         "stage": "{{done}} of {{total}} e-mails",
-        "detail": "Sent {{sent}}, failed {{failed}}, not notified {{notNotified}}."
+        "detail": "{{occasion}} send. Sent {{sent}}, failed {{failed}}, not notified {{notNotified}}.",
+        "occasion": {
+          "start": "Start",
+          "scheduled": "Scheduled",
+          "cut": "After-cut",
+          "reminder": "Reminder"
+        }
       },
       "why": {
         "bucket_fixed": "a mapped dataset's bucket cannot be changed",
@@ -668,8 +674,11 @@
         "not_found": "what was asked for no longer exists",
         "parameters_invalid": "the step got parameters it does not understand",
         "reference_cut_failed": "today's cut of a dataset its rules read failed; run it again, then this one",
+        "reference_cut_failed_of": "the day's cut of {{dataset}}, which its rules read, failed; run it again, then this one",
         "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
+        "reference_cut_missing_of": "{{dataset}}, which its rules read, has no cut of this day and none scheduled for it; run it first, then this one",
         "reference_cut_running": "today's cut of a dataset its rules read had not finished; run this again once it is done",
+        "reference_cut_running_of": "the day's cut of {{dataset}}, which its rules read, had not finished; run this again once it is done",
         "sample": "the sample asked for is not allowed",
         "sheet_gone": "a sheet the mapping reads is not in the workbook; restore it or link the renamed sheet again from the map form",
         "source_column_gone": "the source no longer has a column the mapping reads (the explorer marks it); restore it in the source or take its field out of the mapping, and list the source again",
@@ -689,6 +698,22 @@
         "waits_for_data_bucket": "the source's bucket is not marked as a data bucket yet; an administrator marks it in Settings → Lake and the cut goes on",
         "waits_for_file": "its files set has no new file since the last cut; the schedule waits for one to arrive (up to 6 hours)",
         "window_column_not_listed": "the source does not list the window's column"
+      },
+      "load": {
+        "title": "Load out of range: {{table}} ({{source}})",
+        "rows": "The cut {{cut}} of {{dataset}} loaded {{loaded}} rows: {{direction}}{{range}}.",
+        "range": " (expected {{low}} to {{high}})",
+        "direction": {
+          "up": "more rows than expected",
+          "down": "fewer rows than expected",
+          "zero": "no row"
+        },
+        "shift": "It is the third in a row: the baseline started again from these loads.",
+        "rejected": "The cut {{cut}} of {{dataset}} rejected {{value}} % of the rows it read{{range}}.",
+        "rejectedRange": " (expected at most {{high}} %)",
+        "duration": "The load of the cut {{cut}} of {{dataset}} took {{value}} min{{range}}.",
+        "durationRange": " (expected at most {{high}} min)",
+        "open": "Loads out of range to decide on: {{count}}. Accept them as normal or dismiss them on the source's loads page."
       }
     }
   },

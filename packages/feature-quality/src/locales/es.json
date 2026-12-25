@@ -242,13 +242,16 @@
     "engineSaid": "El motor dijo: {{message}}",
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
+      "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tiene corte de este día ni uno programado para ese día; córrelo primero y luego este",
       "table_metadata_broken": "no se pueden leer los metadatos de la tabla {{table}} del lago: los escribió una máquina del lago con el reloj atrasado. Revisa los relojes de las máquinas (línea «clock» de qd doctor); si la tabla está vacía, la plataforma la crea de nuevo sola",
       "lake_clock_behind": "el lago rechazó la escritura: el reloj de una máquina del lago va atrasado respecto al del motor. Revisa los relojes de las máquinas (línea «clock» de qd doctor); el trabajo se repite cuando estén al día",
       "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); córrelo de nuevo en unos minutos",
       "lake_moving": "el lago de la plataforma pausó sus escrituras un momento (su traslado a pools, o un pool que sale); se repite solo",
       "source_listing": "la fuente se estaba listando cuando el corte la leyó; córrelo de nuevo",
       "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; córrelo de nuevo cuando termine",
+      "reference_cut_running_of": "el corte de este día de {{dataset}}, que sus reglas consultan, no había terminado; córrelo de nuevo cuando termine",
       "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; córrelo de nuevo y luego este",
+      "reference_cut_failed_of": "el corte de este día de {{dataset}}, que sus reglas consultan, falló; córrelo de nuevo y luego este",
       "source_database_not_listed": "la base de datos de la tabla no está listada; ábrela en el explorador de la fuente",
       "window_column_not_listed": "la fuente no lista la columna de la ventana",
       "load_field_not_listed": "la fuente no lista el campo por el que avanza la carga",
@@ -1043,7 +1046,8 @@
       "referenced": "No se eliminó {{name}}: las reglas de {{names}} la leen (references). Quita esa referencia primero.",
       "campaign_active": "No se eliminó {{name}}: la cubre la campaña aprobada {{names}}. Retírala primero.",
       "not_kept": "{{name}} no tiene metadatos conservados.",
-      "dataset_exists": "{{name}} ya está mapeada."
+      "dataset_exists": "{{name}} ya está mapeada.",
+      "platform": "No se borró {{name}}: es un esquema propio de la plataforma (gold y los compartidos). Los restos de gold de un bucket se borran desde «Restos de capas en los buckets»."
     },
     "namespace_one": "Se borra la carpeta del lago con su tabla y todos sus datos.",
     "namespace_other": "Se borra la carpeta del lago con sus {{count}} tablas y todos sus datos.",
@@ -2211,7 +2215,11 @@
       "saved": "Configuración guardada en main.",
       "refused": "No se guardó: {{why}}",
       "zeroBySeries": "Según la serie (sí en archivos que solo cargan los nuevos)",
-      "zeroHint": "Una carga sin filas no queda entonces fuera de rango ni se aprende."
+      "zeroHint": "Una carga sin filas no queda entonces fuera de rango ni se aprende.",
+      "measures": "Otras medidas",
+      "measuresHint": "Se aprende lo habitual de cada una y se avisa solo cuando sube: la parte de las filas de un archivo que fue a rechazos (por encima de 2 puntos) y lo que tardó la carga (por encima de 1 minuto).",
+      "rejectedShare": "Vigilar las filas rechazadas",
+      "duration": "Vigilar la duración de la carga"
     },
     "zero": {
       "label": "Cero filas es normal: {{value}} ({{why}})",
@@ -2221,6 +2229,37 @@
       "source": "valor de la fuente",
       "newFiles": "por defecto en archivos que solo cargan los nuevos",
       "rows": "por defecto en una tabla"
+    },
+    "export": {
+      "hint": "La configuración {{release}} de la entidad declaró esta fuente y su seguimiento de cargas cambió aquí desde entonces. Exporta el cambio para llevarlo a su repositorio: un .zip con el archivo de la fuente (la sección monitoring: escrita de nuevo, el resto como vino), changes.patch y export.json.",
+      "done": "Se descargó la exportación del seguimiento de cargas de la fuente."
+    }
+  },
+  "leftovers": {
+    "action": "Restos de capas en los buckets…",
+    "title": "Restos de capas en los buckets",
+    "intro": "Tablas de capas que ningún dataset tiene en cada bucket de capas: de datasets eliminados, de pruebas, o el gold de un bucket donde no vive ningún dataset. Mientras un bucket tenga tablas, no se le puede quitar la marca en Configuración → Lago.",
+    "datasets": "Viven aquí: {{names}}.",
+    "noDatasets": "Ningún dataset vive aquí.",
+    "none": "Sin restos.",
+    "noBuckets": "No hay buckets de capas aparte de qd-lake.",
+    "goes_one": "Se borra {{count}} tabla con todos sus datos.",
+    "goes_other": "Se borran {{count}} tablas con todos sus datos.",
+    "gold": "Su gold lo leen las vistas de todos los buckets: se borra unos minutos después, cuando la instalación de gold ya no lo incluya. Mientras tanto los tableros siguen funcionando.",
+    "goldPending": "Retirado: su gold se borra cuando la instalación de gold termine sin este bucket (unos minutos).",
+    "unmark": "Ya no tiene tablas: puedes quitarle la marca de capas en",
+    "settings": "Configuración → Lago",
+    "delete": "Borrar los restos",
+    "done_one": "Se borró {{count}} tabla de {{bucket}}.",
+    "done_other": "Se borraron {{count}} tablas de {{bucket}}.",
+    "doneGold_one": "Se borró {{count}} tabla de {{bucket}}; su gold se borra en unos minutos.",
+    "doneGold_other": "Se borraron {{count}} tablas de {{bucket}}; su gold se borra en unos minutos.",
+    "refused": {
+      "confirm": "No se borró: el nombre escrito no es {{bucket}}.",
+      "forbidden": "No tienes permiso para borrar restos de capas.",
+      "not_found": "{{bucket}} ya no tiene restos.",
+      "not_layers": "{{bucket}} no es un bucket de capas.",
+      "other": "No se pudieron leer o borrar los restos {{bucket}}. Inténtalo de nuevo."
     }
   }
 }

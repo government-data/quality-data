@@ -55,7 +55,7 @@ export function deleteMenu(what: Deleting | undefined): MenuItem[] {
 function refusal(err: unknown): string {
   const body =
     err instanceof QualityError ? (err.body as { error?: string } | undefined) : undefined;
-  const known = ["running", "in_use", "confirm", "forbidden", "not_found"];
+  const known = ["running", "in_use", "confirm", "forbidden", "not_found", "platform"];
   return body?.error && known.includes(body.error)
     ? `quality:delete.refused.${body.error}`
     : "quality:delete.refused.other";

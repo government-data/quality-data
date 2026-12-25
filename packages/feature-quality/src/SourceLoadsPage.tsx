@@ -9,6 +9,7 @@ import { loadsApi } from "./loadsApi";
 import { LoadsSeries } from "./LoadsSeries";
 import { LoadsSettings } from "./LoadsSettings";
 import { LoadFailed } from "./Notify";
+import { ExportSourceChanges } from "./mapForm/ExportSourceChanges";
 
 /**
  * A source's loads watched (decision 0115): each table's (or files set's)
@@ -84,6 +85,7 @@ export const SourceLoadsPage: Component = () => {
               </details>
             </Show>
             <LoadsSettings view={v()} onSaved={again} />
+            <ExportSourceChanges source={v().source} version={v()} />
           </>
         )}
       </Show>

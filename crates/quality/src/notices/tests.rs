@@ -246,6 +246,35 @@ fn a_failed_cut_says_why() {
 }
 
 #[test]
+fn a_cut_refused_for_a_missing_reference_names_it() {
+    let mut c = open_cut(&["prepare", "extract", "derive", "domains", "evaluate"]);
+    c.dataset = "clientes_naturales".into();
+    c.state = Some("failed".into());
+    c.failed_at = Some("evaluate".into());
+    c.error = Some("reference_cut_missing".into());
+    c.reference = Some("detallado_operaciones".into());
+    let n = notice(&c).unwrap();
+    valid(&n);
+    let d = es(&n.body["detail"]);
+    assert!(
+        d.starts_with(
+            "Falló al evaluar: detallado_operaciones, que sus reglas consultan, no tiene corte"
+        ),
+        "{d}"
+    );
+    assert!(!d.contains("motor"), "{d}");
+    let en = n.body["detail"]["en"].as_str().unwrap();
+    assert!(
+        en.contains("detallado_operaciones, which its rules read, has no cut"),
+        "{en}"
+    );
+    // Without the dataset kept, the general words.
+    c.reference = None;
+    let n = notice(&c).unwrap();
+    assert!(es(&n.body["detail"]).contains("falta el corte de hoy"));
+}
+
+#[test]
 fn a_failed_listing_is_told_and_removable() {
     let n = listing(&ListingFailed {
         source: "pw_flujo".into(),
@@ -335,10 +364,18 @@ fn a_release_waits_for_whoever_approves() {
     });
     valid(&n);
     assert_eq!(n.body["state"], "notice");
-    assert_eq!(n.body["audience"]["action"], "quality:ApproveRules");
-    assert_eq!(n.body["audience"]["resource"], "catalog/asesores");
+    // Approving takes every dataset's ApproveRules: for the administrators.
+    assert_eq!(n.body["audience"], "admin");
     assert!(es(&n.body["detail"]).contains("2 conflictos"));
     assert!(n.removable);
+    let one = release(&Release {
+        version: "0.1.3".into(),
+        datasets: vec!["asesores".into()],
+        conflicts: 0,
+    });
+    valid(&one);
+    assert_eq!(one.body["audience"]["action"], "quality:ApproveRules");
+    assert_eq!(one.body["audience"]["resource"], "catalog/asesores");
     let none = release(&Release {
         version: "0.1.4".into(),
         datasets: vec![],
@@ -365,6 +402,16 @@ fn a_campaign_send_counts_its_mails() {
     let n = campaign_send(&s).unwrap();
     valid(&n);
     assert_eq!(n.body["state"], "running");
+    assert!(
+        es(&n.body["detail"]).starts_with("Envío de inicio."),
+        "{}",
+        n.body["detail"]
+    );
+    assert!(n.body["detail"]["en"]
+        .as_str()
+        .unwrap()
+        .starts_with("Start send."));
+    assert!(!n.body["facts"].to_string().contains("\"start\""));
     assert_eq!(n.body["progress"]["step"], 52);
     assert_eq!(n.body["progress"]["steps"], 352);
     s.queued = 0;
@@ -381,6 +428,46 @@ fn a_campaign_send_counts_its_mails() {
     s.failed = 0;
     s.not_notified = 0;
     assert!(campaign_send(&s).is_none());
+}
+
+#[test]
+fn a_series_out_of_range_is_one_removable_notice() {
+    use super::loads::{load, MeasureNews, RowsNews, SeriesNews};
+    let mut s = SeriesNews {
+        source: "entregas".into(),
+        table: "movs".into(),
+        open: 2,
+        rows: Some(RowsNews {
+            dataset: "movimientos".into(),
+            cut: day(),
+            loaded: 12,
+            low: Some(90.0),
+            high: Some(110.0),
+            direction: "down".into(),
+            level_shift: false,
+        }),
+        measures: vec![MeasureNews {
+            measure: "duration".into(),
+            dataset: "movimientos".into(),
+            cut: day(),
+            value: 600_000.0,
+            high: Some(120_000.0),
+            level_shift: false,
+        }],
+    };
+    let n = load(&s).unwrap();
+    valid(&n);
+    assert_eq!(n.key, "quality:load-anomaly:entregas:movs");
+    assert!(n.removable);
+    assert_eq!(n.body["audience"]["resource"], "source/entregas");
+    assert_eq!(n.body["link"], "/apps/quality/sources/entregas/monitoring");
+    let es = es(&n.body["detail"]);
+    assert!(es.contains("12"), "{es}");
+    assert!(es.contains("10.0"), "{es}");
+    assert!(es.contains('2'), "{es}");
+    s.rows = None;
+    s.measures.clear();
+    assert!(load(&s).is_none());
 }
 
 #[test]
