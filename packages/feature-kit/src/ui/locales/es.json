@@ -9,12 +9,12 @@
   },
   "denied": {
     "title": "Acceso denegado",
-    "body": "No tienes permiso para ver esta página.",
+    "body": "Sin permiso para ver esta página.",
     "back": "Volver al inicio"
   },
   "draft": {
-    "title": "Recuperar lo que estabas editando",
-    "savedAt": "Guardado el {{when}}, antes de que se cerrara tu sesión.",
+    "title": "Recuperar lo que se estaba editando",
+    "savedAt": "Guardado el {{when}}, antes de que se cerrara la sesión.",
     "recover": "Recuperar",
     "discard": "Descartar"
   }

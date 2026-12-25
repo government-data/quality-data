@@ -49,7 +49,7 @@ describe("a failure's reason in words", () => {
       "El servidor lo rechazó con el código «never_heard_of».",
     );
     expect(reasonText({ status: 502 })).toBe("El servidor respondió 502.");
-    expect(reasonText({})).toBe("No se sabe la causa; inténtalo de nuevo.");
+    expect(reasonText({})).toBe("No se sabe la causa; intentar de nuevo.");
     expect(reasonText({ message: "boom" })).toBe("El servidor dijo: «boom».");
   });
 
@@ -61,7 +61,7 @@ describe("a failure's reason in words", () => {
       "18f457fe",
     );
     expect(failText(e)).toBe(
-      "La tabla no estaba en el último listado de la fuente (pudo estarse listando en ese momento): lista la fuente de nuevo y vuelve a mapear. " +
+      "La tabla no estaba en el último listado de la fuente (pudo estarse listando en ese momento): listar la fuente de nuevo y mapear otra vez. " +
         "El servidor dijo: «ventas.ventas». Solicitud: 18f457fe.",
     );
     expect(failedTo("No se pudo mapear ventas.", new QualityError(503, undefined, "r1"))).toBe(
@@ -96,13 +96,13 @@ describe("a failed map", () => {
     expect(failureReason({ error: "statement_failed", detail: "Table 'x' does not exist" })).toBe(
       "Una consulta del motor falló. El servidor dijo: «Table 'x' does not exist».",
     );
-    expect(failureReason({ error: "" })).toBe("No se sabe la causa; inténtalo de nuevo.");
+    expect(failureReason({ error: "" })).toBe("No se sabe la causa; intentar de nuevo.");
   });
 
   it("in the map form, an unknown refusal says why after the generic text", () => {
     setLang("es");
     expect(refusal(new QualityError(500, { error: "catalog_unreachable" }, "r4"))).toBe(
-      "No se pudo guardar. No se pudo leer el catálogo (Dolt) de la configuración; inténtalo de nuevo. Solicitud: r4.",
+      "No se pudo guardar. No se pudo leer el catálogo (Dolt) de la configuración; intentar de nuevo. Solicitud: r4.",
     );
     expect(refusal(new QualityError(409, { error: "bucket_fixed" }, "r5"))).toMatch(
       /Solicitud: r5\.$/,
