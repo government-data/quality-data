@@ -11,15 +11,15 @@
     "delete": "Eliminar",
     "edit": "Editar",
     "close": "Cerrar",
-    "loadError": "No se pudo cargar. Intenta de nuevo.",
-    "saveError": "No se pudo guardar. Intenta de nuevo.",
-    "forbidden": "No tienes permiso para esto.",
+    "loadError": "No se pudo cargar. Intentar de nuevo.",
+    "saveError": "No se pudo guardar. Intentar de nuevo.",
+    "forbidden": "Sin permiso para esto.",
     "catalogUnavailable": "El catálogo no responde: no se puede comprobar ahora.",
     "noCatalog": "Esta instalación no tiene un catálogo configurado: los conjuntos, sus reglas y los borradores no están disponibles hasta que un administrador lo configure."
   },
   "sources": {
     "declared": "sin credenciales",
-    "declaredNote": "La configuración {{version}} la declara: escribe sus credenciales para leerla.",
+    "declaredNote": "La configuración {{version}} la declara: escribir sus credenciales para leerla.",
     "complete": "Escribir credenciales",
     "title": "Fuentes",
     "subtitle": "Las bases de datos y carpetas de archivos de donde se extraen los datasets. Las credenciales se guardan cifradas y nunca se muestran.",
@@ -39,7 +39,7 @@
     "name": "Nombre",
     "nameHint": "Minúsculas, números y _; empieza con letra. Así lo nombra el mapeo.",
     "driver": "Motor",
-    "secretKept": "Guardada: déjala en blanco para conservarla.",
+    "secretKept": "Guardada: dejarla en blanco para conservarla.",
     "field": {
       "host": "Servidor",
       "port": "Puerto",
@@ -79,7 +79,7 @@
       "oracle": "Oracle",
       "files": "Archivos (CSV, TXT, Excel)"
     },
-    "filesHint": "Elige dónde están sus archivos: subidos a la plataforma, en un bucket de datos del lago o en un almacén compatible con S3.",
+    "filesHint": "Elegir dónde están sus archivos: subidos a la plataforma, en un bucket de datos del lago o en un almacén compatible con S3.",
     "created": "Fuente {{name}} creada.",
     "updated": "Fuente {{name}} actualizada.",
     "deleted": "Fuente {{name}} eliminada.",
@@ -100,13 +100,13 @@
     "map": {
       "action": "Mapear una tabla",
       "title": "Mapear una tabla de {{name}}",
-      "body": "Se perfila una muestra de la tabla y se propone su mapeo con los valores por defecto de la instalación. Te avisamos cuando la propuesta esté lista: la revisas, la publicas y empieza a recolectarse.",
+      "body": "Se perfila una muestra de la tabla y se propone su mapeo con los valores por defecto de la instalación. Un aviso llega cuando la propuesta esté lista: se revisa, se publica y empieza a recolectarse.",
       "table": "Tabla",
       "tableHint": "tabla o esquema.tabla, como la nombra la fuente",
       "dataset": "Dataset",
       "datasetHint": "Minúsculas, números y _; empieza con letra.",
       "submit": "Perfilar y proponer",
-      "queued": "Perfilando {{dataset}}: te avisamos cuando la propuesta esté lista.",
+      "queued": "Perfilando {{dataset}}: un aviso llega cuando la propuesta esté lista.",
       "ready": "{{dataset}} está listo: {{records}} registros evaluados.",
       "exists": "Ya hay un dataset con ese nombre.",
       "failed": {
@@ -126,15 +126,15 @@
       },
       "retrying": "{{why}} Reintentando, intento {{n}} de {{max}}…",
       "reason": {
-        "connect": "La fuente no aceptó la conexión: revisa su servidor, puerto y credenciales.",
+        "connect": "La fuente no aceptó la conexión: revisar su servidor, puerto y credenciales.",
         "engine": "No se pudo leer el catálogo de la fuente.",
         "other": "El listado no pudo terminar."
       },
-      "failed": "No se pudieron leer las tablas. Revisa la conexión de la fuente y actualiza.",
+      "failed": "No se pudieron leer las tablas. Revisar la conexión de la fuente y actualizar.",
       "none": "Aún no se han leído sus tablas.",
       "listedAt_one": "Leída el {{at}}: {{n}} tabla.",
       "listedAt_other": "Leídas el {{at}}: {{n}} tablas.",
-      "truncated": "Solo se muestran las primeras: busca la que necesitas.",
+      "truncated": "Solo se muestran las primeras: buscar la que haga falta.",
       "search": "Buscar",
       "noMatch": "Ninguna tabla coincide.",
       "columns_one": "{{n}} columna",
@@ -151,7 +151,7 @@
     "filesDeleted": "Fuente {{name}} eliminada, con sus {{count}} objetos del lago.",
     "filesDeletedPending": "Fuente {{name}} eliminada; sus objetos del lago se siguen borrando ({{count}} hasta ahora) y el servidor lo intenta de nuevo cada minuto.",
     "confirmRefused": "No se eliminó: el nombre escrito no es el de la fuente.",
-    "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; inténtalo en unos minutos.",
+    "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; intentar en unos minutos.",
     "location": {
       "landing": "Subidos a la plataforma",
       "lake": "Un bucket de datos del lago",
@@ -159,7 +159,7 @@
       "landingHint": "Se suben en «Archivos y formatos» (o una cuenta de servicio los envía por PUT) y quedan en la carpeta propia de la fuente en el lago.",
       "lakeHint": "Se leen en su sitio, sin escribir nada en el bucket. Solo los buckets que un administrador marcó como de datos en Configuración → Lago.",
       "s3Hint": "Se leen en su sitio con la access key de la fuente (guardada cifrada; nunca se muestra). Basta una key de solo lectura.",
-      "pickBucket": "Elige un bucket",
+      "pickBucket": "Elegir un bucket",
       "noBuckets": "Aún no hay buckets de datos.",
       "bucketsFailed": "No se pudieron leer los buckets de datos.",
       "test": "Probar conexión",
@@ -167,16 +167,16 @@
       "reached": "Conectó: {{objects}} archivos y {{folders}} carpetas justo bajo el prefijo{{more}}. Se leen también las subcarpetas (hasta 5 niveles).",
       "more": " (y más)",
       "failure": {
-        "location_denied": "El almacén negó el acceso: revisa la access key y su permiso de lectura sobre el bucket y el prefijo.",
+        "location_denied": "El almacén negó el acceso: revisar la access key y su permiso de lectura sobre el bucket y el prefijo.",
         "location_not_found": "El bucket no existe en ese almacén.",
-        "location_unreachable": "No se pudo llegar al almacén: revisa el endpoint y que la plataforma lo alcance.",
-        "location_tls": "El certificado del almacén no es de confianza: escribe la CA que lo firmó.",
+        "location_unreachable": "No se pudo llegar al almacén: revisar el endpoint y que la plataforma lo alcance.",
+        "location_tls": "El certificado del almacén no es de confianza: escribir la CA que lo firmó.",
         "not_a_data_bucket": "Ese bucket no está marcado como de datos: un administrador lo marca en Configuración → Lago.",
         "location_invalid": "Falta un dato de la ubicación o no es válido.",
-        "location_unavailable": "La plataforma no puede leer buckets ahora; inténtalo de nuevo.",
+        "location_unavailable": "La plataforma no puede leer buckets ahora; intentar de nuevo.",
         "other": "No se pudo probar la ubicación."
       },
-      "reachedEmpty": "Conectó, pero no hay nada bajo el prefijo {{prefix}}: revisa que sea la carpeta del bucket donde están los archivos (vacío: todo el bucket)."
+      "reachedEmpty": "Conectó, pero no hay nada bajo el prefijo {{prefix}}: revisar que sea la carpeta del bucket donde están los archivos (vacío: todo el bucket)."
     }
   },
   "cron": {
@@ -199,7 +199,7 @@
     "subtitle": "Cada corte extrae un dataset y lo evalúa; sus manifiestos permiten auditar qué se evaluó.",
     "tab": "Cortes",
     "dataset": "Dataset",
-    "noDatasets": "No hay datasets en el catálogo que puedas ver.",
+    "noDatasets": "No hay datasets visibles en el catálogo.",
     "empty": "Este dataset aún no tiene cortes.",
     "col": {
       "cut": "Fecha",
@@ -241,41 +241,41 @@
     },
     "engineSaid": "El motor dijo: {{message}}",
     "why": {
-      "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
-      "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tiene corte de este día ni uno programado para ese día; córrelo primero y luego este",
-      "table_metadata_broken": "no se pueden leer los metadatos de la tabla {{table}} del lago: los escribió una máquina del lago con el reloj atrasado. Revisa los relojes de las máquinas (línea «clock» de qd doctor); si la tabla está vacía, la plataforma la crea de nuevo sola",
-      "lake_clock_behind": "el lago rechazó la escritura: el reloj de una máquina del lago va atrasado respecto al del motor. Revisa los relojes de las máquinas (línea «clock» de qd doctor); el trabajo se repite cuando estén al día",
-      "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); córrelo de nuevo en unos minutos",
+      "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; correr primero el corte de ese dataset",
+      "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tiene corte de este día ni uno programado para ese día; correr primero el corte de {{dataset}} y luego este",
+      "table_metadata_broken": "no se pueden leer los metadatos de la tabla {{table}} del lago: los escribió una máquina del lago con el reloj atrasado. Revisar los relojes de las máquinas (línea «clock» de qd doctor); si la tabla está vacía, la plataforma la crea de nuevo sola",
+      "lake_clock_behind": "el lago rechazó la escritura: el reloj de una máquina del lago va atrasado respecto al del motor. Revisar los relojes de las máquinas (línea «clock» de qd doctor); el trabajo se repite cuando estén al día",
+      "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); correrlo de nuevo en unos minutos",
       "lake_moving": "el lago de la plataforma pausó sus escrituras un momento (su traslado a pools, o un pool que sale); se repite solo",
-      "source_listing": "la fuente se estaba listando cuando el corte la leyó; córrelo de nuevo",
-      "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; córrelo de nuevo cuando termine",
-      "reference_cut_running_of": "el corte de este día de {{dataset}}, que sus reglas consultan, no había terminado; córrelo de nuevo cuando termine",
-      "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; córrelo de nuevo y luego este",
-      "reference_cut_failed_of": "el corte de este día de {{dataset}}, que sus reglas consultan, falló; córrelo de nuevo y luego este",
-      "source_database_not_listed": "la base de datos de la tabla no está listada; ábrela en el explorador de la fuente",
+      "source_listing": "la fuente se estaba listando cuando el corte la leyó; correrlo de nuevo",
+      "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; correr este corte de nuevo cuando aquel termine",
+      "reference_cut_running_of": "el corte de este día de {{dataset}}, que sus reglas consultan, no había terminado; correr este corte de nuevo cuando termine el de {{dataset}}",
+      "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; correr de nuevo el corte de ese dataset y luego este",
+      "reference_cut_failed_of": "el corte de este día de {{dataset}}, que sus reglas consultan, falló; correr de nuevo el corte de {{dataset}} y luego este",
+      "source_database_not_listed": "la base de datos de la tabla no está listada; abrirla en el explorador de la fuente",
       "window_column_not_listed": "la fuente no lista la columna de la ventana",
       "load_field_not_listed": "la fuente no lista el campo por el que avanza la carga",
       "incremental_needs_window": "una carga incremental de una tabla necesita una ventana: el campo de fecha por el que avanza",
       "fingerprint_not_supported": "la huella por día solo está disponible en SQL Server y PostgreSQL",
       "cdc_not_supported": "la carga por cambios (cdc) solo está disponible en SQL Server y PostgreSQL",
-      "changes_not_tracked": "la tabla no registra sus cambios: activa Change Tracking en SQL Server, o crea el slot qd_<dataset> con test_decoding en PostgreSQL",
-      "source_version_missing": "no se leyó la versión de la fuente antes de extraer; corre el corte de nuevo",
+      "changes_not_tracked": "la tabla no registra sus cambios: activar Change Tracking en SQL Server, o crear el slot qd_<dataset> con test_decoding en PostgreSQL",
+      "source_version_missing": "no se leyó la versión de la fuente antes de extraer; correr el corte de nuevo",
       "mapping_has_no_source": "el mapeo no dice de qué tabla leer",
       "version_column_not_listed": "la fuente no lista la columna de versión de la carga",
       "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente",
       "type_mismatch": "el tipo de una columna de la fuente no es con el que se hizo su bronze (la fuente lo cambió); el log de la ejecución en el orquestador nombra la columna",
-      "source_column_gone": "la fuente ya no tiene una columna que lee el mapeo (el explorador la marca); restáurala en la fuente o quita su campo del mapeo, y vuelve a listar la fuente",
-      "column_not_found": "la fuente ya no tiene una columna que el corte lee (el log de la ejecución en el orquestador la nombra); vuelve a listar la fuente y, si el mapeo aún la lee, restáurala o quita su campo",
-      "sheet_gone": "el libro no tiene una hoja que lee el mapeo; restáurala o vuelve a vincular la hoja renombrada desde el formulario de mapeo",
-      "layout_mismatch": "el archivo no está escrito como dice su formato guardado (cambió el separador, la comilla, la codificación o la fila de encabezado); corrige el archivo o vuelve a guardar su formato",
-      "file_width_changed": "el archivo no tiene encabezado y trae otro número de campos por fila que su formato; corrige el archivo o vuelve a guardar su formato",
-      "file_columns_reordered": "el archivo trae las columnas mapeadas en otro orden; escríbelas en el orden del formato o vuelve a guardar su formato",
+      "source_column_gone": "la fuente ya no tiene una columna que lee el mapeo (el explorador la marca); restaurarla en la fuente o quitar su campo del mapeo, y listar la fuente de nuevo",
+      "column_not_found": "la fuente ya no tiene una columna que el corte lee (el log de la ejecución en el orquestador la nombra); listar la fuente de nuevo y, si el mapeo aún la lee, restaurarla o quitar su campo",
+      "sheet_gone": "el libro no tiene una hoja que lee el mapeo; restaurarla o vincular de nuevo la hoja renombrada desde el formulario de mapeo",
+      "layout_mismatch": "el archivo no está escrito como dice su formato guardado (cambió el separador, la comilla, la codificación o la fila de encabezado); corregir el archivo o guardar de nuevo su formato",
+      "file_width_changed": "el archivo no tiene encabezado y trae otro número de campos por fila que su formato; corregir el archivo o guardar de nuevo su formato",
+      "file_columns_reordered": "el archivo trae las columnas mapeadas en otro orden; escribirlas en el orden del formato o guardar de nuevo su formato",
       "file_unreadable": "el archivo no se pudo leer en su formato declarado (no es texto o una comilla nunca se cierra)",
-      "file_limits": "el archivo supera los límites de un libro (tamaño, compresión o celdas); divídelo o guárdalo sin el contenido extra",
-      "file_too_large": "el archivo pasa de 2 GiB; divídelo",
-      "file_structure_changed_many": "{{count}} archivos cambiaron de estructura y su conjunto dice detener el corte: {{files}}. Acepta el cambio o descarta cada archivo en la página de archivos de la fuente, y vuelve a correr el corte",
-      "file_structure_changed": "el archivo {{file}} cambió de estructura ({{change}}) y su conjunto dice detener el corte: acepta el cambio o descarta el archivo en la página de archivos de la fuente, y vuelve a correr el corte",
-      "file_not_arrived": "no llegó ningún archivo nuevo del conjunto que este corte pueda leer (un corte en su horario espera uno hasta 6 horas); agrega o sube un archivo del conjunto: con «al llegar un archivo» el corte se abre solo",
+      "file_limits": "el archivo supera los límites de un libro (tamaño, compresión o celdas); dividirlo o guardarlo sin el contenido extra",
+      "file_too_large": "el archivo pasa de 2 GiB; dividirlo",
+      "file_structure_changed_many": "{{count}} archivos cambiaron de estructura y su conjunto dice detener el corte: {{files}}. Aceptar el cambio o descartar cada archivo en la página de archivos de la fuente, y correr el corte de nuevo",
+      "file_structure_changed": "el archivo {{file}} cambió de estructura ({{change}}) y su conjunto dice detener el corte: aceptar el cambio o descartar el archivo en la página de archivos de la fuente, y correr el corte de nuevo",
+      "file_not_arrived": "no llegó ningún archivo nuevo del conjunto que este corte pueda leer (un corte en su horario espera uno hasta 6 horas); agregar o subir un archivo del conjunto: con «al llegar un archivo» el corte se abre solo",
       "layout_not_saved": "la parte de archivos que el mapeo lee no tiene formato guardado",
       "lake_unavailable": "el lago no respondió al leer o escribir los archivos; se puede correr de nuevo",
       "converter_unavailable": "el convertidor de archivos no pudo trabajar ahora; se puede correr de nuevo",
@@ -284,10 +284,10 @@
       "file_gone": "el archivo más reciente ya no está en el bucket y ningún corte lo había leído",
       "waits_for_data_bucket": "el bucket de la fuente aún no está marcado como de datos; un administrador lo marca en Configuración → Lago y el corte sigue",
       "waits_for_file": "su conjunto de archivos no tiene un archivo nuevo desde el último corte; el horario espera a que llegue uno (hasta 6 horas)",
-      "location_denied": "el almacén de la fuente negó el acceso; revisa su access key",
+      "location_denied": "el almacén de la fuente negó el acceso; revisar su access key",
       "location_not_found": "el bucket de la fuente no existe",
       "location_unreachable": "no se pudo listar el bucket de la fuente; se puede correr de nuevo",
-      "location_tls": "el certificado del almacén de la fuente no es de confianza; escribe su CA en la fuente",
+      "location_tls": "el certificado del almacén de la fuente no es de confianza; escribir su CA en la fuente",
       "location_invalid": "la ubicación de la fuente está incompleta",
       "location_unavailable": "la plataforma no pudo leer el bucket de la fuente ahora; se puede correr de nuevo"
     }
@@ -334,20 +334,20 @@
     },
     "saved": "Programación guardada.",
     "deleted": "Programación eliminada.",
-    "confirmDelete": "¿Eliminar esta programación? Si ya disparó cortes, la API lo rechaza: deshabilítala.",
-    "hasCuts": "Ya disparó cortes: deshabilítala en vez de eliminarla.",
+    "confirmDelete": "¿Eliminar esta programación? Si ya disparó cortes, la API lo rechaza: deshabilitarla.",
+    "hasCuts": "Ya disparó cortes: deshabilitarla en vez de eliminarla.",
     "refusal": {
       "fields": "El cron debe tener cinco campos.",
       "cron": "El cron no es válido.",
       "timezone": "La zona horaria no existe.",
       "never_fires": "Ese cron nunca vuelve a dispararse.",
-      "fires": "Elige qué dispara.",
-      "rerun": "Elige qué hacer si el corte existe.",
+      "fires": "Elegir qué dispara.",
+      "rerun": "Elegir qué hacer si el corte existe.",
       "kind": "Ese trabajo no se puede programar.",
       "dataset": "Falta el dataset.",
       "unknown_dataset": "Ese dataset no está en el catálogo.",
       "other": "La programación no es válida.",
-      "trigger": "El disparador no es válido: revisa los días, los meses y las fechas."
+      "trigger": "El disparador no es válido: revisar los días, los meses y las fechas."
     },
     "whenForm": {
       "kinds": {
@@ -382,14 +382,14 @@
       "cron": "Cron (minuto hora día mes día-semana)",
       "randomDelay": "Retraso máx. (aleatorio)",
       "problem": {
-        "cron": "Escribe la expresión cron.",
+        "cron": "Escribir la expresión cron.",
         "start": "Falta la fecha o la hora de inicio.",
         "everyDays": "Cada 1 a 365 días.",
         "everyWeeks": "Cada 1 a 52 semanas.",
-        "weekdays": "Elige al menos un día de la semana.",
-        "months": "Elige al menos un mes.",
-        "monthDays": "Elige al menos un día del mes.",
-        "nth": "Elige la semana y el día (p. ej. primer lunes).",
+        "weekdays": "Elegir al menos un día de la semana.",
+        "months": "Elegir al menos un mes.",
+        "monthDays": "Elegir al menos un día del mes.",
+        "nth": "Elegir la semana y el día (p. ej. primer lunes).",
         "repeat": "La repetición debe durar más que su intervalo.",
         "expires": "La expiración debe ser después del inicio."
       }
@@ -421,13 +421,13 @@
     "discarded": "Borrador descartado.",
     "confirmDiscard": "¿Descartar este borrador? Se elimina sin entrar en main.",
     "refusal": {
-      "stale": "main cambió este dataset desde que se propuso: descártalo y propón de nuevo.",
-      "conflicts": "Choca con main: descártalo y propón de nuevo.",
+      "stale": "main cambió este dataset desde que se propuso: descartarlo y proponerlo de nuevo.",
+      "conflicts": "Choca con main: descartarlo y proponerlo de nuevo.",
       "lint": "El mapeo no se lee o las reglas tienen errores.",
       "unknownSource": "La fuente que lee ya no existe.",
-      "forbidden": "No tienes permiso para esto.",
+      "forbidden": "Sin permiso para esto.",
       "notFound": "Ese borrador ya no existe.",
-      "other": "No se pudo completar. Inténtalo de nuevo."
+      "other": "No se pudo completar. Intentar de nuevo."
     },
     "history": {
       "title": "Historial del borrador",
@@ -447,7 +447,7 @@
   "rules": {
     "title": "Reglas",
     "subtitle": "Las reglas de cada dataset como están en main, dichas en palabras.",
-    "noDatasets": "No hay datasets cuyas reglas puedas ver.",
+    "noDatasets": "No hay datasets con reglas visibles.",
     "none": "«{{dataset}}» aún no tiene reglas en main.",
     "empty": "Ninguna regla cumple el filtro.",
     "mappingBroken": "El mapeo del dataset no se lee: sus reglas no se pueden leer.",
@@ -466,19 +466,19 @@
       "fails": "Falla cuando",
       "file": "Archivo"
     },
-    "choose": "No hay archivos abiertos. Elige una regla o ▤ junto a un dataset en el explorador.",
+    "choose": "No hay archivos abiertos. Elegir una regla o ▤ junto a un dataset en el explorador.",
     "nothing": "Nada pendiente",
     "deleteRule": {
       "action": "Borrar regla",
       "title": "Borrar la regla {{rule}}",
       "done": "Se borró la regla {{rule}}; se deshace desde el historial del campo.",
-      "cannot": "No se puede borrar {{rule}} desde aquí: no está escrita sola en su archivo. Ábrela en el editor."
+      "cannot": "No se puede borrar {{rule}} desde aquí: no está escrita sola en su archivo. Abrirla en el editor."
     }
   },
   "editor": {
     "extends": "Según {{named}}: aplica a {{applies}}; falla cuando {{fails}}",
     "back": "Volver a las reglas",
-    "subtitle": "El archivo tal como está en main. Se revisa mientras escribes; a la derecha, cómo se lee cada regla.",
+    "subtitle": "El archivo tal como está en main. Se revisa mientras se escribe; a la derecha, cómo se lee cada regla.",
     "asRead": "Así se lee",
     "checking": "Revisando…",
     "line": "línea {{line}}",
@@ -491,11 +491,11 @@
     "open": "Abrir en el editor",
     "saved": "Guardado en el borrador.",
     "notSaved": "No se guardó: el archivo tiene errores.",
-    "blocked": "Corrige los errores para guardar.",
+    "blocked": "Corregir los errores para guardar.",
     "startDraft": "Guardar como borrador",
     "saveDraft": "Guardar en el borrador",
     "draft": "Borrador {{id}}",
-    "onDraft": "Editas un borrador: lo que guardes queda en él hasta que se apruebe.",
+    "onDraft": "Edición de un borrador: lo que se guarde queda en él hasta que se apruebe.",
     "search": {
       "open": "Buscar",
       "keys": "Ctrl+F busca · Ctrl+H reemplaza",
@@ -518,10 +518,10 @@
     "error": "Error",
     "warning": "Aviso",
     "tidy": "Ordenar",
-    "tidyHint": "Quita las comillas y los espacios que sobran, separa las reglas con una línea en blanco y parte las expresiones largas. Se lee igual; Ctrl+Z lo deshace.",
+    "tidyHint": "Se quitan las comillas y los espacios que sobran, se separan las reglas con una línea en blanco y se parten las expresiones largas. Se lee igual; Ctrl+Z lo deshace.",
     "addAlert": "Agregar alerta sugerida",
-    "addAlertTitle": "Escribe en la regla «alert: {{alert}}», la alerta que su verificación propone. Se guarda con el archivo.",
-    "tidyStuck": "No se pudo ordenar: el archivo no se lee por otra causa. Corrige el error marcado y vuelve a intentar.",
+    "addAlertTitle": "Escribir en la regla «alert: {{alert}}», la alerta que su verificación propone. Se guarda con el archivo.",
+    "tidyStuck": "No se pudo ordenar: el archivo no se lee por otra causa. Corregir el error marcado e intentar de nuevo.",
     "tabs": {
       "problems": "Problemas",
       "style": "Estilo"
@@ -534,26 +534,26 @@
       "testing": "Probando…",
       "runRule": "Probar {{rule}}",
       "runFile": "Probar el archivo",
-      "hint": "Corre el texto tal como está, sin guardar, en el último corte del dataset. Con el cursor en una regla, solo esa regla.",
-      "idle": "Prueba una regla para ver aquí lo que encuentra en el último corte: sus conteos y algunos registros de cada resultado.",
+      "hint": "Se corre el texto tal como está, sin guardar, en el último corte del dataset. Con el cursor en una regla, solo esa regla.",
+      "idle": "Probar una regla para ver aquí lo que encuentra en el último corte: sus conteos y algunos registros de cada resultado.",
       "queued": "Probando {{what}}: en cola, esperando que un worker la tome…",
       "running": "Probando {{what}} en el corte del {{cut}}…",
-      "expired": "El resultado de esta prueba ya no se conserva (los resultados se conservan un día). Prueba de nuevo.",
+      "expired": "El resultado de esta prueba ya no se conserva (los resultados se conservan un día). Probar de nuevo.",
       "failed": "La prueba no terminó.",
       "refused": {
-        "lint": "Corrige los errores para probar.",
-        "columns": "Uno de los campos elegidos para mostrar no está en el mapeo del dataset. Quítalo de los campos y prueba de nuevo.",
-        "mapping": "El mapeo de este dataset no se puede leer: corrígelo para probar sus reglas.",
-        "no_cut": "Este dataset aún no tiene datos extraídos. Ejecuta una extracción para poder probar reglas.",
-        "not_found": "Este dataset aún no está en main: aprueba su borrador para probar sus reglas.",
-        "forbidden": "No puedes probar las reglas de este dataset.",
-        "gone": "Esta prueba ya no está disponible. Prueba de nuevo.",
-        "other": "No se pudo iniciar la prueba. Intenta de nuevo."
+        "lint": "Corregir los errores para probar.",
+        "columns": "Uno de los campos elegidos para mostrar no está en el mapeo del dataset. Quitarlo de los campos y probar de nuevo.",
+        "mapping": "El mapeo de este dataset no se puede leer: corregirlo para probar sus reglas.",
+        "no_cut": "Este dataset aún no tiene datos extraídos. Ejecutar una extracción para poder probar reglas.",
+        "not_found": "Este dataset aún no está en main: aprobar su borrador para probar sus reglas.",
+        "forbidden": "Sin permiso para probar las reglas de este dataset.",
+        "gone": "Esta prueba ya no está disponible. Probar de nuevo.",
+        "other": "No se pudo iniciar la prueba. Intentar de nuevo."
       },
       "extract": "Extraer ahora",
       "read": "{{records}} registros en el corte del {{cut}}",
       "masked": "valores enmascarados: verlos completos requiere el permiso de datos personales.",
-      "seen": "ves los valores completos; esta lectura queda en la auditoría.",
+      "seen": "valores completos a la vista; esta lectura queda en la auditoría.",
       "applies": "Aplica",
       "conformity": "Conformidad",
       "outcome": {
@@ -586,7 +586,7 @@
       "includeAll": "Incluir todas",
       "excludeSelected": "Excluir las elegidas",
       "excludeAll": "Excluir todas",
-      "groups": "Fallas por forma del valor (dígito = 9, letra = A): {{groups}} formas, {{shown}} de {{fails}} fallas. Elige una para ver sus registros.",
+      "groups": "Fallas por forma del valor (dígito = 9, letra = A): {{groups}} formas, {{shown}} de {{fails}} fallas. Elegir una para ver sus registros.",
       "groupsLabel": "Fallas por forma",
       "run": "Probar"
     },
@@ -597,10 +597,10 @@
       "version": "Versión",
       "draftId": "borrador {{id}}"
     },
-    "otherFile": "Este borrador es de otra columna: abre el archivo desde main para empezar el de esta.",
+    "otherFile": "Este borrador es de otra columna: abrir el archivo desde main para empezar el de esta.",
     "deploy": "Desplegar",
     "deployed": "Desplegado en main: las reglas ya están bajo su campo.",
-    "stale": "El archivo cambió en main desde que lo abriste: vuelve a abrirlo.",
+    "stale": "El archivo cambió en main desde que se abrió: abrirlo de nuevo.",
     "backToMap": "Volver al mapeo de {{dataset}}"
   },
   "help": {
@@ -783,8 +783,8 @@
       "inSource": "En la fuente {{source}}",
       "inLake": "En el lago",
       "notListed": "El último listado no tiene esta tabla.",
-      "noAccess": "No tienes acceso a esta tabla ni a un dataset que la lea.",
-      "sourceHidden": "No puedes leer la fuente {{source}}: se muestran las columnas que leen sus datasets, sin tipo.",
+      "noAccess": "Sin acceso a esta tabla ni a un dataset que la lea.",
+      "sourceHidden": "Sin acceso a la fuente {{source}}: se muestran las columnas que leen sus datasets, sin tipo.",
       "noDataset": "Ningún dataset lee esta tabla. Sus columnas, como las da el catálogo:",
       "origin": "Origen",
       "source": "Fuente",
@@ -831,29 +831,29 @@
     "noDerived": "Sin derivados.",
     "addDerived": "Agregar en las reglas globales",
     "noSource": "Sin fuente",
-    "unseenSources": "Datasets de fuentes que no puedes abrir",
+    "unseenSources": "Datasets de fuentes sin acceso",
     "listAgain": "Listar de nuevo"
   },
   "split": {
     "action": "Repartir por campo",
-    "hint": "Crea un borrador con los campos llamados como sus columnas, las reglas globales y un archivo por campo: cada regla de varios campos queda en cada uno, y los patrones que comparten pasan a reglas globales; main no cambia hasta aprobarlo",
+    "hint": "Se crea un borrador con los campos llamados como sus columnas, las reglas globales y un archivo por campo: cada regla de varios campos queda en cada uno, y los patrones que comparten pasan a reglas globales; main no cambia hasta aprobarlo",
     "already": "Las reglas ya están repartidas por campo.",
     "refused": {
-      "errors": "{{file}} tiene errores: corrígelos antes de repartir",
-      "inline": "En {{file}}, {{key}} está escrito en una sola línea: escríbelo en bloque para repartirlo",
-      "conflict": "{{name}} está declarado de dos formas distintas en {{kind}}: déjalo igual en todos los archivos",
+      "errors": "{{file}} tiene errores: corregirlos antes de repartir",
+      "inline": "En {{file}}, {{key}} está escrito en una sola línea: escribirlo en bloque para repartirlo",
+      "conflict": "{{name}} está declarado de dos formas distintas en {{kind}}: dejarlo igual en todos los archivos",
       "no_field": "No se sabe de qué campo es la regla {{rule}} de {{file}}",
       "lost": "Al repartir no quedarían las mismas reglas: no se repartió",
-      "clash": "Dos campos tomarían el nombre {{name}}: cambia uno en el mapeo antes de repartir"
+      "clash": "Dos campos tomarían el nombre {{name}}: cambiar uno en el mapeo antes de repartir"
     },
     "manage": "Los campos se renombran como sus columnas, y eso cambia el mapeo: hace falta poder administrar el dataset",
-    "saved": "Borrador creado: revísalo con ⎇ junto al dataset."
+    "saved": "Borrador creado: revisarlo con ⎇ junto al dataset."
   },
   "mapTable": {
     "action": "Mapear tabla completa",
-    "hint_one": "Agrega al mapeo la columna que aún no lee; queda habilitada para escribirle reglas",
-    "hint_other": "Agrega al mapeo las {{count}} columnas que aún no lee; quedan habilitadas para escribirles reglas",
-    "starts": "Crea el dataset {{dataset}} con todas las columnas de la tabla, habilitadas para escribirles reglas",
+    "hint_one": "Se agrega al mapeo la columna que aún no lee; queda habilitada para escribirle reglas",
+    "hint_other": "Se agregan al mapeo las {{count}} columnas que aún no lee; quedan habilitadas para escribirles reglas",
+    "starts": "Se crea el dataset {{dataset}} con todas las columnas de la tabla, habilitadas para escribirles reglas",
     "refused": {
       "mapped": "Todas las columnas ya están en el mapeo",
       "taken": "La columna {{column}} daría un campo cuyo nombre ya usa otra columna",
@@ -878,7 +878,7 @@
   "mapTables": {
     "action": "Mapear tablas",
     "title": "Mapear tablas de {{where}}",
-    "body": "Marca las tablas que aún no se mapean y el dataset que será cada una. Se perfila una muestra de cada tabla, una tras otra, y te avisamos cuando su propuesta esté lista para revisarla en el formulario y publicarla.",
+    "body": "Marcar las tablas que aún no se mapean y el dataset que será cada una. Se perfila una muestra de cada tabla, una tras otra, y llega un aviso cuando su propuesta esté lista para revisarla en el formulario y publicarla.",
     "mappedAs": "mapeada → {{dataset}}",
     "inCourse": "en curso",
     "datasetOf": "Dataset de {{table}}",
@@ -890,10 +890,10 @@
     },
     "files": {
       "why": "Las tablas de una fuente de archivos son sus series con el formato confirmado, y {{source}} aún no tiene ninguna.",
-      "toConfirm_one": "{{count}} archivo sin formato confirmado. Pulsa «Detectar formato», revísalo y guárdalo: su serie aparece aquí como tabla.",
-      "toConfirm_other": "{{count}} archivos sin formato confirmado. Pulsa «Detectar formato» en un archivo de cada serie, revísalo y guárdalo: cada serie aparece aquí como tabla.",
+      "toConfirm_one": "{{count}} archivo sin formato confirmado. Pulsar «Detectar formato», revisarlo y guardarlo: su serie aparece aquí como tabla.",
+      "toConfirm_other": "{{count}} archivos sin formato confirmado. Pulsar «Detectar formato» en un archivo de cada serie, revisarlo y guardarlo: cada serie aparece aquí como tabla.",
       "more": "y {{n}} más en «Archivos y formatos».",
-      "noFiles": "Aún no hay archivos: súbelos en «Archivos y formatos».",
+      "noFiles": "Aún no hay archivos: subirlos en «Archivos y formatos».",
       "open": "Abrir «Archivos y formatos»"
     }
   },
@@ -909,7 +909,7 @@
     "order": "Ordenar por",
     "noOrder": "Sin orden (como los da la base)",
     "read": "Leer",
-    "lastNeedsOrder": "Para los últimos, elige la columna que los ordena.",
+    "lastNeedsOrder": "Para los últimos, elegir la columna que los ordena.",
     "waiting": "Leyendo los registros…",
     "failed": "La lectura falló: la fuente no respondió o no tiene esa tabla.",
     "masked": "Los valores están enmascarados: ver datos personales requiere el permiso quality:ViewPersonalData en todo dataset que lee esta tabla.",
@@ -918,11 +918,11 @@
     "previous": "Anteriores",
     "next": "Siguientes",
     "refused": {
-      "table": "El último listado de la fuente no tiene esa tabla: vuelve a listarla.",
+      "table": "El último listado de la fuente no tiene esa tabla: listarla de nuevo.",
       "order": "Esa columna no es de la tabla.",
-      "no_order": "Para los últimos, elige la columna que los ordena.",
-      "too_far": "Esa página está demasiado lejos: ordena por una columna que llegue a esos registros.",
-      "forbidden": "No puedes ver los registros de esta fuente.",
+      "no_order": "Para los últimos, elegir la columna que los ordena.",
+      "too_far": "Esa página está demasiado lejos: ordenar por una columna que llegue a esos registros.",
+      "forbidden": "Sin permiso para ver los registros de esta fuente.",
       "other": "No se pudieron leer los registros."
     }
   },
@@ -973,16 +973,16 @@
     "checking": "Revisando con el linter…",
     "errors_one": "1 error: no se puede desplegar",
     "errors_other": "{{count}} errores: no se puede desplegar",
-    "warnings_one": "1 aviso: revísalo antes de desplegar",
-    "warnings_other": "{{count}} avisos: revísalos antes de desplegar",
+    "warnings_one": "1 aviso: revisarlo antes de desplegar",
+    "warnings_other": "{{count}} avisos: revisarlos antes de desplegar",
     "clean": "El linter no encontró errores ni avisos.",
     "rules": "Reglas que cambian en main",
-    "added_one": "Agrega 1 regla:",
-    "added_other": "Agrega {{count}} reglas:",
-    "removed_one": "Quita 1 regla:",
-    "removed_other": "Quita {{count}} reglas:",
-    "changed_one": "Cambia 1 regla:",
-    "changed_other": "Cambia {{count}} reglas:",
+    "added_one": "Se agrega 1 regla:",
+    "added_other": "Se agregan {{count}} reglas:",
+    "removed_one": "Se quita 1 regla:",
+    "removed_other": "Se quitan {{count}} reglas:",
+    "changed_one": "Se cambia 1 regla:",
+    "changed_other": "Se cambian {{count}} reglas:",
     "line": "línea {{line}}",
     "lint": "El linter encontró errores: no se desplegó.",
     "noRuleChanges": "Ninguna regla cambia lo que comprueba: solo cambia cómo está escrito el archivo."
@@ -1002,22 +1002,22 @@
     "run": "Ejecutar",
     "keys": "Ctrl+Enter",
     "running": "Ejecutando…",
-    "refused": "No se pudo ejecutar: revisa que sea una sola consulta.",
+    "refused": "No se pudo ejecutar: revisar que sea una sola consulta.",
     "rows_one": "{{count}} fila",
     "rows_other": "{{count}} filas",
-    "more": "hay más; afina la consulta",
-    "masked": "valores enmascarados: no tienes permiso para ver datos personales",
-    "seen": "ves los valores completos; esta lectura queda en la auditoría",
+    "more": "hay más; afinar la consulta",
+    "masked": "valores enmascarados: sin permiso para ver datos personales",
+    "seen": "valores completos a la vista; esta lectura queda en la auditoría",
     "null": "vacío",
     "kind": {
       "syntax": "La consulta tiene un error de sintaxis.",
-      "permission": "La consulta intentó leer una tabla que no puedes leer.",
+      "permission": "La consulta intentó leer una tabla sin permiso de lectura.",
       "engine": "El motor no pudo ejecutar la consulta."
     },
     "onTable": "Ejecutar consulta",
     "format": "Formatear",
-    "formatHint": "Ordena la sentencia: palabras clave en mayúsculas, una cláusula por línea",
-    "unformattable": "No se pudo formatear: revisa la sintaxis.",
+    "formatHint": "Se ordena la sentencia: palabras clave en mayúsculas, una cláusula por línea",
+    "unformattable": "No se pudo formatear: revisar la sintaxis.",
     "kept_one": "{{count}} consulta en esta sesión",
     "kept_other": "{{count}} consultas en esta sesión",
     "forget": "Quitar de la lista",
@@ -1033,18 +1033,18 @@
     "title": "Borrar",
     "table": "Se borra la tabla del lago con todos sus datos.",
     "undone": "No se puede deshacer.",
-    "type": "Para confirmar, escribe",
+    "type": "Para confirmar, escribir",
     "confirm": "Borrar",
     "done": "Se borró {{name}}.",
     "refused": {
-      "running": "No se borró {{name}}: uno de sus cortes se está recolectando o evaluando. Espera a que termine.",
-      "in_use": "No se borró {{name}}: un dataset la lee. Borra el dataset.",
+      "running": "No se borró {{name}}: uno de sus cortes se está recolectando o evaluando. Esperar a que termine.",
+      "in_use": "No se borró {{name}}: un dataset la lee. Borrar el dataset.",
       "confirm": "No se borró: el nombre escrito no es {{name}}.",
-      "forbidden": "No tienes permiso para borrar {{name}}.",
+      "forbidden": "Sin permiso para borrar {{name}}.",
       "not_found": "{{name}} ya no existe.",
-      "other": "No se pudo borrar {{name}}. Inténtalo de nuevo.",
-      "referenced": "No se eliminó {{name}}: las reglas de {{names}} la leen (references). Quita esa referencia primero.",
-      "campaign_active": "No se eliminó {{name}}: la cubre la campaña aprobada {{names}}. Retírala primero.",
+      "other": "No se pudo borrar {{name}}. Intentar de nuevo.",
+      "referenced": "No se eliminó {{name}}: las reglas de {{names}} la leen (references). Quitar esa referencia primero.",
+      "campaign_active": "No se eliminó {{name}}: la cubre la campaña aprobada {{names}}. Retirarla primero.",
       "not_kept": "{{name}} no tiene metadatos conservados.",
       "dataset_exists": "{{name}} ya está mapeada.",
       "platform": "No se borró {{name}}: es un esquema propio de la plataforma (gold y los compartidos). Los restos de gold de un bucket se borran desde «Restos de capas en los buckets»."
@@ -1053,7 +1053,7 @@
     "namespace_other": "Se borra la carpeta del lago con sus {{count}} tablas y todos sus datos.",
     "datasetAction": "Eliminar tabla",
     "datasetTitle": "Eliminar la tabla {{name}}",
-    "choose": "Elige qué hacer con su mapeo, sus reglas y sus datos. La tabla de la fuente no se toca.",
+    "choose": "Elegir qué hacer con su mapeo, sus reglas y sus datos. La tabla de la fuente no se toca.",
     "mode": {
       "keep": {
         "title": "Conservar metadatos",
@@ -1077,12 +1077,12 @@
       "all": "Se eliminó {{name}}."
     },
     "removing": "Eliminando {{name}}: se borran sus datos de gold…",
-    "removingHint": "Puedes cerrar esta ventana: sigue en segundo plano y se reintenta si falla.",
+    "removingHint": "Esta ventana se puede cerrar: sigue en segundo plano y se reintenta si falla.",
     "removed": "Se eliminó {{name}} por completo.",
-    "removeFailed": "No se pudieron borrar los datos de gold de {{name}} tras varios intentos. Revisa los registros de las ejecuciones.",
+    "removeFailed": "No se pudieron borrar los datos de gold de {{name}} tras varios intentos. Revisar los registros de las ejecuciones.",
     "kept": {
       "title": "Metadatos conservados",
-      "body": "{{name}} se eliminó conservando sus metadatos: {{rules}} archivos de reglas y {{fields}} campos. Puedes restaurarla tal como estaba, con su mapeo y sus reglas, en lugar de esta propuesta.",
+      "body": "{{name}} se eliminó conservando sus metadatos: {{rules}} archivos de reglas y {{fields}} campos. Se puede restaurar tal como estaba, con su mapeo y sus reglas, en lugar de esta propuesta.",
       "restore": "Restaurar con sus metadatos",
       "restored": "Se restauró {{name}} con su mapeo y sus reglas; su corte de hoy se abre si aún no tiene uno."
     }
@@ -1099,7 +1099,7 @@
     "removeGroup": "Quitar este valor",
     "saved": "ANS guardados: las colas ya los muestran.",
     "refusal": {
-      "dimension": "Un grupo ya no está en el mapeo del conjunto: recarga la página.",
+      "dimension": "Un grupo ya no está en el mapeo del conjunto: recargar la página.",
       "days": "Los días son un número entero de 1 a 365.",
       "group": "Un valor es demasiado largo.",
       "duplicate": "Un valor está dos veces en el mismo grupo.",
@@ -1109,7 +1109,7 @@
   },
   "reveal": {
     "title": "Mostrar datos personales",
-    "intro": "Cada vez que se muestran valores queda en la auditoría con su propósito, su referencia y cuántas filas y qué campos mostró, nunca un valor. El motivo se guarda en esta pestaña para este ámbito hasta que vuelvas a enmascarar, lo olvides o cierres la sesión.",
+    "intro": "Cada vez que se muestran valores queda en la auditoría con su propósito, su referencia y cuántas filas y qué campos mostró, nunca un valor. El motivo se guarda en esta pestaña para este ámbito hasta enmascarar de nuevo, olvidarlo o cerrar la sesión.",
     "purpose": "Propósito",
     "reference": "Referencia (opcional)",
     "referenceRequired": "Referencia (obligatoria con Otro)",
@@ -1122,7 +1122,7 @@
     "forget": "Olvidar el motivo",
     "invalid": {
       "reference": "La referencia no es un número de ticket o de caso: hasta 32 caracteres, letras, dígitos y - _ / # ., al menos una letra, sin espacios.",
-      "required": "Con Otro, escribe la referencia del ticket o del caso."
+      "required": "Con Otro, escribir la referencia del ticket o del caso."
     },
     "purposes": {
       "quality_review": "Revisión de la calidad de datos",
@@ -1133,13 +1133,13 @@
       "other": "Otro"
     },
     "refused": {
-      "not_found": "Estos valores ya no se guardan: vuelve a leerlos.",
-      "forbidden": "No puedes ver estos valores completos.",
-      "not_done": "Los valores aún no están listos: inténtalo cuando termine la lectura.",
-      "purpose": "Ese propósito no se acepta: elige otro.",
-      "reference": "La referencia no se aceptó: revisa su forma (Otro requiere una).",
-      "audit_unavailable": "La auditoría no está disponible, así que los valores no se pueden mostrar: inténtalo más tarde.",
-      "unavailable": "El servicio no está disponible: inténtalo más tarde.",
+      "not_found": "Estos valores ya no se guardan: leerlos de nuevo.",
+      "forbidden": "Sin permiso para ver estos valores completos.",
+      "not_done": "Los valores aún no están listos: intentar cuando termine la lectura.",
+      "purpose": "Ese propósito no se acepta: elegir otro.",
+      "reference": "La referencia no se aceptó: revisar su forma (Otro requiere una).",
+      "audit_unavailable": "La auditoría no está disponible, así que los valores no se pueden mostrar: intentar más tarde.",
+      "unavailable": "El servicio no está disponible: intentar más tarde.",
       "other": "No se pudieron mostrar los valores."
     }
   },
@@ -1164,7 +1164,7 @@
       "withdrawn": "Retirada"
     },
     "dimensionsLegend": "Dimensiones (ninguna: todas)",
-    "rulesHint": "Sigue las reglas de sus datasets con hallazgos, salvo las marcadas `campaign: false` en las reglas (`auto` por defecto: entra mientras tenga hallazgos; `true`: siempre).",
+    "rulesHint": "La campaña sigue las reglas de sus datasets con hallazgos, salvo las marcadas `campaign: false` en las reglas (`auto` por defecto: entra mientras tenga hallazgos; `true`: siempre).",
     "allDimensions": "todas las dimensiones",
     "rulesFollowed": "Reglas con hallazgos de",
     "dimension": {
@@ -1249,12 +1249,12 @@
       "no_email": "sin correo en el directorio de {{owners}}",
       "inactive": "inactivo",
       "unknown": "el directorio no conoce el código",
-      "shared_email": "su correo en el directorio también es el de otro código: nadie queda vinculado a él; corrige el correo en el directorio de {{owners}}"
+      "shared_email": "su correo en el directorio también es el de otro código: nadie queda vinculado a él; corregir el correo en el directorio de {{owners}}"
     },
     "problem": {
-      "name": "Escribe un nombre.",
-      "datasets": "Elige al menos un dataset.",
-      "owners": "Elige a qué {{owners}} se dirige.",
+      "name": "Escribir un nombre.",
+      "datasets": "Elegir al menos un dataset.",
+      "owners": "Elegir a qué {{owners}} se dirige.",
       "dates": "El fin debe ser el inicio o después, y a lo sumo un año.",
       "goal": "La meta va de 0 a 100.",
       "weeks": "Cada 1 a 12 semanas.",
@@ -1262,7 +1262,7 @@
       "reminder": "El recordatorio va de 1 a 60 días antes del fin, dentro de la campaña."
     },
     "refusal": {
-      "forbidden": "No puedes hacer esto en todos sus datasets.",
+      "forbidden": "Sin permiso para esto en todos sus datasets.",
       "not_found": "La campaña ya no existe.",
       "not_draft": "La campaña ya está aprobada: no cambia.",
       "name_taken": "Otra campaña tiene ese nombre.",
@@ -1278,8 +1278,8 @@
       "catalog_not_configured": "No hay catálogo configurado: no se pueden contar las reglas que sigue.",
       "name_en": "El nombre en inglés no es válido.",
       "not_approved": "Solo se retira una campaña aprobada.",
-      "reason": "Escribe el motivo (hasta 500 caracteres).",
-      "not_withdrawn": "Retire la campaña antes de eliminarla."
+      "reason": "Escribir el motivo (hasta 500 caracteres).",
+      "not_withdrawn": "Retirar la campaña antes de eliminarla."
     },
     "ownerFilter": "Filtrar por código o {{group}}",
     "ownersChosen_one": "{{count}} elegido",
@@ -1288,7 +1288,7 @@
     "chooseNone": "Quitar todos",
     "groupOf": "{{group}} {{code}}",
     "inactive": "inactivo",
-    "moreOwners": "Y {{count}} más: filtra para verlos.",
+    "moreOwners": "Y {{count}} más: filtrar para verlos.",
     "noOwners": "Ninguno coincide.",
     "chooseGroup": "Elegir {{group}}",
     "groupOption_one": "{{name}} ({{count}} activo)",
@@ -1350,13 +1350,13 @@
     "reloadHint": "El primer corte de cada periodo lee todo de nuevo: red de seguridad, también para los borrados.",
     "cdcNeeds": "Requiere en la fuente: SQL Server con Change Tracking activo en la base y la tabla, clave primaria igual a la clave del dataset y permiso VIEW CHANGE TRACKING; o PostgreSQL con wal_level = logical y el slot qd_<dataset> con test_decoding.",
     "notLogged": "La fuente es {{driver}}: la huella y el cdc solo están disponibles en SQL Server y PostgreSQL.",
-    "onMain": "Se guarda en el mapping del dataset en main, como tú, y queda auditado. Una release de configuración posterior puede reemplazarlo: lleva el cambio también al repositorio.",
+    "onMain": "Se guarda en el mapping del dataset en main, con el nombre de quien lo cambia, y queda auditado. Una release de configuración posterior puede reemplazarlo: llevar el cambio también al repositorio.",
     "refused": {
       "strategy": "Esa estrategia no existe.",
-      "load": "El mapping no admite esa carga: revisa la clave, el campo fecha o la ventana.",
+      "load": "El mapping no admite esa carga: revisar la clave, el campo fecha o la ventana.",
       "no_source": "El dataset no lee de una tabla de fuente.",
       "mapping": "El mapping del dataset no se puede leer.",
-      "needs_window": "La carga incremental necesita una ventana: elige el campo fecha y los días.",
+      "needs_window": "La carga incremental necesita una ventana: elegir el campo fecha y los días.",
       "window_field": "El campo de la ventana debe ser un campo fecha del mapping.",
       "window_days": "Los días de la ventana van de 1 a 3660."
     },
@@ -1365,7 +1365,7 @@
   "ownerPeople": {
     "title": "{{Owners}}",
     "peopleTitle": "Personas y su código de {{owner}}",
-    "peopleHint": "Cada persona se vincula a su código por el correo del directorio de {{owners}}. Cuando ese correo no alcanza (lo comparten varios códigos), vincúlala aquí a mano: el vínculo manual se mantiene aunque cambie el directorio.",
+    "peopleHint": "Cada persona se vincula a su código por el correo del directorio de {{owners}}. Cuando ese correo no alcanza (lo comparten varios códigos), vincularla aquí a mano: el vínculo manual se mantiene aunque cambie el directorio.",
     "search": "Buscar por correo o código",
     "person": "Persona",
     "code": "Código de {{owner}}",
@@ -1383,7 +1383,7 @@
     "delegationsTitle": "Delegaciones",
     "delegationsHint": "Quien tiene un código de {{owner}} puede delegar la corrección de sus novedades a otra persona hasta una fecha. Mientras dure, esa persona ve los datos de ese código en su tablero y recibe copia de los correos de sus campañas. Debe tener el rol {{Owner}} o el de supervisor de {{group}}.",
     "delegate": "Delegado",
-    "choose": "Elige una persona",
+    "choose": "Elegir una persona",
     "until": "Hasta",
     "reason": "Motivo",
     "state": "Estado",
@@ -1398,18 +1398,18 @@
     "revoked": "Delegación revocada.",
     "noDelegations": "No hay delegaciones.",
     "problem": {
-      "owner": "Escribe un código del directorio de {{owners}}.",
-      "delegate": "Elige a otra persona: no la que ya tiene ese código.",
+      "owner": "Escribir un código del directorio de {{owners}}.",
+      "delegate": "Elegir a otra persona: no la que ya tiene ese código.",
       "until": "La fecha va de hoy a un año.",
-      "reason": "Escribe el motivo (hasta 500 caracteres)."
+      "reason": "Escribir el motivo (hasta 500 caracteres)."
     },
     "refusal": {
-      "forbidden": "No tienes permiso para administrar {{owners}}.",
+      "forbidden": "Sin permiso para administrar {{owners}}.",
       "not_found": "Esa persona o delegación ya no existe.",
       "owner": "Ese código no está en el directorio de {{owners}}.",
-      "delegate": "Elige a otra persona: no la que ya tiene ese código.",
+      "delegate": "Elegir a otra persona: no la que ya tiene ese código.",
       "until": "La fecha va de hoy a un año.",
-      "reason": "Escribe el motivo (hasta 500 caracteres).",
+      "reason": "Escribir el motivo (hasta 500 caracteres).",
       "exists": "Ese código ya está delegado a esa persona.",
       "revoked": "Esa delegación ya estaba revocada.",
       "groups": "La lista de {{groups}} no es válida."
@@ -1448,8 +1448,8 @@
     "notDerivable": "campo no derivable: ninguna regla une un campo por la llave de esta referencia",
     "missing": "esa tabla no está en el catálogo",
     "ownersLink": "vínculo del tablero de {{owners}}",
-    "hidden_one": "Y {{count}} tabla que no puedes ver.",
-    "hidden_other": "Y {{count}} tablas que no puedes ver.",
+    "hidden_one": "Y {{count}} tabla sin acceso.",
+    "hidden_other": "Y {{count}} tablas sin acceso.",
     "explain": "Las relaciones salen de las referencias de las reglas globales (references:); el campo de cada unión, de las reglas que usan la referencia por su llave."
   },
   "ownersDashboard": {
@@ -1458,12 +1458,12 @@
     "state": "Estado",
     "matchedLabel": "Coincidencia",
     "reference": "Referencia",
-    "chooseReference": "Elige la referencia…",
-    "chooseField": "Elige el campo…",
+    "chooseReference": "Elegir la referencia…",
+    "chooseField": "Elegir el campo…",
     "joinedWhy": "Propuesto: la regla {{rule}} ya revisa este campo contra {{reference}}.",
     "unlinked": "Sin vincular",
     "matched": "{{percent}} de los {{records}} del corte {{cut}} tienen un {{owner}} del directorio",
-    "legacy": "lo dice el rol owner del mapeo (versión anterior): quítalo del mapeo para cambiarlo aquí",
+    "legacy": "lo dice el rol owner del mapeo (versión anterior): quitarlo del mapeo para cambiarlo aquí",
     "explain": "Cada {{owner}} ve sus {{records}} con errores, recibe las campañas y aparece en el tablero de {{owners}}.",
     "noDirectory": "No hay directorio de {{owners}} declarado.",
     "isDirectory": "Esta tabla es el directorio de {{owners}}.",
@@ -1479,9 +1479,9 @@
       "directory": "Ese no es el directorio de {{owners}} de la instalación.",
       "self": "El directorio no se vincula consigo mismo.",
       "field": "El campo no es un campo de texto de la tabla.",
-      "owner_role": "El mapeo aún marca el rol owner: quítalo del mapeo primero.",
-      "globals": "Las reglas globales de la tabla no se pueden leer: corrígelas primero.",
-      "references": "Las referencias de las reglas globales están en una sola línea: escríbelas una por línea.",
+      "owner_role": "El mapeo aún marca el rol owner: quitarlo del mapeo primero.",
+      "globals": "Las reglas globales de la tabla no se pueden leer: corregirlas primero.",
+      "references": "Las referencias de las reglas globales están en una sola línea: escribirlas una por línea.",
       "reference": "Esa referencia no lee el directorio de {{owners}} por su llave.",
       "lint": "Las reglas globales con el vínculo no pasan la revisión."
     },
@@ -1490,17 +1490,17 @@
       "owners_dashboard_not_directory": "La referencia del vínculo no lee el directorio de {{owners}}.",
       "owners_dashboard_key": "La referencia del vínculo no lee el directorio por su llave.",
       "owners_dashboard_self": "El directorio no se vincula consigo mismo.",
-      "owner_role_and_dashboard": "El mapeo marca el rol owner y las reglas globales el vínculo: quita el rol."
+      "owner_role_and_dashboard": "El mapeo marca el rol owner y las reglas globales el vínculo: quitar el rol."
     }
   },
   "mapForm": {
-    "sampled": "La propuesta de {{dataset}} está lista: revísala y publícala.",
+    "sampled": "La propuesta de {{dataset}} está lista: revisarla y publicarla.",
     "review": "Revisar propuesta",
     "titleNew": "Mapear {{table}} como {{dataset}}",
     "titleEdit": "Mapeo de {{dataset}}",
     "loading": "Cargando…",
     "loadError": "No se pudo cargar el formulario.",
-    "intro": "Cada columna llega con lo que proponen los valores por defecto de la instalación: tipo, llave, roles, dimensiones y validaciones. Desmarca lo que no quieras; nada se escribe hasta publicar.",
+    "intro": "Cada columna llega con lo que proponen los valores por defecto de la instalación: tipo, llave, roles, dimensiones y validaciones. Desmarcar lo que no haga falta; nada se escribe hasta publicar.",
     "introEdit": "Los campos como los tiene el mapeo. «Editar» permite cambiarlos; nada se escribe hasta guardar.",
     "measuresGoverned": "Las dimensiones de este dataset las fija la configuración de la entidad.",
     "dimensionHelp": {
@@ -1562,7 +1562,7 @@
       "checking": "Comprobando cuántas veces se repite la llave…",
       "summary": "Con esta llave: {{repeated}} llaves repetidas que agrupan {{records}} registros de {{total}}",
       "keyless": "registros sin llave completa: {{n}}",
-      "warning": "Hay llaves repetidas: registros de entidades distintas quedarían unidos en una sola, con sus hallazgos y sus comparaciones mezclados. Puedes guardar igual, o sumar a la llave el campo que los distingue.",
+      "warning": "Hay llaves repetidas: registros de entidades distintas quedarían unidos en una sola, con sus hallazgos y sus comparaciones mezclados. Se puede guardar igual, o sumar a la llave el campo que los distingue.",
       "failed": "No se pudo comprobar la llave."
     },
     "publish": "Publicar",
@@ -1599,7 +1599,7 @@
       "edited": "Editado"
     },
     "governed": "Lo fija la configuración de la entidad",
-    "typeLocked": "El tipo no cambia después del primer corte: bronze guarda los tipos con que empezó. Para cambiarlo, quita el campo y mapea la columna con otro nombre.",
+    "typeLocked": "El tipo no cambia después del primer corte: bronze guarda los tipos con que empezó. Para cambiarlo, quitar el campo y mapear la columna con otro nombre.",
     "suggestions": "Sugerencias",
     "suggestionsHint": "Lo que proponen los valores por defecto y el campo no tiene. Nada se agrega sin marcarlo.",
     "rules": "Validaciones del campo",
@@ -1650,7 +1650,7 @@
       "boolean": "Sí/No"
     },
     "refused": {
-      "bucket_not_layers": "Ese bucket no está marcado para capas (Configuración → Lago) o la plataforma aún no creó sus catálogos: espera un minuto o elige otro.",
+      "bucket_not_layers": "Ese bucket no está marcado para capas (Configuración → Lago) o la plataforma aún no creó sus catálogos: esperar un minuto o elegir otro.",
       "bucket_fixed": "Este dataset ya tiene sus capas en otro bucket: su bucket no cambia.",
       "bucket_not_location": "La fuente lee sus archivos de un bucket de datos: el dataset va a ese mismo bucket.",
       "not_sampled": "No hay una muestra guardada de ese mapeo.",
@@ -1659,21 +1659,21 @@
       "no_column": "Una columna no está en la tabla: {{detail}}",
       "unknown_name": "Un nombre no se reconoce: {{detail}}",
       "no_validation": "Una validación no se ofrece para esa columna: {{detail}}",
-      "no_column_mapped": "Marca al menos una columna.",
+      "no_column_mapped": "Marcar al menos una columna.",
       "owners_link": "El vínculo con el tablero de {{owners}} no se pudo escribir: {{detail}}",
       "no_owners_directory": "No hay directorio de {{owners}} declarado.",
       "write": "Los archivos no se pudieron escribir: {{detail}}",
       "lint": "Las reglas no pasan la revisión: {{detail}}",
-      "stale": "El dataset cambió desde que abriste el formulario: vuelve a abrirlo.",
+      "stale": "El dataset cambió desde que se abrió el formulario: abrirlo de nuevo.",
       "governed": "Lo fija la configuración de la entidad: {{detail}}",
       "type_locked": "El tipo ya no cambia: el dataset tiene un corte hecho.",
       "field_in_use": "El campo se usa en: {{detail}}",
       "rules_use_field": "Quitar el campo quita también reglas que lo nombran ({{detail}}): eso lo hace quien aprueba reglas.",
-      "forbidden": "No tienes permiso para eso.",
+      "forbidden": "Sin permiso para eso.",
       "nothing_to_export": "No hay cambios por exportar en esos datasets.",
       "key_repeated": "Un campo está dos veces en la llave: {{detail}}",
-      "key_required": "Una carga {{detail}} necesita una llave: elige al menos un campo.",
-      "key_empty": "Elige al menos un campo para la llave.",
+      "key_required": "Una carga {{detail}} necesita una llave: elegir al menos un campo.",
+      "key_empty": "Elegir al menos un campo para la llave.",
       "no_cut": "La llave se comprueba sobre el último corte, y el dataset aún no tiene uno.",
       "no_silver": "La llave no se puede comprobar: el dataset no tiene capa silver.",
       "other": "No se pudo guardar."
@@ -1682,7 +1682,7 @@
     "editMappingHint": "Campos, llave, roles, dimensiones, validaciones y dashboard de la tabla.",
     "export": {
       "title": "Cambios por exportar",
-      "hint": "Este dataset vino de la configuración {{release}} de la entidad y cambió aquí desde entonces. Exporta los cambios para llevarlos a su repositorio: un .zip con los archivos, changes.patch (git apply desde la raíz del repositorio) y export.json.",
+      "hint": "Este dataset vino de la configuración {{release}} de la entidad y cambió aquí desde entonces. Exportar los cambios para llevarlos a su repositorio: un .zip con los archivos, changes.patch (git apply desde la raíz del repositorio) y export.json.",
       "pending": "Exportado ({{at}}), aún no incorporado en la configuración: el próximo release conservará la versión de la instalación.",
       "one": "Exportar a la configuración",
       "all": "Exportar todo ({{count}})",
@@ -1699,10 +1699,10 @@
     "rulesOpen_other": "{{count}} reglas del campo: abrir su editor",
     "rulesFirst": "El campo no tiene reglas: abrir el editor para crear la primera",
     "rulesView": "Abrir las reglas del campo (solo lectura)",
-    "rulesBlocked": "Guarda o descarta primero los cambios del mapeo",
+    "rulesBlocked": "Guardar o descartar primero los cambios del mapeo",
     "colHint": {
       "dimensions": "Dimensiones que se miden sobre el campo (measures de reglas_globales.yaml): dan el porcentaje de la matriz de calidad y no marcan registros por corregir.",
-      "validations": "Reglas que nombran el campo, en su archivo o en otro: cada una marca los registros que fallan. Haz clic en el número para abrir el editor de reglas del campo.",
+      "validations": "Reglas que nombran el campo, en su archivo o en otro: cada una marca los registros que fallan. Clic en el número para abrir el editor de reglas del campo.",
       "state": "Cambio sin guardar en este mapeo, o un borrador de las reglas del campo que espera aprobación."
     },
     "state": {
@@ -1735,20 +1735,20 @@
       "unchanged": "{{name}} ya estaba con el mismo contenido: nada cambió."
     },
     "refused": {
-      "file_exists": "Ya hay un archivo con ese nombre y otro contenido: marca «Reemplazar» para subirlo encima.",
+      "file_exists": "Ya hay un archivo con ese nombre y otro contenido: marcar «Reemplazar» para subirlo encima.",
       "file_too_large": "El archivo pasa de 2 GiB.",
       "file_name": "El nombre del archivo no se admite: letras (con tildes y ñ), números, espacios y . _ - ( ); sin / ni \\\\, sin espacio al inicio ni al final, sin «..», hasta 200 caracteres.",
       "name": "El nombre no se admite: minúsculas, números y guion bajo, empezando por una letra.",
       "pattern": "El patrón de nombres no se entiende.",
       "layout": "El formato no es válido.",
-      "forbidden": "No tienes permiso para esto en esta fuente.",
+      "forbidden": "Sin permiso para esto en esta fuente.",
       "not_found": "La fuente no existe o no es de archivos.",
       "file_not_found": "El archivo ya no está.",
       "lake_not_configured": "El lago de la plataforma aún no está listo.",
-      "unavailable": "No se pudo ahora; inténtalo de nuevo.",
+      "unavailable": "No se pudo ahora; intentar de nuevo.",
       "file_unreadable": "El archivo no se pudo leer como texto delimitado ni como libro (está vacío o dañado).",
       "file_limits": "El archivo pasa los límites de lectura (columnas o largo de línea).",
-      "file_format_not_supported": "No se admite {{format}}. Se leen: {{accepted}} (texto delimitado y libros de Excel u OpenDocument). Parquet, comprimidos y PDF no: exporta los datos como CSV o como libro.",
+      "file_format_not_supported": "No se admite {{format}}. Se leen: {{accepted}} (texto delimitado y libros de Excel u OpenDocument). Parquet, comprimidos y PDF no: exportar los datos como CSV o como libro.",
       "separator": "El separador debe ser un solo carácter.",
       "sheet_gone": "El libro no tiene esa hoja."
     },
@@ -1762,7 +1762,7 @@
     "noLayouts": "Aún no hay formatos guardados.",
     "layoutOf": "carpeta {{folder}}, archivos {{pattern}}, {{n}} columnas, guardado por {{by}}",
     "detected": "detectado ({{n}} %)",
-    "detectedLow": "Algunos valores de la muestra no se leen con este tipo: al convertir el archivo serán rechazos. Revísalo.",
+    "detectedLow": "Algunos valores de la muestra no se leen con este tipo: al convertir el archivo serán rechazos. Revisarlo.",
     "confirmed": "confirmado",
     "type": "Tipo",
     "point": "Separador decimal",
@@ -1780,7 +1780,7 @@
       "iso": "año-mes-día",
       "compact": "aaaammdd"
     },
-    "layoutHint": "Formato detectado en {{file}}: revisa cada dato; al guardar queda confirmado y su tabla aparece en el explorador para mapearla.",
+    "layoutHint": "Formato detectado en {{file}}: revisar cada dato; al guardar queda confirmado y su tabla aparece en el explorador para mapearla.",
     "series": "Serie (esquema)",
     "part": "Parte (tabla)",
     "pattern": "Patrón de nombres",
@@ -1808,7 +1808,7 @@
       "value_too_long": "el valor es más largo de lo que admite su columna",
       "row_field_count": "la fila trae otro número de campos que el encabezado del archivo",
       "row_bad_encoding": "la fila tiene caracteres que no son texto en la codificación del archivo",
-      "formula_without_value": "la celda es una fórmula sin valor guardado; abre el libro, recalcula y guárdalo"
+      "formula_without_value": "la celda es una fórmula sin valor guardado; abrir el libro, recalcular y guardarlo"
     },
     "byPerson": "por {{who}}",
     "byServiceAccount": "por una cuenta de servicio de {{who}}",
@@ -1816,11 +1816,11 @@
     "byUnknown": "por una cuenta que ya no está",
     "cutFileNotConverted": "{{name}}: no se llegó a convertir",
     "why": {
-      "source_column_gone": "el archivo {{file}} ya no trae la columna {{columns}} que lee el mapeo; en la página de la fuente, «Descartar el archivo» y entrega uno con esa columna, o «Aceptar el cambio» y quita su campo del mapeo",
-      "layout_mismatch": "el archivo {{file}} no está escrito como dice el formato de su conjunto (cambió el separador, la comilla, la codificación o la fila de encabezado); en la página de la fuente, «Aceptar el cambio» si así vendrán los archivos, o «Descartar el archivo» y entrégalo corregido",
-      "file_width_changed": "el archivo {{file}} no tiene encabezado y trae otro número de campos por fila que su formato; en la página de la fuente, «Aceptar el cambio» o «Descartar el archivo» y entrégalo corregido",
-      "file_columns_reordered": "el archivo {{file}} trae las columnas {{columns}} en otro orden; en la página de la fuente, «Aceptar el cambio» o «Descartar el archivo» y entrégalo en el orden del formato",
-      "file_gone": "el archivo {{file}} ya no está en el bucket y ningún corte lo había leído; vuelve a ponerlo en el bucket o deja que llegue el siguiente"
+      "source_column_gone": "el archivo {{file}} ya no trae la columna {{columns}} que lee el mapeo; en la página de la fuente, «Descartar el archivo» y entregar uno con esa columna, o «Aceptar el cambio» y quitar su campo del mapeo",
+      "layout_mismatch": "el archivo {{file}} no está escrito como dice el formato de su conjunto (cambió el separador, la comilla, la codificación o la fila de encabezado); en la página de la fuente, «Aceptar el cambio» si así vendrán los archivos, o «Descartar el archivo» y entregarlo corregido",
+      "file_width_changed": "el archivo {{file}} no tiene encabezado y trae otro número de campos por fila que su formato; en la página de la fuente, «Aceptar el cambio» o «Descartar el archivo» y entregarlo corregido",
+      "file_columns_reordered": "el archivo {{file}} trae las columnas {{columns}} en otro orden; en la página de la fuente, «Aceptar el cambio» o «Descartar el archivo» y entregarlo en el orden del formato",
+      "file_gone": "el archivo {{file}} ya no está en el bucket y ningún corte lo había leído; ponerlo de nuevo en el bucket o esperar el siguiente"
     },
     "unknownAccount": "una cuenta que ya no está",
     "formats": {
@@ -1837,7 +1837,7 @@
     },
     "notes": {
       "no_separator": "No se encontró un separador: cada línea se lee completa como una sola columna (col_1).",
-      "fixed_width": "El archivo parece de ancho fijo (campos en posiciones fijas, rellenos con espacios). Ese formato aún no se admite: pide el archivo con un separador (por ejemplo ; o ,)."
+      "fixed_width": "El archivo parece de ancho fijo (campos en posiciones fijas, rellenos con espacios). Ese formato aún no se admite: pedir el archivo con un separador (por ejemplo ; o ,)."
     },
     "oneColumn": "Sí, el archivo tiene una sola columna: leer cada línea completa como un valor.",
     "rereading": "Leyendo el archivo de nuevo…",
@@ -1862,14 +1862,14 @@
       "folders": "Se leyeron {{n}} subcarpetas bajo el prefijo: el nombre de cada archivo lleva su carpeta.",
       "waiting": "El bucket {{bucket}} aún no está marcado como de datos: la fuente espera a que un administrador lo marque en Configuración → Lago. Sus cortes esperan; no fallan.",
       "noUpload": "Los archivos de esta fuente están en un bucket: se agregan o cambian ahí, no se suben aquí.",
-      "emptyPrefix": "No hay archivos bajo el prefijo {{prefix}} del bucket {{bucket}}. Revisa el prefijo en la fuente («Editar»): es la carpeta del bucket donde están los archivos; vacío, todo el bucket.",
+      "emptyPrefix": "No hay archivos bajo el prefijo {{prefix}} del bucket {{bucket}}. Revisar el prefijo en la fuente («Editar»): es la carpeta del bucket donde están los archivos; vacío, todo el bucket.",
       "emptyBucket": "El bucket {{bucket}} no tiene archivos."
     },
     "gone": "ya no está en el bucket",
-    "noSeries": "Aún no hay tablas que mapear: ninguna serie tiene su formato confirmado. Pulsa «Detectar formato» en un archivo de cada serie, revísalo y guárdalo; su tabla aparece entonces en el explorador.",
+    "noSeries": "Aún no hay tablas que mapear: ninguna serie tiene su formato confirmado. Pulsar «Detectar formato» en un archivo de cada serie, revisarlo y guardarlo; su tabla aparece entonces en el explorador.",
     "unmatched": "sin serie",
-    "unmatchedHint": "Ningún formato guardado lee este archivo: detecta su formato para crear su serie.",
-    "treeEmpty": "Aún no hay tablas: confirma el formato de un conjunto en «Archivos, conjuntos y tablas».",
+    "unmatchedHint": "Ningún formato guardado lee este archivo: detectar su formato para crear su serie.",
+    "treeEmpty": "Aún no hay tablas: confirmar el formato de un conjunto en «Archivos, conjuntos y tablas».",
     "treeEmptyAsk": "Aún no hay tablas: quien administra las fuentes confirma el formato de cada conjunto en «Archivos, conjuntos y tablas».",
     "sheet": {
       "label": "Hoja",
@@ -1885,8 +1885,8 @@
       "data": "¿Falta un bucket? Aquí solo están los que un administrador marcó como de datos; los internos de la plataforma (qd-…) nunca.",
       "layers": "¿Falta un bucket? Aquí solo están qd-lake y los que un administrador marcó para capas."
     },
-    "markIt": "Márcalo en Configuración → Lago.",
-    "askAdmin": "Pide a un administrador que lo marque en Configuración → Lago."
+    "markIt": "Marcarlo en Configuración → Lago.",
+    "askAdmin": "Pedir a un administrador que lo marque en Configuración → Lago."
   },
   "flow": {
     "menu": "Archivos, conjuntos y tablas",
@@ -1932,7 +1932,7 @@
       },
       "stageOf": "paso {{n}} de {{total}}",
       "failedTry": "El último intento falló ({{at}}); la plataforma lo intenta de nuevo sola, cada pocos minutos al principio y como mucho cada 30 minutos. Si sigue fallando, los registros de la instalación (Monitorización → Logs por ejecución) dicen por qué.",
-      "refused": "El lago no aceptó marcarlo. {{why}} Revísalo en",
+      "refused": "El lago no aceptó marcarlo. {{why}} Revisarlo en",
       "confirmTitle": "¿Marcar {{bucket}} para capas?",
       "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata y oro, junto a los archivos. Se activa el versionado y se quitan las reglas que borran objetos actuales. Una vez tenga tablas, la marca no se puede quitar.",
       "events": {
@@ -1982,17 +1982,17 @@
         "several": "hay archivos en dos conjuntos",
         "unmatched": "hay archivos sin conjunto"
       },
-      "none": "Aún no hay conjuntos. Confirma el formato de un conjunto propuesto, o crea uno desde un archivo.",
+      "none": "Aún no hay conjuntos. Confirmar el formato de un conjunto propuesto, o crear uno desde un archivo.",
       "newTitle": "Formato del conjunto, detectado en {{file}}",
       "proposed": "Conjuntos propuestos",
-      "proposedHint": "Uno por subcarpeta (o por nombre, para los archivos sueltos). Confirma el formato en su archivo de muestra: los demás archivos del conjunto se leen igual.",
+      "proposedHint": "Uno por subcarpeta (o por nombre, para los archivos sueltos). Confirmar el formato en su archivo de muestra: los demás archivos del conjunto se leen igual.",
       "proposal_one": "{{pattern}} · {{count}} archivo · muestra {{sample}}",
       "proposal_other": "{{pattern}} · {{count}} archivos · muestra {{sample}}",
       "confirmFormat": "Confirmar formato",
       "unmatched_one": "{{count}} archivo no está en ningún conjunto: ningún corte lo lee.",
       "unmatched_other": "{{count}} archivos no están en ningún conjunto: ningún corte los lee.",
-      "several_one": "{{count}} archivo está en dos conjuntos: ajusta sus patrones para que quede en uno.",
-      "several_other": "{{count}} archivos están en dos conjuntos: ajusta sus patrones para que cada uno quede en uno.",
+      "several_one": "{{count}} archivo está en dos conjuntos: ajustar sus patrones para que quede en uno.",
+      "several_other": "{{count}} archivos están en dos conjuntos: ajustar sus patrones para que cada uno quede en uno.",
       "summary_one": "archivos {{pattern}} · formato v{{version}} · {{count}} archivo · {{columns}} columnas",
       "summary_other": "archivos {{pattern}} · formato v{{version}} · {{count}} archivos · {{columns}} columnas",
       "changedCount_one": "{{count}} cambió",
@@ -2011,14 +2011,14 @@
       "deleteTitle": "¿Eliminar el conjunto {{set}}?",
       "deleteConfirm": "Se elimina el conjunto y su formato; sus archivos quedan donde están, sin conjunto. Si una tabla publicada lo lee, no se elimina.",
       "refused": {
-        "set_in_use": "Lo lee una tabla publicada ({{datasets}}): elimina o cambia ese dataset primero.",
+        "set_in_use": "Lo lee una tabla publicada ({{datasets}}): eliminar o cambiar ese dataset primero.",
         "cannot_accept": "No se puede aceptar: {{reason}}",
         "not_found": "El conjunto o el archivo ya no está.",
         "not_changed": "Ese archivo ya no espera una decisión.",
         "set_exists": "Ya hay un conjunto con ese nombre.",
         "name": "El nombre no se admite: minúsculas, números y guion bajo, empezando por una letra.",
-        "on_change": "Elige «lo deja fuera» o «detiene el corte».",
-        "forbidden": "No tienes permiso para esto en esta fuente."
+        "on_change": "Elegir «lo deja fuera» o «detiene el corte».",
+        "forbidden": "Sin permiso para esto en esta fuente."
       },
       "onArrival": "Cortar sus datasets",
       "bySchedule": "en su horario (si no llegó archivo nuevo, el corte lo espera)",
@@ -2058,7 +2058,7 @@
       },
       "review": "Revisar y publicar",
       "hint": "En el formulario del mapeo se eligen los campos, la llave y cómo carga cada corte sus archivos; al publicar se abre su primer corte.",
-      "notReadyYet": "La ubicación aún se está preparando (las capas del bucket se crean en unos minutos). Vuelve a pulsar «Mapear» en un momento."
+      "notReadyYet": "La ubicación aún se está preparando (las capas del bucket se crean en unos minutos). Pulsar «Mapear» de nuevo en un momento."
     },
     "cut": {
       "title": "Publicar y primer corte",
@@ -2082,19 +2082,19 @@
   },
   "reason": {
     "code": {
-      "table_not_listed": "la tabla no estaba en el último listado de la fuente (pudo estarse listando en ese momento): lista la fuente de nuevo y vuelve a mapear",
-      "source_table_not_listed": "la tabla del mapeo no está en el último listado de la fuente: lista la fuente de nuevo",
+      "table_not_listed": "la tabla no estaba en el último listado de la fuente (pudo estarse listando en ese momento): listar la fuente de nuevo y mapear otra vez",
+      "source_table_not_listed": "la tabla del mapeo no está en el último listado de la fuente: listar la fuente de nuevo",
       "engine": "el motor terminó la tarea con un error y no dijo la causa; el registro de la ejecución en el orquestador la tiene",
-      "network": "no hubo respuesta del servidor: revisa la conexión e inténtalo de nuevo",
-      "forbidden": "no tienes permiso para esto",
-      "unauthorized": "la sesión terminó: vuelve a ingresar",
+      "network": "no hubo respuesta del servidor: revisar la conexión e intentar de nuevo",
+      "forbidden": "sin permiso para esto",
+      "unauthorized": "la sesión terminó: ingresar de nuevo",
       "not_found": "lo que se pidió ya no existe",
       "no_such_map": "ese mapeo ya no existe",
       "no_job": "la tarea ya no existe",
       "job_incomplete": "a la tarea le faltan datos (la fuente o la tabla)",
       "invalid_run": "la ejecución no es válida",
-      "unavailable": "el servicio no está disponible ahora; inténtalo de nuevo",
-      "catalog_unreachable": "no se pudo leer el catálogo (Dolt) de la configuración; inténtalo de nuevo",
+      "unavailable": "el servicio no está disponible ahora; intentar de nuevo",
+      "catalog_unreachable": "no se pudo leer el catálogo (Dolt) de la configuración; intentar de nuevo",
       "catalog_not_configured": "la instalación aún no tiene catálogo de configuración",
       "trino_unavailable": "Trino no respondió; se puede intentar de nuevo",
       "core_unavailable": "la plataforma no respondió; se puede intentar de nuevo",
@@ -2105,14 +2105,14 @@
       "in_use": "otra parte de la configuración lo usa",
       "compile_failed": "la tarea no se pudo preparar para el motor",
       "dataset": "el nombre del dataset no se admite: minúsculas, números y _, empezando por una letra",
-      "table": "la tabla no se entiende o la fuente no la lista: escríbela como la nombra la fuente (esquema.tabla)",
+      "table": "la tabla no se entiende o la fuente no la lista: escribirla como la nombra la fuente (esquema.tabla)",
       "sample": "la muestra pedida no se admite",
       "no_such_source": "la fuente no existe",
-      "catalog_unavailable": "no se pudo leer el catálogo (Dolt) de la configuración; inténtalo de nuevo"
+      "catalog_unavailable": "no se pudo leer el catálogo (Dolt) de la configuración; intentar de nuevo"
     },
     "unknown": "El servidor lo rechazó con el código «{{code}}».",
     "status": "El servidor respondió {{status}}.",
-    "unavailable": "No se sabe la causa; inténtalo de nuevo.",
+    "unavailable": "No se sabe la causa; intentar de nuevo.",
     "said": "El servidor dijo: «{{message}}».",
     "request": "Solicitud: {{id}}."
   },
@@ -2120,7 +2120,7 @@
     "menu": "Seguimiento de cargas",
     "action": "Cargas",
     "title": "Seguimiento de cargas de {{source}}",
-    "intro": "Cada tabla (o conjunto de archivos) aprende cuántas filas suele traer cada carga. Una carga fuera de su rango se marca aquí, se avisa por correo y en la campana, y no se aprende: acéptala si era correcta (la línea base la toma) o descártala. Tres seguidas del mismo lado se toman como el nuevo nivel.",
+    "intro": "Cada tabla (o conjunto de archivos) aprende cuántas filas suele traer cada carga. Una carga fuera de su rango se marca aquí, se avisa por correo y en la campana, y no se aprende: aceptarla si era correcta (la línea base la toma) o descartarla. Tres seguidas del mismo lado se toman como el nuevo nivel.",
     "noSeries": "Esta fuente aún no tiene tablas mapeadas ni cargas.",
     "noLoads": "Aún no hay cargas.",
     "noBand": "Aún aprende: no hay rango todavía.",
@@ -2210,7 +2210,7 @@
       "inherit": "Como la fuente",
       "yes": "Sí",
       "no": "No",
-      "invalid": "Revisa los campos marcados.",
+      "invalid": "Revisar los campos marcados.",
       "save": "Guardar",
       "saved": "Configuración guardada en main.",
       "refused": "No se guardó: {{why}}",
@@ -2231,7 +2231,7 @@
       "rows": "por defecto en una tabla"
     },
     "export": {
-      "hint": "La configuración {{release}} de la entidad declaró esta fuente y su seguimiento de cargas cambió aquí desde entonces. Exporta el cambio para llevarlo a su repositorio: un .zip con el archivo de la fuente (la sección monitoring: escrita de nuevo, el resto como vino), changes.patch y export.json.",
+      "hint": "La configuración {{release}} de la entidad declaró esta fuente y su seguimiento de cargas cambió aquí desde entonces. Exportar el cambio para llevarlo a su repositorio: un .zip con el archivo de la fuente (la sección monitoring: escrita de nuevo, el resto como vino), changes.patch y export.json.",
       "done": "Se descargó la exportación del seguimiento de cargas de la fuente."
     }
   },
@@ -2247,7 +2247,7 @@
     "goes_other": "Se borran {{count}} tablas con todos sus datos.",
     "gold": "Su gold lo leen las vistas de todos los buckets: se borra unos minutos después, cuando la instalación de gold ya no lo incluya. Mientras tanto los tableros siguen funcionando.",
     "goldPending": "Retirado: su gold se borra cuando la instalación de gold termine sin este bucket (unos minutos).",
-    "unmark": "Ya no tiene tablas: puedes quitarle la marca de capas en",
+    "unmark": "Ya no tiene tablas: se le puede quitar la marca de capas en",
     "settings": "Configuración → Lago",
     "delete": "Borrar los restos",
     "done_one": "Se borró {{count}} tabla de {{bucket}}.",
@@ -2256,10 +2256,10 @@
     "doneGold_other": "Se borraron {{count}} tablas de {{bucket}}; su gold se borra en unos minutos.",
     "refused": {
       "confirm": "No se borró: el nombre escrito no es {{bucket}}.",
-      "forbidden": "No tienes permiso para borrar restos de capas.",
+      "forbidden": "Sin permiso para borrar restos de capas.",
       "not_found": "{{bucket}} ya no tiene restos.",
       "not_layers": "{{bucket}} no es un bucket de capas.",
-      "other": "No se pudieron leer o borrar los restos {{bucket}}. Inténtalo de nuevo."
+      "other": "No se pudieron leer o borrar los restos {{bucket}}. Intentar de nuevo."
     }
   }
 }
