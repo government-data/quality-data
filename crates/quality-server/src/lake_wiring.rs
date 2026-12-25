@@ -106,6 +106,22 @@ impl TableCatalog for CoreLake {
         }
     }
 
+    async fn drop_namespace(&self, warehouse: &str, namespace: &str) -> Result<bool, String> {
+        // Never `qd-lake`'s: the core refuses it too.
+        if warehouse.is_empty() || warehouse == quality::lake::WAREHOUSE {
+            return Err("the warehouse's namespaces are not dropped".into());
+        }
+        let path = in_warehouse(
+            format!("/v1/lake/namespaces/{}", segment(namespace)?),
+            warehouse,
+        )?;
+        match self.0.call(Method::DELETE, &path, None).await {
+            Ok(_) => Ok(true),
+            Err(CoreError::Answered(404, _)) => Ok(false),
+            Err(e) => Err(failed(e)),
+        }
+    }
+
     async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, String> {
         let v = self
             .0

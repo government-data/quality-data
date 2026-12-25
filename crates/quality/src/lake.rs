@@ -38,6 +38,14 @@ pub trait TableCatalog: Send + Sync {
         table: &str,
     ) -> Result<bool, String>;
 
+    /// Drops a layers bucket's `namespace` with its views, never a table
+    /// (the lake refuses while it holds one): a retired bucket's gold,
+    /// whose views keep the namespace once its tables are gone, so the core
+    /// would not unmark it. `false` if there was no such namespace.
+    async fn drop_namespace(&self, _warehouse: &str, _namespace: &str) -> Result<bool, String> {
+        Err("this catalog drops no namespaces".into())
+    }
+
     /// The warehouse's namespaces, by name (decision 0090, ruling 126).
     async fn namespaces(&self, _warehouse: &str) -> Result<Vec<String>, String> {
         Err("this catalog lists no namespaces".into())

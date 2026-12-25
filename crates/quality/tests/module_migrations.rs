@@ -52,6 +52,7 @@ async fn the_module_schema_is_created_once() {
             "quality::0027_release_sources",
             "quality::0028_load_measures",
             "quality::0029_retired_layers_buckets",
+            "quality::0030_retired_buckets_namespace",
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -152,6 +153,7 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0027_release_sources",
             "quality::0028_load_measures",
             "quality::0029_retired_layers_buckets",
+            "quality::0030_retired_buckets_namespace",
         ]
     );
 }
