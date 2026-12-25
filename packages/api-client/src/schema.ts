@@ -2911,7 +2911,15 @@ export interface components {
         MapProgress: {
             cut?: null | components["schemas"]["CutOut"];
             dataset: string;
-            /** @description What the job said when it failed (the worker's words, no value). */
+            /**
+             * @description The engine's words on the failed statement, when a run reported any
+             *     (one line; it may quote a value, as the cuts' dialog shows it).
+             */
+            detail?: string | null;
+            /**
+             * @description Why the job failed: the reason's code (`table_not_listed`, the
+             *     engine's class…; `engine` when nothing more is known).
+             */
             error?: string | null;
             /**
              * @description The sample is profiled and waits for the form (decision 0111): the
@@ -2965,7 +2973,9 @@ export interface components {
             database?: string | null;
             /** @description The dataset it is to become. */
             dataset: string;
-            /** @description What the job said when it failed (the worker's words, no value). */
+            /** @description The engine's words on the failed statement, if a run reported any. */
+            detail?: string | null;
+            /** @description Why it failed: the reason's code (`engine` when nothing more is known). */
             error?: string | null;
             job: string;
             /** @description The caller may review, retry or discard it (`quality:ManageDatasets`). */

@@ -34,6 +34,8 @@ async fn app() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.schedule_fires OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.bundle_refusals OWNER TO app",
+        "ALTER TABLE quality.job_reports OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -371,4 +373,69 @@ async fn at_start_an_opened_cut_whose_chain_ended_is_settled_failed() {
     );
     assert_eq!(state(&app, running).await.0, "queued");
     assert_eq!(settle_ended(&app).await.unwrap(), 0, "once");
+}
+
+/// A failed chain's job says why when quality knows it (2026-12-24: a map
+/// failed as `engine` and the person read nothing): the bundle it refused
+/// for the job's run, or the newer failed report with the engine's words.
+#[tokio::test]
+async fn a_failed_chain_keeps_the_refusal_or_the_reports_cause() {
+    let (_db, app) = app().await;
+    let finished = |id: Uuid| {
+        parse(
+            CHAIN_FINISHED,
+            &json!({ "chain_id": "c", "state": "failed", "origin": format!("core-job:{id}") }),
+        )
+        .unwrap()
+    };
+    let map = job(&app, "map", Some("ventas")).await;
+    sqlx::query(
+        "INSERT INTO quality.bundle_refusals (run, kind, dataset, class)
+         VALUES ($1, 'map', 'ventas', 'table_not_listed')",
+    )
+    .bind(map.to_string())
+    .execute(&app)
+    .await
+    .unwrap();
+    apply(&app, &finished(map)).await.unwrap();
+    assert_eq!(
+        state(&app, map).await,
+        ("failed".into(), Some("table_not_listed".into()))
+    );
+    let cause = quality::job_failure::cause(&app, map)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cause.class, "table_not_listed");
+    assert_eq!(cause.message, None);
+
+    // A run that compiled and failed on Trino: its class and its words.
+    let records = job(&app, "records", None).await;
+    sqlx::query(
+        "INSERT INTO quality.job_reports (run, state, error_class, report, reported_by)
+         VALUES ($1, 'failed', 'statement_failed', $2, 'engine-trino')",
+    )
+    .bind(records.to_string())
+    .bind(json!({ "statements": [
+        { "id": "a", "state": "done" },
+        { "id": "b", "state": "failed", "message": "Table 'x' does not exist\n" },
+    ] }))
+    .execute(&app)
+    .await
+    .unwrap();
+    apply(&app, &finished(records)).await.unwrap();
+    assert_eq!(
+        state(&app, records).await.1.as_deref(),
+        Some("statement_failed")
+    );
+    let cause = quality::job_failure::cause(&app, records)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cause.message.as_deref(), Some("Table 'x' does not exist"));
+
+    // Nothing known: `engine`, as before.
+    let other = job(&app, "records", None).await;
+    apply(&app, &finished(other)).await.unwrap();
+    assert_eq!(state(&app, other).await.1.as_deref(), Some("engine"));
 }

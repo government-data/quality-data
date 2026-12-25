@@ -16,7 +16,8 @@
 //! chain as the others do, and a failed chain also fails its cut, as a
 //! fire's does, even when it failed before any run reported (a bundle
 //! refused in `prepare`). The event carries no cause: the job's error is
-//! `engine`.
+//! the bundle quality refused or the run's failed class when there is one
+//! ([`crate::job_failure`]), else `engine`.
 //!
 //! A chain a schedule fired (origin `core:<schedule>:<epoch>`, ruling 121)
 //! belongs to the cut that fire opened: the core kept the fire's answer in
@@ -143,10 +144,20 @@ pub async fn apply(pool: &PgPool, event: &JobEvent) -> Result<bool, sqlx::Error>
 /// last end wins) and, when it failed, the cut it extracts for failed
 /// unless it is done; whether a row changed.
 async fn chain_finished(pool: &PgPool, job: Uuid, succeeded: bool) -> Result<bool, sqlx::Error> {
+    // A failed chain's cause, when quality knows it (the bundle it refused,
+    // the run's failed report): the job says it, not only `engine`.
+    let cause = if succeeded {
+        None
+    } else {
+        crate::job_failure::cause(pool, job).await?
+    };
     let (state, error) = if succeeded {
         ("done", None)
     } else {
-        ("failed", Some("engine"))
+        (
+            "failed",
+            Some(cause.as_ref().map_or("engine", |c| c.class.as_str())),
+        )
     };
     let mut tx = pool.begin().await?;
     let job_row: Option<(String, Option<String>)> = sqlx::query_as(
@@ -200,7 +211,10 @@ async fn chain_finished(pool: &PgPool, job: Uuid, succeeded: bool) -> Result<boo
                 "a cut failed: its chain ended without it"
             );
         } else {
-            tracing::warn!(job = %job, kind, dataset, "a chain failed");
+            let (error, cause) = cause.as_ref().map_or(("engine", ""), |c| {
+                (c.class.as_str(), c.message.as_deref().unwrap_or(""))
+            });
+            tracing::warn!(job = %job, kind, dataset, error, cause, "a chain failed");
         }
     }
     Ok(kind.is_some() || !cuts.is_empty())
