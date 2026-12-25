@@ -76,6 +76,33 @@ describe("a files cut's failure", () => {
     expect(failureText(cut, w)).toContain("vuelve a listar la fuente");
   });
 
+  it("says a lake table its machine's clock broke, naming it, with the engine's words", () => {
+    const cut = {
+      failed_at: "evaluate",
+      error: "statement_failed",
+      detail: "Error processing metadata for table quality_gold.run_summary",
+    };
+    const w = failureWords(cut);
+    expect(w.why?.key).toBe("quality:cuts.why.table_metadata_broken");
+    expect(w.why?.values.table).toBe("quality_gold.run_summary");
+    expect(w.detail).toBe(cut.detail);
+    expect(failureText(cut, w)).toContain("quality_gold.run_summary");
+    expect(failureText(cut, w)).toContain("reloj");
+  });
+
+  it("says a write the lake refused for a clock behind", () => {
+    const cut = {
+      failed_at: "evaluate",
+      error: "statement_failed",
+      detail:
+        "Invalid update timestamp 1798162818591: before last snapshot log entry at 1798162888566",
+    };
+    const w = failureWords(cut);
+    expect(w.why?.key).toBe("quality:cuts.why.lake_clock_behind");
+    expect(w.detail).toBe(cut.detail);
+    expect(failureText(cut, w)).toContain("reloj");
+  });
+
   it("falls back to the cut's reason for a files code with no words of its own", () => {
     const cut = {
       failed_at: "convert",

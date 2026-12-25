@@ -242,6 +242,8 @@
     "engineSaid": "El motor dijo: {{message}}",
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; córrelo primero",
+      "table_metadata_broken": "no se pueden leer los metadatos de la tabla {{table}} del lago: los escribió una máquina del lago con el reloj atrasado. Revisa los relojes de las máquinas (línea «clock» de qd doctor); si la tabla está vacía, la plataforma la crea de nuevo sola",
+      "lake_clock_behind": "el lago rechazó la escritura: el reloj de una máquina del lago va atrasado respecto al del motor. Revisa los relojes de las máquinas (línea «clock» de qd doctor); el trabajo se repite cuando estén al día",
       "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); córrelo de nuevo en unos minutos",
       "lake_moving": "el lago de la plataforma pausó sus escrituras un momento (su traslado a pools, o un pool que sale); se repite solo",
       "source_listing": "la fuente se estaba listando cuando el corte la leyó; córrelo de nuevo",

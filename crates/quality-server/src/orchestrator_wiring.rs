@@ -155,6 +155,12 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
     let lake: std::sync::Arc<dyn quality::files_api::LakeFiles> = std::sync::Arc::new(
         crate::lake_files_wiring::LakeObjects::over_core(core.clone()),
     );
+    let tables = crate::lake_wiring::CoreLake(core.clone());
+    let own = quality::gold_repair::gold_tables(
+        quality_rules_trino::install_gold_tables()
+            .iter()
+            .map(|s| s.sql.as_str()),
+    );
     tokio::spawn(async move {
         loop {
             // Deleted files sources' lake objects, until none is left.
@@ -177,6 +183,9 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
                 }
                 Err(e) => tracing::warn!("queueing deleted datasets' removals again: {e}"),
             }
+            // An install that failed on a gold table Trino cannot read:
+            // made again when it is empty (2026-12-24).
+            repair_gold(&pool, &tables, &own).await;
             match core.get("/v1/modules").await {
                 Ok(v) => {
                     // The layers buckets go into what gold is installed for
@@ -209,6 +218,29 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
     });
 }
 
+/// gold's table that an install could not read made again when empty
+/// ([`quality::gold_repair::sweep`]).
+async fn repair_gold(
+    pool: &PgPool,
+    tables: &crate::lake_wiring::CoreLake,
+    own: &std::collections::BTreeSet<String>,
+) {
+    match quality::gold_repair::sweep(pool, tables, own).await {
+        Ok(quality::gold_repair::Swept::Remade {
+            table,
+            buckets,
+            install,
+        }) => tracing::info!(
+            table,
+            ?buckets,
+            ?install,
+            "gold's install queued again after a table was made again"
+        ),
+        Ok(_) => {}
+        Err(e) => tracing::warn!("a gold table Trino cannot read: {e}"),
+    }
+}
+
 /// The install due now, if a query engine is installed.
 fn due(modules: &Value) -> Option<String> {
     let engine = modules.as_array()?.iter().find(|m| {
@@ -226,6 +258,18 @@ fn due(modules: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn golds_own_tables_are_read_from_its_install() {
+        let own = quality::gold_repair::gold_tables(
+            quality_rules_trino::install_gold_tables()
+                .iter()
+                .map(|s| s.sql.as_str()),
+        );
+        assert!(own.contains("run_summary"), "{own:?}");
+        assert!(own.len() > 3, "{own:?}");
+        assert!(!own.iter().any(|t| t.starts_with("v_")), "no view: {own:?}");
+    }
 
     #[test]
     fn the_query_engine_is_whoever_provides_sql_query() {
