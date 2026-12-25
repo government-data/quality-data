@@ -1,4 +1,4 @@
-//! The watch's rows (decision 0115, migration 0023): each series' baseline,
+//! The watch's rows (decision 0115, migrations 0023 and 0024): each series' baseline,
 //! each load's observation and each load out of range.
 
 use chrono::{DateTime, NaiveDate, Utc};

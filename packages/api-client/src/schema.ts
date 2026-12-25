@@ -3699,7 +3699,11 @@ export interface components {
              */
             warmup_runs: number;
             weekly_seasonality: boolean;
-            zero_is_normal: boolean;
+            /**
+             * @description `null`: by each series (yes for a files set loaded only by new
+             *     files, no otherwise).
+             */
+            zero_is_normal?: boolean | null;
         };
         RulesFileOut: {
             /** @description The codes of its lint errors: none to approve. */
@@ -3958,12 +3962,18 @@ export interface components {
             };
             /** @description Its baselines, one per slot. */
             baselines: components["schemas"]["BaselineRow"][];
+            /** @description `new_files`: a files set loaded only by new files; else `rows`. */
+            kind: string;
             /** @description Its newest loads, newest first. */
             loads: components["schemas"]["LoadRow"][];
             /** @description Whether a dataset maps it now. */
             mapped: boolean;
             open: number;
             table: string;
+            /** @description `table` (its override), `source`, or `default` (the kind's). */
+            zero_from: string;
+            /** @description Whether a load of no row is normal here, as resolved. */
+            zero_is_normal: boolean;
         };
         /** @description A source's monitoring settings. */
         SettingsBody: {

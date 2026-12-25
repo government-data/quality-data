@@ -6,13 +6,27 @@
  */
 
 import type { Tone } from "@knime-orchestador/feature-kit/ui";
-import type { LoadRow, OverridesBody, RulesBody, SettingsBody } from "./loadsApi";
+import type { LoadRow, OverridesBody, RulesBody, SeriesView, SettingsBody } from "./loadsApi";
 
 /** A verdict's tone: out of range warns, normal is good, the rest neutral. */
 export function verdictTone(verdict: string): Tone {
   if (verdict === "anomaly" || verdict === "level_shift") return "warning";
   if (verdict === "normal") return "good";
   return "neutral";
+}
+
+/**
+ * What a series' "zero rows is normal" says, as a text key's last part and
+ * its value: `yes`/`no`, and why (`table`: its own value, `source`: the
+ * source's, `newFiles`/`rows`: the default of its kind).
+ */
+export function zeroWhy(s: Pick<SeriesView, "zero_is_normal" | "zero_from" | "kind">): {
+  value: "yes" | "no";
+  why: "table" | "source" | "newFiles" | "rows";
+} {
+  const value = s.zero_is_normal ? "yes" : "no";
+  if (s.zero_from === "table" || s.zero_from === "source") return { value, why: s.zero_from };
+  return { value, why: s.kind === "new_files" ? "newFiles" : "rows" };
 }
 
 /** A point of the chart. */
@@ -102,7 +116,8 @@ export interface RulesForm {
   warmup: string;
   /** The band's least width, in percent of the expected rows. */
   band: string;
-  zero: boolean;
+  /** Empty: by each series (yes for a files set loaded only by new files). */
+  zero: Choice;
 }
 
 /** A table's override as a form edits it: empty is "as the source". */
@@ -139,7 +154,7 @@ export function toForm(s: SettingsBody): SettingsForm {
       weekly: r.weekly_seasonality,
       warmup: String(r.warmup_runs),
       band: pct(r.min_relative_band),
-      zero: r.zero_is_normal,
+      zero: choice(r.zero_is_normal),
     },
     mail: s.notify.mail,
     bell: s.notify.bell,
@@ -215,7 +230,7 @@ export function fromForm(f: SettingsForm): SettingsBody {
     weekly_seasonality: f.rules.weekly,
     warmup_runs: num(f.rules.warmup),
     min_relative_band: share(num(f.rules.band)),
-    zero_is_normal: f.rules.zero,
+    zero_is_normal: fromChoice(f.rules.zero),
   };
   const tables: Record<string, OverridesBody> = {};
   for (const o of f.tables) {

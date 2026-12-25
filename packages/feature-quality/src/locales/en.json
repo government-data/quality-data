@@ -2144,7 +2144,8 @@
       "learning": "Learning",
       "normal": "Normal",
       "anomaly": "Out of range",
-      "level_shift": "New level"
+      "level_shift": "New level",
+      "empty": "No new rows (normal)"
     },
     "direction": {
       "up": "More rows",
@@ -2208,7 +2209,18 @@
       "invalid": "Check the marked fields.",
       "save": "Save",
       "saved": "Settings saved on main.",
-      "refused": "Not saved: {{why}}"
+      "refused": "Not saved: {{why}}",
+      "zeroBySeries": "By series (yes for files loaded only by new files)",
+      "zeroHint": "A load with no row is then not out of range nor learned."
+    },
+    "zero": {
+      "label": "Zero rows is normal: {{value}} ({{why}})",
+      "yes": "yes",
+      "no": "no",
+      "table": "this table's own value",
+      "source": "the source's value",
+      "newFiles": "by default for files loaded only by new files",
+      "rows": "by default for a table"
     }
   }
 }

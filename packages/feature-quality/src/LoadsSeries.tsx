@@ -3,7 +3,7 @@ import { lang } from "@knime-orchestador/i18n";
 import { Status } from "@knime-orchestador/feature-kit/ui";
 import { QualityError } from "./apiCore";
 import { t } from "./i18n";
-import { rows, spark, took, verdictTone } from "./loads";
+import { rows, spark, took, verdictTone, zeroWhy } from "./loads";
 import { loadsApi, type AnomalyRow, type LoadRow, type SeriesView } from "./loadsApi";
 import { notify } from "./Notify";
 
@@ -176,6 +176,13 @@ export const LoadsSeries: Component<{
 }> = (props) => {
   const open = () => props.anomalies.filter((a) => a.state === "open");
   const bands = () => Object.entries(props.s.bands);
+  const zero = () => {
+    const z = zeroWhy(props.s);
+    return t("quality:loads.zero.label", {
+      value: t(`quality:loads.zero.${z.value}`),
+      why: t(`quality:loads.zero.${z.why}`),
+    });
+  };
   const state = () =>
     open().length > 0
       ? { tone: "warning" as const, label: t("quality:loads.open", { count: open().length }) }
@@ -215,6 +222,7 @@ export const LoadsSeries: Component<{
               )}
             </For>
           </Show>
+          <li class="qd-hint">{zero()}</li>
         </ul>
       </div>
       <Show when={open().length > 0}>
