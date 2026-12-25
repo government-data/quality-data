@@ -9,6 +9,11 @@ import { openMenu, type MenuItem } from "./TreeMenu";
 // The seed's dialog (decision 0110), loaded the first time it opens.
 const SeedDialog = lazy(() => import("./SeedDialog").then((m) => ({ default: m.SeedDialog })));
 
+// A source's quality dashboard (decision 0116), loaded the first time it opens.
+const SourceDashboardDialog = lazy(() =>
+  import("./SourceDashboardDialog").then((m) => ({ default: m.SourceDashboardDialog })),
+);
+
 // The campaigns' dialog, loaded the first time it opens.
 const CampaignsDialog = lazy(() =>
   import("./CampaignsDialog").then((m) => ({ default: m.CampaignsDialog })),
@@ -85,6 +90,8 @@ const [editing, setEditing] = createSignal<{ source: SourceView; onChanged: () =
 const [deleting, setDeleting] = createSignal<{ source: SourceView; onChanged: () => void }>();
 /** The source whose seed is shown (decision 0110). */
 const [seeding, setSeeding] = createSignal<string>();
+/** The source whose quality dashboard's check is shown (decision 0116). */
+const [dashboard, setDashboard] = createSignal<string>();
 
 /**
  * A source's menu in the tree (decision 0043): its seed for whoever sees it
@@ -101,6 +108,11 @@ export function sourceMenu(
   openLoads?: () => void,
 ): MenuItem[] {
   const seed = { label: t("quality:seed.menu"), run: () => setSeeding(source.name) };
+  // Its quality dashboard in BI (decision 0116), every source's.
+  const board = {
+    label: t("quality:sourceDashboard.menu"),
+    run: () => setDashboard(source.name),
+  };
   // Its loads watched (decision 0115), every source's.
   const loads = openLoads ? [{ label: t("quality:loads.menu"), run: openLoads }] : [];
   // A files source (decision 0114): its page, from its files to its first
@@ -114,10 +126,11 @@ export function sourceMenu(
           },
         ]
       : [];
-  if (!manages) return [...files, ...loads, seed];
+  if (!manages) return [...files, ...loads, board, seed];
   return [
     ...files,
     ...loads,
+    board,
     { label: t("quality:explorer.listAgain"), run: listAgain },
     { label: t("quality:common.edit"), run: () => setEditing({ source, onChanged }) },
     { label: t("quality:common.delete"), run: () => setDeleting({ source, onChanged }) },
@@ -186,6 +199,11 @@ export const SourceActionsHost: Component = () => {
       </Show>
       <Show when={seeding()}>
         {(name) => <SeedDialog source={name()} onClose={() => setSeeding(undefined)} />}
+      </Show>
+      <Show when={dashboard()}>
+        {(name) => (
+          <SourceDashboardDialog source={name()} onClose={() => setDashboard(undefined)} />
+        )}
       </Show>
     </>
   );

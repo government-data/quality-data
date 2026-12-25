@@ -123,4 +123,22 @@ fn a_sources_monitoring_is_written_back_into_its_file_keeping_the_rest() {
     // Unchanged, or no release text kept: nothing to export.
     assert!(source_change("entregas", Some(release), Some(main), Some(main)).is_none());
     assert!(source_change("entregas", None, None, Some(main)).is_none());
+    // The dashboard's check (decision 0116) alone: its line only, the
+    // release's monitoring as it came.
+    let on = format!("{}dashboard: true\n", "monitoring:\n  sensitivity: 3\n");
+    let c = source_change(
+        "entregas",
+        Some(release),
+        Some("monitoring:\n  sensitivity: 3\n"),
+        Some(&on),
+    )
+    .unwrap();
+    assert_eq!(
+        c.after.as_deref().unwrap(),
+        format!("{release}dashboard: true\n")
+    );
+    assert_eq!(
+        monitoring_of(Some(&on)).as_deref(),
+        Some("monitoring:\n  sensitivity: 3\n")
+    );
 }

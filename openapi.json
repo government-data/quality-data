@@ -4492,6 +4492,94 @@
         }
       }
     },
+    "/quality/sources/{source}/dashboard": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Whether a source's quality dashboard is on.",
+        "operationId": "quality_source_dashboard",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDashboardView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Turns a source's quality dashboard on or off, on `main`.",
+        "operationId": "quality_save_source_dashboard",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceDashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDashboardSaved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/sources/{source}/files": {
       "get": {
         "tags": [
@@ -12398,6 +12486,57 @@
               "null"
             ],
             "description": "Whether the source lets it be empty, as Trino's listing says\n(decision 0090, ruling 86); none from an older listing. No listing\nnames a primary key: the person chooses it when mapping."
+          }
+        }
+      },
+      "SourceDashboardBody": {
+        "type": "object",
+        "description": "The check to write.",
+        "required": [
+          "shown"
+        ],
+        "properties": {
+          "shown": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SourceDashboardSaved": {
+        "type": "object",
+        "description": "`main`'s commit after it was written.",
+        "required": [
+          "commit"
+        ],
+        "properties": {
+          "commit": {
+            "type": "string"
+          }
+        }
+      },
+      "SourceDashboardView": {
+        "type": "object",
+        "description": "The check, as the source's page reads it.",
+        "required": [
+          "source",
+          "shown",
+          "title",
+          "manages"
+        ],
+        "properties": {
+          "manages": {
+            "type": "boolean",
+            "description": "The caller may change it."
+          },
+          "shown": {
+            "type": "boolean",
+            "description": "On: the analytics module keeps «Calidad · <fuente>»."
+          },
+          "source": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
           }
         }
       },

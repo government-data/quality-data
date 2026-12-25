@@ -140,6 +140,8 @@ pub mod sla_api;
 pub mod source;
 pub mod source_api;
 pub mod source_catalog;
+pub mod source_dashboard;
+pub mod source_dashboard_api;
 pub mod source_kind;
 pub mod source_records;
 pub mod source_store;

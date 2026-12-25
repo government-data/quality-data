@@ -144,6 +144,14 @@ impl QualityModule {
 
     /// A files source's routes (decision 0114): its files, where they are,
     /// and its page's sets (amendment of 2026-12-24).
+    /// A source's loads' watch (decision 0115) and its quality dashboard's
+    /// check (decision 0116): both written in the source's document.
+    fn watch_routes(&self, s: &SourceServices) -> Router {
+        crate::load_watch_api::routes(s.pool.clone(), self.watch.clone(), s.catalog.clone()).merge(
+            crate::source_dashboard_api::routes(s.pool.clone(), self.watch.documents.clone()),
+        )
+    }
+
     fn files_routes(&self, s: &SourceServices) -> Router {
         crate::files_api::routes_full(
             s.pool.clone(),
@@ -382,6 +390,7 @@ impl Module for QualityModule {
         doc.merge(<crate::files_cut_api::CutFilesDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_sets_api::SetsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::load_watch_api::MonitoringDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::source_dashboard_api::SourceDashboardDoc as utoipa::OpenApi>::openapi());
         doc
     }
 
@@ -457,11 +466,7 @@ impl Module for QualityModule {
                 (self.lake_files.clone(), self.locations.clone()),
             )
             .merge(crate::seed_history::routes(s.pool.clone()))
-            .merge(crate::load_watch_api::routes(
-                s.pool.clone(),
-                self.watch.clone(),
-                s.catalog.clone(),
-            ))
+            .merge(self.watch_routes(s))
             .merge(self.files_routes(s))
             .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
             .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))

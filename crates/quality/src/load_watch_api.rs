@@ -461,8 +461,20 @@ async fn save(
     let Some(docs) = &api.watch.documents else {
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "catalog_not_configured");
     };
+    // The document's other lines (its dashboard's, decision 0116) kept.
+    let written = match docs.read(&source).await {
+        Ok(d) => d.unwrap_or_default(),
+        Err(e) => {
+            tracing::error!(source, cause = %e, "load watch: the settings were not written");
+            return refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::refusal::catalog_code(&e),
+            );
+        }
+    };
+    let body = crate::config_export::with_monitoring(&written, Some(&lw::write(&settings)));
     let author = format!("{0} <{0}@accounts.invalid>", caller.account);
-    let commit = match docs.write(&source, &lw::write(&settings), &author).await {
+    let commit = match docs.write(&source, &body, &author).await {
         Ok(c) => c,
         Err(e) => {
             tracing::error!(source, cause = %e, "load watch: the settings were not written");

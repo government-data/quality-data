@@ -265,6 +265,19 @@ fn app(
                 readers: outside.readers.clone(),
             }),
         ));
+        if let Some(d) = &dolt {
+            app = app.merge(quality::source_dashboard_api::internal_routes(
+                quality::source_dashboard_api::Internal {
+                    pool: pool.clone(),
+                    documents: d.clone(),
+                    catalog: d.clone(),
+                    tokens: Arc::new(quality::results_callers::ReadersOnly {
+                        tokens: Arc::new(crate::runners::RunnerTokens(core.clone())),
+                        readers: outside.readers.clone(),
+                    }),
+                },
+            ));
+        }
         app = app.merge(crate::seed_api::routes(modules, pool.clone(), core.clone()));
         if let Some(d) = dolt {
             app = app.merge(crate::configuration_api::routes(
