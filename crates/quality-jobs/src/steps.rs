@@ -151,6 +151,19 @@ impl Steps {
         }
     }
 
+    /// A count of one load's rows (`n`), as the job's own user, read back
+    /// for the load's watch (decision 0115).
+    pub(crate) fn watch_count(&mut self, id: &str, s: Statement) {
+        self.job_read(
+            id.into(),
+            s,
+            Expect::Rows {
+                columns: vec![("n".into(), "bigint".into())],
+                max_rows: 1,
+            },
+        );
+    }
+
     /// A count as the job's own user, then the `DELETE` it guards:
     /// `<id>_rows`, then `<id>` (a `maintain`'s superseded load or old
     /// scratch rows, which the report user may not read).

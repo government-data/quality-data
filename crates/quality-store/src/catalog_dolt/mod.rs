@@ -25,6 +25,7 @@ mod password;
 mod releases;
 mod releases_restore;
 mod restart;
+mod sources;
 
 pub use drafts::{Draft, Merged};
 pub use edits::{FileEdit, FileSaved, FilesEdit, MappingEdit};

@@ -186,6 +186,7 @@ async fn fixture() -> (testkit::TestDb, sqlx::PgPool, Router, Bundle) {
                 sealer: None,
                 log: None,
                 links: None,
+                watch: None,
             },
         )
         .router();

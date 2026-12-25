@@ -97,6 +97,7 @@ impl DoltCatalog {
         &self,
         database: &str,
         datasets: &[DatasetImport<'_>],
+        sources: &[(&str, &str)],
         author: &str,
         message: &str,
     ) -> Result<String, sqlx::Error> {
@@ -140,6 +141,29 @@ impl DoltCatalog {
                 sqlx::query("INSERT INTO rules (dataset, file, body) VALUES (?, ?, ?)")
                     .bind(d.dataset)
                     .bind(file)
+                    .bind(body)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+        }
+        // The sources' documents (quality decision 0115): the release's,
+        // its table made only once a release carries one.
+        let documents: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM information_schema.tables
+              WHERE table_schema = DATABASE() AND table_name = 'sources'",
+        )
+        .fetch_one(&mut *conn)
+        .await?;
+        if documents > 0 || !sources.is_empty() {
+            sqlx::query(super::sources::SOURCES_SCHEMA)
+                .execute(&mut *conn)
+                .await?;
+            sqlx::query("DELETE FROM sources")
+                .execute(&mut *conn)
+                .await?;
+            for (name, body) in sources {
+                sqlx::query("INSERT INTO sources (name, body) VALUES (?, ?)")
+                    .bind(name)
                     .bind(body)
                     .execute(&mut *conn)
                     .await?;
@@ -424,7 +448,9 @@ async fn draft_merge(
         conflicts.push(conflict_of(r, Some("mapping"))?);
     }
     // Kept as the installation has them: the working set is `ours`.
-    for table in ["rules", "mappings", "datasets"] {
+    // A source's document changed on both sides stays as the
+    // installation has it too (quality decision 0115).
+    for table in ["rules", "mappings", "datasets", "sources"] {
         let _ = sqlx::query(&format!("DELETE FROM dolt_conflicts_{table}"))
             .execute(&mut **conn)
             .await;

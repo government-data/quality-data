@@ -89,6 +89,14 @@ export const qualityFeature = defineFeature({
       ),
     },
     {
+      path: "/quality/sources/:source/monitoring",
+      component: only(
+        SOURCES,
+        () => import("./SourceLoadsPage"),
+        (m) => m.SourceLoadsPage,
+      ),
+    },
+    {
       path: "/quality/rules",
       component: only(
         RULES,

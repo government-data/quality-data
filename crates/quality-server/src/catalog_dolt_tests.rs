@@ -379,3 +379,80 @@ async fn an_edit_is_exported_and_the_next_releases_compare_three_ways() {
         .unwrap();
     assert_eq!(f.changes().await["datasets"], serde_json::json!([]));
 }
+
+/// A release declaring `core`'s loads' watch (decision 0115).
+fn with_watch(mut s: Submission, sensitivity: u32) -> Submission {
+    s.sources = vec![quality::config_release::SourceIn {
+        name: "core_db".into(),
+        yaml: format!("driver: postgres\nmonitoring:\n  sensitivity: {sensitivity}\n"),
+    }];
+    s
+}
+
+#[tokio::test]
+async fn a_sources_watch_travels_in_the_release_and_an_edit_here_stays() {
+    use quality::load_watch::SourceDocuments;
+    let f = fixture().await;
+    // Edited here first: the table is made on main.
+    f.catalog
+        .write(
+            "other_db",
+            "monitoring:\n  warmup_runs: 7\n",
+            "A <a@example.invalid>",
+        )
+        .await
+        .unwrap();
+    f.publish_clients().await;
+    let sensitivity = |doc: Option<String>| quality_load_watch_sensitivity(doc.as_deref());
+    // A release brings core_db's: the table, made on both sides, merges.
+    let a = flow::receive(
+        f.catalog.as_ref(),
+        &f.store,
+        "0.1.0",
+        &with_watch(submission("0.1.0", 'a', RULES), 4),
+    )
+    .await
+    .unwrap();
+    assert_eq!(a["state"], "pending_approval", "{a}");
+    flow::approve(f.catalog.as_ref(), &f.store, "0.1.0", "steward")
+        .await
+        .unwrap();
+    assert_eq!(sensitivity(f.catalog.read("core_db").await.unwrap()), 4.0);
+    assert!(f
+        .catalog
+        .read("other_db")
+        .await
+        .unwrap()
+        .unwrap()
+        .contains("warmup_runs: 7"));
+    // Edited here, then a release changes it too: the edit stays.
+    f.catalog
+        .write(
+            "core_db",
+            "monitoring:\n  sensitivity: 6\n",
+            "A <a@example.invalid>",
+        )
+        .await
+        .unwrap();
+    let b = flow::receive(
+        f.catalog.as_ref(),
+        &f.store,
+        "0.2.0",
+        &with_watch(submission("0.2.0", 'b', RULES), 5),
+    )
+    .await
+    .unwrap();
+    assert_eq!(b["state"], "pending_approval", "{b}");
+    flow::approve(f.catalog.as_ref(), &f.store, "0.2.0", "steward")
+        .await
+        .unwrap();
+    assert_eq!(sensitivity(f.catalog.read("core_db").await.unwrap()), 6.0);
+}
+
+fn quality_load_watch_sensitivity(doc: Option<&str>) -> f64 {
+    doc.unwrap_or_default()
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("sensitivity:"))
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(0.0)
+}

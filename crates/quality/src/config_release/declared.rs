@@ -24,6 +24,10 @@ pub struct Declared {
     pub name: String,
     pub driver: String,
     pub fields: BTreeMap<String, String>,
+    /// Its loads' watch (decision 0115), as the catalog keeps it: the
+    /// `monitoring:` section written again in one order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monitoring: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -38,6 +42,9 @@ struct File {
     /// whose access key the administrator writes on the installation.
     #[serde(default)]
     location: Option<LocationIn>,
+    /// Its loads' watch (decision 0115).
+    #[serde(default)]
+    monitoring: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -117,6 +124,14 @@ pub fn declare(s: &SourceIn) -> Result<Declared, String> {
         }
         fields.extend(location.fields());
     }
+    let monitoring = match &file.monitoring {
+        Some(m) => {
+            let doc = serde_json::json!({ "monitoring": m }).to_string();
+            let settings = quality_load_watch::parse(Some(&doc)).map_err(at)?;
+            Some(quality_load_watch::write(&settings))
+        }
+        None => None,
+    };
     let source = Source {
         name: s.name.clone(),
         driver: file.driver,
@@ -145,6 +160,7 @@ pub fn declare(s: &SourceIn) -> Result<Declared, String> {
         name: source.name,
         driver: source.driver,
         fields: source.fields,
+        monitoring,
     })
 }
 
@@ -174,5 +190,23 @@ mod tests {
         assert!(declared("driver: files\nlocation: {bucket: qd-lake}\n").is_err());
         assert!(declared("driver: postgres\nlocation: {bucket: files}\n").is_err());
         assert!(declared("driver: files\nlocation: {bucket: files, secret_key: x}\n").is_err());
+    }
+
+    #[test]
+    fn a_source_declares_its_loads_watch_checked() {
+        let d = declared(
+            "driver: files\nmonitoring:\n  sensitivity: 4\n  tables:\n    ventas: {zero_is_normal: true}\n",
+        )
+        .unwrap();
+        let m = d.monitoring.unwrap();
+        let back = quality_load_watch::parse(Some(&m)).unwrap();
+        assert!((back.rules.sensitivity - 4.0).abs() < 1e-12);
+        assert!(back.rules_of("ventas").zero_is_normal);
+        let e = declared("driver: files\nmonitoring:\n  sensitivity: 0\n").unwrap_err();
+        assert!(
+            e.contains("catalog/sources/entregas.yaml") && e.contains("sensitivity"),
+            "{e}"
+        );
+        assert!(declared("driver: files\n").unwrap().monitoring.is_none());
     }
 }

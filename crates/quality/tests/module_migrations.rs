@@ -45,6 +45,7 @@ async fn the_module_schema_is_created_once() {
             "quality::0020_dataset_buckets",
             "quality::0021_files_sets",
             "quality::0022_file_events",
+            "quality::0023_load_monitoring",
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -138,6 +139,7 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0020_dataset_buckets",
             "quality::0021_files_sets",
             "quality::0022_file_events",
+            "quality::0023_load_monitoring",
         ]
     );
 }

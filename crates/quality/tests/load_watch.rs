@@ -1,0 +1,389 @@
+//! The loads' watch (decision 0115) on an ephemeral PostgreSQL, driven
+//! without a socket: extracts done report their rows; the first loads only
+//! teach, a load far below the band is kept as out of range (not learned),
+//! accepting it folds it into the baseline, three in a row far above are a
+//! level shift; the source's page lists the series, and the settings saved
+//! go to the source's document. Synthetic names only.
+
+use std::sync::{Arc, Mutex};
+
+use axum::body::Body;
+use axum::http::{Request, StatusCode};
+use axum::{Extension, Router};
+use contracts::{Access, AuditEntry, AuditTrail, Caller, Module, ModuleRegistry};
+use quality::bundle::{self, Bundle, BundleSigner, BundleStatement, Expect, RunAs};
+use quality::load_watch::{SourceDocuments, Watch};
+use quality::machine_tokens::{MachineCaller, MachineTokens};
+use quality::module::QualityModule;
+use quality::run_report_api::RunReportServices;
+use quality::source_store::Sealer;
+use quality_store::module_migrations::PgModuleMigrator;
+use serde_json::{json, Value};
+use sqlx::postgres::PgPoolOptions;
+use tower::ServiceExt;
+
+const TABLE: &str = "Core.dbo.Loans";
+
+struct Tokens;
+impl MachineTokens for Tokens {
+    fn client(&self, token: &str) -> Option<MachineCaller> {
+        Some(MachineCaller {
+            client: token.strip_prefix("token-")?.to_string(),
+            machine: None,
+        })
+    }
+}
+
+struct Plain;
+impl BundleSigner for Plain {
+    fn sign(&self, typ: &str, claims: &str) -> String {
+        format!("{typ}|{claims}")
+    }
+    fn verify(&self, typ: &str, token: &str) -> Option<String> {
+        token.strip_prefix(&format!("{typ}|")).map(str::to_string)
+    }
+}
+
+struct Clear;
+impl Sealer for Clear {
+    fn seal(&self, plain: &str) -> Result<String, String> {
+        Ok(plain.into())
+    }
+    fn open(&self, sealed: &str) -> Result<String, String> {
+        Ok(sealed.into())
+    }
+}
+
+#[derive(Default)]
+struct Docs(Mutex<Option<String>>);
+
+#[async_trait::async_trait]
+impl SourceDocuments for Docs {
+    async fn read(&self, _: &str) -> Result<Option<String>, String> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+    async fn write(&self, _: &str, body: &str, _: &str) -> Result<String, String> {
+        *self.0.lock().unwrap() = Some(body.into());
+        Ok("c0ffee".into())
+    }
+}
+
+struct Everything;
+impl Access for Everything {
+    fn can(&self, _: &str, _: &str) -> bool {
+        true
+    }
+    fn can_some(&self, _: &str) -> bool {
+        true
+    }
+}
+
+#[derive(Default)]
+struct Trail(Mutex<Vec<String>>);
+#[async_trait::async_trait]
+impl AuditTrail for Trail {
+    async fn record(&self, _: &Caller, e: &AuditEntry) -> Result<(), String> {
+        self.0.lock().unwrap().push(e.resource.clone());
+        Ok(())
+    }
+}
+
+fn run_id(i: usize) -> String {
+    format!("0b9c6a1e-0000-4000-8000-{i:012}")
+}
+
+fn extract(run: &str) -> Bundle {
+    Bundle {
+        job_id: run.into(),
+        kind: "extract".into(),
+        dataset: Some("loans".into()),
+        cut: Some("2026-12-21".into()),
+        attempt: 1,
+        run_id: Some(run.into()),
+        run_seq: Some(1),
+        catalog_commit: Some("c0ffee".into()),
+        compiler_version: "test".into(),
+        placeholders: vec![],
+        statements: vec![BundleStatement {
+            id: quality::load_watch::LOADED.into(),
+            sql: "SELECT count(*) AS n FROM t".into(),
+            expects: Expect::Rows {
+                columns: vec![("n".into(), "bigint".into())],
+                max_rows: 1,
+            },
+            run_as: RunAs::Job,
+            reads_source: false,
+            only_if_rows: None,
+            lock: None,
+            needs: None,
+        }],
+    }
+}
+
+struct Fixture {
+    _db: testkit::TestDb,
+    app: sqlx::PgPool,
+    workers: Router,
+    people: Router,
+    docs: Arc<Docs>,
+    trail: Arc<Trail>,
+}
+
+async fn fixture() -> Fixture {
+    let db = testkit::spawn_test_db().await;
+    sqlx::query("CREATE ROLE qd_queue LOGIN PASSWORD 'queue'")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let mut migrator = PgModuleMigrator::load(&db.pool).await.unwrap();
+    ModuleRegistry::new()
+        .register(QualityModule::default())
+        .run_migrations(&mut migrator)
+        .unwrap();
+    migrator.run(&db.pool).await.unwrap();
+    let options = testkit::app_role(&db).await;
+    for t in [
+        "job_bundles",
+        "job_reports",
+        "cuts",
+        "cut_origins",
+        "sources",
+        "source_deletions",
+        "load_observations",
+        "load_baselines",
+        "load_anomalies",
+    ] {
+        sqlx::query(&format!("ALTER TABLE quality.{t} OWNER TO app"))
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query("GRANT USAGE ON SCHEMA quality TO app")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let app = PgPoolOptions::new()
+        .max_connections(4)
+        .connect_with(options)
+        .await
+        .unwrap();
+    for sql in [
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('core', 'sqlserver', 'x')",
+        "INSERT INTO quality.cut_origins (dataset, cut, source, table_name)
+         VALUES ('loans', DATE '2026-12-21', 'core', 'Core.dbo.Loans')",
+    ] {
+        sqlx::query(sql).execute(&app).await.unwrap();
+    }
+    let docs = Arc::new(Docs::default());
+    let watch = Arc::new(Watch {
+        documents: Some(docs.clone() as Arc<dyn SourceDocuments>),
+        notices: None,
+        names: None,
+    });
+    let module = QualityModule::default()
+        .with_sources(app.clone(), Arc::new(Clear), None)
+        .with_load_watch(watch.clone())
+        .with_run_reports(
+            app.clone(),
+            RunReportServices {
+                tokens: Arc::new(Tokens),
+                signer: Arc::new(Plain),
+                catalog: None,
+                sealer: None,
+                log: None,
+                links: None,
+                watch: Some(watch),
+            },
+        );
+    let trail = Arc::new(Trail::default());
+    let caller = Caller::new(
+        "00000000-0000-4000-8000-000000000001".into(),
+        None,
+        "127.0.0.1".into(),
+        None,
+        Arc::new(Everything),
+        trail.clone(),
+    );
+    Fixture {
+        _db: db,
+        app,
+        workers: module.router(),
+        people: module.user_router().layer(Extension(caller)),
+        docs,
+        trail,
+    }
+}
+
+impl Fixture {
+    /// An extract run `i` done, reporting `rows`.
+    async fn load(&self, i: usize, rows: i64) {
+        let run = run_id(i);
+        let b = extract(&run);
+        sqlx::query(
+            "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
+             VALUES ($1, 'extract', 'loans', DATE '2026-12-21', $2, $3, 'runner')",
+        )
+        .bind(&run)
+        .bind(b.digest())
+        .bind(bundle::sign(&Plain, &b))
+        .execute(&self.app)
+        .await
+        .unwrap();
+        let report = json!({
+            "digest": b.digest(), "state": "done",
+            "statements": [{ "id": "loaded_rows", "state": "done", "rows": [[rows]] }]
+        });
+        let req = Request::post(format!("/internal/quality/v1/runs/{run}/report"))
+            .header("content-type", "application/json")
+            .header("authorization", "Bearer token-runner")
+            .body(Body::from(report.to_string()))
+            .unwrap();
+        let res = self.workers.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), StatusCode::NO_CONTENT);
+    }
+
+    async fn verdicts(&self) -> Vec<String> {
+        sqlx::query_scalar("SELECT verdict FROM quality.load_observations ORDER BY id")
+            .fetch_all(&self.app)
+            .await
+            .unwrap()
+    }
+
+    async fn call(&self, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json")
+            .body(Body::from(body.map(|b| b.to_string()).unwrap_or_default()))
+            .unwrap();
+        let res = self.people.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+}
+
+#[tokio::test]
+async fn a_load_far_below_its_band_is_kept_apart_until_accepted() {
+    let f = fixture().await;
+    for (i, rows) in [1000, 1010, 990, 1005, 995].into_iter().enumerate() {
+        f.load(i, rows).await;
+    }
+    assert_eq!(f.verdicts().await, vec!["learning"; 5]);
+    f.load(5, 1002).await;
+    f.load(6, 10).await;
+    let v = f.verdicts().await;
+    assert_eq!(&v[5..], ["normal", "anomaly"]);
+    let (low, high, direction): (f64, f64, String) = sqlx::query_as(
+        "SELECT expected_low, expected_high, direction FROM quality.load_anomalies WHERE state = 'open'",
+    )
+    .fetch_one(&f.app)
+    .await
+    .unwrap();
+    assert!(
+        low > 800.0 && high < 1200.0 && direction == "down",
+        "{low} {high}"
+    );
+    let before: f64 = sqlx::query_scalar("SELECT center FROM quality.load_baselines")
+        .fetch_one(&f.app)
+        .await
+        .unwrap();
+    assert!(
+        (before - 1000.0).abs() < 20.0,
+        "the anomaly was not learned"
+    );
+
+    // The page lists the series, its loads and the open anomaly.
+    let (status, page) = f
+        .call("GET", "/quality/sources/core/monitoring", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["series"][0]["table"], TABLE);
+    assert_eq!(page["series"][0]["open"], 1);
+    assert_eq!(page["series"][0]["loads"][0]["rows_loaded"], 10);
+    assert!(page["series"][0]["bands"]["all"].is_array());
+    let id = page["anomalies"][0]["id"].as_str().unwrap().to_string();
+
+    // Accepted: folded into the baseline, audited, not open any more.
+    let uri = format!("/quality/sources/core/monitoring/anomalies/{id}/accept");
+    let (status, _) = f
+        .call("POST", &uri, Some(json!({"reason": "cierre de mes"})))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let after: f64 = sqlx::query_scalar("SELECT center FROM quality.load_baselines")
+        .fetch_one(&f.app)
+        .await
+        .unwrap();
+    assert!(after < before, "{before} → {after}");
+    let (status, _) = f.call("POST", &uri, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(f.trail.0.lock().unwrap().as_slice(), ["source/core"]);
+}
+
+#[tokio::test]
+async fn three_loads_far_above_in_a_row_are_a_level_shift() {
+    let f = fixture().await;
+    for i in 0..6 {
+        f.load(i, 1000).await;
+    }
+    for i in 6..9 {
+        f.load(i, 5000).await;
+    }
+    let v = f.verdicts().await;
+    assert_eq!(&v[6..], ["anomaly", "anomaly", "level_shift"]);
+    let states: Vec<String> =
+        sqlx::query_scalar("SELECT state FROM quality.load_anomalies ORDER BY at")
+            .fetch_all(&f.app)
+            .await
+            .unwrap();
+    assert_eq!(states, vec!["level_shift"; 3]);
+    let (center, n): (f64, i32) = sqlx::query_as("SELECT center, n FROM quality.load_baselines")
+        .fetch_one(&f.app)
+        .await
+        .unwrap();
+    assert!((center - 5000.0).abs() < 1e-6 && n == 3);
+}
+
+#[tokio::test]
+async fn no_row_is_out_of_range_and_the_settings_go_to_the_document() {
+    let f = fixture().await;
+    f.load(0, 0).await;
+    assert_eq!(f.verdicts().await, ["anomaly"]);
+    let body = json!({
+        "rules": {"enabled": true, "sensitivity": 4, "weekly_seasonality": true,
+                  "warmup_runs": 3, "min_relative_band": 0.2, "zero_is_normal": false},
+        "notify": {"mail": true, "bell": false},
+        "tables": {TABLE: {"zero_is_normal": true}}
+    });
+    let (status, out) = f
+        .call(
+            "PUT",
+            "/quality/sources/core/monitoring",
+            Some(body.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let doc = f.docs.0.lock().unwrap().clone().unwrap();
+    assert!(doc.starts_with("monitoring:\n") && doc.contains("zero_is_normal: true"));
+    // With the table's override, no row is normal now (and seasonal).
+    f.load(1, 0).await;
+    let slot: String =
+        sqlx::query_scalar("SELECT slot FROM quality.load_observations ORDER BY id DESC LIMIT 1")
+            .fetch_one(&f.app)
+            .await
+            .unwrap();
+    assert_eq!(slot, "mon");
+    assert_eq!(f.verdicts().await, ["anomaly", "learning"]);
+    let mut wrong = body;
+    wrong["rules"]["sensitivity"] = json!(0);
+    let (status, out) = f
+        .call("PUT", "/quality/sources/core/monitoring", Some(wrong))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(out["error"].as_str().unwrap().contains("sensitivity"));
+}

@@ -16,6 +16,7 @@ import { LoadFailed } from "./Notify";
 import { onItsWay } from "./sources";
 import { filesWithoutTables } from "./filesApi";
 import { filesPagePath } from "./filesTabs";
+import { loadsPagePath } from "./loadsApi";
 
 /** How often a listing on its way is asked again. */
 const POLL_MS = 2000;
@@ -40,7 +41,8 @@ const ownMenu = (
   p: { source: SourceView; manages: boolean; lands?: boolean; onChanged: () => void },
   again: () => Promise<void>,
   openPage: () => void,
-) => sourceMenu(p.source, p.manages, () => void again(), p.onChanged, p.lands, openPage);
+  openLoads: () => void,
+) => sourceMenu(p.source, p.manages, () => void again(), p.onChanged, p.lands, openPage, openLoads);
 
 /** _Map tables_ of a source's own database, or of one of its schemas, for whoever may map. */
 const ownMaps = (
@@ -92,6 +94,7 @@ export const ServerBranch: Component<{
   const [refused, again] = listsAgain(() => props.source.name);
   const navigate = useNavigate();
   const openPage = () => navigate(filesPagePath(props.source.name));
+  const openLoads = () => navigate(loadsPagePath(props.source.name));
   const mine = () => props.datasets.filter((d) => d.from?.source === props.source.name);
   const database = databaseOf(props.source.fields);
   const own = () => inDatabase(props.datasets, props.source.name, database);
@@ -106,7 +109,7 @@ export const ServerBranch: Component<{
         openMenu(e, [
           // A source with no database level: its tables are mapped from here.
           ...(database ? [] : mapsIn()),
-          ...ownMenu(props, again, openPage),
+          ...ownMenu(props, again, openPage, openLoads),
         ])
       }
       menuButton

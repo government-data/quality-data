@@ -45,6 +45,7 @@ quality-proposal.workspace = true
 quality-map-writer.workspace = true
 quality-files.workspace = true
 quality-files-parquet.workspace = true
+quality-load-watch.workspace = true
 futures-util.workspace = true
 # The rule editor's messages in the request's language (src/rules_text.rs).
 texts.workspace = true

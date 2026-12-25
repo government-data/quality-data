@@ -109,8 +109,22 @@ impl ReleaseCatalog for DoltSnapshots {
                 rules,
             })
             .collect();
+        // Each declared source's loads' watch (decision 0115); checked
+        // with the release.
+        let documents: Vec<(String, String)> = s
+            .sources
+            .iter()
+            .filter_map(|d| {
+                let declared = quality::config_release::declare(d).ok()?;
+                Some((declared.name, declared.monitoring?))
+            })
+            .collect();
+        let documents: Vec<(&str, &str)> = documents
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.as_str()))
+            .collect();
         self.0
-            .write_upstream(DATABASE, &imports, author, message)
+            .write_upstream(DATABASE, &imports, &documents, author, message)
             .await
             .map_err(|e| e.to_string())
     }

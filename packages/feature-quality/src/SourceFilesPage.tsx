@@ -7,6 +7,7 @@ import { FilesFlowTabs } from "./FilesFlowTabs";
 import { useCutStates } from "./FilesStepCut";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
+import { loadsPagePath } from "./loadsApi";
 import { setsApi } from "./setsApi";
 
 /** How often the page asks again (a listing, a check, a map or a cut on its way). */
@@ -50,6 +51,10 @@ export const SourceFilesPage: Component = () => {
       <p class="qd-hint">
         <A class="link" href="/quality/sources">
           {t("quality:flow.back")}
+        </A>
+        {" · "}
+        <A class="link" href={loadsPagePath(source())}>
+          {t("quality:loads.menu")}
         </A>
       </p>
       <h1>{t("quality:flow.title", { source: source() })}</h1>

@@ -1,8 +1,10 @@
 import "./quality.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { Status } from "@knime-orchestador/feature-kit/ui";
+import { A } from "@solidjs/router";
 import { may, me, sourcesApi, type SourceView } from "./api";
 import { t } from "./i18n";
+import { loadsPagePath } from "./loadsApi";
 import { LoadFailed, notify } from "./Notify";
 import { MapDialog } from "./MapDialog";
 import { SourcesNavIcon } from "./NavIcon";
@@ -146,6 +148,9 @@ const SourcesTable: Component<{
                     : t("quality:sources.previousNone")}
                 </td>
                 <td class="qd-row-actions">
+                  <A class="fk-btn fk-btn--sm" href={loadsPagePath(s.name)}>
+                    {t("quality:loads.action")}
+                  </A>
                   <button class="fk-btn fk-btn--sm" onClick={() => props.onTables(s)}>
                     {t("quality:sources.tables.action")}
                   </button>

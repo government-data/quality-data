@@ -73,6 +73,8 @@ pub struct QualityModule {
     /// Files sources' buckets (decision 0114, amendment of 2026-12-22).
     locations: Option<Arc<dyn crate::files_location::Locations>>,
     layers: Option<Arc<dyn crate::layers_install::LakeLayers>>,
+    /// The loads' watch (decision 0115): its settings' document and bell.
+    watch: Arc<crate::load_watch::Watch>,
 }
 
 /// What the sources' routes use: the store, its sealer, and the catalog.
@@ -177,6 +179,14 @@ impl QualityModule {
     #[must_use]
     pub fn with_layers(mut self, l: Arc<dyn crate::layers_install::LakeLayers>) -> Self {
         self.layers = Some(l);
+        self
+    }
+
+    /// With the loads' watch (decision 0115): the sources' documents in
+    /// the catalog and the bell; without it the defaults judge, unwritable.
+    #[must_use]
+    pub fn with_load_watch(mut self, watch: Arc<crate::load_watch::Watch>) -> Self {
+        self.watch = watch;
         self
     }
 
@@ -288,6 +298,7 @@ impl Module for QualityModule {
             migration!("0020_dataset_buckets"),
             migration!("0021_files_sets"),
             migration!("0022_file_events"),
+            migration!("0023_load_monitoring"),
         ]
     }
 
@@ -362,6 +373,7 @@ impl Module for QualityModule {
         doc.merge(<crate::files_layouts_api::LayoutsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_cut_api::CutFilesDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::files_sets_api::SetsDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::load_watch_api::MonitoringDoc as utoipa::OpenApi>::openapi());
         doc
     }
 
@@ -437,6 +449,11 @@ impl Module for QualityModule {
                 (self.lake_files.clone(), self.locations.clone()),
             )
             .merge(crate::seed_history::routes(s.pool.clone()))
+            .merge(crate::load_watch_api::routes(
+                s.pool.clone(),
+                self.watch.clone(),
+                s.catalog.clone(),
+            ))
             .merge(self.files_routes(s))
             .merge(cut_api::routes(s.pool.clone(), s.catalog.clone()))
             .merge(dataset_api::routes(s.pool.clone(), s.catalog.clone()))

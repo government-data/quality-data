@@ -1520,6 +1520,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A source's settings, loads, bands and loads out of range. */
+        get: operations["quality_load_monitoring"];
+        /** Writes a source's settings on `main`. */
+        put: operations["quality_save_load_monitoring"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/monitoring/anomalies/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accepts a load out of range as normal: absorbed into its baseline. */
+        post: operations["quality_accept_load_anomaly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/sources/{source}/monitoring/anomalies/{id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dismisses a load out of range: kept out of its baseline. */
+        post: operations["quality_dismiss_load_anomaly"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{source}/sets/proposal": {
         parameters: {
             query?: never;
@@ -1695,6 +1747,33 @@ export interface components {
             /** @description The language they are written in: the rules' (`es`). */
             language: string;
         };
+        /** @description A load out of range, as the source's page lists it. */
+        AnomalyRow: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date */
+            cut: string;
+            dataset: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+            decided_by?: string | null;
+            /** @description Who decided, by e-mail, when the platform's accounts answer. */
+            decided_by_email?: string | null;
+            direction: string;
+            /** Format: double */
+            expected_high?: number | null;
+            /** Format: double */
+            expected_low?: number | null;
+            id: string;
+            /** Format: int64 */
+            observation: number;
+            reason?: string | null;
+            /** Format: int64 */
+            rows_loaded: number;
+            run: string;
+            source_table: string;
+            state: string;
+        };
         /** @description What approving a draft would do. */
         ApprovalOut: {
             not_notified: components["schemas"]["NotNotified"][];
@@ -1716,6 +1795,22 @@ export interface components {
              *     to whose directory e-mail has no account.
              */
             to_invite: number;
+        };
+        /** @description A series' baseline in one slot, as the page shows it. */
+        BaselineRow: {
+            /** Format: double */
+            center: number;
+            /** Format: double */
+            dispersion: number;
+            /** Format: int32 */
+            n: number;
+            shift_direction?: string | null;
+            /** Format: int32 */
+            shift_runs: number;
+            slot: string;
+            source_table: string;
+            /** Format: date-time */
+            updated_at: string;
         };
         /** @description A campaign as it is drafted. */
         Campaign: {
@@ -2217,6 +2312,11 @@ export interface components {
             window_days?: number | null;
             /** @description The mapped date field its window is on, with `window_days`. */
             window_field?: string | null;
+        };
+        /** @description A decision on a load out of range. */
+        DecisionBody: {
+            /** @description Why, at most 500 characters. */
+            reason?: string | null;
         };
         /**
          * @description A source a configuration release declares and no one has saved yet
@@ -2840,6 +2940,31 @@ export interface components {
         LoadOut: {
             commit: string;
         };
+        /** @description One load of a series, as the source's page lists it. */
+        LoadRow: {
+            /** Format: date-time */
+            at: string;
+            /** Format: date */
+            cut: string;
+            dataset: string;
+            /** Format: int64 */
+            duration_ms?: number | null;
+            /** Format: double */
+            expected_high?: number | null;
+            /** Format: double */
+            expected_low?: number | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            rows_loaded: number;
+            /** Format: int64 */
+            rows_read?: number | null;
+            /** Format: int64 */
+            rows_rejected?: number | null;
+            run: string;
+            slot: string;
+            verdict: string;
+        };
         /** @description A date window: a mapped date field and the days before each cut. */
         LoadWindow: {
             /**
@@ -2938,6 +3063,21 @@ export interface components {
             /** @description The mapping and the dashboard (`quality:ManageDatasets`). */
             manage: boolean;
         };
+        /** @description `main`'s commit after the settings were written. */
+        MonitoringSaved: {
+            commit: string;
+        };
+        /** @description A source's loads watched. */
+        MonitoringView: {
+            anomalies: components["schemas"]["AnomalyRow"][];
+            /** @description Whether the caller may change them and decide on loads. */
+            manages: boolean;
+            series: components["schemas"]["SeriesView"][];
+            settings: components["schemas"]["SettingsBody"];
+            source: string;
+            /** @description Whether the settings were written (else the defaults). */
+            written: boolean;
+        };
         /** @description A rules file of `main`, edited: the draft it starts. */
         NewDraftBody: {
             file: string;
@@ -2952,6 +3092,11 @@ export interface components {
         NotNotified: {
             owner: string;
             reason: string;
+        };
+        /** @description Where a load out of range is told. */
+        NotifyBody: {
+            bell: boolean;
+            mail: boolean;
         };
         /** @description When the set's datasets are cut. */
         OnArrivalIn: {
@@ -2995,6 +3140,18 @@ export interface components {
             stage: string;
             /** @description The table as the map named it. */
             table: string;
+        };
+        /** @description Some of [`RulesBody`] for one table or set. */
+        OverridesBody: {
+            enabled?: boolean | null;
+            /** Format: double */
+            min_relative_band?: number | null;
+            /** Format: double */
+            sensitivity?: number | null;
+            /** Format: int32 */
+            warmup_runs?: number | null;
+            weekly_seasonality?: boolean | null;
+            zero_is_normal?: boolean | null;
         };
         /** @description The page's state, but its location (the route adds it). */
         Overview: {
@@ -3522,6 +3679,28 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** @description How a series is judged. */
+        RulesBody: {
+            enabled: boolean;
+            /**
+             * Format: double
+             * @description 0 to 1: the band is never narrower than this share of the
+             *     expected value.
+             */
+            min_relative_band: number;
+            /**
+             * Format: double
+             * @description `k`: out of range beyond ±k robust deviations (0.5 to 50).
+             */
+            sensitivity: number;
+            /**
+             * Format: int32
+             * @description 1 to 100.
+             */
+            warmup_runs: number;
+            weekly_seasonality: boolean;
+            zero_is_normal: boolean;
+        };
         RulesFileOut: {
             /** @description The codes of its lint errors: none to approve. */
             errors: string[];
@@ -3767,6 +3946,32 @@ export interface components {
             /** @description `applied` or `undone`. */
             state: string;
             step: string;
+        };
+        /** @description A series: a table (or files set) of the source. */
+        SeriesView: {
+            /**
+             * @description The band its next load is judged against in each slot (none while
+             *     it learns): `{slot: [low, high]}`.
+             */
+            bands: {
+                [key: string]: number[];
+            };
+            /** @description Its baselines, one per slot. */
+            baselines: components["schemas"]["BaselineRow"][];
+            /** @description Its newest loads, newest first. */
+            loads: components["schemas"]["LoadRow"][];
+            /** @description Whether a dataset maps it now. */
+            mapped: boolean;
+            open: number;
+            table: string;
+        };
+        /** @description A source's monitoring settings. */
+        SettingsBody: {
+            notify: components["schemas"]["NotifyBody"];
+            rules: components["schemas"]["RulesBody"];
+            tables?: {
+                [key: string]: components["schemas"]["OverridesBody"];
+            };
         };
         /** @description A workbook's sheet, as the layout step lists it. */
         SheetOut: {
@@ -8964,6 +9169,206 @@ export interface operations {
             };
             /** @description `layout`, `layout_columns`, `layout_column_names`, `pattern`, `name` */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_load_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_save_load_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoringSaved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{field}: {why}`: a value out of its range */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_accept_load_anomaly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_open`: already decided, or part of a level shift */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `reason`: too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_dismiss_load_anomaly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_open` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

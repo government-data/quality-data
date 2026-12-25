@@ -38,6 +38,7 @@ pub(crate) fn start(pool: PgPool) -> HttpMetrics {
     let queue = QueueGauges::register(&mut registry);
     let health = HealthGauges::register(&mut registry);
     quality::files_metrics::register(&mut registry);
+    quality::load_watch_metrics::register(&mut registry);
     let served = Arc::new(Metrics::new(SERVICE, registry));
     // Its port, when QD_METRICS_ADDR names one.
     crate::metrics_port::spawn(served);
@@ -100,6 +101,11 @@ fn spawn_health(pool: PgPool, health: HealthGauges) {
             }
             if tick % MAINTENANCE_EVERY != 1 {
                 continue;
+            }
+            // The loads' gauges from the newest loads kept (decision
+            // 0115): after a restart, and for a load judged elsewhere.
+            if let Err(e) = quality::load_watch_metrics::refresh(&pool).await {
+                tracing::warn!("metrics: reading the loads: {e}");
             }
             match health_metrics::maintenance(&pool).await {
                 Ok((gold, datasets)) => {
