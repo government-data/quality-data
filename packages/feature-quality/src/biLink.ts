@@ -65,3 +65,9 @@ export function ownersDashboard(app?: string): string {
     ? `/apps/${encodeURIComponent(app)}/${OWNERS_DASHBOARD.slice(BI.length)}`
     : OWNERS_DASHBOARD;
 }
+
+/** A source's quality dashboard (decision 0116): `qd-src-<source>`, made by the BI module. */
+export function sourceDashboard(source: string, app?: string): string {
+  const path = `/bi/superset/dashboard/qd-src-${encodeURIComponent(source)}/`;
+  return app ? `/apps/${encodeURIComponent(app)}/${path.slice(BI.length)}` : path;
+}

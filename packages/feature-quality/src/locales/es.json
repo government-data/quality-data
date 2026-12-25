@@ -2261,5 +2261,16 @@
       "not_layers": "{{bucket}} no es un bucket de capas.",
       "other": "No se pudieron leer o borrar los restos {{bucket}}. Inténtalo de nuevo."
     }
+  },
+  "sourceDashboard": {
+    "menu": "Tablero de calidad de la fuente",
+    "title": "Tablero de calidad de {{source}}",
+    "intro": "Al marcarlo, Análisis muestra «{{title}}»: la calidad de todos los conjuntos de datos mapeados desde esta fuente (conformidad por dimensión y regla, hallazgos y tendencia por corte, registros, deriva, atípicos y cambios de banda). Cada persona ve solo los conjuntos que puede leer.",
+    "check": "Tablero de calidad de la fuente",
+    "readOnly": "Solo quien administra la fuente puede cambiarlo.",
+    "when": "El tablero aparece en Análisis en cerca de un minuto.",
+    "open": "Abrir el tablero",
+    "savedOn": "Tablero de calidad de la fuente activado.",
+    "savedOff": "Tablero de calidad de la fuente desactivado: Análisis lo retira."
   }
 }

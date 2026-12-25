@@ -28,6 +28,24 @@ pub struct Declared {
     /// `monitoring:` section written again in one order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub monitoring: Option<String>,
+    /// Its quality dashboard's check (decision 0116), when the file says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dashboard: Option<bool>,
+}
+
+impl Declared {
+    /// The source's document the catalog keeps (its `monitoring:` and its
+    /// `dashboard:` line), `None` when the file says neither.
+    pub fn document(&self) -> Option<String> {
+        if self.monitoring.is_none() && self.dashboard.is_none() {
+            return None;
+        }
+        let doc = self.monitoring.clone().unwrap_or_default();
+        Some(crate::source_dashboard::with_shown(
+            &doc,
+            self.dashboard.unwrap_or(false),
+        ))
+    }
 }
 
 #[derive(Deserialize)]
@@ -45,6 +63,9 @@ struct File {
     /// Its loads' watch (decision 0115).
     #[serde(default)]
     monitoring: Option<serde_json::Value>,
+    /// Its quality dashboard (decision 0116): `true` or `false`.
+    #[serde(default)]
+    dashboard: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -161,6 +182,7 @@ pub fn declare(s: &SourceIn) -> Result<Declared, String> {
         driver: source.driver,
         fields: source.fields,
         monitoring,
+        dashboard: file.dashboard,
     })
 }
 
@@ -212,5 +234,19 @@ mod tests {
             "{e}"
         );
         assert!(declared("driver: files\n").unwrap().monitoring.is_none());
+        assert!(declared("driver: files\n").unwrap().document().is_none());
+    }
+
+    #[test]
+    fn a_source_declares_its_dashboard() {
+        let d = declared("driver: files\ndashboard: true\n").unwrap();
+        assert_eq!(d.dashboard, Some(true));
+        assert_eq!(d.document().as_deref(), Some("dashboard: true\n"));
+        let d =
+            declared("driver: files\ndashboard: true\nmonitoring:\n  sensitivity: 4\n").unwrap();
+        let doc = d.document().unwrap();
+        assert!(doc.starts_with("monitoring:\n") && doc.ends_with("dashboard: true\n"));
+        assert!(crate::source_dashboard::shown(Some(&doc)));
+        assert!(declared("driver: files\ndashboard: si\n").is_err());
     }
 }

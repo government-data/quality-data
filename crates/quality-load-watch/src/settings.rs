@@ -257,12 +257,16 @@ fn share_opt<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f64>, D::E
     .transpose()
 }
 
-/// A source's document as the catalog holds it: only `monitoring:` for now.
+/// A source's document as the catalog holds it: `monitoring:`, and the
+/// source's quality dashboard's check (quality decision 0116), read by
+/// quality itself, not here.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Document {
     #[serde(default)]
     monitoring: Option<Section>,
+    #[serde(default, rename = "dashboard")]
+    _dashboard: Option<bool>,
 }
 
 /// Why a section is refused, by field.

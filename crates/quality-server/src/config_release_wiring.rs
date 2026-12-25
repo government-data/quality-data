@@ -120,14 +120,16 @@ impl ReleaseCatalog for DoltSnapshots {
                 rules,
             })
             .collect();
-        // Each declared source's loads' watch (decision 0115); checked
+        // Each declared source's loads' watch (decision 0115) and its
+        // dashboard's check (decision 0116); checked
         // with the release.
         let documents: Vec<(String, String)> = s
             .sources
             .iter()
             .filter_map(|d| {
                 let declared = quality::config_release::declare(d).ok()?;
-                Some((declared.name, declared.monitoring?))
+                let document = declared.document()?;
+                Some((declared.name, document))
             })
             .collect();
         let documents: Vec<(&str, &str)> = documents

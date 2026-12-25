@@ -532,3 +532,110 @@ async fn a_rise_of_rejected_rows_is_out_of_range_and_told_in_the_bell() {
         .iter()
         .any(|n| n.key.starts_with("quality:load-anomaly:")));
 }
+
+#[tokio::test]
+async fn a_source_s_dashboard_check_and_its_watch_keep_each_other() {
+    let f = fixture().await;
+    let (status, out) = f
+        .call("GET", "/quality/sources/entregas/dashboard", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(out["shown"], false);
+    assert_eq!(out["manages"], true);
+    assert_eq!(out["title"], "Calidad · entregas");
+    let (status, out) = f
+        .call(
+            "PUT",
+            "/quality/sources/entregas/dashboard",
+            Some(json!({"shown": true})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(
+        f.docs.0.lock().unwrap().as_deref(),
+        Some("dashboard: true\n")
+    );
+    assert!(f
+        .trail
+        .0
+        .lock()
+        .unwrap()
+        .contains(&"source/entregas".to_string()));
+    // Saving the watch keeps the line; turning it off keeps the watch.
+    let body = json!({
+        "rules": {"enabled": true, "sensitivity": 4, "weekly_seasonality": true,
+                  "warmup_runs": 3, "min_relative_band": 0.2, "zero_is_normal": null},
+        "notify": {"mail": true, "bell": true},
+        "tables": {}
+    });
+    let (status, out) = f
+        .call("PUT", "/quality/sources/entregas/monitoring", Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    let doc = f.docs.0.lock().unwrap().clone().unwrap();
+    assert!(
+        doc.contains("dashboard: true\n") && doc.contains("monitoring:\n"),
+        "{doc}"
+    );
+    let (_, page) = f
+        .call("GET", "/quality/sources/entregas/monitoring", None)
+        .await;
+    assert_eq!(page["settings"]["rules"]["sensitivity"], 4.0);
+    // The analytics module's document: the source and the dataset it maps.
+    let internal =
+        quality::source_dashboard_api::internal_routes(quality::source_dashboard_api::Internal {
+            pool: f.app.clone(),
+            documents: f.docs.clone(),
+            catalog: Arc::new(Movs),
+            tokens: Arc::new(Tokens),
+        });
+    let ask = |auth: &'static str| {
+        let internal = internal.clone();
+        async move {
+            let req = Request::builder()
+                .uri(quality::source_dashboard_api::PATH)
+                .header("authorization", auth)
+                .body(Body::empty())
+                .unwrap();
+            let res = internal.oneshot(req).await.unwrap();
+            let status = res.status();
+            let bytes = axum::body::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            )
+        }
+    };
+    let (status, _) = ask("Bearer nobody").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, d) = ask("Bearer token-bi").await;
+    assert_eq!(status, StatusCode::OK, "{d}");
+    // The fake documents answer every source alike: `core` (no dataset
+    // mapped) is left out, `entregas` lists `movs`.
+    assert_eq!(
+        d,
+        json!({"sources": [{"source": "entregas", "title": "Calidad · entregas",
+                            "datasets": ["movs"]}]})
+    );
+    let (status, _) = f
+        .call(
+            "PUT",
+            "/quality/sources/entregas/dashboard",
+            Some(json!({"shown": false})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let doc = f.docs.0.lock().unwrap().clone().unwrap();
+    assert!(
+        !doc.contains("dashboard") && doc.starts_with("monitoring:\n"),
+        "{doc}"
+    );
+    let (_, d) = ask("Bearer token-bi").await;
+    assert_eq!(d, json!({"sources": []}));
+    let (status, _) = f
+        .call("GET", "/quality/sources/nadie/dashboard", None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

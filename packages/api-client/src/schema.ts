@@ -1388,6 +1388,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a source's quality dashboard is on. */
+        get: operations["quality_source_dashboard"];
+        /** Turns a source's quality dashboard on or off, on `main`. */
+        put: operations["quality_save_source_dashboard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{source}/files": {
         parameters: {
             query?: never;
@@ -4148,6 +4166,24 @@ export interface components {
              *     names a primary key: the person chooses it when mapping.
              */
             nullable?: boolean | null;
+        };
+        /** @description The check to write. */
+        SourceDashboardBody: {
+            shown: boolean;
+        };
+        /** @description `main`'s commit after it was written. */
+        SourceDashboardSaved: {
+            commit: string;
+        };
+        /** @description The check, as the source's page reads it. */
+        SourceDashboardView: {
+            /** @description The caller may change it. */
+            manages: boolean;
+            /** @description On: the analytics module keeps «Calidad · <fuente>». */
+            shown: boolean;
+            source: string;
+            /** @description Its title. */
+            title: string;
         };
         /** @description One table of a source, as a map job names it (`schema.table`). */
         SourceTable: {
@@ -8882,6 +8918,88 @@ export interface operations {
             };
             /** @description Its driver is read by no engine here (`engine`) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_source_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDashboardView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_save_source_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceDashboardBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDashboardSaved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

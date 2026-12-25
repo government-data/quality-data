@@ -141,11 +141,30 @@ pub fn with_monitoring(yaml: &str, section: Option<&str>) -> String {
     out
 }
 
-/// A source whose `monitoring:` changed on `main` (`main`) since the
-/// release (`base`, both as the catalog keeps them), as its repository
-/// file: the release's text (`release`) with the section written again.
-/// `None` when nothing changed, or when the release's text is not known
-/// (a release received before it was kept).
+/// The top-level `monitoring:` section of a source's document (its lines,
+/// blank lines at its end left out), `None` without one.
+pub fn monitoring_of(doc: Option<&str>) -> Option<String> {
+    let lines = lines(doc?);
+    let start = lines
+        .iter()
+        .position(|l| l.starts_with("monitoring:") || l.starts_with("monitoring :"))?;
+    let mut end = start + 1;
+    while end < lines.len() && !top_level(lines[end]) {
+        end += 1;
+    }
+    while end > start + 1 && lines[end - 1].trim().is_empty() {
+        end -= 1;
+    }
+    Some(lines[start..end].concat())
+}
+
+/// A source whose document changed on `main` (`main`) since the release
+/// (`base`, both as the catalog keeps them), as its repository file: the
+/// release's text (`release`) with what changed written again, its
+/// `monitoring:` (decision 0115) and its `dashboard:` line (decision
+/// 0116), each only when it changed. `None` when nothing changed, or when
+/// the release's text is not known (a release received before it was
+/// kept).
 pub fn source_change(
     source: &str,
     release: Option<&str>,
@@ -156,7 +175,15 @@ pub fn source_change(
         return None;
     }
     let before = release?;
-    let after = with_monitoring(before, main);
+    let mut after = before.to_string();
+    let section = monitoring_of(main);
+    if monitoring_of(base) != section {
+        after = with_monitoring(&after, section.as_deref());
+    }
+    let shown = crate::source_dashboard::shown(main);
+    if crate::source_dashboard::shown(base) != shown {
+        after = crate::source_dashboard::with_shown(&after, shown);
+    }
     if after == before {
         return None;
     }

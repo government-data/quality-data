@@ -2261,5 +2261,16 @@
       "not_layers": "{{bucket}} is not a layers bucket.",
       "other": "The leftovers {{bucket}} could not be read or deleted. Try again."
     }
+  },
+  "sourceDashboard": {
+    "menu": "Source quality dashboard",
+    "title": "Quality dashboard of {{source}}",
+    "intro": "When checked, Analytics shows «{{title}}»: the quality of every dataset mapped from this source (compliance by dimension and rule, findings and trend across cuts, records, drift, outliers and band moves). Each person sees only the datasets they may read.",
+    "check": "Source quality dashboard",
+    "readOnly": "Only whoever manages the source may change it.",
+    "when": "The dashboard shows in Analytics in about a minute.",
+    "open": "Open the dashboard",
+    "savedOn": "Source quality dashboard turned on.",
+    "savedOff": "Source quality dashboard turned off: Analytics removes it."
   }
 }
