@@ -109,6 +109,7 @@ pub mod proposal;
 pub mod queue_ready;
 pub mod records_api;
 pub mod records_run;
+pub mod reference_refusals;
 mod refusal;
 pub mod relations;
 pub mod relations_api;
