@@ -8,7 +8,7 @@
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 
-use super::{audience, body, both, fact, key, Notice, State};
+use super::{audience, body, both, both_with, fact, key, text, Notice, State};
 
 /// Tries after which a source's deletion that keeps failing is told failed
 /// (it is still tried again, with its backoff).
@@ -120,9 +120,12 @@ pub struct Release {
 /// release of no table, for administrators.
 pub fn release(r: &Release) -> Notice {
     let values = [("version", r.version.clone())];
-    let who = match r.datasets.first() {
-        Some(d) => audience(crate::draft_api::APPROVE, &format!("catalog/{d}")),
-        None => json!("admin"),
+    // Approving takes ApproveRules on every dataset of the release; the
+    // core's audience names one permission, so a release of several
+    // datasets (or none) is for the administrators.
+    let who = match r.datasets.as_slice() {
+        [d] => audience(crate::draft_api::APPROVE, &format!("catalog/{d}")),
+        _ => json!("admin"),
     };
     let mut b = body(State::Notice, both("release.title", &values, 200), who);
     let mut detail = both("release.detail", &values, 2000);
@@ -212,18 +215,23 @@ pub fn campaign_send(s: &CampaignSend) -> Option<Notice> {
             json!({ "stage": stage })
         };
     }
-    b["detail"] = both(
-        "campaign.detail",
-        &[
-            ("sent", s.sent.to_string()),
-            ("failed", s.failed.to_string()),
-            ("notNotified", s.not_notified.to_string()),
-        ],
-        2000,
-    );
+    // The occasion is a code (`start`, `scheduled`, `cut`, `reminder`):
+    // said in each language in the detail (a fact's value is one text).
+    b["detail"] = both_with(2000, |l| {
+        let occasion = text(l, &format!("campaign.occasion.{}", s.occasion), &[]);
+        text(
+            l,
+            "campaign.detail",
+            &[
+                ("occasion", occasion),
+                ("sent", s.sent.to_string()),
+                ("failed", s.failed.to_string()),
+                ("notNotified", s.not_notified.to_string()),
+            ],
+        )
+    });
     let mut facts = vec![
         fact("campaign", &s.name),
-        fact("occasion", &s.occasion),
         fact("sent", s.sent),
         fact("failed", s.failed),
         fact("notNotified", s.not_notified),

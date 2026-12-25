@@ -364,10 +364,18 @@ fn a_release_waits_for_whoever_approves() {
     });
     valid(&n);
     assert_eq!(n.body["state"], "notice");
-    assert_eq!(n.body["audience"]["action"], "quality:ApproveRules");
-    assert_eq!(n.body["audience"]["resource"], "catalog/asesores");
+    // Approving takes every dataset's ApproveRules: for the administrators.
+    assert_eq!(n.body["audience"], "admin");
     assert!(es(&n.body["detail"]).contains("2 conflictos"));
     assert!(n.removable);
+    let one = release(&Release {
+        version: "0.1.3".into(),
+        datasets: vec!["asesores".into()],
+        conflicts: 0,
+    });
+    valid(&one);
+    assert_eq!(one.body["audience"]["action"], "quality:ApproveRules");
+    assert_eq!(one.body["audience"]["resource"], "catalog/asesores");
     let none = release(&Release {
         version: "0.1.4".into(),
         datasets: vec![],
@@ -394,6 +402,16 @@ fn a_campaign_send_counts_its_mails() {
     let n = campaign_send(&s).unwrap();
     valid(&n);
     assert_eq!(n.body["state"], "running");
+    assert!(
+        es(&n.body["detail"]).starts_with("Envío de inicio."),
+        "{}",
+        n.body["detail"]
+    );
+    assert!(n.body["detail"]["en"]
+        .as_str()
+        .unwrap()
+        .starts_with("Start send."));
+    assert!(!n.body["facts"].to_string().contains("\"start\""));
     assert_eq!(n.body["progress"]["step"], 52);
     assert_eq!(n.body["progress"]["steps"], 352);
     s.queued = 0;

@@ -616,7 +616,13 @@
         "done": "Envío de la campaña «{{name}}»: listo",
         "failed": "Envío de la campaña «{{name}}»: falló",
         "stage": "{{done}} de {{total}} correos",
-        "detail": "Enviados {{sent}}, fallidos {{failed}}, no notificados {{notNotified}}."
+        "detail": "Envío {{occasion}}. Enviados {{sent}}, fallidos {{failed}}, no notificados {{notNotified}}.",
+        "occasion": {
+          "start": "de inicio",
+          "scheduled": "programado",
+          "cut": "tras un corte",
+          "reminder": "de recordatorio"
+        }
       },
       "why": {
         "bucket_fixed": "el bucket de un dataset ya mapeado no se puede cambiar",

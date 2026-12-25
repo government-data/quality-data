@@ -616,7 +616,13 @@
         "done": "Campaign “{{name}}” send: done",
         "failed": "Campaign “{{name}}” send: failed",
         "stage": "{{done}} of {{total}} e-mails",
-        "detail": "Sent {{sent}}, failed {{failed}}, not notified {{notNotified}}."
+        "detail": "{{occasion}} send. Sent {{sent}}, failed {{failed}}, not notified {{notNotified}}.",
+        "occasion": {
+          "start": "Start",
+          "scheduled": "Scheduled",
+          "cut": "After-cut",
+          "reminder": "Reminder"
+        }
       },
       "why": {
         "bucket_fixed": "a mapped dataset's bucket cannot be changed",
