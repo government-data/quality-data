@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { check, fromForm, newOverride, spark, toForm, took, verdictTone } from "./loads";
+import { check, fromForm, newOverride, spark, toForm, took, verdictTone, zeroWhy } from "./loads";
 import type { LoadRow, SettingsBody } from "./loadsApi";
 
 const load = (n: number, verdict = "normal", band?: [number, number]): LoadRow => ({
@@ -97,6 +97,14 @@ describe("the settings' form", () => {
     ]);
   });
 
+  it("keeps the source's zero unset as by each series", () => {
+    const f = toForm({ ...settings, rules: { ...settings.rules, zero_is_normal: null } });
+    expect(f.rules.zero).toBe("");
+    expect(fromForm(f).rules.zero_is_normal).toBeNull();
+    f.rules.zero = "off";
+    expect(fromForm(f).rules.zero_is_normal).toBe(false);
+  });
+
   it("leaves out an override that changes nothing and reads a comma", () => {
     const f = toForm({ ...settings, tables: {} });
     f.tables.push(newOverride("dbo.Nada"));
@@ -115,5 +123,22 @@ describe("small words", () => {
     expect(took(400)).toBe("1 s");
     expect(took(125_000)).toBe("2 min");
     expect(took(null)).toBe("—");
+    expect(verdictTone("empty")).toBe("neutral");
+  });
+
+  it("why zero rows is normal or not", () => {
+    expect(zeroWhy({ zero_is_normal: true, zero_from: "default", kind: "new_files" })).toEqual({
+      value: "yes",
+      why: "newFiles",
+    });
+    expect(zeroWhy({ zero_is_normal: false, zero_from: "default", kind: "rows" })).toEqual({
+      value: "no",
+      why: "rows",
+    });
+    expect(zeroWhy({ zero_is_normal: false, zero_from: "source", kind: "new_files" })).toEqual({
+      value: "no",
+      why: "source",
+    });
+    expect(zeroWhy({ zero_is_normal: true, zero_from: "table", kind: "rows" }).why).toBe("table");
   });
 });

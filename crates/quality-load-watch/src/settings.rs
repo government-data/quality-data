@@ -26,8 +26,52 @@ pub struct Rules {
     /// The band is never narrower than this share of the expected value
     /// (each side): a very stable series does not alert on a tiny change.
     pub min_relative_band: f64,
-    /// A load of no row is normal (else always out of range).
-    pub zero_is_normal: bool,
+    /// A load of no row is normal (else always out of range). `None`
+    /// until resolved for a series ([`Settings::rules_of`]): the default
+    /// then depends on the series ([`Series::zero_is_normal`]); an
+    /// unresolved `None` is read as `false`.
+    pub zero_is_normal: Option<bool>,
+}
+
+impl Rules {
+    /// Whether a load of no row is normal, as resolved.
+    pub fn zero_normal(&self) -> bool {
+        self.zero_is_normal.unwrap_or(false)
+    }
+}
+
+/// What kind of series a load belongs to, for the defaults that depend on
+/// it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Series {
+    /// A table read whole or by its rows (a SQL source's table, or a files
+    /// set loaded `snapshot`/`replace`): a load of no row is unusual.
+    #[default]
+    Rows,
+    /// A files set whose load brings only the files not loaded yet
+    /// (`incremental`, `upsert`): a cut with no new file loads no row, as
+    /// it should.
+    NewFiles,
+}
+
+impl Series {
+    /// The series' default for `zero_is_normal`.
+    pub fn zero_is_normal(self) -> bool {
+        matches!(self, Series::NewFiles)
+    }
+}
+
+/// Where a series' `zero_is_normal` comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ZeroFrom {
+    /// The table's (or set's) own override.
+    Table,
+    /// The source's setting.
+    Source,
+    /// Neither: the series' default.
+    Default,
 }
 
 impl Default for Rules {
@@ -38,7 +82,7 @@ impl Default for Rules {
             weekly_seasonality: false,
             warmup_runs: 5,
             min_relative_band: 0.10,
-            zero_is_normal: false,
+            zero_is_normal: None,
         }
     }
 }
@@ -106,13 +150,27 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The rules of `table`: the source's, with its overrides.
-    pub fn rules_of(&self, table: &str) -> Rules {
+    /// The rules of `table`, a series of kind `series`: the source's,
+    /// with its overrides; `zero_is_normal` always resolved (the table's,
+    /// else the source's, else the series' default).
+    pub fn rules_of(&self, table: &str, series: Series) -> Rules {
         let mut r = self.rules;
         if let Some(o) = self.tables.get(table) {
             apply(&mut r, o);
         }
+        r.zero_is_normal = Some(self.zero_of(table, series).0);
         r
+    }
+
+    /// `table`'s `zero_is_normal` and where it comes from.
+    pub fn zero_of(&self, table: &str, series: Series) -> (bool, ZeroFrom) {
+        if let Some(v) = self.tables.get(table).and_then(|o| o.zero_is_normal) {
+            return (v, ZeroFrom::Table);
+        }
+        match self.rules.zero_is_normal {
+            Some(v) => (v, ZeroFrom::Source),
+            None => (series.zero_is_normal(), ZeroFrom::Default),
+        }
     }
 }
 
@@ -133,7 +191,7 @@ fn apply(r: &mut Rules, o: &Overrides) {
         r.min_relative_band = v;
     }
     if let Some(v) = o.zero_is_normal {
-        r.zero_is_normal = v;
+        r.zero_is_normal = Some(v);
     }
 }
 
@@ -298,8 +356,9 @@ fn overrides_lines(o: &Overrides, indent: &str, out: &mut String) {
     }
 }
 
-/// `s` as a source's document: `monitoring:` with every field, in one
-/// order; [`parse`] reads it back as `s`.
+/// `s` as a source's document: `monitoring:` with every field set, in one
+/// order (`zero_is_normal` only when the source sets it: else each series'
+/// default); [`parse`] reads it back as `s`.
 pub fn write(s: &Settings) -> String {
     let r = s.rules;
     let own = Overrides {
@@ -308,7 +367,7 @@ pub fn write(s: &Settings) -> String {
         weekly_seasonality: Some(r.weekly_seasonality),
         warmup_runs: Some(r.warmup_runs),
         min_relative_band: Some(r.min_relative_band),
-        zero_is_normal: Some(r.zero_is_normal),
+        zero_is_normal: r.zero_is_normal,
     };
     let mut out = String::from("monitoring:\n");
     overrides_lines(&own, "  ", &mut out);

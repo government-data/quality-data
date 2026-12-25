@@ -10,7 +10,7 @@ pub mod settings;
 mod tests;
 
 pub use baseline::{accept, band_of, observe, Band, Baseline, Direction, Shift, Verdict};
-pub use settings::{parse, write, Notify, Overrides, Rules, Settings};
+pub use settings::{parse, write, Notify, Overrides, Rules, Series, Settings, ZeroFrom};
 
 /// The weekdays' slots, Monday first (ISO 8601's order).
 pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];

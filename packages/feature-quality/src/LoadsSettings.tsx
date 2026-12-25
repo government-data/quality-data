@@ -24,6 +24,9 @@ const ChoiceField: Component<{
   label: string;
   value: Choice;
   disabled: boolean;
+  /** The empty choice's text: "as the source" unless said. */
+  empty?: string;
+  hint?: string;
   set: (c: Choice) => void;
 }> = (props) => (
   <label class="qd-field">
@@ -33,10 +36,13 @@ const ChoiceField: Component<{
       disabled={props.disabled}
       onChange={(e) => props.set(e.currentTarget.value as Choice)}
     >
-      <option value="">{t("quality:loads.settings.inherit")}</option>
+      <option value="">{props.empty ?? t("quality:loads.settings.inherit")}</option>
       <option value="on">{t("quality:loads.settings.yes")}</option>
       <option value="off">{t("quality:loads.settings.no")}</option>
     </select>
+    <Show when={props.hint}>
+      <small>{props.hint}</small>
+    </Show>
   </label>
 );
 
@@ -121,15 +127,14 @@ const RulesFields: Component<{
         />
         {t("quality:loads.settings.weekly")}
       </label>
-      <label class="qd-check">
-        <input
-          type="checkbox"
-          checked={f.rules.zero}
-          disabled={ro()}
-          onChange={(e) => setF("rules", "zero", e.currentTarget.checked)}
-        />
-        {t("quality:loads.settings.zero")}
-      </label>
+      <ChoiceField
+        label={t("quality:loads.settings.zero")}
+        value={f.rules.zero}
+        disabled={ro()}
+        empty={t("quality:loads.settings.zeroBySeries")}
+        hint={t("quality:loads.settings.zeroHint")}
+        set={(v) => setF("rules", "zero", v)}
+      />
       <label class="qd-check">
         <input
           type="checkbox"

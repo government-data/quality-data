@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use chrono::{Datelike, NaiveDate};
-use quality_load_watch::{self as lw, Settings, Verdict};
+use quality_load_watch::{self as lw, Series, Settings, Verdict};
 pub use quality_load_watch::{Band, Direction};
 use serde_json::Value;
 use sqlx::PgPool;
@@ -63,6 +63,9 @@ pub struct Watch {
     pub notices: Option<Arc<dyn LoadNotices>>,
     /// The accounts' e-mails, for who decided on a load.
     pub names: Option<Arc<dyn crate::files::AccountNames>>,
+    /// The catalog's mappings, for a series' kind (a files set loaded only
+    /// by new files takes no row as normal by default).
+    pub catalog: Option<Arc<dyn crate::catalog::Catalog>>,
 }
 
 impl std::fmt::Debug for Watch {
@@ -71,11 +74,35 @@ impl std::fmt::Debug for Watch {
             .field("documents", &self.documents.is_some())
             .field("notices", &self.notices.is_some())
             .field("names", &self.names.is_some())
+            .field("catalog", &self.catalog.is_some())
             .finish()
     }
 }
 
 impl Watch {
+    /// The kind of `dataset`'s series: [`Series::NewFiles`] for a files
+    /// source's dataset whose load brings only new files, else
+    /// [`Series::Rows`] (also when the catalog does not answer, logged).
+    pub async fn series(&self, dataset: &str, files: bool) -> Series {
+        if !files {
+            return Series::Rows;
+        }
+        let Some(c) = &self.catalog else {
+            return Series::Rows;
+        };
+        match c.mappings().await {
+            Ok(all) => all
+                .iter()
+                .find(|m| m.dataset == dataset)
+                .and_then(|m| crate::mapping::Mapping::parse(&m.yaml).ok())
+                .map_or(Series::Rows, |m| series_of(&m, true)),
+            Err(e) => {
+                tracing::warn!(dataset, cause = %e, "load watch: the catalog did not answer: the series is judged as a table's");
+                Series::Rows
+            }
+        }
+    }
+
     /// The source's settings: its document's, else the defaults (a
     /// document that does not read, or a catalog that does not answer,
     /// gives the defaults, logged).
@@ -93,6 +120,16 @@ impl Watch {
                 Settings::default()
             }
         }
+    }
+}
+
+/// The kind of the series `mapping` loads: a files source's (`files`)
+/// `incremental` or `upsert` load brings only the files not loaded yet.
+pub fn series_of(mapping: &crate::mapping::Mapping, files: bool) -> Series {
+    if files && crate::files_convert::strategy(mapping).across() {
+        Series::NewFiles
+    } else {
+        Series::Rows
     }
 }
 
@@ -156,7 +193,9 @@ async fn judge(
     let Some((source, table, duration_ms)) = origin else {
         return Ok(());
     };
-    let table = files_set(pool, &source, &table).await?.unwrap_or(table);
+    let set = files_set(pool, &source, &table).await?;
+    let files = set.is_some();
+    let table = set.unwrap_or(table);
     let m = Measured {
         run: run.into(),
         source,
@@ -169,7 +208,8 @@ async fn judge(
         duration_ms,
     };
     let settings = watch.settings(&m.source).await;
-    let rules = settings.rules_of(&m.table);
+    let series = watch.series(dataset, files).await;
+    let rules = settings.rules_of(&m.table, series);
     let slot = lw::slot(&rules, cut.weekday().number_from_monday());
     let key = (m.source.as_str(), m.table.as_str(), slot);
     let mut tx = pool.begin().await?;

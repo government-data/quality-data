@@ -11204,8 +11204,7 @@
           "sensitivity",
           "weekly_seasonality",
           "warmup_runs",
-          "min_relative_band",
-          "zero_is_normal"
+          "min_relative_band"
         ],
         "properties": {
           "enabled": {
@@ -11231,7 +11230,11 @@
             "type": "boolean"
           },
           "zero_is_normal": {
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`null`: by each series (yes for a files set loaded only by new\nfiles, no otherwise)."
           }
         }
       },
@@ -11935,7 +11938,10 @@
           "loads",
           "baselines",
           "bands",
-          "open"
+          "open",
+          "kind",
+          "zero_is_normal",
+          "zero_from"
         ],
         "properties": {
           "bands": {
@@ -11959,6 +11965,10 @@
             },
             "description": "Its baselines, one per slot."
           },
+          "kind": {
+            "type": "string",
+            "description": "`new_files`: a files set loaded only by new files; else `rows`."
+          },
           "loads": {
             "type": "array",
             "items": {
@@ -11976,6 +11986,14 @@
           },
           "table": {
             "type": "string"
+          },
+          "zero_from": {
+            "type": "string",
+            "description": "`table` (its override), `source`, or `default` (the kind's)."
+          },
+          "zero_is_normal": {
+            "type": "boolean",
+            "description": "Whether a load of no row is normal here, as resolved."
           }
         }
       },

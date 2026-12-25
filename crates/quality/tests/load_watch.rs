@@ -3,7 +3,9 @@
 //! teach, a load far below the band is kept as out of range (not learned),
 //! accepting it folds it into the baseline, three in a row far above are a
 //! level shift; the source's page lists the series, and the settings saved
-//! go to the source's document. Synthetic names only.
+//! go to the source's document; a files set loaded only by new files takes
+//! a cut with no new file (no row) as empty, not out of range. Synthetic
+//! names only.
 
 use std::sync::{Arc, Mutex};
 
@@ -12,6 +14,7 @@ use axum::http::{Request, StatusCode};
 use axum::{Extension, Router};
 use contracts::{Access, AuditEntry, AuditTrail, Caller, Module, ModuleRegistry};
 use quality::bundle::{self, Bundle, BundleSigner, BundleStatement, Expect, RunAs};
+use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping};
 use quality::load_watch::{SourceDocuments, Watch};
 use quality::machine_tokens::{MachineCaller, MachineTokens};
 use quality::module::QualityModule;
@@ -88,15 +91,34 @@ impl AuditTrail for Trail {
     }
 }
 
+/// The catalog: `movs`, a files set of `entregas` loaded incrementally
+/// (only new files).
+struct Movs;
+#[async_trait::async_trait]
+impl Catalog for Movs {
+    async fn snapshot(&self, _: &str) -> Result<Option<CatalogSnapshot>, String> {
+        Ok(None)
+    }
+    async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
+        Ok(vec![DatasetMapping {
+            dataset: "movs".into(),
+            yaml: "dataset: movs\nsource: movs\nfrom: { source: entregas, table: movs.movs, \
+                   load: { strategy: incremental } }\nfields:\n  \
+                   Valor: { column: valor, type: number }\n"
+                .into(),
+        }])
+    }
+}
+
 fn run_id(i: usize) -> String {
     format!("0b9c6a1e-0000-4000-8000-{i:012}")
 }
 
-fn extract(run: &str) -> Bundle {
+fn extract(run: &str, dataset: &str) -> Bundle {
     Bundle {
         job_id: run.into(),
         kind: "extract".into(),
-        dataset: Some("loans".into()),
+        dataset: Some(dataset.into()),
         cut: Some("2026-12-21".into()),
         attempt: 1,
         run_id: Some(run.into()),
@@ -171,6 +193,9 @@ async fn fixture() -> Fixture {
         "INSERT INTO quality.sources (name, driver, secrets) VALUES ('core', 'sqlserver', 'x')",
         "INSERT INTO quality.cut_origins (dataset, cut, source, table_name)
          VALUES ('loans', DATE '2026-12-21', 'core', 'Core.dbo.Loans')",
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('entregas', 'files', 'x')",
+        "INSERT INTO quality.cut_origins (dataset, cut, source, table_name)
+         VALUES ('movs', DATE '2026-12-21', 'entregas', 'movs.movs')",
     ] {
         sqlx::query(sql).execute(&app).await.unwrap();
     }
@@ -179,9 +204,10 @@ async fn fixture() -> Fixture {
         documents: Some(docs.clone() as Arc<dyn SourceDocuments>),
         notices: None,
         names: None,
+        catalog: Some(Arc::new(Movs)),
     });
     let module = QualityModule::default()
-        .with_sources(app.clone(), Arc::new(Clear), None)
+        .with_sources(app.clone(), Arc::new(Clear), Some(Arc::new(Movs)))
         .with_load_watch(watch.clone())
         .with_run_reports(
             app.clone(),
@@ -217,15 +243,21 @@ async fn fixture() -> Fixture {
 impl Fixture {
     /// An extract run `i` done, reporting `rows`.
     async fn load(&self, i: usize, rows: i64) {
+        self.load_of("loans", i, rows).await;
+    }
+
+    /// An extract run `i` of `dataset` done, reporting `rows`.
+    async fn load_of(&self, dataset: &str, i: usize, rows: i64) {
         let run = run_id(i);
-        let b = extract(&run);
+        let b = extract(&run, dataset);
         sqlx::query(
             "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
-             VALUES ($1, 'extract', 'loans', DATE '2026-12-21', $2, $3, 'runner')",
+             VALUES ($1, 'extract', $4, DATE '2026-12-21', $2, $3, 'runner')",
         )
         .bind(&run)
         .bind(b.digest())
         .bind(bundle::sign(&Plain, &b))
+        .bind(dataset)
         .execute(&self.app)
         .await
         .unwrap();
@@ -378,7 +410,14 @@ async fn no_row_is_out_of_range_and_the_settings_go_to_the_document() {
             .await
             .unwrap();
     assert_eq!(slot, "mon");
-    assert_eq!(f.verdicts().await, ["anomaly", "learning"]);
+    assert_eq!(f.verdicts().await, ["anomaly", "empty"]);
+    let (status, page) = f
+        .call("GET", "/quality/sources/core/monitoring", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["settings"]["rules"]["zero_is_normal"], false);
+    assert_eq!(page["series"][0]["zero_is_normal"], true);
+    assert_eq!(page["series"][0]["zero_from"], "table");
     let mut wrong = body;
     wrong["rules"]["sensitivity"] = json!(0);
     let (status, out) = f
@@ -386,4 +425,51 @@ async fn no_row_is_out_of_range_and_the_settings_go_to_the_document() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(out["error"].as_str().unwrap().contains("sensitivity"));
+}
+
+#[tokio::test]
+async fn a_files_set_of_new_files_takes_no_new_file_as_empty() {
+    let f = fixture().await;
+    // While it learns, and once it has learned: never out of range, never
+    // learned.
+    f.load_of("movs", 0, 0).await;
+    for i in 1..6 {
+        f.load_of("movs", i, 100).await;
+    }
+    f.load_of("movs", 6, 0).await;
+    let v = f.verdicts().await;
+    assert_eq!(v[0], "empty");
+    assert_eq!(&v[1..6], vec!["learning"; 5]);
+    assert_eq!(v[6], "empty");
+    let open: i64 = sqlx::query_scalar("SELECT count(*) FROM quality.load_anomalies")
+        .fetch_one(&f.app)
+        .await
+        .unwrap();
+    assert_eq!(open, 0);
+    let (center, n): (f64, i32) = sqlx::query_as("SELECT center, n FROM quality.load_baselines")
+        .fetch_one(&f.app)
+        .await
+        .unwrap();
+    assert!((center - 100.0).abs() < 1e-6 && n == 5, "{center} {n}");
+    let (status, page) = f
+        .call("GET", "/quality/sources/entregas/monitoring", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(page["settings"]["rules"]["zero_is_normal"].is_null());
+    assert_eq!(page["series"][0]["table"], "movs");
+    assert_eq!(page["series"][0]["kind"], "new_files");
+    assert_eq!(page["series"][0]["zero_is_normal"], true);
+    assert_eq!(page["series"][0]["zero_from"], "default");
+    // The source's own setting wins over the default.
+    let body = json!({
+        "rules": {"enabled": true, "sensitivity": 3, "weekly_seasonality": false,
+                  "warmup_runs": 5, "min_relative_band": 0.1, "zero_is_normal": false},
+        "notify": {"mail": true, "bell": true}
+    });
+    let (status, out) = f
+        .call("PUT", "/quality/sources/entregas/monitoring", Some(body))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    f.load_of("movs", 7, 0).await;
+    assert_eq!(f.verdicts().await.last().unwrap(), "anomaly");
 }

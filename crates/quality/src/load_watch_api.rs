@@ -20,7 +20,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use contracts::{AuditEntry, Caller, Change};
-use quality_load_watch::{self as lw, Overrides, Rules, Settings};
+use quality_load_watch::{self as lw, Overrides, Rules, Series, Settings, ZeroFrom};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
@@ -89,7 +89,9 @@ pub struct RulesBody {
     /// 0 to 1: the band is never narrower than this share of the
     /// expected value.
     pub min_relative_band: f64,
-    pub zero_is_normal: bool,
+    /// `null`: by each series (yes for a files set loaded only by new
+    /// files, no otherwise).
+    pub zero_is_normal: Option<bool>,
 }
 
 /// Some of [`RulesBody`] for one table or set.
@@ -207,6 +209,14 @@ pub struct SeriesView {
     /// it learns): `{slot: [low, high]}`.
     pub bands: BTreeMap<String, [f64; 2]>,
     pub open: usize,
+    /// `new_files`: a files set loaded only by new files; else `rows`.
+    #[schema(value_type = String)]
+    pub kind: Series,
+    /// Whether a load of no row is normal here, as resolved.
+    pub zero_is_normal: bool,
+    /// `table` (its override), `source`, or `default` (the kind's).
+    #[schema(value_type = String)]
+    pub zero_from: ZeroFrom,
 }
 
 /// A source's loads watched.
@@ -245,28 +255,39 @@ async fn exists(pool: &PgPool, source: &str) -> Result<bool, sqlx::Error> {
         .is_some())
 }
 
-/// The tables (or sets) of `source` some dataset maps now.
-async fn mapped(api: &Api, source: &str, files: bool) -> Vec<String> {
+/// The tables (or sets) of `source` some dataset maps now, each with its
+/// series' kind (a table mapped twice is of new files only when every
+/// mapping loads only new files).
+async fn mapped(api: &Api, source: &str, files: bool) -> BTreeMap<String, Series> {
+    let mut out = BTreeMap::new();
     let Some(c) = &api.catalog else {
-        return Vec::new();
+        return out;
     };
     let Ok(all) = c.mappings().await else {
-        return Vec::new();
+        return out;
     };
-    let mut out: Vec<String> = all
+    for m in all
         .iter()
-        .filter_map(|m| crate::mapping::Mapping::parse(&m.yaml).ok()?.from)
-        .filter(|f| f.value.source == source)
-        .map(|f| {
-            if files {
-                crate::load_watch::set_name(&f.value.table)
-            } else {
-                f.value.table.clone()
-            }
-        })
-        .collect();
-    out.sort();
-    out.dedup();
+        .filter_map(|m| crate::mapping::Mapping::parse(&m.yaml).ok())
+    {
+        let Some(f) = &m.from else { continue };
+        if f.value.source != source {
+            continue;
+        }
+        let table = if files {
+            crate::load_watch::set_name(&f.value.table)
+        } else {
+            f.value.table.clone()
+        };
+        let kind = crate::load_watch::series_of(&m, files);
+        out.entry(table)
+            .and_modify(|k| {
+                if kind == Series::Rows {
+                    *k = Series::Rows;
+                }
+            })
+            .or_insert(kind);
+    }
     out
 }
 
@@ -325,19 +346,24 @@ async fn view(
 /// Each series of a mapped table or with loads kept, by table.
 fn series_of(
     settings: &Settings,
-    mapped: &[String],
+    mapped: &BTreeMap<String, Series>,
     loads: Vec<(String, LoadRow)>,
     baselines: Vec<BaselineRow>,
     anomalies: &[AnomalyRow],
 ) -> Vec<SeriesView> {
     let mut by: BTreeMap<String, SeriesView> = BTreeMap::new();
+    let kind = |t: &str| mapped.get(t).copied().unwrap_or_default();
     let entry = |by: &mut BTreeMap<String, SeriesView>, t: &str| {
         if !by.contains_key(t) {
+            let (zero_is_normal, zero_from) = settings.zero_of(t, kind(t));
             by.insert(
                 t.to_string(),
                 SeriesView {
                     table: t.to_string(),
-                    mapped: mapped.iter().any(|m| m == t),
+                    mapped: mapped.contains_key(t),
+                    kind: kind(t),
+                    zero_is_normal,
+                    zero_from,
                     loads: Vec::new(),
                     baselines: Vec::new(),
                     bands: BTreeMap::new(),
@@ -349,7 +375,7 @@ fn series_of(
             );
         }
     };
-    for t in mapped {
+    for t in mapped.keys() {
         entry(&mut by, t);
     }
     for (t, l) in loads {
@@ -360,7 +386,7 @@ fn series_of(
     }
     for b in baselines {
         entry(&mut by, &b.source_table);
-        let rules = settings.rules_of(&b.source_table);
+        let rules = settings.rules_of(&b.source_table, kind(&b.source_table));
         let learned = lw::Baseline {
             center: b.center,
             dispersion: b.dispersion,
@@ -482,9 +508,13 @@ async fn decide(
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "reason");
     }
     let settings = api.watch.settings(&source).await;
+    let files = crate::files_api::is_files_source(&api.pool, &source)
+        .await
+        .unwrap_or(false);
+    let kinds = mapped(&api, &source, files).await;
     let table = match decided(
         &api.pool,
-        &settings,
+        (&settings, &kinds),
         (&source, id),
         state,
         (&caller.account, reason.as_deref()),
@@ -517,7 +547,7 @@ async fn decide(
 /// baseline, in one transaction: its table, or the refusal.
 async fn decided(
     pool: &PgPool,
-    settings: &Settings,
+    (settings, kinds): (&Settings, &BTreeMap<String, Series>),
     (source, id): (&str, uuid::Uuid),
     state: &str,
     (by, reason): (&str, Option<&str>),
@@ -530,7 +560,8 @@ async fn decided(
         return Ok(Err(refuse(StatusCode::CONFLICT, "not_open")));
     }
     if state == "accepted" {
-        let rules = settings.rules_of(&a.source_table);
+        let kind = kinds.get(&a.source_table).copied().unwrap_or_default();
+        let rules = settings.rules_of(&a.source_table, kind);
         let key = (source, a.source_table.as_str(), slot.as_str());
         let b = store::baseline_for_update(&mut tx, key).await?;
         let rows = u64::try_from(a.rows_loaded).unwrap_or(0);

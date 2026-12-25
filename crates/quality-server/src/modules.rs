@@ -69,7 +69,7 @@ pub(crate) fn serving(
         .clone()
         .map(|d| d as Arc<dyn quality::catalog::Catalog>);
     let sealer: Arc<dyn Sealer> = Arc::new(BoxSealer(secret_box));
-    let watch = load_watch(dolt.as_ref(), outside);
+    let watch = load_watch(dolt.as_ref(), outside, catalog.clone());
     let lake = outside.core.clone().map(|c| Arc::new(CoreLake(c)));
     let manifests = lake.clone().map(|l| l as Arc<dyn ManifestStore>);
     let quality = match &lake {
@@ -181,6 +181,7 @@ fn with_outside(quality: QualityModule, outside: &Outside) -> QualityModule {
 fn load_watch(
     dolt: Option<&Arc<DoltSnapshots>>,
     outside: &Outside,
+    catalog: Option<Arc<dyn quality::catalog::Catalog>>,
 ) -> Arc<quality::load_watch::Watch> {
     Arc::new(quality::load_watch::Watch {
         documents: dolt
@@ -194,6 +195,7 @@ fn load_watch(
             Arc::new(crate::owners::CoreAccountNames::new(c))
                 as Arc<dyn quality::files::AccountNames>
         }),
+        catalog,
     })
 }
 

@@ -31,7 +31,7 @@ prop_compose! {
         k in 0.5f64..50.0,
         warm in 1u32..12,
         share in 0.0f64..1.0,
-        zero in any::<bool>(),
+        zero in proptest::option::of(any::<bool>()),
         weekly in any::<bool>(),
     ) -> Rules {
         Rules { enabled: true, sensitivity: k, weekly_seasonality: weekly,
@@ -88,7 +88,8 @@ proptest! {
     fn the_verdict_is_monotone_in_the_rows(
         r in any_rules(), base in 10u64..100_000, xs in prop::collection::vec(0u64..1_000_000, 2..40),
     ) {
-        let r = Rules { zero_is_normal: true, ..r };
+        let r = Rules { zero_is_normal: Some(false), ..r };
+        let xs: Vec<u64> = xs.into_iter().filter(|x| *x > 0).collect();
         let (b, _) = after(&r, &[base; 12]);
         let rank = |v: Verdict| match v {
             Verdict::Anomaly(Direction::Down) | Verdict::LevelShift(Direction::Down) => 0,
@@ -105,8 +106,8 @@ proptest! {
     fn no_row_is_out_of_range_unless_normal(r in any_rules(), xs in prop::collection::vec(1u64..1000, 0..20)) {
         let (b, _) = after(&r, &xs);
         let (_, v) = observe(b, &r, 0);
-        if r.zero_is_normal {
-            prop_assert!(v.direction() != Some(Direction::Zero));
+        if r.zero_normal() {
+            prop_assert_eq!(v, Verdict::Empty);
         } else {
             prop_assert_eq!(v, Verdict::Anomaly(Direction::Zero));
         }
@@ -158,7 +159,7 @@ proptest! {
     #[test]
     fn written_settings_read_back(
         k in 0.5f64..50.0, warm in 1u32..100, share in 0.0f64..1.0,
-        zero in any::<bool>(), weekly in any::<bool>(), on in any::<bool>(),
+        zero in proptest::option::of(any::<bool>()), weekly in any::<bool>(), on in any::<bool>(),
         mail in any::<bool>(), bell in any::<bool>(),
         tables in prop::collection::btree_map("[A-Za-z0-9_. \"\\\\-]{1,30}", (proptest::option::of(1u32..100), proptest::option::of(any::<bool>())), 0..4),
     ) {
@@ -173,6 +174,104 @@ proptest! {
         let back = parse(Some(&write(&s))).unwrap();
         prop_assert_eq!(back, s);
     }
+}
+
+prop_compose! {
+    fn any_zero_settings()(
+        own in proptest::option::of(any::<bool>()),
+        table in proptest::option::of(any::<bool>()),
+    ) -> Settings {
+        let mut s = Settings::default();
+        s.rules.zero_is_normal = own;
+        s.tables.insert("t".into(), Overrides { zero_is_normal: table, ..Overrides::default() });
+        s
+    }
+}
+
+fn any_series() -> impl Strategy<Value = Series> {
+    prop_oneof![Just(Series::Rows), Just(Series::NewFiles)]
+}
+
+proptest! {
+    #[test]
+    fn zero_is_normal_resolves_table_then_source_then_series(
+        s in any_zero_settings(), series in any_series(),
+    ) {
+        let own = s.rules.zero_is_normal;
+        let table = s.tables["t"].zero_is_normal;
+        let (v, from) = s.zero_of("t", series);
+        let want = match (table, own) {
+            (Some(t), _) => (t, ZeroFrom::Table),
+            (None, Some(o)) => (o, ZeroFrom::Source),
+            (None, None) => (series == Series::NewFiles, ZeroFrom::Default),
+        };
+        prop_assert_eq!((v, from), want);
+        prop_assert_eq!(s.rules_of("t", series).zero_is_normal, Some(v));
+        // A table without overrides takes the source's or the default.
+        let other = s.zero_of("other", series);
+        prop_assert_eq!(other.0, own.unwrap_or(series == Series::NewFiles));
+    }
+
+    #[test]
+    fn an_empty_load_where_zero_is_normal_is_never_learned_nor_judged(
+        r in any_rules(), xs in prop::collection::vec(0u64..10_000, 0..30),
+    ) {
+        let r = Rules { zero_is_normal: Some(true), ..r };
+        let mut b = Baseline::default();
+        for x in xs {
+            let before = b.clone();
+            let (nb, v) = observe(b, &r, x);
+            if x == 0 {
+                prop_assert_eq!(v, Verdict::Empty);
+                prop_assert_eq!(&nb, &before);
+            } else {
+                prop_assert!(v != Verdict::Empty);
+            }
+            b = nb;
+        }
+    }
+
+    #[test]
+    fn empty_loads_leave_the_verdicts_of_the_others_as_without_them(
+        r in any_rules(), xs in prop::collection::vec(0u64..10_000, 0..30),
+    ) {
+        let r = Rules { zero_is_normal: Some(true), ..r };
+        let (b1, v1) = after(&r, &xs);
+        let rows: Vec<u64> = xs.iter().copied().filter(|x| *x > 0).collect();
+        let (b2, v2) = after(&r, &rows);
+        let v1: Vec<Verdict> = v1.into_iter().filter(|v| *v != Verdict::Empty).collect();
+        prop_assert_eq!(v1, v2);
+        prop_assert_eq!(b1, b2);
+    }
+}
+
+#[test]
+fn a_files_set_of_new_files_takes_no_new_file_as_normal() {
+    let s = Settings::default();
+    let files = s.rules_of("ventas", Series::NewFiles);
+    let table = s.rules_of("ventas", Series::Rows);
+    // While learning and once settled.
+    assert_eq!(observe(Baseline::default(), &files, 0).1, Verdict::Empty);
+    assert_eq!(
+        observe(Baseline::default(), &table, 0).1,
+        Verdict::Anomaly(Direction::Zero)
+    );
+    let (b, _) = after(&files, &[1000; 6]);
+    assert_eq!(observe(b.clone(), &files, 0), (b.clone(), Verdict::Empty));
+    assert_eq!(observe(b, &table, 0).1, Verdict::Anomaly(Direction::Zero));
+    // An explicit setting wins.
+    let s = parse(Some("monitoring:\n  zero_is_normal: false\n")).unwrap();
+    assert_eq!(
+        s.rules_of("ventas", Series::NewFiles).zero_is_normal,
+        Some(false)
+    );
+}
+
+#[test]
+fn an_unset_zero_is_not_written() {
+    let doc = write(&Settings::default());
+    assert!(!doc.contains("zero_is_normal"), "{doc}");
+    assert_eq!(parse(Some(&doc)).unwrap(), Settings::default());
 }
 
 #[test]
@@ -196,10 +295,10 @@ fn a_table_overrides_the_source() {
         "monitoring:\n  sensitivity: 4\n  tables:\n    DMTransaccional.dbo.DetalladoOperaciones:\n      zero_is_normal: true\n      sensitivity: 6\n",
     ))
     .unwrap();
-    let t = s.rules_of("DMTransaccional.dbo.DetalladoOperaciones");
-    assert!(t.zero_is_normal);
+    let t = s.rules_of("DMTransaccional.dbo.DetalladoOperaciones", Series::Rows);
+    assert_eq!(t.zero_is_normal, Some(true));
     assert!((t.sensitivity - 6.0).abs() < 1e-12);
-    assert!((s.rules_of("other").sensitivity - 4.0).abs() < 1e-12);
+    assert!((s.rules_of("other", Series::Rows).sensitivity - 4.0).abs() < 1e-12);
 }
 
 #[test]

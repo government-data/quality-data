@@ -8,6 +8,11 @@
 //! 1.2533 × its distance (the normal's σ from a mean absolute deviation).
 //! A load outside the band is not absorbed; three in a row on the same
 //! side are a level shift: the baseline starts again from them.
+//!
+//! A load of no row where no row is normal (`zero_is_normal`, by default a
+//! files set loaded only by new files) is `Empty`: neither judged nor
+//! learned, while learning too; a run of loads on one side is left as it
+//! was.
 
 use serde::{Deserialize, Serialize};
 
@@ -86,6 +91,10 @@ pub enum Verdict {
     Learning,
     /// Inside the band: absorbed.
     Normal,
+    /// No row, where no row is normal (a files set with no new file): not
+    /// judged against the band and not learned, so it never drags the
+    /// baseline down nor counts towards its warm-up.
+    Empty,
     /// Outside: not absorbed.
     Anomaly(Direction),
     /// The third in a row on one side: the baseline started again.
@@ -98,6 +107,7 @@ impl Verdict {
             Verdict::Off => "off",
             Verdict::Learning => "learning",
             Verdict::Normal => "normal",
+            Verdict::Empty => "empty",
             Verdict::Anomaly(_) => "anomaly",
             Verdict::LevelShift(_) => "level_shift",
         }
@@ -209,7 +219,10 @@ pub fn observe(b: Baseline, r: &Rules, rows: u64) -> (Baseline, Verdict) {
     if !r.enabled {
         return (b, Verdict::Off);
     }
-    if rows == 0 && !r.zero_is_normal {
+    if rows == 0 {
+        if r.zero_normal() {
+            return (b, Verdict::Empty);
+        }
         return (b, Verdict::Anomaly(Direction::Zero));
     }
     let Some(band) = b.band(r) else {

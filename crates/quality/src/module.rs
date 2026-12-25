@@ -299,6 +299,7 @@ impl Module for QualityModule {
             migration!("0021_files_sets"),
             migration!("0022_file_events"),
             migration!("0023_load_monitoring"),
+            migration!("0024_load_empty_verdict"),
         ]
     }
 

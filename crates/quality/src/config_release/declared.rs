@@ -201,7 +201,11 @@ mod tests {
         let m = d.monitoring.unwrap();
         let back = quality_load_watch::parse(Some(&m)).unwrap();
         assert!((back.rules.sensitivity - 4.0).abs() < 1e-12);
-        assert!(back.rules_of("ventas").zero_is_normal);
+        assert!(
+            back.rules_of("ventas", quality_load_watch::Series::Rows)
+                .zero_is_normal
+                == Some(true)
+        );
         let e = declared("driver: files\nmonitoring:\n  sensitivity: 0\n").unwrap_err();
         assert!(
             e.contains("catalog/sources/entregas.yaml") && e.contains("sensitivity"),
