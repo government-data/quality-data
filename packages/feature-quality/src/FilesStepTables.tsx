@@ -5,9 +5,10 @@ import { QualityError, sourcesApi } from "./api";
 import { unmapped, validSetName } from "./filesFlow";
 import { refusalOf } from "./filesApi";
 import { t } from "./i18n";
-import { discardMap, retryMap, reviewMap } from "./MapState";
+import { discardMap, openFailure, retryMap, reviewMap } from "./MapState";
 import { openMapsApi, type OpenMap } from "./mapOpen";
 import { watchMap } from "./mapWatch";
+import { failedTo } from "./reason";
 import type { Rights } from "./SourceFilesPage";
 import { setsApi, type Overview, type OverviewSet } from "./setsApi";
 
@@ -64,7 +65,7 @@ const ToMap: Component<{
           ? t("quality:sources.map.exists")
           : NOT_READY.has(code)
             ? t("quality:flow.tables.notReadyYet")
-            : t("quality:flow.tables.refused", { code }),
+            : failedTo(t("quality:sources.map.failed.map", { dataset: dataset() }), e),
       );
     } finally {
       setBusy(false);
@@ -120,7 +121,7 @@ const OpenState: Component<{ m: OpenMap; source: string; again: () => void }> = 
       </button>{" "}
     </Show>
     <Show when={props.m.manages && props.m.stage === "failed"}>
-      <small class="qd-hint">{props.m.error}</small>{" "}
+      <small class="qd-hint">{openFailure(props.m)}</small>{" "}
       <button
         type="button"
         class="fk-btn fk-btn--sm"

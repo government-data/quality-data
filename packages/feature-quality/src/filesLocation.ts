@@ -9,6 +9,7 @@ import type { components } from "@knime-orchestador/api-client";
 import { formatDateTime } from "@knime-orchestador/i18n";
 import { api, csrf, done, QualityError } from "./apiCore";
 import { t } from "./i18n";
+import { failText, withSupport } from "./reason";
 
 export type Probe = components["schemas"]["Probe"];
 export type Listing = components["schemas"]["Listing"];
@@ -74,6 +75,17 @@ export function placeMissing(values: Record<string, string>, stored: string[]): 
   return needed.filter((k) => !(values[k] ?? "").trim() && !stored.includes(k));
 }
 
+/** The location refusals with a text of their own. */
+const LOCATION_CODES = [
+  "location_denied",
+  "location_not_found",
+  "location_unreachable",
+  "location_tls",
+  "not_a_data_bucket",
+  "location_invalid",
+  "location_unavailable",
+];
+
 /** A location refusal's code, from an API error. */
 export function failureOf(e: unknown): string {
   const code =
@@ -83,16 +95,18 @@ export function failureOf(e: unknown): string {
 
 /** A location refusal as the person reads it. */
 export function failureText(code: string): string {
-  const known = [
-    "location_denied",
-    "location_not_found",
-    "location_unreachable",
-    "location_tls",
-    "not_a_data_bucket",
-    "location_invalid",
-    "location_unavailable",
-  ];
-  return t(`quality:sources.location.failure.${known.includes(code) ? code : "other"}`);
+  return t(`quality:sources.location.failure.${LOCATION_CODES.includes(code) ? code : "other"}`);
+}
+
+/**
+ * A thrown location refusal as the person reads it: its known text, or
+ * the generic one followed by the reason in words; then the server's
+ * words and the request id.
+ */
+export function failureTextOf(e: unknown): string {
+  const code = failureOf(e);
+  const text = failureText(code);
+  return LOCATION_CODES.includes(code) ? withSupport(text, e) : `${text} ${failText(e)}`;
 }
 
 /** The form's values as a test sends them: secrets apart, empty ones left out, fields trimmed. */

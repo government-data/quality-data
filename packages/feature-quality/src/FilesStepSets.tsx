@@ -1,5 +1,6 @@
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
-import { filesApi, refusalOf, type Detected } from "./filesApi";
+import { filesApi, type Detected } from "./filesApi";
+import { refusedWith } from "./reason";
 import { askTab } from "./filesTabs";
 import { listingsChanged } from "./explorerCache";
 import { SetRow } from "./FilesSetRow";
@@ -46,11 +47,7 @@ const NewSet: Component<{ source: string; at: Starting; onSaved: () => void }> =
     <div class="qd-flow-new-set">
       <h3>{t("quality:flow.sets.newTitle", { file: props.at.name })}</h3>
       <Show when={guess.error}>
-        <p class="qd-error">
-          {t(`quality:files.refused.${refusalOf(guess.error) ?? "unavailable"}`, {
-            defaultValue: refusalOf(guess.error) ?? "unavailable",
-          })}
-        </p>
+        <p class="qd-error">{refusedWith("quality:files.refused", guess.error)}</p>
       </Show>
       <Show
         when={guess()}

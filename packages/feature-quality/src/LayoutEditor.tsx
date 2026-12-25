@@ -7,7 +7,6 @@ import {
   LOW_CONFIDENCE,
   mayConfirm,
   originOf,
-  refusalOf,
   rereadOn,
   sheetHints,
   sheetOf,
@@ -28,6 +27,7 @@ import {
   type TypeKind,
 } from "./filesApi";
 import { t } from "./i18n";
+import { refusedWith } from "./reason";
 
 /** How an item came, beside it: detected with its confidence, or confirmed. */
 const Origin: Component<{ item: Item<unknown> }> = (props) => {
@@ -350,7 +350,7 @@ export const LayoutEditor: Component<{
   const [series, setSeries] = createSignal(props.guess.suggestion.series);
   const [part, setPart] = createSignal(props.guess.suggestion.part);
   const [pattern, setPattern] = createSignal(props.guess.suggestion.pattern);
-  const [error, setError] = createSignal<string>();
+  const [error, setError] = createSignal<{ e: unknown }>();
   const [saving, setSaving] = createSignal(false);
   const [sheets, setSheets] = createSignal(props.guess.sheets ?? []);
   const valid = () => validName(series()) && validName(part());
@@ -365,7 +365,7 @@ export const LayoutEditor: Component<{
       setNotes(out.notes ?? []);
       if (out.sheets?.length) setSheets(out.sheets);
     } catch (e) {
-      setError(refusalOf(e) ?? "unavailable");
+      setError({ e });
     } finally {
       setBusy(false);
     }
@@ -388,7 +388,7 @@ export const LayoutEditor: Component<{
       });
       props.onSaved();
     } catch (e) {
-      setError(refusalOf(e) ?? "unavailable");
+      setError({ e });
     } finally {
       setSaving(false);
     }
@@ -428,9 +428,7 @@ export const LayoutEditor: Component<{
         <p class="qd-error">{t("quality:files.badName")}</p>
       </Show>
       <Show when={error()}>
-        {(code) => (
-          <p class="qd-error">{t(`quality:files.refused.${code()}`, { defaultValue: code() })}</p>
-        )}
+        {(err) => <p class="qd-error">{refusedWith("quality:files.refused", err().e)}</p>}
       </Show>
       <SaveRow
         disabled={!valid() || saving() || busy() || !mayConfirm(notes(), oneColumn())}

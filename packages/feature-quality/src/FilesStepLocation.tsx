@@ -2,7 +2,7 @@ import { createSignal, Show, type Component } from "solid-js";
 import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { LAKE_SETTINGS } from "./BucketHelp";
 import { layersBar, LAYERS_STAGES, type LayersBar, type Step } from "./filesFlow";
-import { refusalOf } from "./filesApi";
+import { failText } from "./reason";
 import { t } from "./i18n";
 import type { Rights } from "./SourceFilesPage";
 import { lakeMarks, type Overview } from "./setsApi";
@@ -51,7 +51,7 @@ export const FilesStepLocation: Component<{
       setAsking(false);
       props.again();
     } catch (e) {
-      setFailed(refusalOf(e) ?? "unavailable");
+      setFailed(failText(e));
     } finally {
       setBusy(false);
     }
@@ -88,9 +88,9 @@ export const FilesStepLocation: Component<{
       </Show>
       <Show when={bar()}>{(b) => <PreparingBar bar={b()} bucket={props.o.bucket ?? ""} />}</Show>
       <Show when={failed()}>
-        {(code) => (
+        {(why) => (
           <p class="qd-error">
-            {t("quality:flow.location.refused", { code: code() })}{" "}
+            {t("quality:flow.location.refused", { why: why() })}{" "}
             <a href={LAKE_SETTINGS} target="_top">
               {t("quality:flow.location.settings")}
             </a>
