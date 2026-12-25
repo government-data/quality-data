@@ -106,6 +106,11 @@ export function failureWords(cut: {
       detail: cut.detail ?? undefined,
     };
   }
+  // The same clock refused at write time: Iceberg's "Invalid update
+  // timestamp … before last snapshot log entry".
+  if (cut.detail && CLOCK_BEHIND.test(cut.detail)) {
+    return { why: { key: "quality:cuts.why.lake_clock_behind", values: {} }, detail: cut.detail };
+  }
   return {
     why: cut.error ? { key: `quality:cuts.why.${cut.error}`, values: {} } : undefined,
     detail: cut.failed_at && cut.detail ? cut.detail : undefined,
@@ -114,6 +119,9 @@ export function failureWords(cut: {
 
 /** Trino's words for a table whose metadata it cannot read. */
 const UNREADABLE = /Error processing metadata for table ([\w.-]+?)\.?(?:\s|$)/;
+
+/** Iceberg's words for a commit stamped before the table's last entry. */
+const CLOCK_BEHIND = /Invalid update timestamp \d+: before last (?:snapshot|metadata) log entry/;
 
 /** The reason's text: a files key falls back to the cut's, then to the bare code. */
 export function failureText(cut: { error?: string | null }, w: FailureWords): string {
