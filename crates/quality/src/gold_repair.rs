@@ -8,9 +8,11 @@
 //! table was unregistered by hand.
 //!
 //! After an install fails so, [`sweep`] (the server's minute loop) asks the
-//! lake, through the core, what each bucket's copy of that table says
-//! ([`Facts`]: its current snapshot's rows, how far its update is behind
-//! its newest log entry, read as the catalog serves it). [`decide`]: one of
+//! lake, through the core, what each bucket's copy of each of gold's own
+//! tables says (the same clock stamped every table made meanwhile, and the
+//! install stops at the first): [`Facts`], its current snapshot's rows and
+//! how far its update is behind its newest log entry, read as the catalog
+//! serves it. Once per failed install. [`decide`]: one of
 //! gold's own tables whose update is more than a minute behind and that
 //! holds no row is dropped (no row can be lost) and the install queued
 //! again at once, which makes it again; one holding rows, or whose rows its
@@ -136,13 +138,15 @@ pub trait TableFacts: Send + Sync {
 pub enum Swept {
     /// No failed install names a table it could not read.
     Nothing,
-    /// The table dropped in these buckets and the install queued again.
+    /// These `bucket/table` dropped and the install queued again; `table`,
+    /// the one the install named.
     Remade {
         table: String,
         buckets: Vec<String>,
         install: Option<Uuid>,
     },
-    /// Holding rows in these buckets: the install marked [`BROKEN`].
+    /// These `bucket/table` hold rows: nothing dropped, the install marked
+    /// [`BROKEN`].
     Refused { table: String, buckets: Vec<String> },
 }
 
@@ -163,11 +167,19 @@ async fn last_failed(pool: &PgPool) -> Result<Option<(Uuid, Value, Value)>, sqlx
     .await
 }
 
+/// The failed installs already looked at (a sweep that ended without an
+/// error): not asked again every minute while the next install waits.
+fn looked_at() -> &'static std::sync::Mutex<BTreeSet<Uuid>> {
+    static LOOKED: std::sync::OnceLock<std::sync::Mutex<BTreeSet<Uuid>>> =
+        std::sync::OnceLock::new();
+    LOOKED.get_or_init(Default::default)
+}
+
 /// After an install failed on a gold table Trino cannot read: each bucket
-/// it installs (`qd-lake` and its layers buckets) asked for that table's
-/// facts; [`Verdict::Remake`] dropped and the install queued again with the
-/// same parameters, [`Verdict::Refuse`] marks the install [`BROKEN`] (so it
-/// is looked at once). `own`, gold's own tables.
+/// it installs (`qd-lake` and its layers buckets) asked for each of gold's
+/// own tables' facts (`own`); [`Verdict::Remake`] dropped and the install
+/// queued again with the same parameters, [`Verdict::Refuse`] marks the
+/// install [`BROKEN`] (and nothing is dropped). Once per failed install.
 pub async fn sweep(
     pool: &PgPool,
     lake: &dyn TableCatalogFacts,
@@ -177,9 +189,16 @@ pub async fn sweep(
     else {
         return Ok(Swept::Nothing);
     };
-    let Some((schema, table)) = failed_on(&report) else {
+    let Some((schema, named)) = failed_on(&report).filter(|(s, _)| s == GOLD_SCHEMA) else {
         return Ok(Swept::Nothing);
     };
+    if looked_at()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .contains(&job)
+    {
+        return Ok(Swept::Nothing);
+    }
     let mut buckets = vec![WAREHOUSE.to_string()];
     buckets.extend(
         crate::layers_install::of_parameters(&parameters)
@@ -187,64 +206,76 @@ pub async fn sweep(
             .into_iter()
             .map(|l| l.bucket),
     );
-    let (mut remade, mut refused) = (Vec::new(), Vec::new());
+    let mut remake = Vec::new();
+    let mut refused = Vec::new();
     for bucket in &buckets {
-        let Some(facts) = lake.facts(bucket, &schema, &table).await? else {
-            continue;
-        };
-        match decide(&schema, &table, own, facts) {
-            Verdict::Leave => {}
-            Verdict::Remake => {
-                lake.drop_table(bucket, &schema, &table).await?;
-                tracing::warn!(
-                    bucket = %bucket,
-                    table = %format!("{schema}.{table}"),
-                    install = %job,
-                    updated_behind_ms = facts.updated_behind_ms,
-                    cause = "its metadata was stamped by a clock more than a minute behind its snapshot",
-                    "a gold table Trino could not read held no row: dropped, gold's install makes it again"
-                );
-                remade.push(bucket.clone());
-            }
-            Verdict::Refuse => {
-                tracing::error!(
-                    bucket = %bucket,
-                    table = %format!("{schema}.{table}"),
-                    install = %job,
-                    rows = ?facts.rows,
-                    updated_behind_ms = facts.updated_behind_ms,
-                    error = BROKEN,
-                    cause = "its metadata was stamped by a clock more than a minute behind its snapshot",
-                    "a gold table Trino cannot read holds rows: not touched; check the lake machines' clocks (qd doctor's clock line), then restore the table"
-                );
-                refused.push(bucket.clone());
+        for table in own {
+            let Some(facts) = lake.facts(bucket, &schema, table).await? else {
+                continue;
+            };
+            match decide(&schema, table, own, facts) {
+                Verdict::Leave => {}
+                Verdict::Remake => remake.push((bucket.clone(), table.clone(), facts)),
+                Verdict::Refuse => {
+                    tracing::error!(
+                        bucket = %bucket,
+                        table = %format!("{schema}.{table}"),
+                        install = %job,
+                        rows = ?facts.rows,
+                        updated_behind_ms = facts.updated_behind_ms,
+                        error = BROKEN,
+                        cause = "its metadata was stamped by a clock more than a minute behind its snapshot",
+                        "a gold table Trino cannot read holds rows: not touched; check the lake machines' clocks (qd doctor's clock line), then restore the table"
+                    );
+                    refused.push(format!("{bucket}/{table}"));
+                }
             }
         }
     }
-    if !refused.is_empty() {
+    let swept = if !refused.is_empty() {
         sqlx::query("UPDATE quality.jobs SET error = $2 WHERE id = $1")
             .bind(job)
             .bind(BROKEN)
             .execute(pool)
             .await
             .map_err(|e| e.to_string())?;
-    }
-    if !remade.is_empty() && refused.is_empty() {
-        let install = again(pool, &parameters).await.map_err(|e| e.to_string())?;
-        return Ok(Swept::Remade {
-            table: format!("{schema}.{table}"),
-            buckets: remade,
-            install,
-        });
-    }
-    if refused.is_empty() {
-        Ok(Swept::Nothing)
-    } else {
-        Ok(Swept::Refused {
-            table: format!("{schema}.{table}"),
+        Swept::Refused {
+            table: format!("{schema}.{named}"),
             buckets: refused,
-        })
-    }
+        }
+    } else if remake.is_empty() {
+        tracing::warn!(
+            install = %job,
+            table = %format!("{schema}.{named}"),
+            "gold's install could not read a table, but no bucket's copy is stamped behind its snapshot: left as it is"
+        );
+        Swept::Nothing
+    } else {
+        let mut dropped = Vec::new();
+        for (bucket, table, facts) in remake {
+            lake.drop_table(&bucket, &schema, &table).await?;
+            tracing::warn!(
+                bucket = %bucket,
+                table = %format!("{schema}.{table}"),
+                install = %job,
+                updated_behind_ms = facts.updated_behind_ms,
+                cause = "its metadata was stamped by a clock more than a minute behind its snapshot",
+                "a gold table Trino could not read held no row: dropped, gold's install makes it again"
+            );
+            dropped.push(format!("{bucket}/{table}"));
+        }
+        let install = again(pool, &parameters).await.map_err(|e| e.to_string())?;
+        Swept::Remade {
+            table: format!("{schema}.{named}"),
+            buckets: dropped,
+            install,
+        }
+    };
+    looked_at()
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .insert(job);
+    Ok(swept)
 }
 
 /// gold's install queued again now with `parameters`, unless one is

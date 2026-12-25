@@ -16,7 +16,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// Each bucket's `quality_gold.run_summary` facts; what was dropped.
+/// Each `bucket/table`'s facts in `quality_gold`; what was dropped.
 #[derive(Default)]
 struct Lake {
     facts: BTreeMap<String, Facts>,
@@ -46,8 +46,8 @@ impl TableCatalog for Lake {
 #[async_trait::async_trait]
 impl TableFacts for Lake {
     async fn facts(&self, warehouse: &str, ns: &str, t: &str) -> Result<Option<Facts>, String> {
-        assert_eq!((ns, t), ("quality_gold", "run_summary"));
-        Ok(self.facts.get(warehouse).copied())
+        assert_eq!(ns, "quality_gold");
+        Ok(self.facts.get(&format!("{warehouse}/{t}")).copied())
     }
 }
 
@@ -98,7 +98,11 @@ async fn failed_install(pool: &PgPool) -> Uuid {
 }
 
 fn own() -> std::collections::BTreeSet<String> {
-    gold_tables(["CREATE TABLE IF NOT EXISTS \"lake\".\"quality_gold\".\"run_summary\" (x INT)"])
+    gold_tables([
+        "CREATE TABLE IF NOT EXISTS \"lake\".\"quality_gold\".\"run_summary\" (x INT)",
+        "CREATE TABLE IF NOT EXISTS \"lake\".\"quality_gold\".\"rule_details\" (x INT)",
+        "CREATE TABLE IF NOT EXISTS \"lake\".\"quality_gold\".\"job_counts\" (x INT)",
+    ])
 }
 
 const BEHIND: i64 = 71_000;
@@ -108,16 +112,27 @@ async fn an_empty_broken_copy_is_dropped_and_the_install_queued_again_once() {
     let db = db().await;
     let failed = failed_install(&db.pool).await;
     let mut lake = Lake::default();
+    // Every table the install made in pw-flujo while the clock was behind.
+    for t in ["run_summary", "rule_details"] {
+        lake.facts.insert(
+            format!("pw-flujo/{t}"),
+            Facts {
+                rows: Some(0),
+                updated_behind_ms: BEHIND,
+            },
+        );
+    }
+    // Made before: reads well.
     lake.facts.insert(
-        "pw-flujo".into(),
+        "pw-flujo/job_counts".into(),
         Facts {
             rows: Some(0),
-            updated_behind_ms: BEHIND,
+            updated_behind_ms: 0,
         },
     );
-    // qd-lake's copy reads well: left.
+    // qd-lake's copies read well: left.
     lake.facts.insert(
-        "qd-lake".into(),
+        "qd-lake/run_summary".into(),
         Facts {
             rows: Some(970),
             updated_behind_ms: 0,
@@ -130,10 +145,13 @@ async fn an_empty_broken_copy_is_dropped_and_the_install_queued_again_once() {
     else {
         panic!("{swept:?}");
     };
-    assert_eq!(buckets, ["pw-flujo"]);
+    assert_eq!(buckets, ["pw-flujo/rule_details", "pw-flujo/run_summary"]);
     assert_eq!(
         lake.dropped.lock().unwrap().as_slice(),
-        ["pw-flujo/quality_gold.run_summary"]
+        [
+            "pw-flujo/quality_gold.rule_details",
+            "pw-flujo/quality_gold.run_summary"
+        ]
     );
     let install = install.expect("queued again");
     let (state, parameters): (String, serde_json::Value) =
@@ -153,7 +171,7 @@ async fn an_empty_broken_copy_is_dropped_and_the_install_queued_again_once() {
         sweep(&db.pool, &lake, &own()).await.unwrap(),
         Swept::Nothing
     );
-    assert_eq!(lake.dropped.lock().unwrap().len(), 1);
+    assert_eq!(lake.dropped.lock().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -162,9 +180,17 @@ async fn a_broken_copy_holding_rows_is_never_touched_and_the_install_is_marked()
     let failed = failed_install(&db.pool).await;
     let mut lake = Lake::default();
     lake.facts.insert(
-        "pw-flujo".into(),
+        "pw-flujo/run_summary".into(),
         Facts {
             rows: Some(12),
+            updated_behind_ms: BEHIND,
+        },
+    );
+    // An empty broken one beside it: not dropped either, one holds rows.
+    lake.facts.insert(
+        "pw-flujo/rule_details".into(),
+        Facts {
+            rows: Some(0),
             updated_behind_ms: BEHIND,
         },
     );
