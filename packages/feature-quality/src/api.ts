@@ -91,7 +91,20 @@ export type RecordsPage = components["schemas"]["RecordsPage"];
 export const lakeApi = {
   tables: () => done(api.GET("/quality/lake/tables")),
   listTables: () => done(api.POST("/quality/lake/tables", { headers: csrf() })),
+  /** Every layers bucket's datasets and leftovers (administrators). */
+  leftovers: () => done(api.GET("/quality/lake/leftovers")),
+  /** Deletes a layers bucket's leftovers, its name typed again. */
+  deleteLeftovers: (bucket: string, confirm: string) =>
+    done(
+      api.DELETE("/quality/lake/leftovers/{bucket}", {
+        params: { path: { bucket } },
+        body: { confirm },
+        headers: csrf(),
+      }),
+    ),
 };
+
+export type BucketLeftovers = components["schemas"]["BucketLeftovers"];
 
 /** Who I am and what I may do: the actions on some resource. */
 export interface Me {

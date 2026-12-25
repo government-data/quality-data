@@ -304,6 +304,7 @@ impl Module for QualityModule {
             migration!("0026_reference_refusals"),
             migration!("0027_release_sources"),
             migration!("0028_load_measures"),
+            migration!("0029_retired_layers_buckets"),
         ]
     }
 
@@ -365,6 +366,7 @@ impl Module for QualityModule {
         doc.merge(<records_api::RecordsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<console_api::ConsoleDoc as utoipa::OpenApi>::openapi());
         doc.merge(<delete_api::DeleteDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::bucket_leftovers::LeftoversDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::dataset_delete_api::DatasetDeleteDoc as utoipa::OpenApi>::openapi());
         doc.merge(<sla_api::SlaDoc as utoipa::OpenApi>::openapi());
         doc.merge(<owner_links_api::OwnerLinksDoc as utoipa::OpenApi>::openapi());

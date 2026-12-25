@@ -33,12 +33,15 @@ struct DeleteApi {
     lake: Option<Arc<dyn TableCatalog>>,
 }
 
-/// `DELETE /quality/lake/tables/{namespace}/{table}` and `…/namespaces/{namespace}`.
+/// `DELETE /quality/lake/tables/{namespace}/{table}` and `…/namespaces/{namespace}`,
+/// with [`crate::bucket_leftovers`]' routes.
 pub fn routes(
     pool: PgPool,
     catalog: Option<Arc<dyn Catalog>>,
     lake: Option<Arc<dyn TableCatalog>>,
 ) -> Router {
+    // A layers bucket's leftovers too (crate::bucket_leftovers).
+    let leftovers = crate::bucket_leftovers::routes(pool.clone(), catalog.clone(), lake.clone());
     Router::new()
         .route(
             "/quality/lake/tables/{namespace}/{table}",
@@ -53,6 +56,7 @@ pub fn routes(
             catalog,
             lake,
         })
+        .merge(leftovers)
 }
 
 /// The routes' OpenAPI paths and schemas.
@@ -64,6 +68,14 @@ pub struct DeleteDoc;
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct Confirm {
     pub confirm: String,
+}
+
+/// Whether `namespace` is quality's own (`quality_gold`, `quality_ref`,
+/// …): gold and the shared schemas every bucket's views and jobs read,
+/// never deleted from here (a layers bucket's gold goes with its
+/// leftovers, [`crate::bucket_leftovers`]).
+fn platform_namespace(namespace: &str) -> bool {
+    namespace.to_lowercase().starts_with("quality_")
 }
 
 /// Why a deletion stopped: its status and its word.
@@ -126,7 +138,7 @@ async fn audit(caller: &Caller, resource: String) -> Result<(), Refusal> {
     tag = "cuts", params(("namespace" = String, Path), ("table" = String, Path)), request_body = Confirm,
     responses((status = 204, description = "Deleted"), (status = 401), (status = 403),
         (status = 404, description = "No such table in the lake"),
-        (status = 409, description = "`in_use`: a dataset reads it; delete the dataset"),
+        (status = 409, description = "`in_use`: a dataset reads it; delete the dataset; `platform`: quality's own namespace"),
         (status = 422, description = "`confirm`: not `namespace.table`"), (status = 503)))]
 async fn delete_table(
     State(api): State<DeleteApi>,
@@ -136,6 +148,9 @@ async fn delete_table(
 ) -> Response {
     if !caller.can_every(MANAGE, "dataset") {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    if platform_namespace(&namespace) {
+        return refuse(StatusCode::CONFLICT, "platform");
     }
     if body.confirm != format!("{namespace}.{table}") {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "confirm");
@@ -200,7 +215,7 @@ fn read_by_dataset(
     tag = "cuts", params(("namespace" = String, Path)), request_body = Confirm,
     responses((status = 204, description = "Deleted"), (status = 401), (status = 403),
         (status = 404, description = "No table in that namespace"),
-        (status = 409, description = "`in_use`: a dataset reads one of its tables; delete the dataset"),
+        (status = 409, description = "`in_use`: a dataset reads one of its tables; delete the dataset; `platform`: quality's own namespace"),
         (status = 422, description = "`confirm`: not the namespace"), (status = 503)))]
 async fn delete_namespace(
     State(api): State<DeleteApi>,
@@ -210,6 +225,9 @@ async fn delete_namespace(
 ) -> Response {
     if !caller.can_every(MANAGE, "dataset") {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    if platform_namespace(&namespace) {
+        return refuse(StatusCode::CONFLICT, "platform");
     }
     if body.confirm != namespace {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "confirm");
@@ -275,6 +293,13 @@ mod tests {
 
     const LOANS: &str =
         "dataset: loans\nsource: Loans_2026\nkey: [Id]\nfields:\n  Id: { column: id, type: text }\n";
+
+    #[test]
+    fn quality_s_own_namespaces_are_never_deleted_here() {
+        assert!(platform_namespace("quality_gold"));
+        assert!(platform_namespace("Quality_Ref"));
+        assert!(!platform_namespace("clientes_bronze"));
+    }
 
     #[test]
     fn a_table_read_under_another_case_is_read() {

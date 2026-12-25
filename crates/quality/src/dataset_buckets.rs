@@ -72,6 +72,11 @@ pub async fn record(
     if inserted == 0 && of(pool, dataset).await?.as_deref() != asked {
         return Ok(Err(BucketRefused::Fixed));
     }
+    // A bucket whose leftovers were deleted is taken back: gold's install
+    // makes its gold again (crate::bucket_leftovers).
+    if let Some(b) = asked {
+        crate::bucket_leftovers::take_back(pool, b).await?;
+    }
     Ok(Ok(()))
 }
 

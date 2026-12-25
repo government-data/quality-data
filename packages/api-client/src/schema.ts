@@ -731,6 +731,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/lake/leftovers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every layers bucket's datasets and leftovers. */
+        get: operations["quality_lake_leftovers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/lake/leftovers/{bucket}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Deletes a layers bucket's leftovers: its tables no dataset owns at
+         *     once, its gold once an install done without it (when no dataset lives
+         *     there).
+         */
+        delete: operations["quality_delete_lake_leftovers"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/lake/namespaces/{namespace}": {
         parameters: {
             query?: never;
@@ -1812,6 +1850,17 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description A layers bucket's datasets and leftovers. */
+        BucketLeftovers: {
+            bucket: string;
+            /** @description The datasets living there. */
+            datasets: string[];
+            /** @description Retired, its gold still to drop once an install done without it. */
+            gold_pending: boolean;
+            leftovers: components["schemas"]["Leftover"][];
+            /** @description Its leftovers were deleted: gold's install leaves it out. */
+            retired: boolean;
+        };
         /** @description A campaign as it is drafted. */
         Campaign: {
             datasets: string[];
@@ -2842,6 +2891,22 @@ export interface components {
             stage: string;
             /** Format: int32 */
             total: number;
+        };
+        /** @description A namespace's tables no dataset owns. */
+        Leftover: {
+            namespace: string;
+            tables: string[];
+        };
+        /** @description Every layers bucket quality knows of. */
+        Leftovers: {
+            buckets: components["schemas"]["BucketLeftovers"][];
+        };
+        /** @description What a deletion dropped, and whether gold waits for an install. */
+        LeftoversDeleted: {
+            /** @description `namespace.table`, each dropped. */
+            dropped: string[];
+            /** @description Gold is dropped once an install done without the bucket (minutes). */
+            gold_pending: boolean;
         };
         /**
          * @description Why a change is refused: `forbidden`, `not_found`, `owner` or
@@ -6622,6 +6687,103 @@ export interface operations {
             };
         };
     };
+    quality_lake_leftovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each layers bucket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leftovers"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Manages not every dataset */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_delete_lake_leftovers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bucket: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Confirm"];
+            };
+        };
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeftoversDeleted"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found`: nothing left over there */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `confirm`: not the bucket; `not_layers`: not a bucket that may hold layers */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_delete_lake_namespace: {
         parameters: {
             query?: never;
@@ -6663,7 +6825,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `in_use`: a dataset reads one of its tables; delete the dataset */
+            /** @description `in_use`: a dataset reads one of its tables; delete the dataset; `platform`: quality's own namespace */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6800,7 +6962,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `in_use`: a dataset reads it; delete the dataset */
+            /** @description `in_use`: a dataset reads it; delete the dataset; `platform`: quality's own namespace */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -15,6 +15,8 @@ import { FilesHost } from "./FilesDialog";
 import { MapDialog } from "./MapDialog";
 import { MapTablesHost } from "./MapTablesDialog";
 import { LakeIcon } from "./NavIcon";
+import { LeftoversDialog } from "./LeftoversDialog";
+import { openMenu } from "./TreeMenu";
 import { ServerBranch } from "./ServerBranch";
 import { NewSource, SourceActionsHost } from "./SourceActions";
 import { t } from "./i18n";
@@ -150,6 +152,12 @@ export const Explorer: Component = () => {
   const [who] = createResource(me);
   const [query, setQuery] = createSignal("");
   const [mapping, setMapping] = createSignal<{ source: string; table: string }>();
+  const [leftovers, setLeftovers] = createSignal(false);
+  // The layers buckets' leftovers: the administrators' (decision 0114).
+  const lakeMenu = () =>
+    who()?.is_admin
+      ? [{ label: t("quality:leftovers.action"), run: () => setLeftovers(true) }]
+      : [];
   const manages = () => may(who(), "quality:ManageSources");
   const pipelines = () => may(who(), "quality:ViewPipelines");
   // Asked only of whoever may write their credentials.
@@ -196,6 +204,8 @@ export const Explorer: Component = () => {
             id="lake"
             class="qd-tree-source qd-tree-lake"
             open
+            onMenu={(e) => openMenu(e, lakeMenu())}
+            menuButton={lakeMenu().length > 0}
             label={
               <span>
                 <span class="qd-tree-icon">
@@ -221,6 +231,9 @@ export const Explorer: Component = () => {
             )}
           </Branch>
         </ul>
+      </Show>
+      <Show when={leftovers()}>
+        <LeftoversDialog onClose={() => setLeftovers(false)} />
       </Show>
       <Show when={mapping()}>
         {(m) => (

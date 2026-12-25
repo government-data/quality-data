@@ -186,6 +186,7 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
             // An install that failed on a gold table Trino cannot read:
             // made again when it is empty (2026-12-24).
             repair_gold(&pool, &tables, &own).await;
+            drop_retired_gold(&pool, &tables).await;
             match core.get("/v1/modules").await {
                 Ok(v) => {
                     // The layers buckets go into what gold is installed for
@@ -195,6 +196,7 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
                     if let Err(e) = &layers {
                         tracing::warn!("gold's install: {e}");
                     }
+                    let layers = without_retired(&pool, layers).await;
                     let catalogs = quality_jobs::layers_layout();
                     let due = layers.ok().and_then(|l| {
                         let v = due(&v["modules"])?;
@@ -216,6 +218,41 @@ pub(crate) fn spawn(core: &Arc<Core>, pool: &PgPool, catalog: Option<Arc<dyn Cat
             tokio::time::sleep(Duration::from_secs(60)).await;
         }
     });
+}
+
+/// The layers buckets less those whose leftovers were deleted, so every
+/// bucket's views stop reading them before their gold goes
+/// ([`quality::bucket_leftovers`]).
+async fn without_retired(
+    pool: &PgPool,
+    layers: Result<Vec<quality::layers_install::LayersBucket>, String>,
+) -> Result<Vec<quality::layers_install::LayersBucket>, String> {
+    let mut l = layers?;
+    match quality::bucket_leftovers::retired(pool).await {
+        Ok(retired) => {
+            l.retain(|b| !retired.contains(&b.bucket));
+            Ok(l)
+        }
+        Err(e) => {
+            tracing::warn!("gold's install: the retired buckets: {e}");
+            Err(e.to_string())
+        }
+    }
+}
+
+/// Retired layers buckets' gold dropped once an install done without them
+/// ([`quality::bucket_leftovers::drop_retired_gold`]).
+async fn drop_retired_gold(pool: &PgPool, tables: &crate::lake_wiring::CoreLake) {
+    match quality::bucket_leftovers::drop_retired_gold(pool, tables).await {
+        Ok(buckets) if !buckets.is_empty() => {
+            tracing::info!(
+                ?buckets,
+                "retired layers buckets' gold dropped: they may be unmarked"
+            )
+        }
+        Ok(_) => {}
+        Err(e) => tracing::warn!("dropping retired layers buckets' gold: {e}"),
+    }
 }
 
 /// gold's table that an install could not read made again when empty
