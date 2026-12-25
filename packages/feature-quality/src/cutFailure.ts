@@ -97,11 +97,23 @@ export function failureWords(cut: {
       },
     };
   }
+  // A lake table whose metadata Trino cannot read (2026-12-24: written by
+  // a lake machine whose clock was behind): said so, the engine's words kept.
+  const broken = cut.detail ? UNREADABLE.exec(cut.detail) : null;
+  if (broken) {
+    return {
+      why: { key: "quality:cuts.why.table_metadata_broken", values: { table: broken[1] } },
+      detail: cut.detail ?? undefined,
+    };
+  }
   return {
     why: cut.error ? { key: `quality:cuts.why.${cut.error}`, values: {} } : undefined,
     detail: cut.failed_at && cut.detail ? cut.detail : undefined,
   };
 }
+
+/** Trino's words for a table whose metadata it cannot read. */
+const UNREADABLE = /Error processing metadata for table ([\w.-]+?)\.?(?:\s|$)/;
 
 /** The reason's text: a files key falls back to the cut's, then to the bare code. */
 export function failureText(cut: { error?: string | null }, w: FailureWords): string {

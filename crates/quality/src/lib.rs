@@ -57,6 +57,7 @@ pub mod files_source_delete;
 pub mod firing;
 pub mod form_documents;
 pub mod gold_install;
+pub mod gold_repair;
 pub mod governed;
 pub mod health_metrics;
 pub mod index_rows;
