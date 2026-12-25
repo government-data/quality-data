@@ -46,7 +46,7 @@ fn the_progress_digest_carries_the_goal_dates_and_the_owners_numbers() {
         link,
         &words(),
     );
-    assert_eq!(d.subject, "Su avance en la campaña «Cierre de año»");
+    assert_eq!(d.subject, "Avance en la campaña «Cierre de año»");
     assert!(d.paragraphs[0].contains("del 01/12/2026 al 31/12/2026"));
     assert!(d.paragraphs[0].contains("cerrar el 50,0 % de los hallazgos abiertos al inicio"));
     let facts: Vec<&str> = d.facts.iter().map(|(_, v)| v.as_str()).collect();
@@ -56,7 +56,7 @@ fn the_progress_digest_carries_the_goal_dates_and_the_owners_numbers() {
         facts[4],
         "60,0 % cerrado de una meta de 50,0 % · meta cumplida"
     );
-    assert_eq!(d.button.0, "Ver mi tablero");
+    assert_eq!(d.button.0, "Ver el tablero");
     let all = format!("{d:?}");
     assert!(!all.contains("{{"), "every value filled: {all}");
 }
@@ -70,7 +70,7 @@ fn a_pending_account_gets_its_activation_and_no_numbers_says_so() {
     assert!(d.facts.is_empty());
     assert!(d.paragraphs[1].contains("Aún no hay un corte evaluado"));
     assert!(d.paragraphs[2].contains("vence en 72 horas"));
-    assert_eq!(d.button.0, "Activar mi cuenta y ver mi tablero");
+    assert_eq!(d.button.0, "Activar la cuenta y ver el tablero");
     let met = Numbers {
         score: Some(96.0),
         ..numbers()
@@ -136,7 +136,7 @@ fn a_delegates_copy_says_whose_numbers_until_when_and_opens_the_dashboard() {
     assert_eq!(copy.subject, d.subject);
     assert_eq!(copy.facts, d.facts, "the owner's numbers");
     assert_eq!(copy.paragraphs[0], d.paragraphs[0]);
-    assert!(copy.paragraphs[1].contains("el asesor 5001 le delegó"));
+    assert!(copy.paragraphs[1].contains("el asesor 5001 delegó a esta cuenta"));
     assert!(copy.paragraphs[1].contains("hasta el 20/12/2026"));
     let activation = tr("quality.campaign.activation", &[]);
     assert!(
@@ -146,7 +146,7 @@ fn a_delegates_copy_says_whose_numbers_until_when_and_opens_the_dashboard() {
     assert_eq!(
         copy.button,
         (
-            "Ver mi tablero".to_string(),
+            "Ver el tablero".to_string(),
             "https://qd.example.com/d".to_string()
         )
     );

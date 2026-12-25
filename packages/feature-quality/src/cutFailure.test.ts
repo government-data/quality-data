@@ -62,7 +62,7 @@ describe("a files cut's failure", () => {
     const text = failureText(cut, w);
     expect(text).toContain("ventas.csv");
     expect(text).toContain("Saldo");
-    expect(text).not.toContain("vuelve a listar la fuente");
+    expect(text).not.toContain("listar la fuente de nuevo");
   });
 });
 
@@ -75,7 +75,7 @@ describe("a database cut's failure", () => {
     };
     const w = failureWords(cut);
     expect(w.detail).toBe("Column 'saldo' cannot be resolved");
-    expect(failureText(cut, w)).toContain("vuelve a listar la fuente");
+    expect(failureText(cut, w)).toContain("listar la fuente de nuevo");
   });
 
   it("says a lake table its machine's clock broke, naming it, with the engine's words", () => {

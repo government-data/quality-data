@@ -49,7 +49,7 @@ describe("why a test could not start", () => {
       expect(en.editor.test.refused[r]).toBeTruthy();
     }
     expect(t("quality:editor.test.refused.no_cut")).toBe(
-      "Este dataset aún no tiene datos extraídos. Ejecuta una extracción para poder probar reglas.",
+      "Este dataset aún no tiene datos extraídos. Ejecutar una extracción para poder probar reglas.",
     );
     expect(en.editor.test.refused.no_cut).toBe(
       "This dataset has no extracted data yet. Run an extraction to test rules.",

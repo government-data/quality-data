@@ -77,7 +77,7 @@ pub fn validate_trigger(t: &ScheduleTrigger) -> Result<(), String> {
                 return Err("cada cuántas semanas: de 1 a 52".into());
             }
             if days.is_empty() || !in_range(days, 1, 7) {
-                return Err("elige al menos un día de la semana".into());
+                return Err("elegir al menos un día de la semana".into());
             }
         }
         Recurrence::Monthly {
@@ -87,12 +87,12 @@ pub fn validate_trigger(t: &ScheduleTrigger) -> Result<(), String> {
             weekdays,
         } => {
             if months.is_empty() || !in_range(months, 1, 12) {
-                return Err("elige al menos un mes".into());
+                return Err("elegir al menos un mes".into());
             }
             let by_day = !days.is_empty();
             let by_week = !nth.is_empty() && !weekdays.is_empty();
             if !by_day && !by_week {
-                return Err("elige días del mes, o semana y día (p. ej. el primer lunes)".into());
+                return Err("elegir días del mes, o semana y día (p. ej. el primer lunes)".into());
             }
             if !in_range(days, 1, 32) || !in_range(nth, 1, 5) || !in_range(weekdays, 1, 7) {
                 return Err("hay un día, semana o día de la semana fuera de rango".into());

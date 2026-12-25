@@ -4,7 +4,7 @@
   },
   "session": {
     "loading": "Cargando…",
-    "redirecting": "Llevándote a iniciar sesión…"
+    "redirecting": "Abriendo el inicio de sesión…"
   },
   "shell": {
     "primary": "Principal",
@@ -12,20 +12,20 @@
     "collapse": "Minimizar menú",
     "closeNav": "Cerrar navegación",
     "toggleNav": "Mostrar u ocultar la navegación",
-    "resize": "Arrastra para cambiar el ancho; doble clic lo restablece",
+    "resize": "Arrastrar para cambiar el ancho; doble clic lo restablece",
     "notFound": {
       "title": "Página no encontrada",
-      "body": "La página que buscas no existe."
+      "body": "Esa página no existe."
     },
     "denied": {
       "title": "Acceso denegado",
-      "body": "No tienes permiso para ver esta página."
+      "body": "Sin permiso para ver esta página."
     },
     "version": {
       "web": "Interfaz {{version}} {{commit}}",
       "api": "API {{version}} {{commit}}",
-      "mismatch": "No coinciden: recarga la página.",
-      "copyHint": "Pulsa para copiar el diagnóstico.",
+      "mismatch": "No coinciden: recargar la página.",
+      "copyHint": "Pulsar para copiar el diagnóstico.",
       "aria": "Versión {{version}}. Copiar diagnóstico",
       "copied": "Diagnóstico copiado"
     },

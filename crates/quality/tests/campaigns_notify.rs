@@ -95,7 +95,7 @@ async fn an_approved_campaign_mails_each_owner_once_and_records_the_outcome() {
         .button
         .1
         .starts_with("https://qd.example.com/activate?next=/bi/superset/dashboard/qd-owners-es/"));
-    assert!(format!("{mail:?}").contains("Activar mi cuenta"));
+    assert!(format!("{mail:?}").contains("Activar la cuenta"));
 
     let (_, view) = f.get(STEWARD, &format!("/quality/campaigns/{id}")).await;
     assert_eq!(
@@ -577,7 +577,7 @@ async fn a_delegate_gets_a_copy_of_the_owners_mail() {
     assert_eq!(to, ["a5002@example.com", "delegate@example.com"]);
     let copy = &sent[1];
     assert!(
-        copy.paragraphs[1].contains("el responsable 5002 le delegó"),
+        copy.paragraphs[1].contains("el responsable 5002 delegó a esta cuenta"),
         "{copy:?}"
     );
     assert!(copy
