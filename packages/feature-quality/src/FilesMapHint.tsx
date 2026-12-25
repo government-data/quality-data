@@ -1,6 +1,6 @@
 import { createEffect, createResource, createSignal, For, Show, type Component } from "solid-js";
 import { filesApi, filesToConfirm } from "./filesApi";
-import { failureOf, failureText, lastLines, locationApi, whereText } from "./filesLocation";
+import { failureTextOf, lastLines, locationApi, whereText } from "./filesLocation";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 
@@ -78,7 +78,7 @@ export const FilesMapHint: Component<{
       void relist();
       void refetch();
     } catch (e) {
-      setFailed(failureText(failureOf(e)));
+      setFailed(failureTextOf(e));
     } finally {
       setBusy(false);
     }

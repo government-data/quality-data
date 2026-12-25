@@ -62,6 +62,7 @@ pub mod governed;
 pub mod health_metrics;
 pub mod index_rows;
 pub mod job_events;
+pub mod job_failure;
 pub mod job_grants;
 pub mod job_grants_api;
 pub mod job_inputs;

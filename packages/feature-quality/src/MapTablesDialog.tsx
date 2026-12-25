@@ -16,6 +16,7 @@ import { loadOpenMaps, openMapOf } from "./mapOpen";
 import { OpenMapNote } from "./MapState";
 import type { MenuItem } from "./TreeMenu";
 import { t } from "./i18n";
+import { failedTo, failText } from "./reason";
 import { LoadFailed } from "./Notify";
 import { onItsWay } from "./sources";
 
@@ -52,22 +53,30 @@ export const MapTablesHost: Component = () => (
 );
 
 /** Why a picked table was not asked for, in words. */
-const problemText = (p: NameProblem | "refused") =>
-  p === "refused" ? t("quality:sources.map.refused") : t(`quality:mapTables.name.${p}`);
+/** A map refused by the server: why, in words. */
+interface Refused {
+  why: string;
+}
+
+/** What is wrong with a picked table: its name, or the server's refusal. */
+type Problem = NameProblem | Refused;
+
+const problemText = (p: Problem) =>
+  typeof p === "string" ? t(`quality:mapTables.name.${p}`) : p.why;
 
 /** A database's listing for the dialog: asked for when it never was, followed while on its way. */
 function useListing(at: () => MapTablesAt) {
   const [listing, { refetch }] = createResource(at, (a) => sourcesApi.tables(a.source, a.other));
-  const [refused, setRefused] = createSignal(false);
+  const [refused, setRefused] = createSignal<string>();
   let asked = false;
   const listAgain = async () => {
     asked = true;
-    setRefused(false);
+    setRefused(undefined);
     try {
       await sourcesApi.listTables(at().source, at().other);
       void refetch();
-    } catch {
-      setRefused(true);
+    } catch (err) {
+      setRefused(failText(err));
     }
   };
   const timer = setInterval(() => {
@@ -88,7 +97,7 @@ interface Picked {
 
 /** Asks for each picked table's map, one after another; what was refused, by `ref`. */
 async function mapAll(source: string, picked: Picked[]) {
-  const left = new Map<string, "refused" | NameProblem>();
+  const left = new Map<string, Problem>();
   for (const p of picked) {
     try {
       const out = await sourcesApi.map(source, p.ref, p.dataset);
@@ -97,7 +106,12 @@ async function mapAll(source: string, picked: Picked[]) {
       watchMap(out.job, out.dataset, source, p.ref, shown);
     } catch (err) {
       const exists = err instanceof QualityError && err.status === 409;
-      left.set(p.ref, exists ? "taken" : "refused");
+      left.set(
+        p.ref,
+        exists
+          ? "taken"
+          : { why: failedTo(t("quality:sources.map.failed.map", { dataset: p.dataset }), err) },
+      );
     }
   }
   return left;
@@ -112,7 +126,7 @@ const TableRow: Component<{
   /** Another database of the server; none: the source's own. */
   other?: string;
   pick?: Picked;
-  problem?: NameProblem | "refused";
+  problem?: Problem;
   busy: boolean;
   onToggle: (on: boolean) => void;
   onRename: (dataset: string) => void;
@@ -217,7 +231,7 @@ const FilesHint: Component<{
 /** The tables picked, by `ref`, with the dataset each becomes, in the order picked; and those refused. */
 function usePicks() {
   const [picked, setPicked] = createSignal<Picked[]>([]);
-  const [failed, setFailed] = createSignal<Map<string, "refused" | NameProblem>>(new Map());
+  const [failed, setFailed] = createSignal<Map<string, Problem>>(new Map());
   const toggle = (row: MapRow, on: boolean) =>
     setPicked((all) =>
       on
@@ -282,7 +296,11 @@ const MapTablesDialog: Component<{ at: MapTablesAt; onClose: () => void }> = (pr
         <LoadFailed when={listing.error} />
         <Show when={listing()}>{(l) => <ListingStatus listing={l()} />}</Show>
         <Show when={refused()}>
-          <p class="qd-error">{t("quality:sources.tables.refused")}</p>
+          {(why) => (
+            <p class="qd-error">
+              {t("quality:sources.tables.refused")} {why()}
+            </p>
+          )}
         </Show>
         <FilesHint at={props.at} listing={listing()} onClose={props.onClose} />
         <label class="qd-field">

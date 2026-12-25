@@ -5,6 +5,7 @@ import { changeSentence } from "./cutFailure";
 import { refusalOf } from "./filesApi";
 import { listingsChanged } from "./explorerCache";
 import { t } from "./i18n";
+import { codeSentence, refusedWith, withSupport } from "./reason";
 import { datasetsOf, reasonOf, setsApi, type Overview, type OverviewSet } from "./setsApi";
 
 /** What changed in a file, in words. */
@@ -12,20 +13,22 @@ export function changeText(c: Change): string {
   return changeSentence(c.code, c.columns ?? [], c.item);
 }
 
-/** A refusal of a set's action, in words. */
+/** A refusal of a set's action, in words, with the server's words and the request id. */
 function refusalText(e: unknown): string {
-  const code = refusalOf(e) ?? "unavailable";
+  const code = refusalOf(e);
   if (code === "set_in_use")
-    return t("quality:flow.sets.refused.set_in_use", { datasets: datasetsOf(e).join(", ") });
-  if (code === "cannot_accept")
-    return t("quality:flow.sets.refused.cannot_accept", {
-      reason: t(`quality:files.refused.${reasonOf(e) ?? "unavailable"}`, {
-        defaultValue: reasonOf(e) ?? "",
-      }),
-    });
-  return t(`quality:flow.sets.refused.${code}`, {
-    defaultValue: t("quality:files.refused.unavailable"),
-  });
+    return withSupport(
+      t("quality:flow.sets.refused.set_in_use", { datasets: datasetsOf(e).join(", ") }),
+      e,
+    );
+  if (code === "cannot_accept") {
+    const why = reasonOf(e);
+    const reason = why
+      ? (codeSentence(why) ?? t("quality:reason.unknown", { code: why }))
+      : t("quality:reason.unavailable");
+    return withSupport(t("quality:flow.sets.refused.cannot_accept", { reason }), e);
+  }
+  return refusedWith("quality:flow.sets.refused", e);
 }
 
 /** A set's changed files, each accepted (a new version) or discarded. */

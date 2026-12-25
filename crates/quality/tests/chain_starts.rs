@@ -486,3 +486,73 @@ async fn dataset_dashboard_jobs_go_one_per_dataset_and_read_the_mapping_when_com
     after_evaluate(&app, &Loans, "loans").await.unwrap();
     assert_eq!(count().await, 3, "it failed: written again");
 }
+
+/// A map (or a records page) reads its source's last listing when its
+/// bundle compiles: asked while a listing of that source is queued or
+/// running, it waits for it (2026-12-24: a map asked right after a files
+/// layout was saved failed `table_not_listed`); another source's listing
+/// does not hold it.
+#[tokio::test]
+async fn a_map_waits_for_its_sources_listing() {
+    let (_db, app) = app().await;
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', \
+         'postgres', '{\"host\": \"db\", \"database\": \"core\"}', 'sealed')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    let mut tx = app.begin().await.unwrap();
+    let listing = quality::source_tables::queue(&mut tx, "core")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let queue = |kind: &'static str, dataset: Option<&'static str>, source: &'static str| {
+        let app = app.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO quality.jobs (kind, dataset, parameters) VALUES ($1, $2, $3) RETURNING id",
+            )
+            .bind(kind)
+            .bind(dataset)
+            .bind(json!({ "source": source, "table": "public.loans" }))
+            .fetch_one(&app)
+            .await
+            .unwrap()
+        }
+    };
+    let map = queue("map", Some("loans"), "core").await;
+    let records = queue("records", None, "core").await;
+    let elsewhere = queue("map", Some("other_loans"), "other").await;
+
+    let chains = Started::default();
+    let handed =
+        |c: &Started| -> Vec<Uuid> { c.0.lock().unwrap().iter().map(|(j, _)| *j).collect() };
+    hand_over(&app, &chains, None).await.unwrap();
+    let started = handed(&chains);
+    assert!(
+        started.contains(&listing) && started.contains(&elsewhere),
+        "{started:?}"
+    );
+    assert!(
+        !started.contains(&map) && !started.contains(&records),
+        "{started:?}"
+    );
+    // Running: still waits.
+    sqlx::query("UPDATE quality.jobs SET state = 'running' WHERE id = $1")
+        .bind(listing)
+        .execute(&app)
+        .await
+        .unwrap();
+    hand_over(&app, &chains, None).await.unwrap();
+    assert!(!handed(&chains).contains(&map));
+    // Listed: both go.
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(listing)
+        .execute(&app)
+        .await
+        .unwrap();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 2);
+    let started = handed(&chains);
+    assert!(started.contains(&map) && started.contains(&records));
+}

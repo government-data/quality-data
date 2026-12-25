@@ -107,7 +107,6 @@
       "datasetHint": "Lowercase, digits and _; starting with a letter.",
       "submit": "Profile and propose",
       "queued": "Profiling {{dataset}}: you will be told when the proposal is ready.",
-      "refused": "Check the table, the dataset or the sample.",
       "ready": "{{dataset}} is ready: {{records}} records evaluated.",
       "exists": "There is a dataset with that name already.",
       "failed": {
@@ -861,7 +860,6 @@
   "mapOpen": {
     "sampled": "Proposal ready: needs review ({{dataset}})",
     "failed": "Profiling {{dataset}} failed: {{reason}}",
-    "failedBare": "Profiling {{dataset}} failed",
     "review": "Review proposal",
     "reviewShort": "Review",
     "retry": "Retry",
@@ -1929,7 +1927,7 @@
       },
       "stageOf": "step {{n}} of {{total}}",
       "failedTry": "The last try failed ({{at}}); the platform tries again by itself, every few minutes at first and at most every 30 minutes. If it keeps failing, the install's logs (Monitoring → Logs by run) say why.",
-      "refused": "The lake did not accept the mark ({{code}}). Check it in",
+      "refused": "The lake did not accept the mark. {{why}} Check it in",
       "confirmTitle": "Mark {{bucket}} for layers?",
       "confirm": "The bucket {{bucket}} becomes a data bucket with layers: this source's tables keep their bronze, silver and gold there, beside the files. Versioning is turned on and rules deleting current objects are removed. Once it holds tables, the mark cannot be removed.",
       "events": {
@@ -2047,7 +2045,6 @@
       "map": "Map",
       "mapping": "Converting a sample…",
       "notReady": "The location first: the bucket must be marked for layers.",
-      "refused": "It could not be mapped ({{code}}).",
       "stage": {
         "queued": "queued: {{dataset}}",
         "mapping": "profiling: {{dataset}}",
@@ -2077,5 +2074,41 @@
       "open": "Open cuts",
       "run": "Run a cut now"
     }
+  },
+  "reason": {
+    "code": {
+      "table_not_listed": "the table was not in the source's last listing (it may have been being listed at that moment): list the source again and map again",
+      "source_table_not_listed": "the mapping's table is not in the source's last listing: list the source again",
+      "engine": "the engine ended the task with an error and gave no cause; the run's log in the orchestrator has it",
+      "network": "the server did not answer: check the connection and try again",
+      "forbidden": "you are not allowed to do this",
+      "unauthorized": "the session ended: sign in again",
+      "not_found": "what was asked for no longer exists",
+      "no_such_map": "that map no longer exists",
+      "no_job": "the task no longer exists",
+      "job_incomplete": "the task is missing data (the source or the table)",
+      "invalid_run": "the run is not valid",
+      "unavailable": "the service is not available now; try again",
+      "catalog_unreachable": "the configuration catalog (Dolt) could not be read; try again",
+      "catalog_not_configured": "the installation has no configuration catalog yet",
+      "trino_unavailable": "Trino did not answer; it can be tried again",
+      "core_unavailable": "the platform did not answer; it can be tried again",
+      "statement_failed": "an engine query failed",
+      "dataset_exists": "there is already a dataset with that name",
+      "bucket_fixed": "a mapped dataset's bucket cannot be changed",
+      "bucket_not_layers": "the bucket is not marked for layers yet",
+      "in_use": "another part of the configuration uses it",
+      "compile_failed": "the task could not be prepared for the engine",
+      "dataset": "the dataset name is not allowed: lower case, digits and _, starting with a letter",
+      "table": "the table is not understood or the source does not list it: write it as the source names it (schema.table)",
+      "sample": "the sample asked for is not allowed",
+      "no_such_source": "the source does not exist",
+      "catalog_unavailable": "the configuration catalog (Dolt) could not be read; try again"
+    },
+    "unknown": "The server refused it with code “{{code}}”.",
+    "status": "The server answered {{status}}.",
+    "unavailable": "The cause is not known; try again.",
+    "said": "The server said: “{{message}}”.",
+    "request": "Request: {{id}}."
   }
 }

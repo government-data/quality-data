@@ -53,6 +53,14 @@ pub const ONE_PER_DATASET: &[&str] = &[crate::map_form::dashboard::JOB_KIND];
 /// later one waits, then makes the catalog as saved by then.
 pub const ONE_PER_SOURCE: &[&str] = &[crate::source_tables::KIND, crate::source_catalog::KIND];
 
+/// The on-demand kinds that read their source's last listing when their
+/// bundle compiles (the table and its columns): handed over only once no
+/// listing of their source (its `source` parameter, the catalog's key) is
+/// queued or running. A map asked right after a files layout was saved
+/// compiled while the listing that layout started had not run yet, and
+/// failed `table_not_listed` (2026-12-24).
+pub const AFTER_LISTING: &[&str] = &[crate::map_run::KIND, "records"];
+
 /// The most jobs handed over in one round.
 const ROUND: i64 = 50;
 
@@ -102,6 +110,7 @@ async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Erro
     let kinds: Vec<String> = ON_DEMAND.iter().map(|k| (*k).to_owned()).collect();
     let serial: Vec<String> = ONE_PER_DATASET.iter().map(|k| (*k).to_owned()).collect();
     let per_source: Vec<String> = ONE_PER_SOURCE.iter().map(|k| (*k).to_owned()).collect();
+    let after_listing: Vec<String> = AFTER_LISTING.iter().map(|k| (*k).to_owned()).collect();
     let jobs: Vec<(Uuid, String, Option<String>, Value)> = sqlx::query_as(
         "SELECT j.id, j.kind, j.dataset, j.parameters FROM quality.jobs j
           WHERE j.kind = ANY($1) AND j.state = 'queued'
@@ -118,12 +127,20 @@ async fn on_demand(pool: &PgPool, chains: &dyn Chains) -> Result<u32, sqlx::Erro
                    AND o.parameters->>'source' = j.parameters->>'source'
                    AND o.state IN ('queued', 'running')
                    AND o.created_at > now() - interval '1 hour'))
+            AND NOT (j.kind = ANY($5) AND EXISTS (
+                SELECT 1 FROM quality.jobs o
+                 WHERE o.kind = $6 AND o.id <> j.id
+                   AND o.parameters->>'source' = j.parameters->>'source'
+                   AND o.state IN ('queued', 'running')
+                   AND o.created_at > now() - interval '1 hour'))
           ORDER BY j.created_at LIMIT $2",
     )
     .bind(&kinds)
     .bind(ROUND)
     .bind(&serial)
     .bind(&per_source)
+    .bind(&after_listing)
+    .bind(crate::source_tables::KIND)
     .fetch_all(pool)
     .await?;
     let mut started = 0;

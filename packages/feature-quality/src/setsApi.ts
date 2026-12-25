@@ -10,7 +10,7 @@
  */
 
 import type { components } from "@knime-orchestador/api-client";
-import { api, csrf, done, QualityError } from "./apiCore";
+import { api, csrf, done, QualityError, requestIdOf } from "./apiCore";
 
 export type Overview = components["schemas"]["Overview"];
 export type OverviewFile = components["schemas"]["OverviewFile"];
@@ -105,7 +105,8 @@ async function core(path: string, body?: unknown): Promise<void> {
     headers: { ...csrf(), ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new QualityError(res.status, await res.json().catch(() => undefined));
+  if (!res.ok)
+    throw new QualityError(res.status, await res.json().catch(() => undefined), requestIdOf(res));
 }
 
 export const lakeMarks = {

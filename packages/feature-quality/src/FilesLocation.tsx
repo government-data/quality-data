@@ -1,7 +1,6 @@
 import { createResource, createSignal, For, Match, Show, Switch, type Component } from "solid-js";
 import {
-  failureOf,
-  failureText,
+  failureTextOf,
   locationApi,
   placeFields,
   placeOf,
@@ -46,7 +45,7 @@ export const FilesLocation: Component<{
       const probe = await locationApi.test(name, fields, secrets);
       setSaid({ ok: true, text: probeText(probe, fields.prefix ?? "") });
     } catch (e) {
-      setSaid({ ok: false, text: failureText(failureOf(e)) });
+      setSaid({ ok: false, text: failureTextOf(e) });
     } finally {
       setTesting(false);
     }
