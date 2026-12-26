@@ -74,6 +74,24 @@ impl Catalog for Referring {
     }
 }
 
+/// Has `loans` in the layers bucket `datos-a`.
+struct Bucketed;
+#[async_trait::async_trait]
+impl Catalog for Bucketed {
+    async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
+        let Some(mut s) = Loans.snapshot(dataset).await? else {
+            return Ok(None);
+        };
+        s.mapping = s
+            .mapping
+            .replace("key: [Id]\n", "key: [Id]\nbucket: datos-a\n");
+        Ok(Some(s))
+    }
+    async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
+        Ok(Vec::new())
+    }
+}
+
 /// What the orchestrator was asked to start: each job and its steps.
 #[derive(Default)]
 struct Started(Mutex<Vec<(Uuid, Vec<Value>)>>);
@@ -119,6 +137,7 @@ async fn app() -> (testkit::TestDb, PgPool) {
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
+        "ALTER TABLE quality.dataset_buckets OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -399,6 +418,48 @@ async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
     assert_eq!(started(&chains), 1, "groups' silver is there");
     let _ = groups;
+}
+
+/// A cut opened right after its mapping's bucket was marked for layers
+/// waits for gold's install that makes the bucket's catalogs, instead of
+/// failing `bucket_not_layers` at its prepare; past its wait it starts.
+#[tokio::test]
+async fn a_cut_in_a_new_layers_bucket_waits_for_its_install() {
+    let (_db, app) = app().await;
+    let job = open(&app, "loans", None).await;
+    let chains = Started::default();
+    let started = |chains: &Started| chains.0.lock().unwrap().iter().any(|(j, _)| *j == job);
+    hand_over(&app, &chains, Some(&Bucketed)).await.unwrap();
+    assert!(!started(&chains), "no install made datos-a's catalogs yet");
+
+    sqlx::query(
+        "INSERT INTO quality.jobs (kind, parameters, state) VALUES ('install', \
+         '{\"buckets\": [{\"bucket\": \"datos-a\", \"revision\": 1}], \"catalogs\": \"c\"}', 'done')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    hand_over(&app, &chains, Some(&Bucketed)).await.unwrap();
+    assert!(started(&chains), "the install made datos-a's catalogs");
+}
+
+#[tokio::test]
+async fn a_cut_in_a_bucket_no_install_makes_starts_after_its_wait() {
+    let (_db, app) = app().await;
+    let job = open(&app, "loans", None).await;
+    let chains = Started::default();
+    hand_over(&app, &chains, Some(&Bucketed)).await.unwrap();
+    assert!(chains.0.lock().unwrap().iter().all(|(j, _)| *j != job));
+    sqlx::query("UPDATE quality.jobs SET created_at = now() - interval '16 minutes' WHERE id = $1")
+        .bind(job)
+        .execute(&app)
+        .await
+        .unwrap();
+    hand_over(&app, &chains, Some(&Bucketed)).await.unwrap();
+    assert!(
+        chains.0.lock().unwrap().iter().any(|(j, _)| *j == job),
+        "its prepare says bucket_not_layers"
+    );
 }
 
 #[tokio::test]

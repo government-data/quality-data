@@ -120,6 +120,30 @@ pub async fn location_of(pool: &PgPool, source: &str) -> Result<Option<String>, 
     .map(Option::flatten)
 }
 
+/// Whether the first prepare of `mapping`'s dataset would be refused only
+/// because gold's last install done did not make the catalogs of the
+/// layers bucket it names yet (a bucket marked minutes ago): the dataset
+/// lives nowhere yet, the bucket's name may hold layers and no install
+/// done lists it. A cut opened then waits for the next install
+/// ([`crate::chain_starts`]) instead of failing `bucket_not_layers`.
+pub async fn awaits_install(
+    pool: &PgPool,
+    mapping: &crate::mapping::Mapping,
+) -> Result<bool, sqlx::Error> {
+    let Some(bucket) = mapping.bucket.as_deref().filter(|b| *b != PLATFORM) else {
+        return Ok(false);
+    };
+    if !crate::layers_bucket::may_hold_layers(bucket) {
+        return Ok(false);
+    }
+    let dataset = &mapping.dataset.value;
+    if of(pool, dataset).await?.is_some() || has_layers(pool, dataset).await? {
+        return Ok(false);
+    }
+    let layers = crate::gold_install::installed_layers(pool).await?;
+    Ok(!layers.iter().any(|l| l == bucket))
+}
+
 /// Whether `mapping` may put its dataset's layers where it says
 /// ([`crate::layers_bucket::may_choose`]): against where the dataset lives
 /// already, its files source's bucket and the buckets whose catalogs the
