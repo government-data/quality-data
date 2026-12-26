@@ -916,6 +916,7 @@
     "masked": "The values are masked: seeing personal data needs quality:ViewPersonalData on every dataset that reads this table.",
     "shown": "Records {{from}} to {{to}}",
     "none": "The table has no records on this page.",
+    "noTable": "Choose a source’s table in the explorer to see its records.",
     "previous": "Previous",
     "next": "Next",
     "refused": {
