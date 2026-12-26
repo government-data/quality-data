@@ -1,6 +1,6 @@
 import "./quality.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
-import { may, me, type DatasetOut, type DeclaredSource, type SourceView } from "./api";
+import { may, me, type Me, type DatasetOut, type DeclaredSource, type SourceView } from "./api";
 import { fromUnseen, lakeOnly } from "./explorer";
 import { Branch } from "./Branch";
 import { ColumnHistoryHost } from "./ColumnHistory";
@@ -136,6 +136,34 @@ const InLake: Component<{
 );
 
 /**
+ * The explorer's lists, each asked only of whoever may read it (no refusal
+ * behind the page): the sources (quality:ViewSources) and the datasets
+ * (quality:ViewRules); the others get none, once what the person holds is
+ * known.
+ */
+function explorerLists(who: () => Me | undefined) {
+  const reads = (action: string) => {
+    const w = who();
+    return w ? (may(w, action) ? "yes" : "no") : undefined;
+  };
+  const [sources, { refetch: refetchSources }] = createResource(
+    () => reads("quality:ViewSources"),
+    (r) => (r === "yes" ? sourcesOrNone() : Promise.resolve([])),
+  );
+  const [catalogMissing, setCatalogMissing] = createSignal(false);
+  const [asked] = createResource(
+    () => {
+      const r = reads("quality:ViewRules");
+      return r && { r, n: mappings() };
+    },
+    (k) => (k.r === "yes" ? datasetsOrNone(setCatalogMissing) : Promise.resolve([])),
+  );
+  // The last answer while it is asked again (a table mapped): the tree stays.
+  const datasets = () => asked.latest;
+  return { sources, refetchSources, catalogMissing, datasets, datasetsError: () => asked.error };
+}
+
+/**
  * The explorer (decisions 0043 and 0049), the quality panel in the
  * sidebar: the lake, holding every server browsed as a database client
  * shows it, down to each table; a table a dataset reads is that dataset,
@@ -144,12 +172,8 @@ const InLake: Component<{
  * pages change.
  */
 export const Explorer: Component = () => {
-  const [sources, { refetch: refetchSources }] = createResource(sourcesOrNone);
-  const [catalogMissing, setCatalogMissing] = createSignal(false);
-  const [asked] = createResource(mappings, () => datasetsOrNone(setCatalogMissing));
-  // The last answer while it is asked again (a table mapped): the tree stays.
-  const datasets = () => asked.latest;
   const [who] = createResource(me);
+  const { sources, refetchSources, catalogMissing, datasets, datasetsError } = explorerLists(who);
   const [query, setQuery] = createSignal("");
   const [mapping, setMapping] = createSignal<{ source: string; table: string }>();
   const [leftovers, setLeftovers] = createSignal(false);
@@ -195,7 +219,7 @@ export const Explorer: Component = () => {
         value={query()}
         onInput={(e) => setQuery(e.currentTarget.value)}
       />
-      <LoadFailed when={sources.error || asked.error} />
+      <LoadFailed when={sources.error || datasetsError()} />
       <Show when={catalogMissing()}>
         <NoCatalog />
       </Show>
