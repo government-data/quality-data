@@ -299,7 +299,7 @@ pub fn labels(kind: &str, dataset: Option<&str>, parameters: &Value) -> Map<Stri
     labels_in(current().as_deref(), kind, dataset, parameters)
 }
 
-fn labels_in(
+pub(crate) fn labels_in(
     topology: Option<&Topology>,
     kind: &str,
     dataset: Option<&str>,
