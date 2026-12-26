@@ -1,3 +1,4 @@
+import { formatNumber } from "@knime-orchestador/i18n";
 import "./quality.css";
 import { createEffect, createResource, createSignal, For, Show, type Component } from "solid-js";
 import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
@@ -18,7 +19,7 @@ import {
 } from "./campaigns";
 import { campaignsApi } from "./campaignsApi";
 import { CampaignWithdraw } from "./CampaignWithdraw";
-import { t } from "./i18n";
+import { counted, t } from "./i18n";
 import { LoadFailed, notify, warn } from "./Notify";
 import { Tabs } from "./Tabs";
 
@@ -102,9 +103,9 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
     </p>
     <p class="qd-hint">
       {t("quality:campaigns.summary", {
-        sends: props.v.sends,
-        inScope: props.v.owners,
-        invited: props.v.invited,
+        sends: counted("sends", props.v.sends),
+        inScope: counted("ownersInScope", props.v.owners),
+        invited: counted("invited", props.v.invited),
       })}
     </p>
     <Show when={props.v.not_notified.length}>
@@ -125,11 +126,13 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
 /** What approving does, said before it is done. */
 const approvalText = (a: ApprovalOut) =>
   t("quality:campaigns.approvalText", {
-    rules: a.rules,
-    total: a.owners,
-    reachable: a.reachable,
-    invite: a.to_invite,
-    missing: a.not_notified.length,
+    rules: counted("rules", a.rules),
+    reachable: counted("ownersOf", a.owners, {
+      n: formatNumber(a.reachable),
+      total: formatNumber(a.owners),
+    }),
+    invite: counted("newAccounts", a.to_invite),
+    missing: counted("notNotified", a.not_notified.length),
   });
 
 /** The draft's fields of the scope or the schedule tab; read only unless editable. */

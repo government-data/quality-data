@@ -128,7 +128,10 @@ const LoadPanel: Component<DatasetProps> = (props) => {
       </Prop>
       <Prop name={t("quality:explorer.props.window")}>
         {props.dataset.window_days
-          ? t("quality:explorer.props.days", { days: props.dataset.window_days })
+          ? t("quality:explorer.props.days", {
+              days: props.dataset.window_days,
+              count: props.dataset.window_days,
+            })
           : t("quality:explorer.props.wholeTable")}
       </Prop>
       <LoadProp

@@ -1,4 +1,4 @@
-import { lang, registerLocales, t as text } from "@knime-orchestador/i18n";
+import { formatNumber, lang, registerLocales, t as text } from "@knime-orchestador/i18n";
 import { createSignal } from "solid-js";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
@@ -72,4 +72,14 @@ export function ownerWords(): Record<string, string> {
 /** A quality text, the entity's words for owners filled in (decision 0112). */
 export function t(key: string, values?: Record<string, unknown>): string {
   return text(key, { ...ownerWords(), ...(values ?? {}) });
+}
+
+/**
+ * A count and its noun, singular or plural as the count asks
+ * (`quality:counted.<noun>_one|_other`): "1 archivo", "3 archivos". The
+ * number is written in the active language; `extra` fills other values of
+ * the fragment (`{{total}}`, or `{{n}}` when the number said is not the one counted).
+ */
+export function counted(noun: string, count: number, extra?: Record<string, unknown>): string {
+  return t(`quality:counted.${noun}`, { count, n: formatNumber(count), ...extra });
 }

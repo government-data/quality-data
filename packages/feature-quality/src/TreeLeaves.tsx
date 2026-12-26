@@ -58,7 +58,10 @@ export const RuleItem: Component<{ dataset: string; rule: RuleLeaf }> = (props) 
         >
           <small class="qd-tested qd-tested--fails">
             {" "}
-            {t("quality:explorer.tested.fails", { n: formatNumber(last().fails) })}
+            {t("quality:explorer.tested.fails", {
+              n: formatNumber(last().fails),
+              count: last().fails,
+            })}
           </small>
         </Show>
       )}

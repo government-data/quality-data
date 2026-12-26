@@ -2,7 +2,7 @@ import { createResource, createSignal, Show, type Component } from "solid-js";
 import { deleteApi, type DeletionOut } from "./api";
 import { deleteRefusal, restorable } from "./datasetDelete";
 import { listingsChanged, mappingsChanged } from "./explorerCache";
-import { t } from "./i18n";
+import { counted, t } from "./i18n";
 import { notify, warn } from "./Notify";
 
 /** The dataset's newest deletion, if it kept metadata; none otherwise or on refusal. */
@@ -42,8 +42,8 @@ export const KeptNotice: Component<{ dataset: string; onRestored: () => void }> 
           <p>
             {t("quality:delete.kept.body", {
               name: props.dataset,
-              rules: k().rules_files.length,
-              fields: k().fields,
+              rules: counted("rulesFiles", k().rules_files.length),
+              fields: counted("fields", k().fields),
             })}
           </p>
           <div class="qd-end">

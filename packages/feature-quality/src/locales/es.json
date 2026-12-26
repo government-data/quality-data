@@ -107,7 +107,8 @@
       "datasetHint": "Minúsculas, números y _; empieza con letra.",
       "submit": "Perfilar y proponer",
       "queued": "Perfilando {{dataset}}: un aviso llega cuando la propuesta esté lista.",
-      "ready": "{{dataset}} está listo: {{records}} registros evaluados.",
+      "ready_one": "{{dataset}} está listo: {{records}} registro evaluado.",
+      "ready_other": "{{dataset}} está listo: {{records}} registros evaluados.",
       "exists": "Ya hay un dataset con ese nombre.",
       "failed": {
         "map": "No se pudo mapear {{dataset}}.",
@@ -148,7 +149,8 @@
     "notListed": "sin listar",
     "filesDeleteBody": "Se borran sus archivos subidos, sus formatos guardados, sus conversiones y su catálogo; una fuente nueva con el mismo nombre empieza vacía.",
     "filesDeleteLake": "Sus objetos en el lago (archivos, Parquet convertido, rechazos) los borra el servidor; si el lago no responde, lo intenta de nuevo hasta terminar.",
-    "filesDeleted": "Fuente {{name}} eliminada, con sus {{count}} objetos del lago.",
+    "filesDeleted_one": "Fuente {{name}} eliminada, con su objeto del lago.",
+    "filesDeleted_other": "Fuente {{name}} eliminada, con sus {{count}} objetos del lago.",
     "filesDeletedPending": "Fuente {{name}} eliminada; sus objetos del lago se siguen borrando ({{count}} hasta ahora) y el servidor lo intenta de nuevo cada minuto.",
     "confirmRefused": "No se eliminó: el nombre escrito no es el de la fuente.",
     "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; intentar en unos minutos.",
@@ -164,7 +166,7 @@
       "bucketsFailed": "No se pudieron leer los buckets de datos.",
       "test": "Probar conexión",
       "testing": "Probando…",
-      "reached": "Conectó: {{objects}} archivos y {{folders}} carpetas justo bajo el prefijo{{more}}. Se leen también las subcarpetas (hasta 5 niveles).",
+      "reached": "Conectó: {{objects}} y {{folders}} justo bajo el prefijo{{more}}. Se leen también las subcarpetas (hasta 5 niveles).",
       "more": " (y más)",
       "failure": {
         "location_denied": "El almacén negó el acceso: revisar la access key y su permiso de lectura sobre el bucket y el prefijo.",
@@ -552,7 +554,8 @@
         "other": "No se pudo iniciar la prueba. Intentar de nuevo."
       },
       "extract": "Extraer ahora",
-      "read": "{{records}} registros en el corte del {{cut}}",
+      "read_one": "{{records}} registro en el corte del {{cut}}",
+      "read_other": "{{records}} registros en el corte del {{cut}}",
       "masked": "valores enmascarados: verlos completos requiere el permiso de datos personales.",
       "seen": "valores completos a la vista; esta lectura queda en la auditoría.",
       "applies": "Aplica",
@@ -587,7 +590,7 @@
       "includeAll": "Incluir todas",
       "excludeSelected": "Excluir las elegidas",
       "excludeAll": "Excluir todas",
-      "groups": "Fallas por forma del valor (dígito = 9, letra = A): {{groups}} formas, {{shown}} de {{fails}} fallas. Elegir una para ver sus registros.",
+      "groups": "Fallas por forma del valor (dígito = 9, letra = A): {{groups}}, {{shown}} de {{fails}}. Elegir una para ver sus registros.",
       "groupsLabel": "Fallas por forma",
       "run": "Probar"
     },
@@ -770,10 +773,12 @@
     "dashboard": "Dashboard",
     "drafts": "Borradores",
     "next": "próxima {{at}}",
-    "records": "{{n}} registros",
+    "records_one": "{{n}} registro",
+    "records_other": "{{n}} registros",
     "tested": {
       "passes": "Pasó en su última prueba",
-      "fails": "✗ {{n}} fallan"
+      "fails_one": "✗ {{n}} falla",
+      "fails_other": "✗ {{n}} fallan"
     },
     "props": {
       "open": "Propiedades",
@@ -795,14 +800,17 @@
       "loadTab": "Carga y programación",
       "schedule": "Programación",
       "window": "Ventana",
-      "days": "{{days}} días antes de cada corte",
+      "days_one": "{{days}} día antes de cada corte",
+      "days_other": "{{days}} días antes de cada corte",
       "wholeTable": "La tabla completa",
       "load": "Carga",
       "strategy": {
         "snapshot": "Completa en cada corte",
         "replace": "Completa en cada corte, guardando solo la última",
-        "incremental": "Incremental: lo nuevo desde el último corte, releyendo {{days}} días",
-        "upsert": "Por clave: las filas cambiadas desde el último corte, releyendo {{days}} días",
+        "incremental_one": "Incremental: lo nuevo desde el último corte, releyendo {{days}} día",
+        "incremental_other": "Incremental: lo nuevo desde el último corte, releyendo {{days}} días",
+        "upsert_one": "Por clave: las filas cambiadas desde el último corte, releyendo {{days}} día",
+        "upsert_other": "Por clave: las filas cambiadas desde el último corte, releyendo {{days}} días",
         "cdc": "Por clave: los cambios que registró la fuente desde el último corte, borrados incluidos",
         "upsert_version": "Por clave: las filas cuya versión avanzó desde el último corte"
       },
@@ -996,7 +1004,8 @@
     "nothing": "Nada que importar: los archivos son iguales a main.",
     "ignored": "Se dejaron de lado (no son archivos de reglas): {{files}}",
     "unreadable": "No se pudo leer el archivo subido: ¿es un .zip o un .yaml?",
-    "done": "Importación terminada: {{count}} de {{total}} archivos desplegados en main."
+    "done_one": "Importación terminada: {{n}} de {{count}} archivo desplegado en main.",
+    "done_other": "Importación terminada: {{n}} de {{count}} archivos desplegados en main."
   },
   "console": {
     "title": "Consola SQL del lago",
@@ -1084,14 +1093,15 @@
     "removeFailed": "No se pudieron borrar los datos de gold de {{name}} tras varios intentos. Revisar los registros de las ejecuciones.",
     "kept": {
       "title": "Metadatos conservados",
-      "body": "{{name}} se eliminó conservando sus metadatos: {{rules}} archivos de reglas y {{fields}} campos. Se puede restaurar tal como estaba, con su mapeo y sus reglas, en lugar de esta propuesta.",
+      "body": "{{name}} se eliminó conservando sus metadatos: {{rules}} y {{fields}}. Se puede restaurar tal como estaba, con su mapeo y sus reglas, en lugar de esta propuesta.",
       "restore": "Restaurar con sus metadatos",
       "restored": "Se restauró {{name}} con su mapeo y sus reglas; su corte de hoy se abre si aún no tiene uno."
     }
   },
   "slas": {
     "title": "ANS de remediación",
-    "note": "Días que tiene cada cola para resolver un hallazgo antes de que se venza: el del grupo, y el de un valor si lo tiene, que manda. Una cola sin ninguno tiene {{days}} días. Las colas los leen de inmediato: no hace falta evaluar.",
+    "note_one": "Días que tiene cada cola para resolver un hallazgo antes de que se venza: el del grupo, y el de un valor si lo tiene, que manda. Una cola sin ninguno tiene {{days}} día. Las colas los leen de inmediato: no hace falta evaluar.",
+    "note_other": "Días que tiene cada cola para resolver un hallazgo antes de que se venza: el del grupo, y el de un valor si lo tiene, que manda. Una cola sin ninguno tiene {{days}} días. Las colas los leen de inmediato: no hace falta evaluar.",
     "none": "El mapeo del conjunto no tiene ningún campo de grupo (un campo con el rol dimension): sus hallazgos no tienen cola.",
     "default": "Todos los valores (días)",
     "group": "Valor",
@@ -1227,7 +1237,7 @@
     "whenTitle": "Programación",
     "saved": "Borrador guardado.",
     "approved": "Campaña aprobada: sus correos salen según su programación.",
-    "approvalText": "Seguirá {{rules}} reglas de sus datasets. Notificará por correo a {{reachable}} de {{total}} ({{owners}}) e invitará {{invite}} cuentas nuevas (con el rol {{Owner}}); {{missing}} no serán notificados (sin correo, inactivos o desconocidos). Una campaña aprobada no cambia.",
+    "approvalText": "Seguirá {{rules}} de sus datasets. Notificará por correo a {{reachable}} e invitará {{invite}} (con el rol {{Owner}}); {{missing}} (sin correo, inactivos o desconocidos). Una campaña aprobada no cambia.",
     "approvedBy": "Aprobada el {{at}}.",
     "deliveries": "Notificaciones",
     "back": "Volver a la lista",
@@ -1245,7 +1255,7 @@
       "failed": "Fallidas",
       "not_notified": "Sin notificar"
     },
-    "summary": "{{sends}} envíos programados · {{inScope}} {{owners}} en la campaña · {{invited}} cuentas invitadas",
+    "summary": "{{sends}} · {{inScope}} · {{invited}}",
     "notNotified": "{{Owners}} sin notificar",
     "reasons": {
       "no_email": "sin correo en el directorio de {{owners}}",
@@ -1286,11 +1296,13 @@
     "ownerFilter": "Filtrar por código o {{group}}",
     "ownersChosen_one": "{{count}} elegido",
     "ownersChosen_other": "{{count}} elegidos",
-    "chooseShown": "Elegir los {{count}} visibles",
+    "chooseShown_one": "Elegir el visible",
+    "chooseShown_other": "Elegir los {{count}} visibles",
     "chooseNone": "Quitar todos",
     "groupOf": "{{group}} {{code}}",
     "inactive": "inactivo",
-    "moreOwners": "Y {{count}} más: filtrar para verlos.",
+    "moreOwners_one": "Y {{count}} más: filtrar para verlo.",
+    "moreOwners_other": "Y {{count}} más: filtrar para verlos.",
     "noOwners": "Ninguno coincide.",
     "chooseGroup": "Elegir {{group}}",
     "groupOption_one": "{{name}} ({{count}} activo)",
@@ -1542,7 +1554,8 @@
     "ownersHint": "El campo cuyo valor es el código del {{owner}} en el directorio {{directory}}.",
     "ownersNone": "Sin vincular",
     "accuracy": "Exactitud: comparar ingresos y egresos ({{pairs}})",
-    "timeliness": "Oportunidad por {{date}}: al día si se actualizó en los últimos {{days}} días",
+    "timeliness_one": "Oportunidad por {{date}}: al día si se actualizó en el último día",
+    "timeliness_other": "Oportunidad por {{date}}: al día si se actualizó en los últimos {{days}} días",
     "col": {
       "map": "Mapear",
       "column": "Columna",
@@ -1562,14 +1575,14 @@
     "keyGoverned": "Lo fija la configuración de la entidad ({{by}}): se cambia en su repositorio y llega con su próximo release.",
     "keyCheck": {
       "checking": "Comprobando cuántas veces se repite la llave…",
-      "summary": "Con esta llave: {{repeated}} llaves repetidas que agrupan {{records}} registros de {{total}}",
+      "summary": "Con esta llave: {{repeated}} {{records}}",
       "keyless": "registros sin llave completa: {{n}}",
       "warning": "Hay llaves repetidas: registros de entidades distintas quedarían unidos en una sola, con sus hallazgos y sus comparaciones mezclados. Se puede guardar igual, o sumar a la llave el campo que los distingue.",
       "failed": "No se pudo comprobar la llave."
     },
     "publish": "Publicar",
     "publishing": "Publicando…",
-    "summary": "{{fields}} campos, {{validations}} validaciones",
+    "summary": "{{fields}}, {{validations}}",
     "published": {
       "live": "{{dataset}} publicado con sus reglas; su primer corte empezó.",
       "draft": "{{dataset}} publicado; sus reglas quedaron en un borrador para quien las aprueba. Su primer corte empezó."
@@ -1762,7 +1775,8 @@
     "detect": "Detectar formato",
     "layouts": "Formatos guardados",
     "noLayouts": "Aún no hay formatos guardados.",
-    "layoutOf": "carpeta {{folder}}, archivos {{pattern}}, {{n}} columnas, guardado por {{by}}",
+    "layoutOf_one": "carpeta {{folder}}, archivos {{pattern}}, {{n}} columna, guardado por {{by}}",
+    "layoutOf_other": "carpeta {{folder}}, archivos {{pattern}}, {{n}} columnas, guardado por {{by}}",
     "detected": "detectado ({{n}} %)",
     "detectedLow": "Algunos valores de la muestra no se leen con este tipo: al convertir el archivo serán rechazos. Revisarlo.",
     "confirmed": "confirmado",
@@ -1800,7 +1814,7 @@
     "trinoName": "Nombre en Trino",
     "badName": "La serie y la parte: minúsculas, números y guion bajo, empezando por una letra.",
     "saveLayout": "Guardar formato",
-    "cutFile": "{{name}}: {{loaded}} filas cargadas, {{rejected}} rechazadas",
+    "cutFile": "{{name}}: {{loaded}}, {{rejected}}",
     "correction": "corrección",
     "wholeRow": "fila completa",
     "rejects": {
@@ -1852,7 +1866,7 @@
       "listNow": "Listar ahora",
       "listing": "Listando…",
       "never": "Aún no se ha listado.",
-      "last": "Último listado {{at}}: {{new}} nuevos, {{changed}} cambiados, {{gone}} ya no están, {{back}} volvieron, {{unchanged}} sin cambios.",
+      "last": "Último listado {{at}}: {{new}}, {{changed}}, {{gone}}, {{back}}, {{unchanged}}.",
       "lastFailed": "El último listado ({{at}}) falló: {{why}}",
       "goneNames": "Ya no están en el bucket: {{names}}. Sus filas ya cargadas se conservan.",
       "skipped": {
@@ -1861,7 +1875,8 @@
         "format": "No se leen por su formato (Parquet, PDF, comprimidos, imágenes, documentos): {{names}}.",
         "more": "Y {{n}} más sin leer."
       },
-      "folders": "Se leyeron {{n}} subcarpetas bajo el prefijo: el nombre de cada archivo lleva su carpeta.",
+      "folders_one": "Se leyó {{n}} subcarpeta bajo el prefijo: el nombre de cada archivo lleva su carpeta.",
+      "folders_other": "Se leyeron {{n}} subcarpetas bajo el prefijo: el nombre de cada archivo lleva su carpeta.",
       "waiting": "El bucket {{bucket}} aún no está marcado como de datos: la fuente espera a que un administrador lo marque en Configuración → Lago. Sus cortes esperan; no fallan.",
       "noUpload": "Los archivos de esta fuente están en un bucket: se agregan o cambian ahí, no se suben aquí.",
       "emptyPrefix": "No hay archivos bajo el prefijo {{prefix}} del bucket {{bucket}}. Revisar el prefijo en la fuente («Editar»): es la carpeta del bucket donde están los archivos; vacío, todo el bucket.",
@@ -1875,7 +1890,8 @@
     "treeEmptyAsk": "Aún no hay tablas: quien administra las fuentes confirma el formato de cada conjunto en «Archivos, conjuntos y tablas».",
     "sheet": {
       "label": "Hoja",
-      "rows": "{{name}} ({{rows}} filas)",
+      "rows_one": "{{name}} ({{rows}} fila)",
+      "rows_other": "{{name}} ({{rows}} filas)",
       "hint": "Un libro trae varias hojas: cada serie lee una. Los nombres de los archivos de la serie deben traer la misma hoja.",
       "firstRow": "Fila de inicio",
       "firstRowHint": "La primera fila de la tabla (la de los encabezados si los tiene); vacía = se detecta.",
@@ -2077,7 +2093,8 @@
         "done": "corte {{cut}} listo",
         "failed": "corte {{cut}} falló"
       },
-      "records": "{{n}} registros",
+      "records_one": "{{n}} registro",
+      "records_other": "{{n}} registros",
       "open": "Ver cortes",
       "run": "Correr un corte ahora"
     }
@@ -2126,7 +2143,8 @@
     "noSeries": "Esta fuente aún no tiene tablas mapeadas ni cargas.",
     "noLoads": "Aún no hay cargas.",
     "noBand": "Aún aprende: no hay rango todavía.",
-    "band": "{{slot}}: entre {{low}} y {{high}} filas",
+    "band_one": "{{slot}}: entre {{low}} y {{high}} fila",
+    "band_other": "{{slot}}: entre {{low}} y {{high}} filas",
     "chart": "Filas de cada carga de {{table}} y su rango esperado",
     "learning": "Aprendiendo",
     "inRange": "En rango",
@@ -2172,7 +2190,8 @@
       "reason": "Motivo"
     },
     "anomaly": {
-      "what": "El corte {{cut}} de {{dataset}} trajo {{rows}} filas.",
+      "what_one": "El corte {{cut}} de {{dataset}} trajo {{rows}} fila.",
+      "what_other": "El corte {{cut}} de {{dataset}} trajo {{rows}} filas.",
       "expected": "Se esperaban entre {{low}} y {{high}}.",
       "reason": "Motivo (opcional)",
       "accept": "Aceptar",
@@ -2291,5 +2310,53 @@
       "unreadable": "El archivo no se lee: se guarda tal como está escrito, sin formatear.",
       "flow_rule": "La regla de la línea {{line}} está escrita entre llaves en varias líneas: se deja como está."
     }
+  },
+  "counted": {
+    "files_one": "{{n}} archivo",
+    "files_other": "{{n}} archivos",
+    "folders_one": "{{n}} carpeta",
+    "folders_other": "{{n}} carpetas",
+    "shapes_one": "{{n}} forma",
+    "shapes_other": "{{n}} formas",
+    "failures_one": "{{n}} falla",
+    "failures_other": "{{n}} fallas",
+    "rulesFiles_one": "{{n}} archivo de reglas",
+    "rulesFiles_other": "{{n}} archivos de reglas",
+    "fields_one": "{{n}} campo",
+    "fields_other": "{{n}} campos",
+    "validations_one": "{{n}} validación",
+    "validations_other": "{{n}} validaciones",
+    "rules_one": "{{n}} regla",
+    "rules_other": "{{n}} reglas",
+    "newAccounts_one": "{{n}} cuenta nueva",
+    "newAccounts_other": "{{n}} cuentas nuevas",
+    "notNotified_one": "{{n}} no será notificado",
+    "notNotified_other": "{{n}} no serán notificados",
+    "ownersOf_one": "{{n}} de {{total}} ({{owner}})",
+    "ownersOf_other": "{{n}} de {{total}} ({{owners}})",
+    "sends_one": "{{n}} envío programado",
+    "sends_other": "{{n}} envíos programados",
+    "ownersInScope_one": "{{n}} {{owner}} en la campaña",
+    "ownersInScope_other": "{{n}} {{owners}} en la campaña",
+    "invited_one": "{{n}} cuenta invitada",
+    "invited_other": "{{n}} cuentas invitadas",
+    "repeatedKeys_one": "{{n}} llave repetida que agrupa",
+    "repeatedKeys_other": "{{n}} llaves repetidas que agrupan",
+    "recordsOf_one": "{{n}} registro de {{total}}",
+    "recordsOf_other": "{{n}} registros de {{total}}",
+    "rowsLoaded_one": "{{n}} fila cargada",
+    "rowsLoaded_other": "{{n}} filas cargadas",
+    "rejected_one": "{{n}} rechazada",
+    "rejected_other": "{{n}} rechazadas",
+    "listedNew_one": "{{n}} nuevo",
+    "listedNew_other": "{{n}} nuevos",
+    "listedChanged_one": "{{n}} cambiado",
+    "listedChanged_other": "{{n}} cambiados",
+    "listedGone_one": "{{n}} ya no está",
+    "listedGone_other": "{{n}} ya no están",
+    "listedBack_one": "{{n}} volvió",
+    "listedBack_other": "{{n}} volvieron",
+    "listedUnchanged_one": "{{n}} sin cambios",
+    "listedUnchanged_other": "{{n}} sin cambios"
   }
 }

@@ -1,7 +1,7 @@
 import { For, type Component } from "solid-js";
 import { formatNumber } from "@knime-orchestador/i18n";
 import type { RuleTested } from "./api";
-import { t } from "./i18n";
+import { counted, t } from "./i18n";
 
 /**
  * A rule's failures by the shape of what it read (decision 0043, point 3):
@@ -22,9 +22,9 @@ export const FailGroups: Component<{
     <div class="qd-fail-groups">
       <p class="qd-hint">
         {t("quality:editor.test.groups", {
-          groups: groups().length,
+          groups: counted("shapes", groups().length),
           shown: formatNumber(shown()),
-          fails: formatNumber(props.r.fails),
+          fails: counted("failures", props.r.fails),
         })}
       </p>
       <ul role="listbox" aria-label={t("quality:editor.test.groupsLabel")}>

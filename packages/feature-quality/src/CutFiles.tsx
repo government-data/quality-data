@@ -3,7 +3,7 @@ import { formatNumber } from "@knime-orchestador/i18n";
 import { filesApi } from "./filesApi";
 import { changeOf } from "./filesFlow";
 import { changeText } from "./FilesSetRow";
-import { t } from "./i18n";
+import { counted, t } from "./i18n";
 
 /**
  * The files a files dataset's cut read (decision 0114): each with its
@@ -42,8 +42,8 @@ export const CutFiles: Component<{ dataset: string; cut: string }> = (props) => 
               >
                 {t("quality:files.cutFile", {
                   name: f.name,
-                  loaded: formatNumber(f.loaded),
-                  rejected: formatNumber(f.rejected),
+                  loaded: counted("rowsLoaded", f.loaded),
+                  rejected: counted("rejected", f.rejected),
                 })}
               </Show>
               <Show when={f.correction}>

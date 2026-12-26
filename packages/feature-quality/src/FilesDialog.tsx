@@ -271,6 +271,7 @@ export const FilesHost: Component = () => (
                       folder: l.folder,
                       pattern: l.pattern || "*",
                       n: l.columns.length,
+                      count: l.columns.length,
                       by: l.saved_by_email ?? t("quality:files.unknownAccount"),
                     })}
                   </small>

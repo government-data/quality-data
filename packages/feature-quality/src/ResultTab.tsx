@@ -238,7 +238,11 @@ const Found: Component<{
       {(report) => (
         <>
           <p class="qd-hint">
-            {t("quality:editor.test.read", { records: report().records, cut: report().cut })}
+            {t("quality:editor.test.read", {
+              records: report().records,
+              count: report().records,
+              cut: report().cut,
+            })}
             <Show when={!out().masked || (!props.test.masked.revealable && hasValues(report()))}>
               {" · "}
               {out().masked ? t("quality:editor.test.masked") : t("quality:editor.test.seen")}

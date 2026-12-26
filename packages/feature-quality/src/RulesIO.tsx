@@ -57,7 +57,7 @@ export const RulesIO: Component<{ dataset: string; rules: RulesOut }> = (props) 
   const next = () => {
     const rest = queue().slice(1);
     setQueue(rest);
-    if (!rest.length) notify(t("quality:rulesIo.done", { count: deployed(), total: total() }));
+    if (!rest.length) notify(t("quality:rulesIo.done", { n: deployed(), count: total() }));
   };
 
   return (
