@@ -84,8 +84,10 @@ pub fn version(module: &str, module_version: &str, compiler: &str) -> String {
     format!("{module}@{module_version}/{compiler}")
 }
 
-/// Queues gold's install for `version` unless one is done for it, or one
-/// is queued or running within its hour; the job queued, if any.
+/// Queues gold's install for `version` unless the last install done was
+/// for it, or one is queued or running within its hour; the job queued, if
+/// any. Only the last done counts: going back to an earlier set of layers
+/// buckets (a retired bucket left out again, 2026-12-26) installs again.
 /// `layers`, the layers buckets' parameters
 /// ([`crate::layers_install::parameters`]), go beside the version.
 pub async fn queue_if_due(
@@ -106,11 +108,13 @@ pub async fn queue_if_due(
                 AND created_at > coalesce(
                     (SELECT max(created_at) FROM quality.jobs WHERE kind = $1 AND state = 'done'),
                     '-infinity'))
-         SELECT EXISTS (SELECT 1 FROM quality.jobs
+         SELECT coalesce((SELECT parameters->>'version' = $2 FROM quality.jobs
+                            WHERE kind = $1 AND state = 'done'
+                            ORDER BY coalesce(finished_at, created_at) DESC LIMIT 1), false)
+             OR EXISTS (SELECT 1 FROM quality.jobs
                  WHERE kind = $1 AND parameters->>'version' = $2
-                   AND (state = 'done'
-                        OR (state IN ('queued', 'running')
-                            AND created_at > now() - interval '1 hour')))
+                   AND state IN ('queued', 'running')
+                   AND created_at > now() - interval '1 hour')
              OR (SELECT n > 0 AND now() < last
                         + least(power(2, least(n - 1, 5)), $3) * interval '1 minute'
                    FROM failed)",
