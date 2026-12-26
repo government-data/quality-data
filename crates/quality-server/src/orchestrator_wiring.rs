@@ -67,6 +67,10 @@ const TOPOLOGY_ROUNDS: u32 = 15;
 /// is in use (10 minutes).
 const LEGACY_ROUNDS: u32 = 300;
 
+/// Chains on the old flow read per page, and pages per declaration.
+const STRAY_PAGE: u32 = 200;
+const STRAY_PAGES: u32 = 50;
+
 /// The longest a declaration is not sent again.
 const DECLARE_EVERY: Duration = Duration::from_secs(600);
 
@@ -115,6 +119,91 @@ impl Orchestrator {
         .send()
         .await
         .map_err(|e| format!("the orchestrator: {}", e.without_url()))
+    }
+
+    async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<reqwest::Response, String> {
+        let token = self
+            .token
+            .get()
+            .await
+            .ok_or("no token for the orchestrator")?;
+        crate::core::with_request_id(
+            self.http
+                .get(format!("{}{path}", self.base))
+                .query(query)
+                .bearer_auth(token),
+        )
+        .send()
+        .await
+        .map_err(|e| format!("the orchestrator: {}", e.without_url()))
+    }
+
+    /// Moves the chains left on the old flow that `topology` places without
+    /// doubt to their tasks ([`quality::orchestrator_strays`]), a page at a
+    /// time; an orchestrator without the route (404) is left as it is.
+    async fn adopt_strays(&self, topology: &quality::orchestrator_flows::Topology) {
+        let mut after: Option<String> = None;
+        let mut adopted = 0u64;
+        let mut left = 0u64;
+        for _ in 0..STRAY_PAGES {
+            let mut query = vec![("limit", STRAY_PAGE.to_string())];
+            if let Some(a) = &after {
+                query.push(("after", a.clone()));
+            }
+            let page: Value = match self.get("/module-flows/strays", &query).await {
+                Ok(r) if r.status().is_success() => r.json().await.unwrap_or(Value::Null),
+                Ok(r) if r.status().as_u16() == 404 => return,
+                Ok(r) => {
+                    tracing::warn!(
+                        status = r.status().as_u16(),
+                        "chains on the old flow: not read"
+                    );
+                    return;
+                }
+                Err(e) => {
+                    tracing::warn!("chains on the old flow: {e}");
+                    return;
+                }
+            };
+            let strays = page["strays"].as_array().cloned().unwrap_or_default();
+            let mut claims = Vec::new();
+            for st in &strays {
+                let steps = st["steps"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+                match quality::orchestrator_strays::claim(topology, steps) {
+                    Some((key, labels)) => claims.push(json!({
+                        "chain_id": st["chain_id"], "key": key, "labels": labels
+                    })),
+                    None => left += 1,
+                }
+            }
+            if !claims.is_empty() {
+                let body = json!({ "owner": quality::orchestrator_flows::OWNER, "claims": claims });
+                match self.post("/module-flows/strays", &body).await {
+                    Ok(r) if r.status().is_success() => {
+                        let done: Value = r.json().await.unwrap_or(Value::Null);
+                        adopted += done["adopted"].as_u64().unwrap_or(0);
+                    }
+                    Ok(r) => {
+                        tracing::warn!(
+                            status = r.status().as_u16(),
+                            "chains on the old flow: not moved"
+                        );
+                        return;
+                    }
+                    Err(e) => {
+                        tracing::warn!("chains on the old flow: {e}");
+                        return;
+                    }
+                }
+            }
+            match page["next"].as_str() {
+                Some(n) => after = Some(n.to_string()),
+                None => break,
+            }
+        }
+        if adopted > 0 {
+            tracing::info!(adopted, left, "chains on the old flow moved to their tasks");
+        }
     }
 
     /// Declares the module's processes and tasks. An orchestrator that
@@ -442,6 +531,7 @@ impl Tasks {
         if matches!(declared, Declared::Taken) {
             self.sent = Some((text, std::time::Instant::now()));
             self.taken = true;
+            orchestrator.adopt_strays(&topology).await;
             quality::orchestrator_flows::set_current(Some(topology));
         }
         Some(declared)

@@ -81,7 +81,7 @@
     "account": {
       "activation": {
         "button": "Activar la cuenta",
-        "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Si vence, pedir un enlace nuevo a quien creó la cuenta, o usar «¿Olvidó su contraseña?» en la pantalla de inicio de sesión.",
+        "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Si vence, pedir un enlace nuevo a quien creó la cuenta, o usar «¿Contraseña olvidada?» en la pantalla de inicio de sesión.",
         "intro": "{{greeting}}\n\nSe creó una cuenta en Government Data con el correo {{email}}. Para activarla, abrir este enlace y elegir una contraseña:",
         "notExpected": "Si este correo no se esperaba, ignorarlo: sin contraseña nadie puede entrar a la cuenta.",
         "subject": "Activar la cuenta de Government Data",
@@ -122,7 +122,7 @@
         "subject": "La contraseña de la cuenta de Government Data cambió",
         "title": "La contraseña cambió"
       },
-      "passwordNotYou": "Si este cambio no se reconoce, alguien más tiene acceso a la cuenta: restablecer la contraseña con «¿Olvidó su contraseña?» y avisar a un administrador de Government Data.",
+      "passwordNotYou": "Si este cambio no se reconoce, alguien más tiene acceso a la cuenta: restablecer la contraseña con «¿Contraseña olvidada?» y avisar a un administrador de Government Data.",
       "provider": "Proveedor",
       "providerAccount": "Cuenta en el proveedor",
       "reset": {
