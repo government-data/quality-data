@@ -37,7 +37,10 @@ pub fn routes() -> Router {
 }
 
 #[derive(Debug, OpenApi)]
-#[openapi(paths(format), components(schemas(FormatBody, FormatOut, RuleCodeOut, LeftOut)))]
+#[openapi(
+    paths(format),
+    components(schemas(FormatBody, FormatOut, RuleCodeOut, LeftOut))
+)]
 pub struct FormatDoc;
 
 /// A rules file to format.

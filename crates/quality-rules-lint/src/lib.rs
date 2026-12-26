@@ -24,8 +24,8 @@ mod patterns;
 mod problems;
 mod quotes;
 mod re2j;
-mod reorder;
 mod rename;
+mod reorder;
 mod split;
 mod style;
 mod suggest;
@@ -37,7 +37,9 @@ use quality_rules_model::{parse, Position, RulesFile};
 #[cfg(feature = "duckdb-examples")]
 pub use duckdb_examples::{check_examples, example_queries, ExampleQuery};
 pub use examples::Expected;
-pub use format::{format, format_report, meaning, rules_code, unformatted, Formatted, Left, RuleCode};
+pub use format::{
+    format, format_report, meaning, rules_code, unformatted, Formatted, Left, RuleCode,
+};
 pub use globals::Extended;
 pub use patterns::split_and_extract;
 pub use rename::{references, rename_fields, Renames};

@@ -68,7 +68,11 @@ fn golden(root: &Path) -> (usize, usize, usize) {
             Vec::<Code>::new(),
             "{name}: warnings left\n{out}"
         );
-        assert_eq!(comments(&out), comments(&yaml), "{name}: every comment kept");
+        assert_eq!(
+            comments(&out),
+            comments(&yaml),
+            "{name}: every comment kept"
+        );
         files += 1;
         lines += yaml.lines().count();
         let before: Vec<&str> = yaml.lines().collect();
@@ -245,7 +249,11 @@ fn keyword_case(word: &'static str) -> impl Strategy<Value = String> {
 }
 
 fn spaces() -> impl Strategy<Value = String> {
-    prop_oneof![Just(" ".to_string()), Just("  ".to_string()), Just("   ".to_string())]
+    prop_oneof![
+        Just(" ".to_string()),
+        Just("  ".to_string()),
+        Just("   ".to_string())
+    ]
 }
 
 fn condition() -> impl Strategy<Value = String> {
@@ -260,9 +268,7 @@ fn condition() -> impl Strategy<Value = String> {
         prop::sample::select(vec!["'a  b'", "'x and y'", "'O''Brien'", "'#1'"]),
     )
         .prop_map(|(and, or, is, not, null, s1, s2, lit)| {
-            format!(
-                "is_empty(Nombre){s1}{or} Nombre = {lit}{s2}{and} Edad {is} {not} {null}"
-            )
+            format!("is_empty(Nombre){s1}{or} Nombre = {lit}{s2}{and} Edad {is} {not} {null}")
         })
 }
 
@@ -304,13 +310,19 @@ fn rule() -> impl Strategy<Value = GenRule> {
             if with_when {
                 keys.push(("when".into(), quoted("Estado = 'ACTIVO'".into(), 1)));
             }
-            Just(keys).prop_shuffle().prop_map(move |keys| GenRule { id, keys })
+            Just(keys)
+                .prop_shuffle()
+                .prop_map(move |keys| GenRule { id, keys })
         })
 }
 
 fn file() -> impl Strategy<Value = String> {
-    (prop::collection::vec(rule(), 1..4), prop::bool::ANY, prop::bool::ANY).prop_map(
-        |(rules, four, comments)| {
+    (
+        prop::collection::vec(rule(), 1..4),
+        prop::bool::ANY,
+        prop::bool::ANY,
+    )
+        .prop_map(|(rules, four, comments)| {
             let pad = if four { "    " } else { "  " };
             let mut out = String::from("dataset: d\nrules:\n");
             for (n, r) in rules.iter().enumerate() {
@@ -326,8 +338,7 @@ fn file() -> impl Strategy<Value = String> {
                 }
             }
             out
-        },
-    )
+        })
 }
 
 proptest! {

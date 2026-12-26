@@ -68,7 +68,8 @@ pub fn format_report(yaml: &str) -> Formatted {
     let (ordered, _) = reorder::reorder(&text);
     text = keep(text.clone(), ordered);
     text = expressions(&text, &same);
-    let steps: [fn(&str) -> String; 4] = [tidy::unquote, tidy::spacing, tidy::fold_long, wrap_lists];
+    let steps: [fn(&str) -> String; 4] =
+        [tidy::unquote, tidy::spacing, tidy::fold_long, wrap_lists];
     for step in steps {
         text = keep(text.clone(), step(&text));
     }
@@ -295,7 +296,8 @@ fn expression_at(lines: &[&str], i: usize, section: &str) -> Option<Edit> {
     let value = value.trim();
     let key_col = spaces + dash;
     let prefix = &line[..key_col];
-    let deeper = |j: usize| j < lines.len() && (lines[j].trim().is_empty() || col(lines[j]) > key_col);
+    let deeper =
+        |j: usize| j < lines.len() && (lines[j].trim().is_empty() || col(lines[j]) > key_col);
     let (text, to, comment) = match value.as_bytes().first()? {
         b'|' | b'>' => {
             if !matches!(value, "|" | "|-" | ">" | ">-") {
@@ -534,7 +536,9 @@ mod tests {
         let code = rules_code(&format(MESSY));
         assert_eq!(code.len(), 2);
         assert_eq!(code[0].id, "V-1");
-        assert!(code[0].code.starts_with("# leading\n- id: V-1\n  field: Activo"));
+        assert!(code[0]
+            .code
+            .starts_with("# leading\n- id: V-1\n  field: Activo"));
         assert_eq!(code[1].id, "V-2");
     }
 
