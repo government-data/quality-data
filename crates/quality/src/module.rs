@@ -314,6 +314,7 @@ impl Module for QualityModule {
             migration!("0028_load_measures"),
             migration!("0029_retired_layers_buckets"),
             migration!("0030_retired_buckets_namespace"),
+            migration!("0031_process_forgets"),
         ]
     }
 
