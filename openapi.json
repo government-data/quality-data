@@ -2456,6 +2456,9 @@
           "404": {
             "description": "`not_found`: nothing left over there"
           },
+          "409": {
+            "description": "`dataset_removing`: a dataset of the bucket is still being deleted (its gold); ask again in a moment"
+          },
           "422": {
             "description": "`confirm`: not the bucket; `not_layers`: not a bucket that may hold layers"
           },

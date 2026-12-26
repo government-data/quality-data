@@ -525,9 +525,9 @@
         "failed": "Corte de {{dataset}} del {{cut}}: falló",
         "scheduled": "Corte programado, ejecución {{run}}.",
         "manual": "Corte pedido a mano, ejecución {{run}}.",
-        "read": "Se leyeron {{rows}} filas de la fuente y se cargaron {{loaded}}.",
-        "evaluated": "Evaluó {{records}} registros: {{failing}} de {{rules}} reglas con hallazgos ({{findings}} hallazgos).",
-        "evaluatedOnly": "Evaluó {{records}} registros.",
+        "read": "Filas leídas de la fuente: {{rows}}; cargadas: {{loaded}}.",
+        "evaluated": "Registros evaluados: {{records}}. Reglas con hallazgos: {{failing}} de {{rules}}; hallazgos: {{findings}}.",
+        "evaluatedOnly": "Registros evaluados: {{records}}.",
         "engineSaid": "El motor dijo: {{message}}",
         "filesSaid": "Archivos: {{message}}",
         "stage": {
@@ -619,7 +619,7 @@
         "running": "Envío de la campaña «{{name}}»: en curso",
         "done": "Envío de la campaña «{{name}}»: listo",
         "failed": "Envío de la campaña «{{name}}»: falló",
-        "stage": "{{done}} de {{total}} correos",
+        "stage": "Correos: {{done}} de {{total}}",
         "detail": "Envío {{occasion}}. Enviados {{sent}}, fallidos {{failed}}, no notificados {{notNotified}}.",
         "occasion": {
           "start": "de inicio",
@@ -705,7 +705,7 @@
       },
       "load": {
         "title": "Carga fuera de rango: {{table}} ({{source}})",
-        "rows": "El corte {{cut}} de {{dataset}} trajo {{loaded}} filas: {{direction}}{{range}}.",
+        "rows": "Filas que trajo el corte {{cut}} de {{dataset}}: {{loaded}}, {{direction}}{{range}}.",
         "range": " (se esperaban entre {{low}} y {{high}})",
         "direction": {
           "up": "más filas de las esperadas",

@@ -525,9 +525,9 @@
         "failed": "Cut of {{dataset}} on {{cut}}: failed",
         "scheduled": "Scheduled cut, run {{run}}.",
         "manual": "Cut asked by hand, run {{run}}.",
-        "read": "{{rows}} rows read from the source, {{loaded}} loaded.",
-        "evaluated": "{{records}} records evaluated: {{failing}} of {{rules}} rules with findings ({{findings}} findings).",
-        "evaluatedOnly": "{{records}} records evaluated.",
+        "read": "Rows read from the source: {{rows}}; loaded: {{loaded}}.",
+        "evaluated": "Records evaluated: {{records}}. Rules with findings: {{failing}} of {{rules}}; findings: {{findings}}.",
+        "evaluatedOnly": "Records evaluated: {{records}}.",
         "engineSaid": "The engine said: {{message}}",
         "filesSaid": "Files: {{message}}",
         "stage": {
@@ -619,7 +619,7 @@
         "running": "Campaign “{{name}}” send: running",
         "done": "Campaign “{{name}}” send: done",
         "failed": "Campaign “{{name}}” send: failed",
-        "stage": "{{done}} of {{total}} e-mails",
+        "stage": "E-mails: {{done}} of {{total}}",
         "detail": "{{occasion}} send. Sent {{sent}}, failed {{failed}}, not notified {{notNotified}}.",
         "occasion": {
           "start": "Start",
@@ -705,7 +705,7 @@
       },
       "load": {
         "title": "Load out of range: {{table}} ({{source}})",
-        "rows": "The cut {{cut}} of {{dataset}} loaded {{loaded}} rows: {{direction}}{{range}}.",
+        "rows": "Rows the cut {{cut}} of {{dataset}} loaded: {{loaded}}, {{direction}}{{range}}.",
         "range": " (expected {{low}} to {{high}})",
         "direction": {
           "up": "more rows than expected",

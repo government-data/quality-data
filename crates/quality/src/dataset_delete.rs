@@ -349,15 +349,22 @@ pub async fn gold_pending(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
     .await
 }
 
-/// Marks done the `all` deletions whose `retract` is done, and queues the
-/// removal again for those whose last one failed: 1, 2, 4… minutes after
-/// it, at most [`GOLD_BACKOFF_MAX_MINUTES`], until [`GOLD_TRIES`] failed.
-/// Removing twice is harmless (counted, then deleted). The jobs queued.
-pub async fn retry_gold(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
+/// Settles the `all` deletions whose `retract` is done: marked done, and
+/// their datasets out of their buckets (as [`retry_gold`] does each
+/// minute), so what reads the buckets' datasets right after a deletion
+/// (`crate::bucket_leftovers`) sees it as the deletion's state says
+/// (`removed`), not a minute later.
+pub async fn settle(pool: &PgPool) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    // One server at a time; a second waits here and then sees the jobs.
+    settle_in(&mut tx).await?;
+    tx.commit().await
+}
+
+/// [`settle`] inside `tx`, under the deletions' lock: one server at a
+/// time; a second waits here and then sees the jobs.
+async fn settle_in(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<(), sqlx::Error> {
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('quality.dataset_deletions'))")
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
     sqlx::query(
         "UPDATE quality.dataset_deletions d SET gold_done_at = now()
@@ -367,7 +374,7 @@ pub async fn retry_gold(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
                            AND j.created_at >= d.deleted_at AND j.state = 'done')",
     )
     .bind(RETRACT)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
     // Its gold rows gone, a dataset deleted for good leaves its bucket: its
     // name may be mapped again anywhere (decision 0114, layers per bucket).
@@ -376,8 +383,18 @@ pub async fn retry_gold(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
           WHERE d.dataset = b.dataset AND d.mode = 'all' AND d.gold_done_at IS NOT NULL
             AND b.chosen_at < d.deleted_at",
     )
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
+    Ok(())
+}
+
+/// Marks done the `all` deletions whose `retract` is done, and queues the
+/// removal again for those whose last one failed: 1, 2, 4… minutes after
+/// it, at most [`GOLD_BACKOFF_MAX_MINUTES`], until [`GOLD_TRIES`] failed.
+/// Removing twice is harmless (counted, then deleted). The jobs queued.
+pub async fn retry_gold(pool: &PgPool) -> Result<Vec<Uuid>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    settle_in(&mut tx).await?;
     let due: Vec<String> = sqlx::query_scalar(
         "WITH d AS (
              SELECT DISTINCT ON (dataset) dataset, deleted_at

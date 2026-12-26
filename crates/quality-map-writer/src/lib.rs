@@ -351,7 +351,12 @@ fn rules_change(
                     file: file.clone(),
                     id: id.clone(),
                 })?;
-            rules.insert(file.clone(), text);
+            // A field's file left with no rule and nothing else goes.
+            if quality_rules_model::holds_nothing(file, &text) {
+                rules.remove(file);
+            } else {
+                rules.insert(file.clone(), text);
+            }
         }
         Change::SetSeverity { file, id, severity } => {
             let text = rules

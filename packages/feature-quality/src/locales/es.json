@@ -2258,6 +2258,7 @@
     "doneGold_other": "Se borraron {{count}} tablas de {{bucket}}; su gold se borra en unos minutos.",
     "refused": {
       "confirm": "No se borró: el nombre escrito no es {{bucket}}.",
+      "dataset_removing": "Un dataset de {{bucket}} aún se está eliminando (su gold): intentar de nuevo en unos minutos.",
       "forbidden": "Sin permiso para borrar restos de capas.",
       "not_found": "{{bucket}} ya no tiene restos.",
       "not_layers": "{{bucket}} no es un bucket de capas.",

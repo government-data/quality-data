@@ -204,6 +204,7 @@ async fn add(
             body: &skeleton,
             author: &author,
             adds: true,
+            removes: false,
         };
         if let Err(e) = catalog.save_file(&file, false).await {
             tracing::warn!("fields: global rules not started: {e}");

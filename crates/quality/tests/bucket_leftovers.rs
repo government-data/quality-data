@@ -471,3 +471,76 @@ async fn quality_s_own_namespaces_are_not_deleted_as_loose_tables() {
     );
     assert!(f.has("qd-lake", "quality_gold"));
 }
+
+/// Right after a dataset is deleted for good, its bucket's gold is a
+/// leftover as soon as the deletion says `removed` (its `retract` done),
+/// not a minute later when the server's loop settles it; while its gold is
+/// still being removed the answer is `dataset_removing` (ask again), never
+/// `not_found`.
+#[tokio::test]
+async fn a_bucket_s_gold_is_a_leftover_the_moment_its_last_dataset_is_removed() {
+    let f = fixture().await;
+    // `skew` lived in pruebas and was deleted for good; its gold removal
+    // is queued.
+    sqlx::query(
+        "INSERT INTO quality.dataset_buckets (dataset, bucket, chosen_at)
+         VALUES ('skew', 'pruebas', now() - interval '1 hour')",
+    )
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO quality.dataset_deletions (dataset, mode, deleted_at)
+         VALUES ('skew', 'all', now() - interval '1 minute')",
+    )
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    let job: uuid::Uuid = sqlx::query_scalar(
+        "INSERT INTO quality.jobs (kind, state, dataset, parameters)
+         VALUES ('retract', 'queued', 'skew', '{}') RETURNING id",
+    )
+    .fetch_one(&f.db.pool)
+    .await
+    .unwrap();
+    // The bronze table goes either way; drop it first so only gold is left.
+    f.lake
+        .0
+        .lock()
+        .unwrap()
+        .retain(|(b, n, _)| !(b == "pruebas" && n == "skew_bronze"));
+    let delete = || {
+        f.ask(
+            true,
+            "DELETE",
+            "/quality/lake/leftovers/pruebas",
+            json!({ "confirm": "pruebas" }),
+        )
+    };
+    let (s, v) = delete().await;
+    assert_eq!(
+        (s, v["error"].as_str()),
+        (StatusCode::CONFLICT, Some("dataset_removing")),
+        "{v}"
+    );
+    // Its retract done, the minute loop not run yet: gold is a leftover now.
+    sqlx::query("UPDATE quality.jobs SET state = 'done', finished_at = now() WHERE id = $1")
+        .bind(job)
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (_, v) = f
+        .ask(true, "GET", "/quality/lake/leftovers", Value::Null)
+        .await;
+    let pruebas = v["buckets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["bucket"] == "pruebas")
+        .cloned()
+        .unwrap();
+    assert_eq!(pruebas["datasets"], json!([]), "{v}");
+    let (s, v) = delete().await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    assert_eq!(v, json!({ "dropped": [], "gold_pending": true }));
+}

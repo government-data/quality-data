@@ -212,7 +212,9 @@ fn a_done_cut_says_what_it_evaluated() {
     valid(&n);
     assert_eq!(n.body["state"], "done");
     assert!(n.body.get("progress").is_none());
-    assert!(es(&n.body["detail"]).contains("Evaluó 970 registros: 3 de 49 reglas"));
+    assert!(
+        es(&n.body["detail"]).contains("Registros evaluados: 970. Reglas con hallazgos: 3 de 49")
+    );
     assert_eq!(n.version.as_deref(), Some(super::cut::version(&c).as_str()));
     let facts = n.body["facts"].as_array().unwrap();
     assert!(facts.iter().any(|f| f["value"] == "3 / 49"));
