@@ -260,7 +260,11 @@ async fn catalog_of_cut(pool: &PgPool, mapping: &Mapping) -> Result<Option<Step>
 
 /// What a cut a person opened waits for before its chain starts, if
 /// anything: gold not installed yet (a fresh install whose lake is still
-/// joining), its catalog's listing under way (the source was just saved:
+/// joining), gold not installed yet for the layers bucket its mapping names
+/// (the bucket was just marked: the minute's install makes its catalogs;
+/// only while the cut is `fresh`, [`BUCKET_WAIT_MINUTES`], after which its
+/// prepare refuses `bucket_not_layers` as before), its catalog's listing
+/// under way (the source was just saved:
 /// its prepare would read the listing before it), or the day's cut of a
 /// dataset its rules read ([`crate::cut_order`]). Asked again on every
 /// round, up to [`crate::cut_order::LONGEST_WAIT_HOURS`]: then the chain
@@ -273,9 +277,13 @@ async fn waits_for(
     mapping: &Mapping,
     snapshot: &crate::catalog::CatalogSnapshot,
     cut: &str,
+    fresh: bool,
 ) -> Result<Option<Waits>, sqlx::Error> {
     if !crate::gold_install::installed(pool).await? {
         return Ok(Some(Waits("waits_for_gold", None)));
+    }
+    if fresh && crate::dataset_buckets::awaits_install(pool, mapping).await? {
+        return Ok(Some(Waits("waits_for_gold", mapping.bucket.clone())));
     }
     if let Some(from) = mapping.from.as_ref() {
         let key =
@@ -297,6 +305,11 @@ async fn waits_for(
     )
 }
 
+/// How long a cut a person opened waits for gold's install to make the
+/// catalogs of the layers bucket its mapping names (the bucket marked just
+/// before): the minute's install, done in a couple of minutes.
+const BUCKET_WAIT_MINUTES: i32 = 15;
+
 /// What a cut waits for: the reason's code (as its notification names it,
 /// [`crate::notices::cut`]) and what it names (a catalog, a dataset).
 struct Waits(&'static str, Option<String>);
@@ -309,10 +322,11 @@ async fn opened_cuts(
     chains: &dyn Chains,
     catalog: &dyn Catalog,
 ) -> Result<u32, sqlx::Error> {
-    let cuts: Vec<(Uuid, String, String, bool, bool)> = sqlx::query_as(
+    let cuts: Vec<(Uuid, String, String, bool, bool, bool)> = sqlx::query_as(
         "SELECT j.id, c.dataset, c.cut::text,
                 j.created_at > now() - make_interval(hours => $2),
-                j.created_at > now() - make_interval(secs => $3) FROM quality.cuts c
+                j.created_at > now() - make_interval(secs => $3),
+                j.created_at > now() - make_interval(mins => $4) FROM quality.cuts c
            JOIN quality.jobs j ON j.id = c.extract_job
           WHERE c.schedule_id IS NULL AND c.state = 'extracting'
             AND j.kind = 'extract' AND j.state = 'queued'
@@ -323,10 +337,11 @@ async fn opened_cuts(
     .bind(ROUND)
     .bind(i32::try_from(crate::cut_order::LONGEST_WAIT_HOURS).unwrap_or(6))
     .bind(f64::from(WAITS_FOR_TASK_SECS))
+    .bind(BUCKET_WAIT_MINUTES)
     .fetch_all(pool)
     .await?;
     let mut started = 0;
-    for (job, dataset, cut, may_wait, young) in cuts {
+    for (job, dataset, cut, may_wait, young, fresh) in cuts {
         let (mapping, domains, snapshot) = match catalog.snapshot(&dataset).await {
             Ok(Some(s)) => match Mapping::parse(&s.mapping) {
                 Ok(m) => (m, crate::job_inputs::checks_domains(&s), s),
@@ -346,7 +361,7 @@ async fn opened_cuts(
         };
         if may_wait {
             if let Some(Waits(why, of)) =
-                waits_for(pool, catalog, &dataset, &mapping, &snapshot, &cut).await?
+                waits_for(pool, catalog, &dataset, &mapping, &snapshot, &cut, fresh).await?
             {
                 tracing::debug!(job = %job, dataset, why, of, "its cut waits");
                 if let Ok(day) = cut.parse() {
