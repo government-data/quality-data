@@ -302,6 +302,7 @@ impl DraftCatalog for DoltSnapshots {
             body: edit.body,
             author: edit.author,
             adds: edit.adds,
+            removes: edit.removes,
         };
         let saved = self
             .0

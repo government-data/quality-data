@@ -24,6 +24,8 @@ const MAPPING: &str =
 const GOOD: &str = "dataset: loans\nrules:\n  - id: L-01\n    field: Id\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
 const BAD: &str = "dataset: loans\nrules:\n  - id: L-01\n    field: Nope\n    check: required\n    severity: major\n    cause: capture\n    alert: Empty\n";
 
+const REMOVED: &str = "<removed>";
+
 /// `main` has `loans` with `basic.yaml`; drafts saved, as (branch, file,
 /// body, author).
 #[derive(Default)]
@@ -62,10 +64,12 @@ impl DraftCatalog for Memory {
         if !create && !saved.iter().any(|(b, ..)| b == edit.branch) {
             return Ok(FileSaved::NoDraft);
         }
+        // A file removed instead of written is kept as `REMOVED`.
+        let body = if edit.removes { REMOVED } else { edit.body };
         saved.push((
             edit.branch.into(),
             edit.file.into(),
-            edit.body.into(),
+            body.into(),
             edit.author.into(),
         ));
         Ok(FileSaved::Saved(format!("c{}", saved.len() + 1)))
@@ -323,4 +327,39 @@ async fn a_columns_draft_takes_no_other_columns_file() {
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{out}");
+}
+
+#[tokio::test]
+async fn a_file_saved_with_no_rule_left_is_removed_on_the_draft() {
+    let f = Fixture::new();
+    let (status, out) = f
+        .call(
+            "POST",
+            "/quality/datasets/loans/drafts",
+            json!({ "file": "basic.yaml", "yaml": "dataset: loans\nrules: []\n" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    let saved = f.memory.saved.lock().unwrap();
+    let (_, file, body, _) = &saved[0];
+    assert_eq!((file.as_str(), body.as_str()), ("basic.yaml", REMOVED));
+}
+
+#[tokio::test]
+async fn the_global_rules_with_no_rule_are_written_not_removed() {
+    let f = Fixture::new();
+    let yaml = "dataset: loans\nrules: []\n";
+    let (status, out) = f
+        .call(
+            "POST",
+            "/quality/datasets/loans/drafts",
+            json!({ "file": "reglas_globales.yaml", "yaml": yaml }),
+        )
+        .await;
+    // Not on `main` here (NoFile → 404) or written: never removed.
+    let saved = f.memory.saved.lock().unwrap();
+    assert!(
+        saved.iter().all(|(_, _, body, _)| body != REMOVED),
+        "{status} {out}"
+    );
 }

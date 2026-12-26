@@ -37,6 +37,10 @@ pub struct FileEdit<'a> {
     /// May add the file if the draft does not have it: a field's own file
     /// (decision 0044).
     pub adds: bool,
+    /// The file is removed instead of written: a field's own file left
+    /// with no rule and nothing else
+    /// ([`quality_rules::model::holds_nothing`]).
+    pub removes: bool,
 }
 
 /// Several rules files saved on a draft at once, one commit: each new

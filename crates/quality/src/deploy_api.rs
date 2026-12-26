@@ -104,6 +104,7 @@ async fn deploy(
         body: &yaml,
         author: &author,
         adds: checked.adds,
+        removes: quality_rules::model::holds_nothing(&file, &yaml),
     };
     let commit = match catalog.save_file(&edit, false).await {
         Ok(FileSaved::Saved(commit)) => commit,

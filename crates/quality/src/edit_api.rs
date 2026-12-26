@@ -206,6 +206,7 @@ pub(crate) async fn save_on(
         body: yaml,
         author: &author,
         adds,
+        removes: quality_rules::model::holds_nothing(file, yaml),
     };
     let commit = match catalog.save_file(&edit, create).await {
         Ok(FileSaved::Saved(commit)) => commit,

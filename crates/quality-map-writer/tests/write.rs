@@ -134,10 +134,24 @@ fn a_proposal_becomes_files_that_read_and_edits_keep_them_reading() {
         .unwrap()
         .value;
     assert!(g.accuracy.is_empty() && !g.validity.contains_key("TotEgresos"));
-    assert!(parse(&after.rules[&field_file("Oficina")])
-        .unwrap()
-        .rules
-        .is_empty());
+    // Its last rule removed, the field's file goes (no `rules: []` left).
+    assert!(!after.rules.contains_key(&field_file("Oficina")));
+    // One of several rules removed keeps the file with the others.
+    let one = apply(
+        "clientes",
+        &files,
+        &[Change::RemoveRule {
+            file: field_file("Nit"),
+            id: "MAP-Nit-format".into(),
+        }],
+        ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        parse(&one.rules[&field_file("Nit")]).unwrap().rules.len(),
+        2
+    );
+    assert!(one.rules.contains_key(GLOBAL_FILE));
     let missing = apply(
         "clientes",
         &files,
