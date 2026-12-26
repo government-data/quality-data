@@ -85,12 +85,19 @@ pub fn leftovers(namespaces: &[(String, Vec<String>)], owners: &Owners) -> Vec<L
 
 /// The datasets living in `bucket`: those recorded there and those whose
 /// mapping names it; a mapping that does not parse may name it, so its
-/// dataset counts and the bucket is `unsure`.
+/// dataset counts and the bucket is `unsure`. A dataset deleted for good
+/// whose gold is gone has left it (the deletions settled first,
+/// [`crate::dataset_delete::settle`]), the moment its deletion says
+/// `removed`.
 async fn owners(
     pool: &PgPool,
     catalog: &dyn Catalog,
     bucket: &str,
 ) -> Result<Owners, &'static str> {
+    crate::dataset_delete::settle(pool).await.map_err(|e| {
+        tracing::error!("leftovers: settling deletions: {e}");
+        "unavailable"
+    })?;
     let mut o = Owners::default();
     for (d, b) in crate::dataset_buckets::all(pool)
         .await
@@ -118,6 +125,22 @@ async fn owners(
         }
     }
     Ok(o)
+}
+
+/// Whether a dataset of `o` is deleted for good and its gold still being
+/// removed (`removing`): it leaves the bucket once that is done.
+async fn removing(pool: &PgPool, o: &Owners) -> Result<bool, sqlx::Error> {
+    for d in &o.datasets {
+        let Some(deletion) = crate::dataset_delete::newest(pool, d).await? else {
+            continue;
+        };
+        if deletion.mode == "all"
+            && crate::dataset_delete::gold_state(pool, &deletion).await? == "removing"
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The buckets retired, by name.
@@ -389,6 +412,7 @@ async fn listing(State(api): State<Api>, Extension(caller): Extension<Caller>) -
     tag = "cuts", params(("bucket" = String, Path)), request_body = Confirm,
     responses((status = 200, description = "Deleted", body = LeftoversDeleted), (status = 401), (status = 403),
         (status = 404, description = "`not_found`: nothing left over there"),
+        (status = 409, description = "`dataset_removing`: a dataset of the bucket is still being deleted (its gold); ask again in a moment"),
         (status = 422, description = "`confirm`: not the bucket; `not_layers`: not a bucket that may hold layers"),
         (status = 503)))]
 async fn delete_leftovers(
@@ -422,6 +446,16 @@ async fn delete_leftovers(
     };
     let found = leftovers(&namespaces, &o);
     if found.is_empty() {
+        // A dataset of the bucket still being deleted keeps its gold for a
+        // moment: asked again once it is removed, its gold is a leftover.
+        match removing(&api.pool, &o).await {
+            Ok(true) => return refuse(StatusCode::CONFLICT, "dataset_removing"),
+            Ok(false) => {}
+            Err(e) => {
+                tracing::error!("leftovers: deletions: {e}");
+                return refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+            }
+        }
         return refuse(StatusCode::NOT_FOUND, "not_found");
     }
     let mut dropped = Vec::new();

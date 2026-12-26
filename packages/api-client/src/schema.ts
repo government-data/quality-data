@@ -6865,6 +6865,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description `dataset_removing`: a dataset of the bucket is still being deleted (its gold); ask again in a moment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description `confirm`: not the bucket; `not_layers`: not a bucket that may hold layers */
             422: {
                 headers: {

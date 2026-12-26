@@ -2258,6 +2258,7 @@
     "doneGold_other": "{{count}} tables of {{bucket}} deleted; its gold goes in a few minutes.",
     "refused": {
       "confirm": "Not deleted: the name typed is not {{bucket}}.",
+      "dataset_removing": "A dataset of {{bucket}} is still being deleted (its gold): try again in a few minutes.",
       "forbidden": "You may not delete layers leftovers.",
       "not_found": "{{bucket}} has no leftovers now.",
       "not_layers": "{{bucket}} is not a layers bucket.",

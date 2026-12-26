@@ -221,7 +221,7 @@ async fn a_cut_goes_running_step_by_step_then_done() {
     assert!(b["detail"]["es"]
         .as_str()
         .unwrap()
-        .starts_with("Evaluó 970 registros: 1 de 2 reglas con hallazgos (7 hallazgos)."));
+        .starts_with("Registros evaluados: 970. Reglas con hallazgos: 1 de 2; hallazgos: 7."));
     // Finished and told: not read nor sent again.
     let before = bell.count();
     round(pool, &bell).await.unwrap();

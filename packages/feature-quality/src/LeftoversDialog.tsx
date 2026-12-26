@@ -10,7 +10,7 @@ import { notify, warn } from "./Notify";
 function refusal(err: unknown): string {
   const body =
     err instanceof QualityError ? (err.body as { error?: string } | undefined) : undefined;
-  const known = ["confirm", "forbidden", "not_found", "not_layers"];
+  const known = ["confirm", "dataset_removing", "forbidden", "not_found", "not_layers"];
   return body?.error && known.includes(body.error)
     ? `quality:leftovers.refused.${body.error}`
     : "quality:leftovers.refused.other";
