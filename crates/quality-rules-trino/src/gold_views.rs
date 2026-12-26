@@ -21,7 +21,8 @@ fn plain(sql: String) -> Statement {
 /// whole there) unions by name, not by place. A dataset's rows are in one
 /// bucket only, so each part's current run is the dataset's. Each part
 /// reads its bucket's tables and `current_run`, never another view of
-/// another bucket, so no view reads itself. One bucket or none: the
+/// another bucket, so no view reads itself (a `v_<table>` reads its
+/// bucket's `run_summary` itself, [`OWN_RUN`]). One bucket or none: the
 /// statement unchanged (moved to its bucket with the rest).
 pub(crate) fn with_buckets(s: Statement, cols: &[String], all: &[Catalogs]) -> Statement {
     if all.len() < 2 {
@@ -64,6 +65,15 @@ pub(crate) fn current_run_view(all: &[Catalogs]) -> Statement {
     with_buckets(own, &keys(), all)
 }
 
+/// Each cut's current run from the bucket's own `run_summary`, as a
+/// subquery: a `v_<table>`'s part joins this, not the bucket's
+/// `current_run` view, which unions every bucket's (each part then read
+/// every bucket's run summary again: a query reading a few views over a
+/// few buckets went past Trino's 150 stages). A dataset's rows are in one
+/// bucket only, its runs too, so the bucket's own runs are the dataset's.
+const OWN_RUN: &str = "(SELECT dataset, cut, max_by(run_id, run_seq) AS run_id \
+     FROM \"gold\".\"quality_gold\".\"run_summary\" GROUP BY dataset, cut)";
+
 /// One `v_<table>` per table, `SECURITY INVOKER`, so people's row filters
 /// apply: the rows of each cut's current run, of every bucket in `all`.
 pub(crate) fn current_views(all: &[Catalogs]) -> Vec<Statement> {
@@ -76,7 +86,7 @@ pub(crate) fn current_views(all: &[Catalogs]) -> Vec<Statement> {
                 plain(format!(
                     "CREATE OR REPLACE VIEW {GOLD}.\"v_{n}\" SECURITY INVOKER AS \
                      SELECT t.* FROM \"gold\".\"quality_gold\".\"{n}\" t \
-                     JOIN \"gold\".\"quality_gold\".\"current_run\" r \
+                     JOIN {OWN_RUN} r \
                      ON t.dataset = r.dataset AND t.cut = r.cut AND t.run_id = r.run_id",
                     n = t.name
                 ))
@@ -107,7 +117,7 @@ fn queues_view(t: &crate::gold::GoldTable) -> Statement {
          SELECT {cols} FROM (SELECT t.*, max(coalesce(t.slas_seq, -1)) \
          OVER (PARTITION BY t.dataset, t.cut, t.run_id) AS top_seq \
          FROM \"gold\".\"quality_gold\".\"{n}\" t \
-         JOIN \"gold\".\"quality_gold\".\"current_run\" r \
+         JOIN {OWN_RUN} r \
          ON t.dataset = r.dataset AND t.cut = r.cut AND t.run_id = r.run_id) \
          WHERE coalesce(slas_seq, -1) = top_seq",
         n = t.name,
@@ -216,13 +226,15 @@ mod tests {
         assert_eq!(views.len(), current_views(&[]).len());
         for v in &views {
             assert_eq!(v.sql.matches("UNION ALL").count(), 2, "{}", v.sql);
-            // Each part reads its own bucket's table and current run only.
+            // Each part reads its own bucket's table and run summary only,
+            // never a view that unions every bucket.
             for c in &all {
                 assert!(v.sql.contains(&format!(
-                    "\"{}\".\"quality_gold\".\"current_run\" r",
+                    "FROM \"{}\".\"quality_gold\".\"run_summary\" GROUP BY dataset, cut) r",
                     c.gold
                 )));
             }
+            assert!(!v.sql.contains("current_run"), "{}", v.sql);
             assert!(
                 !v.sql.contains("\"gold\"."),
                 "no neutral name left in a part"
