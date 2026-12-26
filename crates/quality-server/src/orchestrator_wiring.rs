@@ -206,6 +206,54 @@ impl Orchestrator {
         }
     }
 
+    /// Asks the orchestrator to forget the deleted sources' processes
+    /// ([`quality::orchestrator_forgets`]), after a declaration retired
+    /// their tasks; one still open is asked again next time. An
+    /// orchestrator without the route (404) keeps them as retired ones.
+    async fn forget_deleted(
+        &self,
+        pool: &PgPool,
+        topology: &quality::orchestrator_flows::Topology,
+    ) {
+        let keys = match quality::orchestrator_forgets::pending(pool).await {
+            Ok(k) if k.is_empty() => return,
+            Ok(k) => k,
+            Err(e) => {
+                tracing::warn!("the deleted sources' processes: {e}");
+                return;
+            }
+        };
+        let body = json!({ "owner": quality::orchestrator_flows::OWNER, "folders": keys });
+        let answer = match self.post("/module-flows/forget", &body).await {
+            Ok(r) if r.status().is_success() => r.json::<Value>().await.unwrap_or(Value::Null),
+            Ok(r) if r.status().as_u16() == 404 => {
+                tracing::debug!("the orchestrator forgets no process: kept as retired ones");
+                return;
+            }
+            Ok(r) => {
+                tracing::warn!(
+                    status = r.status().as_u16(),
+                    "the deleted sources' processes: not forgotten"
+                );
+                return;
+            }
+            Err(e) => {
+                tracing::warn!("the deleted sources' processes: {e}");
+                return;
+            }
+        };
+        let declared: Vec<String> = topology.folders.iter().map(|(k, _)| k.clone()).collect();
+        let settled = quality::orchestrator_forgets::settled(&answer, &declared);
+        if let Err(e) = quality::orchestrator_forgets::done(pool, &settled).await {
+            tracing::warn!("the deleted sources' processes: {e}");
+            return;
+        }
+        if !settled.is_empty() {
+            tracing::info!(processes = ?settled, kept_open = ?answer["kept_open"],
+                "the deleted sources' processes are gone from the orchestrator");
+        }
+    }
+
     /// Declares the module's processes and tasks. An orchestrator that
     /// takes no `permission` on a process (older than decision 0118's
     /// permissions: it refuses the field, 422) gets them without it, logged:
@@ -525,6 +573,7 @@ impl Tasks {
             .as_ref()
             .is_some_and(|(t, at)| *t == text && at.elapsed() < every);
         if fresh {
+            orchestrator.forget_deleted(pool, &topology).await;
             return Some(Declared::Taken);
         }
         let declared = orchestrator.declare(&body).await;
@@ -532,6 +581,7 @@ impl Tasks {
             self.sent = Some((text, std::time::Instant::now()));
             self.taken = true;
             orchestrator.adopt_strays(&topology).await;
+            orchestrator.forget_deleted(pool, &topology).await;
             quality::orchestrator_flows::set_current(Some(topology));
         }
         Some(declared)
