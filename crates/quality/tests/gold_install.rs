@@ -111,6 +111,48 @@ async fn an_install_is_queued_once_per_version_until_one_is_done() {
 }
 
 #[tokio::test]
+async fn going_back_to_an_earlier_version_installs_again() {
+    let (_db, app) = app().await;
+    let done = |job: uuid::Uuid, at: &'static str| {
+        let app = app.clone();
+        async move {
+            sqlx::query(&format!(
+                "UPDATE quality.jobs SET state = 'done', finished_at = now() - interval '{at}' WHERE id = $1"
+            ))
+            .bind(job)
+            .execute(&app)
+            .await
+            .unwrap();
+        }
+    };
+    let (a, ab) = ("layers:datos-a=1", "layers:datos-a=1,pw=1");
+    let first = queue_if_due(&app, a, &serde_json::json!({}))
+        .await
+        .unwrap()
+        .unwrap();
+    done(first, "10 minutes").await;
+    let second = queue_if_due(&app, ab, &serde_json::json!({}))
+        .await
+        .unwrap()
+        .unwrap();
+    done(second, "5 minutes").await;
+    assert_eq!(
+        queue_if_due(&app, ab, &serde_json::json!({}))
+            .await
+            .unwrap(),
+        None,
+        "current"
+    );
+    let back = queue_if_due(&app, a, &serde_json::json!({})).await.unwrap();
+    assert!(back.is_some(), "the bucket left out again: installed again");
+    assert_eq!(
+        queue_if_due(&app, a, &serde_json::json!({})).await.unwrap(),
+        None,
+        "queued"
+    );
+}
+
+#[tokio::test]
 async fn the_findings_key_is_made_once_and_kept_sealed() {
     let (_db, app) = app().await;
     let key = findings_key(&app, &Reversed).await.unwrap();
