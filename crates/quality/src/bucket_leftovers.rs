@@ -362,7 +362,14 @@ async fn known_buckets(pool: &PgPool) -> Result<BTreeMap<String, (bool, bool)>, 
     Ok(out)
 }
 
-/// Every layers bucket's datasets and leftovers.
+/// Whether the lake's error says the bucket is no longer a layers bucket
+/// (the core's `not_a_layers_bucket`: unmarked).
+fn unmarked(error: &str) -> bool {
+    error.contains("not_a_layers_bucket")
+}
+
+/// Every layers bucket's datasets and leftovers; a retired bucket whose
+/// gold is gone and that was unmarked since is not listed.
 #[utoipa::path(get, path = "/quality/lake/leftovers", operation_id = "quality_lake_leftovers",
     tag = "cuts",
     responses((status = 200, description = "Each layers bucket", body = Leftovers),
@@ -389,6 +396,9 @@ async fn listing(State(api): State<Api>, Extension(caller): Extension<Caller>) -
         };
         let namespaces = match namespaces_of(lake.as_ref(), &bucket).await {
             Ok(n) => n,
+            // Retired, its gold gone and the bucket unmarked since: no
+            // longer a layers bucket, nothing of quality's left there.
+            Err(e) if retired && !gold_pending && unmarked(&e) => continue,
             Err(e) => {
                 tracing::warn!(bucket, "leftovers: lake: {e}");
                 return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_unavailable");

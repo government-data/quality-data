@@ -53,6 +53,8 @@ struct Lake(
     Mutex<Vec<(String, String, String)>>,
     Mutex<Vec<(String, String)>>,
     Mutex<u32>,
+    /// The buckets unmarked since: the core refuses them.
+    Mutex<Vec<String>>,
 );
 #[async_trait::async_trait]
 impl TableCatalog for Lake {
@@ -77,6 +79,9 @@ impl TableCatalog for Lake {
         Ok(all.len() < before)
     }
     async fn namespaces(&self, bucket: &str) -> Result<Vec<String>, String> {
+        if self.3.lock().unwrap().iter().any(|b| b == bucket) {
+            return Err("the lake: the core answered 422: not_a_layers_bucket".into());
+        }
         let mut out: Vec<String> = self
             .0
             .lock()
@@ -351,6 +356,20 @@ async fn a_bucket_s_leftovers_go_and_its_gold_after_an_install_without_it() {
     assert!(f.has("datos-a", "quality_gold") && f.has("datos-a", "ventas_bronze"));
 }
 
+/// The buckets the listing shows (it answers 200).
+async fn listed(f: &Fixture) -> Vec<String> {
+    let (s, v) = f
+        .ask(true, "GET", "/quality/lake/leftovers", Value::Null)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    v["buckets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|b| b["bucket"].as_str().map(String::from))
+        .collect()
+}
+
 #[tokio::test]
 async fn a_bucket_with_no_dataset_is_retired_and_its_gold_goes_after_an_install() {
     let f = fixture().await;
@@ -442,6 +461,10 @@ async fn a_bucket_with_no_dataset_is_retired_and_its_gold_goes_after_an_install(
         )
         .await;
     assert_eq!(s, StatusCode::NOT_FOUND);
+    // Unmarked since: the listing leaves it out instead of failing.
+    f.lake.3.lock().unwrap().push("pruebas".into());
+    assert_eq!(listed(&f).await, ["datos-a"]);
+    f.lake.3.lock().unwrap().clear();
 
     // A dataset recorded there again takes it back.
     quality::dataset_buckets::record(&f.db.pool, "nuevo", Some("pruebas"), None)
