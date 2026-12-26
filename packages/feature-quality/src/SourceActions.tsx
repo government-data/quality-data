@@ -30,15 +30,19 @@ const loadDrivers = () => {
 };
 
 /**
- * The tree's header (decision 0043): its sources, and _+_ for what may be
- * made from here: a database to link (a new source) and, for whoever reads
- * rules, the campaigns' dialog (decision 0098: their list, a new draft, each
- * campaign), opened here.
+ * The tree's header (decision 0043): its sources, and _+_ for whoever may
+ * make something from here: a database to link (a new source, who manages
+ * sources) and, for whoever reads rules, the campaigns' dialog (decision
+ * 0098: their list, a new draft, each campaign), opened here. Whoever only
+ * reads campaigns gets the dialog under its name, not under _+_ (they add
+ * nothing).
  */
 export const NewSource: Component<{
   manages: boolean;
   /** May read the campaigns. */
   campaigns: boolean;
+  /** May write a campaign's draft (quality:EditRules). */
+  editsCampaigns?: boolean;
   onSaved: (name: string) => void;
 }> = (props) => {
   const [open, setOpen] = createSignal(false);
@@ -53,10 +57,16 @@ export const NewSource: Component<{
       ? [{ label: t("quality:campaigns.title"), run: () => setCampaigns(true) }]
       : []),
   ];
+  const adds = () => props.manages || (props.campaigns && !!props.editsCampaigns);
   return (
     <div class="qd-explorer__head">
       <span>{t("quality:sources.title")}</span>
-      <Show when={items().length > 0}>
+      <Show when={!adds() && props.campaigns}>
+        <button type="button" class="qd-explorer__link" onClick={() => setCampaigns(true)}>
+          {t("quality:campaigns.title")}
+        </button>
+      </Show>
+      <Show when={adds() && items().length > 0}>
         <button
           type="button"
           class="qd-explorer__add"

@@ -335,7 +335,8 @@ mod tests {
 
     #[test]
     fn block_values_move_whole() {
-        let yaml = "rules:\n  - id: A\n    fails: >-\n      a\n\n      OR b\n    check: expression\n";
+        let yaml =
+            "rules:\n  - id: A\n    fails: >-\n      a\n\n      OR b\n    check: expression\n";
         let (out, _) = reorder(yaml);
         assert_eq!(
             out,

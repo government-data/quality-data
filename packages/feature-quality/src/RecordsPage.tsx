@@ -37,7 +37,7 @@ const Grid: Component<{ out: RecordsOut }> = (props) => (
               each={page().rows}
               fallback={
                 <tr>
-                  <td colSpan={page().columns.length}>{t("quality:records.none")}</td>
+                  <td colSpan={page().columns.length}>{t("quality:records.noTable")}</td>
                 </tr>
               }
             >
@@ -236,8 +236,11 @@ export const RecordsPage: Component = () => {
   const source = () => search.source ?? "";
   const table = () => `${search.schema ?? ""}.${search.table ?? ""}`;
   // A table of another database of the source's server (decision 0108).
+  // Nothing asked without a source and table (an address with none: the
+  // page says to pick one; `sources//tables` is no route).
+  const picked = () => !!source() && !!search.table;
   const [listing] = createResource(
-    () => ({ source: source(), database: search.database }),
+    () => (picked() ? { source: source(), database: search.database } : undefined),
     (at) => sourcesApi.tables(at.source, at.database),
   );
   const columns = () =>
@@ -261,48 +264,57 @@ export const RecordsPage: Component = () => {
     return s.phase === "refused" ? s.reason : undefined;
   };
   return (
-    <section class="feature qd-page">
-      <header class="qd-head">
-        <div>
-          <h1 class="qd-mono">{table()}</h1>
-          <p class="qd-hint">{t("quality:records.subtitle", { source: source() })}</p>
-        </div>
-      </header>
-      <Controls
-        columns={columns()}
-        mode={mode()}
-        order={order()}
-        waiting={shown().phase === "waiting"}
-        onMode={setMode}
-        onOrder={setOrder}
-        onRead={() => readAt(0)}
-      />
-      <Show when={shown().phase === "waiting"}>
-        <p class="qd-hint">{t("quality:records.waiting")}</p>
-      </Show>
-      <Show when={refused()}>
-        {(why) => (
-          <p class="qd-error">
-            {t(`quality:records.refused.${why()}`, {
-              defaultValue: t("quality:records.refused.other"),
-            })}
-          </p>
-        )}
-      </Show>
-      <Show when={done()}>
-        {(view) => (
-          <Result
-            source={source()}
-            view={view()}
-            out={view().out}
-            page={page()}
-            pages={mode() === "all"}
-            onPage={readAt}
-            onReveal={showWhole}
-            onMask={mask}
-          />
-        )}
-      </Show>
-    </section>
+    <Show
+      when={picked()}
+      fallback={
+        <section class="feature qd-page">
+          <p class="qd-hint">{t("quality:records.noTable")}</p>
+        </section>
+      }
+    >
+      <section class="feature qd-page">
+        <header class="qd-head">
+          <div>
+            <h1 class="qd-mono">{table()}</h1>
+            <p class="qd-hint">{t("quality:records.subtitle", { source: source() })}</p>
+          </div>
+        </header>
+        <Controls
+          columns={columns()}
+          mode={mode()}
+          order={order()}
+          waiting={shown().phase === "waiting"}
+          onMode={setMode}
+          onOrder={setOrder}
+          onRead={() => readAt(0)}
+        />
+        <Show when={shown().phase === "waiting"}>
+          <p class="qd-hint">{t("quality:records.waiting")}</p>
+        </Show>
+        <Show when={refused()}>
+          {(why) => (
+            <p class="qd-error">
+              {t(`quality:records.refused.${why()}`, {
+                defaultValue: t("quality:records.refused.other"),
+              })}
+            </p>
+          )}
+        </Show>
+        <Show when={done()}>
+          {(view) => (
+            <Result
+              source={source()}
+              view={view()}
+              out={view().out}
+              page={page()}
+              pages={mode() === "all"}
+              onPage={readAt}
+              onReveal={showWhole}
+              onMask={mask}
+            />
+          )}
+        </Show>
+      </section>
+    </Show>
   );
 };

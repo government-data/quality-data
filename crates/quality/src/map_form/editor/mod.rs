@@ -19,10 +19,10 @@ use sqlx::PgPool;
 use self::read::{Current, FieldOut, MapFormOut, MayOut, UnmappedOut};
 use super::dto::Shown;
 use super::{dto, Refused};
-use crate::proposal::Patterns;
 use crate::draft_api::{DraftCatalog, APPROVE, MANAGE};
 use crate::edit_api::EDIT;
 use crate::mapping::Mapping;
+use crate::proposal::Patterns;
 
 /// The dataset's files on `main`, parsed; 404 when it has none.
 pub async fn current(catalog: &dyn DraftCatalog, dataset: &str) -> Result<Current, Refused> {

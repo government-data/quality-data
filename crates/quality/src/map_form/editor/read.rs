@@ -208,7 +208,11 @@ pub fn facts_of(f: &FieldMapping, declared: Option<&str>) -> ColumnFacts {
 
 /// What the defaults would add to `have`: roles, cells and validations it
 /// lacks, by name and id.
-pub fn suggestions(proposed: &ColumnProposal, have: &FieldOut, shown: dto::Shown<'_>) -> SuggestionsOut {
+pub fn suggestions(
+    proposed: &ColumnProposal,
+    have: &FieldOut,
+    shown: dto::Shown<'_>,
+) -> SuggestionsOut {
     let column = dto::column(proposed, shown, None);
     SuggestionsOut {
         roles: column

@@ -117,8 +117,10 @@ impl People {
             }
         }
         let path = match service_account {
-            Some(sa) => format!("/v1/iam/effective?subject={account}&service_account={sa}"),
-            None => format!("/v1/iam/effective?subject={account}"),
+            Some(sa) => format!(
+                "/v1/iam/effective?subject={account}&service_account={sa}&also={CORE_ACTIONS}"
+            ),
+            None => format!("/v1/iam/effective?subject={account}&also={CORE_ACTIONS}"),
         };
         let answer = match self.core.get(&path).await {
             Ok(v) => v,
@@ -135,6 +137,11 @@ impl People {
         Ok(held)
     }
 }
+
+/// The core's actions the module checks besides its own (`also`): a users
+/// administrator links people to owner codes and delegates them
+/// ([`quality::owner_links_api::MANAGE`]).
+const CORE_ACTIONS: &str = quality::owner_links_api::MANAGE;
 
 fn refused(status: StatusCode, error: &str) -> Response {
     (status, Json(json!({ "error": error }))).into_response()

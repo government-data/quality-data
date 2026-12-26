@@ -79,9 +79,17 @@ pub(crate) fn run() -> Result<(), Failure> {
 fn tidy_files(o: &Options, rewrite: fn(&str) -> String, command: &str) -> Result<(), Failure> {
     let mut untidy = false;
     let keys = if command == "format" {
-        ["quality.cli.unformatted", "quality.cli.formatted", "quality.cli.unformattedFiles"]
+        [
+            "quality.cli.unformatted",
+            "quality.cli.formatted",
+            "quality.cli.unformattedFiles",
+        ]
     } else {
-        ["quality.cli.untidy", "quality.cli.tidied", "quality.cli.untidyFiles"]
+        [
+            "quality.cli.untidy",
+            "quality.cli.tidied",
+            "quality.cli.untidyFiles",
+        ]
     };
     for path in &o.files {
         let yaml = std::fs::read_to_string(path)?;

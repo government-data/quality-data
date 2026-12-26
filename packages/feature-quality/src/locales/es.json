@@ -916,6 +916,7 @@
     "masked": "Los valores están enmascarados: ver datos personales requiere el permiso quality:ViewPersonalData en todo dataset que lee esta tabla.",
     "shown": "Registros {{from}} a {{to}}",
     "none": "La tabla no tiene registros en esta página.",
+    "noTable": "Elegir en el explorador la tabla de una fuente para ver sus registros.",
     "previous": "Anteriores",
     "next": "Siguientes",
     "refused": {
