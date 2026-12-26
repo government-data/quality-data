@@ -90,7 +90,12 @@ export function watchMap(
       });
     } else if (now.at === "ready") {
       const records = formatNumber(now.records);
-      toast("success", t("quality:sources.map.ready", { dataset, records }), undefined, null);
+      toast(
+        "success",
+        t("quality:sources.map.ready", { dataset, records, count: now.records }),
+        undefined,
+        null,
+      );
     } else if (now.at === "failed") {
       const title = t(`quality:sources.map.failed.${now.step}`, { dataset });
       toast("error", title, failureReason(now), null);

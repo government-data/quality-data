@@ -61,7 +61,10 @@ const Cuts: Component<{ dataset: string }> = (props) => {
               <span class="fk-num">{cut.cut}</span> <Status {...cutState(cut.state)} />{" "}
               <Show when={cut.records != null}>
                 <small class="qd-hint">
-                  {t("quality:explorer.records", { n: formatNumber(cut.records ?? 0) })}
+                  {t("quality:explorer.records", {
+                    n: formatNumber(cut.records ?? 0),
+                    count: cut.records ?? 0,
+                  })}
                 </small>
               </Show>{" "}
               <Show when={cut.failed_at}>

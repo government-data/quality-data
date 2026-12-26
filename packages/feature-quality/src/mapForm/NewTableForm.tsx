@@ -2,7 +2,7 @@ import { createSignal, For, onMount, Show, type Component } from "solid-js";
 import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
 import { DraftOffer, toast } from "@knime-orchestador/feature-kit/ui";
 import { mappingsChanged } from "../explorerCache";
-import { t } from "../i18n";
+import { counted, t } from "../i18n";
 import { watchMap } from "../mapWatch";
 import { mapFormApi, type ProposalOut } from "./api";
 import { BucketChoice } from "./BucketChoice";
@@ -90,7 +90,11 @@ const TableOptions: Component<{
             checked={props.s.timeliness}
             onChange={(e) => props.set({ timeliness: e.currentTarget.checked })}
           />
-          {t("quality:mapForm.timeliness", { date: tl().date, days: tl().late_after_days })}
+          {t("quality:mapForm.timeliness", {
+            date: tl().date,
+            days: tl().late_after_days,
+            count: tl().late_after_days,
+          })}
         </label>
       )}
     </Show>
@@ -248,7 +252,12 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
         <Columns s={s()!} set={set} propose={(k, n) => void propose(k, n)} />
         <Show when={error()}>{(e) => <p class="qd-error">{e()}</p>}</Show>
         <div class="qd-actions">
-          <span class="qd-hint">{t("quality:mapForm.summary", counts(s()!))}</span>
+          <span class="qd-hint">
+            {t("quality:mapForm.summary", {
+              fields: counted("fields", counts(s()!).fields),
+              validations: counted("validations", counts(s()!).validations),
+            })}
+          </span>
           <button type="button" class="fk-btn" onClick={cancel}>
             {t("quality:common.cancel")}
           </button>

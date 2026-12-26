@@ -107,7 +107,8 @@
       "datasetHint": "Lowercase, digits and _; starting with a letter.",
       "submit": "Profile and propose",
       "queued": "Profiling {{dataset}}: you will be told when the proposal is ready.",
-      "ready": "{{dataset}} is ready: {{records}} records evaluated.",
+      "ready_one": "{{dataset}} is ready: {{records}} record evaluated.",
+      "ready_other": "{{dataset}} is ready: {{records}} records evaluated.",
       "exists": "There is a dataset with that name already.",
       "failed": {
         "map": "{{dataset}} could not be mapped.",
@@ -148,7 +149,8 @@
     "notListed": "not listed",
     "filesDeleteBody": "Its landed files, saved layouts, conversions and catalog go; a new source by the same name starts empty.",
     "filesDeleteLake": "Its objects in the lake (files, converted Parquet, rejects) are removed by the server; if the lake does not answer, it tries again until done.",
-    "filesDeleted": "Source {{name}} deleted, with its {{count}} lake objects.",
+    "filesDeleted_one": "Source {{name}} deleted, with its lake object.",
+    "filesDeleted_other": "Source {{name}} deleted, with its {{count}} lake objects.",
     "filesDeletedPending": "Source {{name}} deleted; its lake objects are still being removed ({{count}} so far) and the server tries again every minute.",
     "confirmRefused": "Not deleted: the name typed is not the source's.",
     "stillDeleting": "A files source by that name was deleted and the server is still removing its lake objects; try again in a few minutes.",
@@ -164,7 +166,7 @@
       "bucketsFailed": "The data buckets could not be read.",
       "test": "Test connection",
       "testing": "Testing…",
-      "reached": "Reached: {{objects}} files and {{folders}} folders right under the prefix{{more}}. Sub-folders are read too (up to 5 levels).",
+      "reached": "Reached: {{objects}} and {{folders}} right under the prefix{{more}}. Sub-folders are read too (up to 5 levels).",
       "more": " (and more)",
       "failure": {
         "location_denied": "The store denied access: check the access key and its read permission on the bucket and prefix.",
@@ -552,7 +554,8 @@
         "other": "The test could not be started. Try again."
       },
       "extract": "Extract now",
-      "read": "{{records}} records in the cut of {{cut}}",
+      "read_one": "{{records}} record in the cut of {{cut}}",
+      "read_other": "{{records}} records in the cut of {{cut}}",
       "masked": "values masked: seeing them whole needs the personal data permission.",
       "seen": "you see the values whole; this read is audited.",
       "applies": "Applies",
@@ -587,7 +590,7 @@
       "includeAll": "Include all",
       "excludeSelected": "Exclude the selected",
       "excludeAll": "Exclude all",
-      "groups": "Failures by the value's shape (digit = 9, letter = A): {{groups}} shapes, {{shown}} of {{fails}} failures. Choose one to see its records.",
+      "groups": "Failures by the value's shape (digit = 9, letter = A): {{groups}}, {{shown}} of {{fails}}. Choose one to see its records.",
       "groupsLabel": "Failures by shape",
       "run": "Test"
     },
@@ -770,10 +773,12 @@
     "dashboard": "Dashboard",
     "drafts": "Drafts",
     "next": "next {{at}}",
-    "records": "{{n}} records",
+    "records_one": "{{n}} record",
+    "records_other": "{{n}} records",
     "tested": {
       "passes": "Passed its last test",
-      "fails": "✗ {{n}} fail"
+      "fails_one": "✗ {{n}} fails",
+      "fails_other": "✗ {{n}} fail"
     },
     "props": {
       "open": "Properties",
@@ -795,14 +800,17 @@
       "loadTab": "Load & schedule",
       "schedule": "Schedule",
       "window": "Window",
-      "days": "{{days}} days before each cut",
+      "days_one": "{{days}} day before each cut",
+      "days_other": "{{days}} days before each cut",
       "wholeTable": "The whole table",
       "load": "Load",
       "strategy": {
         "snapshot": "Whole on each cut",
         "replace": "Whole on each cut, keeping only the latest",
-        "incremental": "Incremental: what is new since the last cut, reading {{days}} days again",
-        "upsert": "By key: the rows changed since the last cut, reading {{days}} days again",
+        "incremental_one": "Incremental: what is new since the last cut, reading {{days}} day again",
+        "incremental_other": "Incremental: what is new since the last cut, reading {{days}} days again",
+        "upsert_one": "By key: the rows changed since the last cut, reading {{days}} day again",
+        "upsert_other": "By key: the rows changed since the last cut, reading {{days}} days again",
         "cdc": "By key: the changes the source recorded since the last cut, deletions included",
         "upsert_version": "By key: the rows whose version moved since the last cut"
       },
@@ -996,7 +1004,8 @@
     "nothing": "Nothing to import: the files are the same as main.",
     "ignored": "Left aside (not rules files): {{files}}",
     "unreadable": "The uploaded file could not be read: is it a .zip or a .yaml?",
-    "done": "Import finished: {{count}} of {{total}} files deployed to main."
+    "done_one": "Import finished: {{n}} of {{count}} file deployed to main.",
+    "done_other": "Import finished: {{n}} of {{count}} files deployed to main."
   },
   "console": {
     "title": "Lake SQL console",
@@ -1084,14 +1093,15 @@
     "removeFailed": "{{name}}'s gold data could not be removed after several tries. Check the runs' logs.",
     "kept": {
       "title": "Metadata kept",
-      "body": "{{name}} was deleted keeping its metadata: {{rules}} rules files and {{fields}} fields. You can restore it as it was, with its mapping and rules, instead of this proposal.",
+      "body": "{{name}} was deleted keeping its metadata: {{rules}} and {{fields}}. You can restore it as it was, with its mapping and rules, instead of this proposal.",
       "restore": "Restore with its metadata",
       "restored": "{{name}} restored with its mapping and rules; today's cut opens unless it already has one."
     }
   },
   "slas": {
     "title": "Remediation SLAs",
-    "note": "Days each queue has to resolve a finding before it is overdue: a group's default, and a value's when set, which wins. A queue with neither has {{days}} days. The queues read them at once: no evaluation is needed.",
+    "note_one": "Days each queue has to resolve a finding before it is overdue: a group's default, and a value's when set, which wins. A queue with neither has {{days}} day. The queues read them at once: no evaluation is needed.",
+    "note_other": "Days each queue has to resolve a finding before it is overdue: a group's default, and a value's when set, which wins. A queue with neither has {{days}} days. The queues read them at once: no evaluation is needed.",
     "none": "The dataset's mapping has no group field (a field with the dimension role): its findings have no queue.",
     "default": "Every value (days)",
     "group": "Value",
@@ -1227,7 +1237,7 @@
     "whenTitle": "Schedule",
     "saved": "Draft saved.",
     "approved": "Campaign approved: its e-mails go out on its schedule.",
-    "approvalText": "It will follow {{rules}} rules of its datasets. It will e-mail {{reachable}} of {{total}} {{owners}} and invite {{invite}} new accounts (with the {{Owner}} role); {{missing}} {{owners}} will not be notified (no e-mail, inactive or unknown). An approved campaign does not change.",
+    "approvalText": "It will follow {{rules}} of its datasets. It will e-mail {{reachable}} and invite {{invite}} (with the {{Owner}} role); {{missing}} (no e-mail, inactive or unknown). An approved campaign does not change.",
     "approvedBy": "Approved on {{at}}.",
     "deliveries": "Notifications",
     "back": "Back to the list",
@@ -1245,7 +1255,7 @@
       "failed": "Failed",
       "not_notified": "Not notified"
     },
-    "summary": "{{sends}} sends scheduled · {{inScope}} {{owners}} in the campaign · {{invited}} accounts invited",
+    "summary": "{{sends}} · {{inScope}} · {{invited}}",
     "notNotified": "{{Owners}} not notified",
     "reasons": {
       "no_email": "no e-mail in the {{owners}}' directory",
@@ -1286,11 +1296,13 @@
     "ownerFilter": "Filter by code or {{group}}",
     "ownersChosen_one": "{{count}} chosen",
     "ownersChosen_other": "{{count}} chosen",
-    "chooseShown": "Choose the {{count}} shown",
+    "chooseShown_one": "Choose the one shown",
+    "chooseShown_other": "Choose the {{count}} shown",
     "chooseNone": "Remove all",
     "groupOf": "{{group}} {{code}}",
     "inactive": "inactive",
-    "moreOwners": "And {{count}} more: filter to see them.",
+    "moreOwners_one": "And {{count}} more: filter to see it.",
+    "moreOwners_other": "And {{count}} more: filter to see them.",
     "noOwners": "No {{owner}} matches.",
     "chooseGroup": "Choose a {{group}}",
     "groupOption_one": "{{name}} ({{count}} active)",
@@ -1542,7 +1554,8 @@
     "ownersHint": "The field whose value is the {{owner}}'s code in the directory {{directory}}.",
     "ownersNone": "Not linked",
     "accuracy": "Accuracy: compare income and expenses ({{pairs}})",
-    "timeliness": "Timeliness by {{date}}: up to date if updated within the last {{days}} days",
+    "timeliness_one": "Timeliness by {{date}}: up to date if updated within the last day",
+    "timeliness_other": "Timeliness by {{date}}: up to date if updated within the last {{days}} days",
     "col": {
       "map": "Map",
       "column": "Column",
@@ -1562,14 +1575,14 @@
     "keyGoverned": "Set by the entity's configuration ({{by}}): it is changed in its repository and comes with its next release.",
     "keyCheck": {
       "checking": "Checking how often the key repeats…",
-      "summary": "With this key: {{repeated}} repeated keys grouping {{records}} records of {{total}}",
+      "summary": "With this key: {{repeated}} {{records}}",
       "keyless": "records without a whole key: {{n}}",
       "warning": "Some keys repeat: records of different entities would be merged into one, their findings and comparisons mixed. You may still save, or add to the key the field that tells them apart.",
       "failed": "The key could not be checked."
     },
     "publish": "Publish",
     "publishing": "Publishing…",
-    "summary": "{{fields}} fields, {{validations}} validations",
+    "summary": "{{fields}}, {{validations}}",
     "published": {
       "live": "{{dataset}} published with its rules; its first cut started.",
       "draft": "{{dataset}} published; its rules wait in a draft for whoever approves rules. Its first cut started."
@@ -1762,7 +1775,8 @@
     "detect": "Detect layout",
     "layouts": "Saved layouts",
     "noLayouts": "No saved layouts yet.",
-    "layoutOf": "folder {{folder}}, files {{pattern}}, {{n}} columns, saved by {{by}}",
+    "layoutOf_one": "folder {{folder}}, files {{pattern}}, {{n}} column, saved by {{by}}",
+    "layoutOf_other": "folder {{folder}}, files {{pattern}}, {{n}} columns, saved by {{by}}",
     "detected": "detected ({{n}} %)",
     "detectedLow": "Some sample values do not read as this type: they become rejects when the file is converted. Check it.",
     "confirmed": "confirmed",
@@ -1800,7 +1814,7 @@
     "trinoName": "Name in Trino",
     "badName": "Series and part: lowercase letters, digits and underscore, starting with a letter.",
     "saveLayout": "Save layout",
-    "cutFile": "{{name}}: {{loaded}} rows loaded, {{rejected}} rejected",
+    "cutFile": "{{name}}: {{loaded}}, {{rejected}}",
     "correction": "correction",
     "wholeRow": "whole row",
     "rejects": {
@@ -1852,7 +1866,7 @@
       "listNow": "List now",
       "listing": "Listing…",
       "never": "Not listed yet.",
-      "last": "Last listing {{at}}: {{new}} new, {{changed}} changed, {{gone}} gone, {{back}} back, {{unchanged}} unchanged.",
+      "last": "Last listing {{at}}: {{new}}, {{changed}}, {{gone}}, {{back}}, {{unchanged}}.",
       "lastFailed": "The last listing ({{at}}) failed: {{why}}",
       "goneNames": "No longer in the bucket: {{names}}. Their loaded rows are kept.",
       "skipped": {
@@ -1861,7 +1875,8 @@
         "format": "Not read because of their format (Parquet, PDF, archives, images, documents): {{names}}.",
         "more": "And {{n}} more not read."
       },
-      "folders": "{{n}} sub-folders under the prefix were read: each file's name carries its folder.",
+      "folders_one": "{{n}} sub-folder under the prefix was read: each file's name carries its folder.",
+      "folders_other": "{{n}} sub-folders under the prefix were read: each file's name carries its folder.",
       "waiting": "The bucket {{bucket}} is not marked as a data bucket yet: the source waits for an administrator to mark it in Settings → Lake. Its cuts wait; they do not fail.",
       "noUpload": "This source's files are in a bucket: they are added or changed there, not uploaded here.",
       "emptyPrefix": "There are no files under the prefix {{prefix}} of the bucket {{bucket}}. Check the source's prefix (\"Edit\"): it is the bucket's folder the files are in; empty, the whole bucket.",
@@ -1875,7 +1890,8 @@
     "treeEmptyAsk": "No tables yet: whoever manages sources confirms each set's format in \"Files, sets and tables\".",
     "sheet": {
       "label": "Sheet",
-      "rows": "{{name}} ({{rows}} rows)",
+      "rows_one": "{{name}} ({{rows}} row)",
+      "rows_other": "{{name}} ({{rows}} rows)",
       "hint": "A workbook holds several sheets: each series reads one. Every file of the series must carry that sheet.",
       "firstRow": "First row",
       "firstRowHint": "The table's first row (its headers' row if it has headers); empty = detected.",
@@ -2077,7 +2093,8 @@
         "done": "cut {{cut}} done",
         "failed": "cut {{cut}} failed"
       },
-      "records": "{{n}} records",
+      "records_one": "{{n}} record",
+      "records_other": "{{n}} records",
       "open": "Open cuts",
       "run": "Run a cut now"
     }
@@ -2126,7 +2143,8 @@
     "noSeries": "This source has no mapped tables or loads yet.",
     "noLoads": "No loads yet.",
     "noBand": "Still learning: no range yet.",
-    "band": "{{slot}}: {{low}} to {{high}} rows",
+    "band_one": "{{slot}}: {{low}} to {{high}} row",
+    "band_other": "{{slot}}: {{low}} to {{high}} rows",
     "chart": "Rows of each load of {{table}} and its expected range",
     "learning": "Learning",
     "inRange": "In range",
@@ -2172,7 +2190,8 @@
       "reason": "Reason"
     },
     "anomaly": {
-      "what": "The cut {{cut}} of {{dataset}} loaded {{rows}} rows.",
+      "what_one": "The cut {{cut}} of {{dataset}} loaded {{rows}} row.",
+      "what_other": "The cut {{cut}} of {{dataset}} loaded {{rows}} rows.",
       "expected": "{{low}} to {{high}} were expected.",
       "reason": "Reason (optional)",
       "accept": "Accept",
@@ -2291,5 +2310,53 @@
       "unreadable": "The file does not read: it is saved as written, not formatted.",
       "flow_rule": "The rule on line {{line}} is written in braces over several lines: it is left as it is."
     }
+  },
+  "counted": {
+    "files_one": "{{n}} file",
+    "files_other": "{{n}} files",
+    "folders_one": "{{n}} folder",
+    "folders_other": "{{n}} folders",
+    "shapes_one": "{{n}} shape",
+    "shapes_other": "{{n}} shapes",
+    "failures_one": "{{n}} failure",
+    "failures_other": "{{n}} failures",
+    "rulesFiles_one": "{{n}} rules file",
+    "rulesFiles_other": "{{n}} rules files",
+    "fields_one": "{{n}} field",
+    "fields_other": "{{n}} fields",
+    "validations_one": "{{n}} validation",
+    "validations_other": "{{n}} validations",
+    "rules_one": "{{n}} rule",
+    "rules_other": "{{n}} rules",
+    "newAccounts_one": "{{n}} new account",
+    "newAccounts_other": "{{n}} new accounts",
+    "notNotified_one": "{{n}} {{owner}} will not be notified",
+    "notNotified_other": "{{n}} {{owners}} will not be notified",
+    "ownersOf_one": "{{n}} of {{total}} {{owner}}",
+    "ownersOf_other": "{{n}} of {{total}} {{owners}}",
+    "sends_one": "{{n}} send scheduled",
+    "sends_other": "{{n}} sends scheduled",
+    "ownersInScope_one": "{{n}} {{owner}} in the campaign",
+    "ownersInScope_other": "{{n}} {{owners}} in the campaign",
+    "invited_one": "{{n}} account invited",
+    "invited_other": "{{n}} accounts invited",
+    "repeatedKeys_one": "{{n}} repeated key grouping",
+    "repeatedKeys_other": "{{n}} repeated keys grouping",
+    "recordsOf_one": "{{n}} record of {{total}}",
+    "recordsOf_other": "{{n}} records of {{total}}",
+    "rowsLoaded_one": "{{n}} row loaded",
+    "rowsLoaded_other": "{{n}} rows loaded",
+    "rejected_one": "{{n}} rejected",
+    "rejected_other": "{{n}} rejected",
+    "listedNew_one": "{{n}} new",
+    "listedNew_other": "{{n}} new",
+    "listedChanged_one": "{{n}} changed",
+    "listedChanged_other": "{{n}} changed",
+    "listedGone_one": "{{n}} gone",
+    "listedGone_other": "{{n}} gone",
+    "listedBack_one": "{{n}} back",
+    "listedBack_other": "{{n}} back",
+    "listedUnchanged_one": "{{n}} unchanged",
+    "listedUnchanged_other": "{{n}} unchanged"
   }
 }

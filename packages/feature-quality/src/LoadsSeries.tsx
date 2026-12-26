@@ -75,6 +75,7 @@ const OpenAnomaly: Component<{
           cut: props.a.cut,
           dataset: props.a.dataset,
           rows: rows(props.a.rows_loaded, lang()),
+          count: Math.round(props.a.rows_loaded ?? 0),
         })}{" "}
         <Show when={props.a.expected_low != null && props.a.expected_high != null}>
           <small class="qd-hint">
@@ -217,6 +218,7 @@ export const LoadsSeries: Component<{
                     slot: slotName(slot),
                     low: rows(low, lang()),
                     high: rows(high, lang()),
+                    count: Math.round(high ?? 0),
                   })}
                 </li>
               )}

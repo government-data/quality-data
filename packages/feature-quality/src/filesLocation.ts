@@ -6,9 +6,9 @@
  */
 
 import type { components } from "@knime-orchestador/api-client";
-import { formatDateTime } from "@knime-orchestador/i18n";
+import { formatDateTime, formatNumber } from "@knime-orchestador/i18n";
 import { api, csrf, done, QualityError } from "./apiCore";
-import { t } from "./i18n";
+import { counted, t } from "./i18n";
 import { failText, withSupport } from "./reason";
 
 export type Probe = components["schemas"]["Probe"];
@@ -129,8 +129,8 @@ export function probeText(p: Probe, prefix = ""): string {
   if (p.objects === 0 && p.folders === 0)
     return t("quality:sources.location.reachedEmpty", { prefix: prefix || "/" });
   return t("quality:sources.location.reached", {
-    objects: p.objects,
-    folders: p.folders,
+    objects: counted("files", p.objects),
+    folders: counted("folders", p.folders),
     more: p.more ? t("quality:sources.location.more") : "",
   });
 }
@@ -184,18 +184,19 @@ export function lastLines(
   const lines = [
     t("quality:files.bucket.last", {
       at,
-      new: count(c, "new"),
-      changed: count(c, "changed"),
-      gone: count(c, "gone"),
-      back: count(c, "back"),
-      unchanged: count(c, "unchanged"),
+      new: counted("listedNew", count(c, "new")),
+      changed: counted("listedChanged", count(c, "changed")),
+      gone: counted("listedGone", count(c, "gone")),
+      back: counted("listedBack", count(c, "back")),
+      unchanged: counted("listedUnchanged", count(c, "unchanged")),
     }),
   ];
   const gone = Array.isArray(c.gone_names) ? (c.gone_names as string[]) : [];
   if (gone.length) lines.push(t("quality:files.bucket.goneNames", { names: gone.join(", ") }));
   lines.push(...skippedLines(last.skipped, Math.max(count(c, "skipped"), last.skipped.length)));
   const folders = count(c, "folders");
-  if (folders) lines.push(t("quality:files.bucket.folders", { n: folders }));
+  if (folders)
+    lines.push(t("quality:files.bucket.folders", { n: formatNumber(folders), count: folders }));
   const read = ["new", "changed", "back", "unchanged"].reduce((n, k) => n + count(c, k), 0);
   if (read === 0 && last.skipped.length === 0 && where?.bucket)
     lines.push(

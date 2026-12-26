@@ -56,7 +56,10 @@ const DatasetCut: Component<{ dataset: string; cut?: CutOut; runs: boolean }> = 
           </small>{" "}
           <Show when={c().records != null}>
             <small class="qd-hint">
-              {t("quality:flow.cut.records", { n: formatNumber(c().records ?? 0) })}
+              {t("quality:flow.cut.records", {
+                n: formatNumber(c().records ?? 0),
+                count: c().records ?? 0,
+              })}
             </small>
           </Show>{" "}
           <button

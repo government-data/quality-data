@@ -3,7 +3,7 @@
  * in the engine with silver's own key normalization, and the words the form
  * shows for them. Counts only: no key or value reaches the browser.
  */
-import { t } from "../i18n";
+import { counted, t } from "../i18n";
 import type { KeyCheckAsked, KeyCheckOut, KeyCounts } from "./api";
 
 /** How often a check is asked after while it runs, and for how long. */
@@ -25,9 +25,8 @@ const n = (v: number) => v.toLocaleString();
 /** The words for `c`. */
 export function keyVerdict(c: KeyCounts): KeyVerdict {
   const summary = t("quality:mapForm.keyCheck.summary", {
-    repeated: n(c.repeated_keys),
-    records: n(c.repeated_records),
-    total: n(c.records),
+    repeated: counted("repeatedKeys", c.repeated_keys),
+    records: counted("recordsOf", c.repeated_records, { total: n(c.records) }),
   });
   return {
     summary,

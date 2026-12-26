@@ -173,7 +173,7 @@ const SheetAs: Component<{
                 <For each={props.sheets}>
                   {(s) => (
                     <option value={s.name}>
-                      {t("quality:files.sheet.rows", { name: s.name, rows: s.rows })}
+                      {t("quality:files.sheet.rows", { name: s.name, rows: s.rows, count: s.rows })}
                     </option>
                   )}
                 </For>

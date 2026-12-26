@@ -26,6 +26,6 @@ describe("the owners' words in the texts", () => {
   });
 
   it("lets a text's own values win over the words", () => {
-    expect(t("quality:sources.map.ready", { dataset: "d", records: 5 })).toContain("5");
+    expect(t("quality:sources.map.ready", { dataset: "d", records: 5, count: 5 })).toContain("5");
   });
 });

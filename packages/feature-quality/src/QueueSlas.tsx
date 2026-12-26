@@ -144,7 +144,9 @@ export const QueueSlas: Component<{ dataset: string }> = (props) => {
               void save();
             }}
           >
-            <p class="qd-hint">{t("quality:slas.note", { days: out().default_days })}</p>
+            <p class="qd-hint">
+              {t("quality:slas.note", { days: out().default_days, count: out().default_days })}
+            </p>
             <Show when={form().length} fallback={<p class="qd-hint">{t("quality:slas.none")}</p>}>
               <Index each={form()}>
                 {(d, i) => (

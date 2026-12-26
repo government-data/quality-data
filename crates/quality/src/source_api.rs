@@ -544,6 +544,15 @@ async fn delete_source(
     }
     // Its Trino catalogs go with it (decisions 0090, point 7.5, and 0108).
     crate::source_catalog::drop_after_delete(&api.pool, &keys).await;
+    // Its process goes from the orchestrator with its tasks' history
+    // (decision 0118, amended 2026-12-26), declared without it at once.
+    if let Err(e) = crate::orchestrator_forgets::ask(&api.pool, &name).await {
+        tracing::warn!(
+            source = name,
+            "a deleted source's process not asked to go: {e}"
+        );
+    }
+    crate::orchestrator_flows::ask_redeclare();
     // Its claim on a data bucket: released; the bucket's files stay.
     if let (true, Some(l)) = (files, &api.locations) {
         if let Err(e) = l.release(&name).await {
