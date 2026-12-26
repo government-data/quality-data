@@ -183,6 +183,7 @@ export const Explorer: Component = () => {
       <NewSource
         manages={manages()}
         campaigns={may(who(), "quality:ViewRules")}
+        editsCampaigns={may(who(), "quality:EditRules")}
         onSaved={changed}
       />
       <input

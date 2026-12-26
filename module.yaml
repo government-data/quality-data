@@ -25,7 +25,12 @@ menu:
     en: /quality/
     es: /quality/
   icon: icon.svg
-  requires: quality:ViewRules
+  # Any of them (the core's `menu.requires` as a list): its pages are the
+  # rules' and the sources' (Start opens the one the person may read), so a
+  # person who reads only sources has the app too.
+  requires:
+    - quality:ViewRules
+    - quality:ViewSources
   frame:
     bar:
       selector: header.topbar

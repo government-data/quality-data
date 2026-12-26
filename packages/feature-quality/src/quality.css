@@ -1332,6 +1332,20 @@ li.qd-row--chosen {
   border-color: var(--color-accent);
 }
 
+/* The campaigns' dialog for whoever only reads them (no _+_). */
+.qd-explorer__link {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--color-accent);
+  font-size: var(--text-sm, 0.875rem);
+  cursor: pointer;
+}
+
+.qd-explorer__link:hover {
+  text-decoration: underline;
+}
+
 .qd-tree-icon {
   display: inline-flex;
   margin-right: var(--space-1);
