@@ -1621,6 +1621,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/layouts/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The source's layouts as release files. */
+        get: operations["quality_export_layouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{source}/layouts/preview": {
         parameters: {
             query?: never;
@@ -2616,7 +2633,7 @@ export interface components {
          *     dialog's header switch reads the file again with it).
          */
         DetectIn: {
-            /** @description `utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`. */
+            /** @description `utf8`, `utf8_bom`, `utf16_le`, `utf16_be`, `windows1252` or `latin1`. */
             encoding?: string | null;
             /**
              * Format: int32
@@ -3434,9 +3451,18 @@ export interface components {
         OverviewFile: {
             /** @description Its verdict in each set that checked it. */
             checks: components["schemas"]["FileVerdict"][];
+            /** @description Its control totals against that header, from the same conversion. */
+            controls: components["schemas"]["FileCheck"][];
             folder: string;
             /** Format: date-time */
             landed_at: string;
+            /**
+             * @description Its header record's fields, by `<record>_<field>`, as its newest
+             *     conversion read them (none: not converted, or no header record).
+             */
+            metadata: {
+                [key: string]: string;
+            };
             name: string;
             /**
              * @description How quality learnt of it: `event` (the lake told it), `listing` or
@@ -9741,6 +9767,50 @@ export interface operations {
             };
             /** @description `file_unreadable`: not delimited text nor a readable workbook; `separator`: more than one character; `sheet_gone`: no such sheet; `file_limits`: a workbook past its caps */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_export_layouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A .zip of catalog/sources/<source>/layouts/<series>.yaml */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": unknown;
+                };
+            };
+            /** @description May not manage the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such files source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `nothing_to_export`: no layout saved */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

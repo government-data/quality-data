@@ -208,7 +208,14 @@ export function landedName(name: string): string {
   return name.normalize("NFC");
 }
 
-export const ENCODINGS = ["utf8", "utf8_bom", "utf16_le", "utf16_be", "windows1252"] as const;
+export const ENCODINGS = [
+  "utf8",
+  "utf8_bom",
+  "utf16_le",
+  "utf16_be",
+  "windows1252",
+  "latin1",
+] as const;
 export const TYPE_KINDS: TypeKind[] = ["integer", "decimal", "date", "text"];
 export const DATE_FORMATS = ["dmy", "iso", "compact"] as const;
 

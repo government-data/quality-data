@@ -126,6 +126,7 @@ fn submission(version: &str, sha: char) -> Submission {
         sources: Vec::new(),
         extras: Default::default(),
         documents: Vec::new(),
+        layouts: Vec::new(),
         datasets: vec![DatasetIn {
             dataset: "loans".into(),
             mapping: LOANS.into(),

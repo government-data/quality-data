@@ -442,7 +442,10 @@ impl Mapping {
 
     /// A derived field's expression as Trino SQL over the typed fields of
     /// the relation `s`, and the fields it reads.
-    pub fn derived_sql(&self, name: &str) -> Result<crate::derived_expr::Parsed, crate::derived_expr::ExprError> {
+    pub fn derived_sql(
+        &self,
+        name: &str,
+    ) -> Result<crate::derived_expr::Parsed, crate::derived_expr::ExprError> {
         let d = self
             .derived
             .get(name)

@@ -528,11 +528,7 @@ fn derived_values(mapping: &Mapping) -> Result<Vec<String>, Error> {
         let p = mapping
             .derived_sql(name)
             .map_err(|_| Error::UnknownField(name.clone()))?;
-        let value = format!(
-            "TRY(CAST({} AS {}))",
-            p.sql,
-            silver_type(d.value.kind)
-        );
+        let value = format!("TRY(CAST({} AS {}))", p.sql, silver_type(d.value.kind));
         let present: Vec<String> = p
             .fields
             .iter()

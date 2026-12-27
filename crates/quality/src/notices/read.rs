@@ -634,7 +634,8 @@ fn measures_out(
 /// Files converted in the last week whose control totals disagree with
 /// their header.
 pub async fn checks_failed(pool: &PgPool) -> Result<Vec<super::files::ChecksFailed>, sqlx::Error> {
-    let rows: Vec<(String, String, String, String, String, String, Vec<String>)> = sqlx::query_as(
+    type Row = (String, String, String, String, String, String, Vec<String>);
+    let rows: Vec<Row> = sqlx::query_as(
         "SELECT source, series, part, name, sha256, fingerprint,
                 ARRAY(SELECT c->>'name' FROM jsonb_array_elements(tally->'checks') c
                        WHERE (c->>'ok')::boolean IS FALSE ORDER BY 1)

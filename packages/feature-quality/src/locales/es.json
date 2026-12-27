@@ -1831,7 +1831,8 @@
       "utf8_bom": "UTF-8 con BOM",
       "utf16_le": "UTF-16 LE",
       "utf16_be": "UTF-16 BE",
-      "windows1252": "Windows-1252"
+      "windows1252": "Windows-1252",
+      "latin1": "Latin-1 (ISO-8859-1)"
     },
     "separator": "Separador",
     "header": "Primera fila es encabezado",
@@ -2129,6 +2130,8 @@
       }
     },
     "sets": {
+      "export": "Exportar formatos",
+      "exportHint": "Los formatos de los conjuntos viajan en la configuración como catalog/sources/<fuente>/layouts/<serie>.yaml: exportarlos y guardarlos junto a las reglas.",
       "title": "Conjuntos",
       "missing": {
         "none": "aún no hay conjuntos",

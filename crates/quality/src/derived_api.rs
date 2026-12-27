@@ -33,7 +33,10 @@ pub fn routes(catalog: Arc<dyn DraftCatalog>) -> Router {
 
 /// The route's OpenAPI path and schemas.
 #[derive(Debug, OpenApi)]
-#[openapi(paths(change), components(schemas(DerivedBody, DerivedOne, DerivedOut)))]
+#[openapi(
+    paths(change),
+    components(schemas(DerivedBody, DerivedOne, DerivedOut))
+)]
 pub struct DerivedDoc;
 
 /// One derived field.
@@ -219,6 +222,9 @@ mod tests {
             with_derived(MAPPING, &body("Otro + 1")),
             Err("derived_unknown_field")
         );
-        assert_eq!(with_derived(MAPPING, &body("Saldo +")), Err("derived_syntax"));
+        assert_eq!(
+            with_derived(MAPPING, &body("Saldo +")),
+            Err("derived_syntax")
+        );
     }
 }

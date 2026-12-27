@@ -18,6 +18,10 @@ pub enum Encoding {
     /// UTF-16 big endian, with its BOM.
     Utf16Be,
     Windows1252,
+    /// ISO-8859-1 (Latin-1): each byte its own character, U+0000 to U+00FF
+    /// (amendment of 2026-12-27, ruling 1). Never guessed: a person says it
+    /// (Windows-1252 reads the same but for 0x80–0x9F).
+    Latin1,
 }
 
 const BOM_UTF8: &[u8] = &[0xEF, 0xBB, 0xBF];
@@ -31,7 +35,7 @@ impl Encoding {
             Self::Utf8 | Self::Utf8Bom => BOM_UTF8,
             Self::Utf16Le => BOM_UTF16LE,
             Self::Utf16Be => BOM_UTF16BE,
-            Self::Windows1252 => &[],
+            Self::Windows1252 | Self::Latin1 => &[],
         }
     }
 
@@ -62,6 +66,7 @@ impl Encoding {
             Self::Utf16Le => encoding_rs::UTF_16LE,
             Self::Utf16Be => encoding_rs::UTF_16BE,
             Self::Windows1252 => encoding_rs::WINDOWS_1252,
+            Self::Latin1 => return Some(bytes.iter().map(|&b| char::from(b)).collect()),
         };
         e.decode_without_bom_handling_and_without_replacement(bytes)
             .map(|c| c.into_owned())
@@ -78,6 +83,10 @@ impl Encoding {
                 let (b, _, errors) = encoding_rs::WINDOWS_1252.encode(text);
                 (!errors).then(|| b.into_owned())
             }
+            Self::Latin1 => text
+                .chars()
+                .map(|c| u8::try_from(u32::from(c)).ok())
+                .collect(),
         }
     }
 
@@ -89,7 +98,7 @@ impl Encoding {
         match (self, other) {
             (Utf8 | Utf8Bom, Utf8 | Utf8Bom) => true,
             (Windows1252, Windows1252) => true,
-            (Windows1252, Utf8) => ascii_only,
+            (Windows1252 | Latin1, Utf8) => ascii_only,
             (a, b) => a == b,
         }
     }
@@ -143,7 +152,7 @@ pub(crate) fn sample_text(sample: &[u8], enc: Encoding) -> Option<String> {
                 _ => even,
             }
         }
-        Encoding::Windows1252 => body,
+        Encoding::Windows1252 | Encoding::Latin1 => body,
     };
     enc.decode(body)
 }

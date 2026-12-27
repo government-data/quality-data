@@ -57,6 +57,16 @@ proptest! {
         prop_assert_eq!(Encoding::Windows1252.decode(&b), Some(text));
     }
 
+    /// Latin-1: every byte is its own character, both ways; a character
+    /// past U+00FF has no place in it.
+    #[test]
+    fn latin_1_reads_every_byte(bytes in prop::collection::vec(any::<u8>(), 0..64)) {
+        let text = Encoding::Latin1.decode(&bytes).unwrap();
+        prop_assert_eq!(text.chars().count(), bytes.len());
+        prop_assert_eq!(Encoding::Latin1.encode(&text), Some(bytes));
+        prop_assert_eq!(Encoding::Latin1.encode("€"), None);
+    }
+
     /// Any cells written with a separator and the quote split back.
     #[test]
     fn split_round_trips(cells in prop::collection::vec("[a-zA-Z0-9 áñ.;,|\t^\"\r\n]{0,8}", 1..10), si in 0usize..5) {

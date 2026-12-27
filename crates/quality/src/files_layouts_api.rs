@@ -63,6 +63,10 @@ pub fn routes_located(
             post(crate::files_layouts_preview::preview),
         )
         .route(
+            "/quality/sources/{source}/layouts/export",
+            get(crate::files_layouts_export::export),
+        )
+        .route(
             "/quality/sources/{source}/layouts/{series}/{part}",
             put(save),
         )
@@ -76,7 +80,8 @@ pub fn routes_located(
 
 #[derive(Debug, OpenApi)]
 #[openapi(
-    paths(list, detect, save, crate::files_layouts_preview::preview),
+    paths(list, detect, save, crate::files_layouts_preview::preview,
+        crate::files_layouts_export::export),
     components(schemas(Saved, Suggestion, DetectIn, Detected, SaveIn,
         crate::files_layouts_preview::PreviewIn, crate::files_layouts_preview::PreviewOut)),
     tags((name = "files", description = "Files landed on a files source (decision 0114)")),
@@ -90,7 +95,7 @@ pub struct LayoutsDoc;
 pub struct DetectIn {
     pub folder: String,
     pub name: String,
-    /// `utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`.
+    /// `utf8`, `utf8_bom`, `utf16_le`, `utf16_be`, `windows1252` or `latin1`.
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     pub encoding: Option<quality_files::Encoding>,
@@ -515,127 +520,20 @@ fn recheck(api: &Api, source: &str, (series, part): (&str, &str)) {
         }
     });
 }
-
-/// The set's newest version, whether a file of it was converted already.
-async fn before(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    (source, series, part): (&str, &str, &str),
-) -> Result<(Option<(i32, serde_json::Value, String)>, bool), sqlx::Error> {
-    let newest: Option<(i32, serde_json::Value, String)> = sqlx::query_as(
-        "SELECT version, layout, fingerprint FROM quality.source_file_layout_versions
-          WHERE source = $1 AND series = $2 AND part = $3 ORDER BY version DESC LIMIT 1",
-    )
-    .bind(source)
-    .bind(series)
-    .bind(part)
-    .fetch_optional(&mut **tx)
-    .await?;
-    let converted: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM quality.file_conversions
-                         WHERE source = $1 AND series = $2 AND part = $3)",
-    )
-    .bind(source)
-    .bind(series)
-    .bind(part)
-    .fetch_one(&mut **tx)
-    .await?;
-    Ok((newest, converted))
-}
-
-/// The set's table with `layout` as its newest version: its columns and
-/// read items, then the columns only older versions have (older files
-/// still read them).
-fn widened(layout: &quality_files::Layout, older: &serde_json::Value) -> quality_files::Layout {
-    let mut out = layout.clone();
-    if let Ok(old) = serde_json::from_value::<quality_files::Layout>(older.clone()) {
-        for c in old.columns {
-            if !out.columns.iter().any(|n| n.name == c.name) {
-                out.columns.push(c);
-            }
-        }
-    }
-    out
-}
-
-/// Saves it, audits it and lists the source again, together. Once a file
-/// of the set was converted, a changed format is a new version (older
-/// files keep theirs, files whose structure changed are judged again);
-/// before that, it is the set's only version, as when first saved.
+/// Saves it, audits it and lists the source again, together.
 async fn store(pool: &PgPool, caller: &Caller, s: &ToSave<'_>) -> Result<(), Box<Response>> {
     let failed = |e: sqlx::Error| Box::new(unavailable("save", &e));
     let mut tx = pool.begin().await.map_err(failed)?;
-    let set = (s.source, s.series, s.part);
-    let (newest, converted) = before(&mut tx, set).await.map_err(failed)?;
-    let after = serde_json::to_value(s.layout).unwrap_or_default();
-    let changed = crate::files_layout_diff::changed(newest.as_ref().map(|n| &n.1), &after);
-    let fingerprint = crate::files::layout_fingerprint(s.layout);
-    let keep = newest.as_ref().filter(|n| converted && n.2 != fingerprint);
-    let replaced = files_layouts::save(&mut tx, s).await.map_err(failed)?;
-    let version = if let Some((n, older, _)) = keep {
-        let table = widened(s.layout, older);
-        let next = n + 1;
-        crate::files_sets::add_version(&mut tx, set, next, s.layout, (s.detected_from, s.saved_by))
-            .await
-            .map_err(failed)?;
-        sqlx::query(
-            "UPDATE quality.source_file_layouts SET layout = $4, fingerprint = $5
-              WHERE source = $1 AND series = $2 AND part = $3",
-        )
-        .bind(s.source)
-        .bind(s.series)
-        .bind(s.part)
-        .bind(sqlx::types::Json(&table))
-        .bind(crate::files::layout_fingerprint(&table))
-        .execute(&mut *tx)
-        .await
-        .map_err(failed)?;
-        sqlx::query(
-            "DELETE FROM quality.file_checks
-              WHERE source = $1 AND series = $2 AND part = $3 AND state = 'changed'",
-        )
-        .bind(s.source)
-        .bind(s.series)
-        .bind(s.part)
-        .execute(&mut *tx)
-        .await
-        .map_err(failed)?;
-        next
-    } else if newest
-        .as_ref()
-        .is_some_and(|n| converted && n.2 == fingerprint)
-    {
-        newest.as_ref().map_or(1, |n| n.0)
-    } else {
-        crate::files_sets::reset_versions(&mut tx, set, s.layout, (s.detected_from, s.saved_by))
-            .await
-            .map_err(failed)?;
-        newest.as_ref().map_or(1, |n| n.0 + 1)
-    };
-    sqlx::query(
-        "INSERT INTO quality.layout_changes
-            (source, series, part, version, new_version, changed, saved_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
-    )
-    .bind(s.source)
-    .bind(s.series)
-    .bind(s.part)
-    .bind(version)
-    .bind(keep.is_some())
-    .bind(sqlx::types::Json(&changed))
-    .bind(s.saved_by)
-    .execute(&mut *tx)
-    .await
-    .map_err(failed)?;
-    crate::source_tables::queue(&mut tx, s.source)
+    let stored = crate::files_layouts_store::store_tx(&mut tx, s)
         .await
         .map_err(failed)?;
     let entry = AuditEntry {
         action: MANAGE,
         resource: format!(
-            "source/{}/layout/{}/{}/v{version}",
-            s.source, s.series, s.part
+            "source/{}/layout/{}/{}/v{}",
+            s.source, s.series, s.part, stored.version
         ),
-        change: if replaced {
+        change: if stored.replaced {
             Change::Changed
         } else {
             Change::Created

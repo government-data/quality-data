@@ -62,7 +62,7 @@ pub struct CutFile {
 }
 
 /// A control total of a file.
-#[derive(Debug, Serialize, serde::Deserialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, serde::Deserialize, ToSchema)]
 pub struct FileCheck {
     pub name: String,
     /// `count`, `sum`, `distinct`, `sequence`.

@@ -389,12 +389,15 @@ mod tests {
             parse("system(1)", &fields),
             Err(ExprError::Function("system".into()))
         );
-        assert!(matches!(parse("Saldo +", &fields), Err(ExprError::Syntax(_))));
-        assert!(matches!(parse("'a'; DROP", &fields), Err(ExprError::Syntax(_))));
-        assert_eq!(
-            parse("'O''Brien'", &fields).unwrap().sql,
-            "'O''Brien'"
-        );
+        assert!(matches!(
+            parse("Saldo +", &fields),
+            Err(ExprError::Syntax(_))
+        ));
+        assert!(matches!(
+            parse("'a'; DROP", &fields),
+            Err(ExprError::Syntax(_))
+        ));
+        assert_eq!(parse("'O''Brien'", &fields).unwrap().sql, "'O''Brien'");
     }
 
     proptest! {

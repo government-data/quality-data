@@ -148,7 +148,12 @@ pub(crate) fn percent_decode(raw: &str) -> Option<String> {
 
 /// One entry in the core's audit chain; a failure is logged.
 async fn record(r: &Releases, by: &Updater, event: &str, resource: String) {
-    let body = json!({ "event": event, "service_account": by.0, "action": "quality:Configuration",
+    record_as(r, by, (event, "quality:Configuration"), resource).await;
+}
+
+/// One entry of `action` in the core's audit chain; a failure is logged.
+async fn record_as(r: &Releases, by: &Updater, (event, action): (&str, &str), resource: String) {
+    let body = json!({ "event": event, "service_account": by.0, "action": action,
                        "resource": resource, "ip": "updater" });
     if let Err(e) = r.core.call(Method::POST, "/v1/audit", Some(&body)).await {
         tracing::warn!("updater/v1 configuration: the audit could not be recorded: {e}");
@@ -200,6 +205,14 @@ async fn receive(
             _ => format!("configuration/{version}/{state}"),
         };
         record(&r, &by, "changed", resource).await;
+        if state == "applied" {
+            for (resource, replaced) in
+                quality::files_layouts_declared::apply_logged(r.store.pool(), None).await
+            {
+                let event = if replaced { "changed" } else { "created" };
+                record_as(&r, &by, (event, quality::source_api::MANAGE), resource).await;
+            }
+        }
     }
     Json(answer).into_response()
 }

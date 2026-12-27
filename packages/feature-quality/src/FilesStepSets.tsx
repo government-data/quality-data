@@ -144,6 +144,18 @@ export const FilesStepSets: Component<{
   };
   return (
     <>
+      <Show when={props.o.sets.length && props.rights.manages}>
+        <p class="qd-hint">
+          {t("quality:flow.sets.exportHint")}{" "}
+          <a
+            class="fk-btn fk-btn--sm"
+            href={`/quality/api/quality/sources/${encodeURIComponent(props.source)}/layouts/export`}
+            download={`formatos-${props.source}.zip`}
+          >
+            {t("quality:flow.sets.export")}
+          </a>
+        </p>
+      </Show>
       <Show
         when={props.o.sets.length}
         fallback={<p class="qd-hint">{t("quality:flow.sets.none")}</p>}

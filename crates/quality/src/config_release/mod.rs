@@ -52,6 +52,10 @@ pub struct Submission {
     /// `catalog/governed.yaml`, decision 0111).
     #[serde(default)]
     pub documents: Vec<crate::form_documents::DocumentIn>,
+    /// Its files sources' layouts (`catalog/sources/<s>/layouts/<series>.yaml`,
+    /// decision 0114, amendment of 2026-12-27).
+    #[serde(default)]
+    pub layouts: Vec<crate::files_layouts_release::LayoutIn>,
 }
 
 /// A file changed both here and by the release since the last one.
@@ -159,6 +163,25 @@ pub fn check_shape(s: &Submission, version: &str) -> Result<(), Refusal> {
     }
     if let Some(why) = crate::form_documents::check(&s.documents) {
         return refuse(why);
+    }
+    let mut series = std::collections::BTreeSet::new();
+    for l in &s.layouts {
+        if !series.insert((l.source.as_str(), l.series.as_str())) {
+            return refuse(format!(
+                "{}: twice",
+                crate::files_layouts_release::path(&l.source, &l.series)
+            ));
+        }
+        if let Some(src) = s.sources.iter().find(|d| d.name == l.source) {
+            if declare(src).is_ok_and(|d| d.driver != crate::source::FILES.id) {
+                return refuse(format!(
+                    "{}: not a files source's",
+                    crate::files_layouts_release::path(&l.source, &l.series)
+                ));
+            }
+        }
+        crate::files_layouts_release::declare(l, "check", "1970-01-01T00:00:00Z")
+            .map_err(|why| Refusal { reason: why })?;
     }
     Ok(())
 }

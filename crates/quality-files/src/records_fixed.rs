@@ -174,14 +174,21 @@ pub fn cut(chars: &[char], start: u32, end: u32) -> String {
     chars[s..e].iter().collect()
 }
 
+/// No record type takes a line (a detail is declared with a selector the
+/// line does not meet).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoRecordType;
+
+/// A detail record's loaded values, by column name.
+pub type RowValues<'a> = &'a dyn Fn(&str) -> Option<Value>;
+
 /// The record type of a line: by its place first, then by a slice's
-/// value, then the detail without a selector. `Err(())`: no type takes it
-/// (a detail is declared with a selector the line does not meet).
+/// value, then the detail without a selector.
 pub fn classify<'a>(
     records: &'a [Record],
     chars: &[char],
     (first, last): (bool, bool),
-) -> Result<Option<&'a Record>, ()> {
+) -> Result<Option<&'a Record>, NoRecordType> {
     let by_line = records.iter().find(|r| match &r.when {
         Some(When::Line(Line::First)) => first,
         Some(When::Line(Line::Last)) => last,
@@ -201,7 +208,7 @@ pub fn classify<'a>(
     match details.iter().find(|r| r.when.is_none()) {
         Some(r) => Ok(Some(r)),
         None if details.is_empty() => Ok(None),
-        None => Err(()),
+        None => Err(NoRecordType),
     }
 }
 
@@ -299,7 +306,7 @@ impl ControlTally {
 
     /// One detail record: its loaded values by column name (none when it
     /// went to the rejects), and its line.
-    pub fn add(&mut self, row: Option<&dyn Fn(&str) -> Option<Value>>, line: u64) {
+    pub fn add(&mut self, row: Option<RowValues<'_>>, line: u64) {
         self.count += 1;
         for (column, seq) in &mut self.sequence {
             let got = row.and_then(|r| r(column));

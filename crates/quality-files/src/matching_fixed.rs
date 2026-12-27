@@ -62,7 +62,7 @@ pub(crate) fn check(saved: &Layout, text: &str, raw: &[u8]) -> Result<Plan, Mism
     for (i, l) in lines.iter().enumerate() {
         let r = classify(records, l, (i == 0, whole && i + 1 == n));
         match r {
-            Err(()) => unknown += 1,
+            Err(_) => unknown += 1,
             Ok(r) => {
                 if let Some(w) = r.and_then(|r| r.width) {
                     width_seen += 1;

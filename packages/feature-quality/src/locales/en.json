@@ -1831,7 +1831,8 @@
       "utf8_bom": "UTF-8 with BOM",
       "utf16_le": "UTF-16 LE",
       "utf16_be": "UTF-16 BE",
-      "windows1252": "Windows-1252"
+      "windows1252": "Windows-1252",
+      "latin1": "Latin-1 (ISO-8859-1)"
     },
     "separator": "Separator",
     "header": "First row is a header",
@@ -2129,6 +2130,8 @@
       }
     },
     "sets": {
+      "export": "Export formats",
+      "exportHint": "The sets' formats travel in the configuration as catalog/sources/<source>/layouts/<series>.yaml: export them and keep them beside the rules.",
       "title": "Sets",
       "missing": {
         "none": "no sets yet",

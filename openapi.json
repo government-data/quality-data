@@ -5175,6 +5175,43 @@
         }
       }
     },
+    "/quality/sources/{source}/layouts/export": {
+      "get": {
+        "tags": [
+          "files"
+        ],
+        "summary": "The source's layouts as release files.",
+        "operationId": "quality_export_layouts",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A .zip of catalog/sources/<source>/layouts/<series>.yaml",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "403": {
+            "description": "May not manage the source"
+          },
+          "404": {
+            "description": "No such files source"
+          },
+          "409": {
+            "description": "`nothing_to_export`: no layout saved"
+          }
+        }
+      }
+    },
     "/quality/sources/{source}/layouts/preview": {
       "post": {
         "tags": [
@@ -8093,7 +8130,7 @@
               "string",
               "null"
             ],
-            "description": "`utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`."
+            "description": "`utf8`, `utf8_bom`, `utf16_le`, `utf16_be`, `windows1252` or `latin1`."
           },
           "first_row": {
             "type": [
@@ -10451,7 +10488,9 @@
           "state",
           "landed_at",
           "sets",
-          "checks"
+          "checks",
+          "metadata",
+          "controls"
         ],
         "properties": {
           "checks": {
@@ -10461,12 +10500,29 @@
             },
             "description": "Its verdict in each set that checked it."
           },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileCheck"
+            },
+            "description": "Its control totals against that header, from the same conversion."
+          },
           "folder": {
             "type": "string"
           },
           "landed_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "metadata": {
+            "type": "object",
+            "description": "Its header record's fields, by `<record>_<field>`, as its newest\nconversion read them (none: not converted, or no header record).",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "name": {
             "type": "string"

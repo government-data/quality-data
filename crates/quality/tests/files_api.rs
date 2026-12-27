@@ -469,7 +469,7 @@ async fn a_layout_is_guessed_saved_confirmed_and_lists_the_source_again() {
         .filter(|(_, e)| e.resource.contains("/layout/"))
         .collect();
     assert_eq!(layouts.len(), 2);
-    assert_eq!(layouts[0].1.resource, "source/entregas/layout/movs/movs");
+    assert_eq!(layouts[0].1.resource, "source/entregas/layout/movs/movs/v1");
     assert!(matches!(layouts[0].1.change, Change::Created));
     assert!(matches!(layouts[1].1.change, Change::Changed));
 }

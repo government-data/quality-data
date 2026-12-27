@@ -97,9 +97,9 @@ pub fn invalid(layout: &Layout) -> Option<&'static str> {
         || names
             .iter()
             .any(|n| n.trim().is_empty() || n.chars().count() > MAX_COLUMN)
+        // Two names Trino would write the same.
+        || column_names(&names).iter().collect::<BTreeSet<_>>().len() != names.len()
     {
-        Some("layout_column_names")
-    } else if column_names(&names).iter().collect::<BTreeSet<_>>().len() != names.len() {
         Some("layout_column_names")
     } else {
         crate::files_layouts_check::invalid(layout)

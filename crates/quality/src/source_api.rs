@@ -360,6 +360,26 @@ async fn put_source(
     tables_api::list_after_save(&api.pool, &name, &body.driver, &mapped).await;
     if source.driver == crate::source::FILES.id {
         claim_after_save(&api, &name).await;
+        // The layouts an applied release declared for it (decision 0114).
+        for (resource, replaced) in
+            crate::files_layouts_declared::apply_logged(&api.pool, Some(&name)).await
+        {
+            let change = if replaced {
+                Change::Changed
+            } else {
+                Change::Created
+            };
+            if let Err(e) = caller
+                .audit(AuditEntry {
+                    action: MANAGE,
+                    resource,
+                    change,
+                })
+                .await
+            {
+                tracing::warn!(source = name, "a release's layout: the audit failed: {e}");
+            }
+        }
     }
     let entry = AuditEntry {
         action: MANAGE,

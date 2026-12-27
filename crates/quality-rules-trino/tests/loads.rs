@@ -389,7 +389,10 @@ fn a_derived_field_is_a_silver_column_and_a_failure_is_named() {
     )
     .unwrap();
     let create = create_silver(&path("cuentas_silver"), &m).unwrap().sql;
-    assert!(create.contains("\"Interes\" DOUBLE, \"_not_derived\" VARCHAR"), "{create}");
+    assert!(
+        create.contains("\"Interes\" DOUBLE, \"_not_derived\" VARCHAR"),
+        "{create}"
+    );
     let p = Pinned {
         table: path("cuentas_bronze"),
         snapshot: 1,
@@ -401,9 +404,18 @@ fn a_derived_field_is_a_silver_column_and_a_failure_is_named() {
     })
     .unwrap()
     .sql;
-    assert!(s.contains("(\"Saldo\", \"Tasa\", \"Interes\", \"_not_derived\", \"_mapping\""), "{s}");
-    assert!(s.contains("TRY(CAST((CAST((s.\"Saldo\" * s.\"Tasa\") AS DOUBLE)"), "{s}");
-    assert!(s.contains("CASE WHEN s.\"Saldo\" IS NOT NULL AND s.\"Tasa\" IS NOT NULL AND TRY("), "{s}");
+    assert!(
+        s.contains("(\"Saldo\", \"Tasa\", \"Interes\", \"_not_derived\", \"_mapping\""),
+        "{s}"
+    );
+    assert!(
+        s.contains("TRY(CAST((CAST((s.\"Saldo\" * s.\"Tasa\") AS DOUBLE)"),
+        "{s}"
+    );
+    assert!(
+        s.contains("CASE WHEN s.\"Saldo\" IS NOT NULL AND s.\"Tasa\" IS NOT NULL AND TRY("),
+        "{s}"
+    );
     assert!(s.contains("THEN 'Interes' END), '')"), "{s}");
     assert!(Mapping::parse(
         "dataset: c\nsource: c\nfields:\n  Saldo: { column: saldo, type: number }\n\
