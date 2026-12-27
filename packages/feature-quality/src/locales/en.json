@@ -1767,7 +1767,25 @@
       "file_limits": "The file is past the reading limits (columns or line length).",
       "file_format_not_supported": "{{format}} is not supported. Read: {{accepted}} (delimited text and Excel or OpenDocument workbooks). Not Parquet, archives or PDF: export the data as CSV or as a workbook.",
       "separator": "The separator must be a single character.",
-      "sheet_gone": "The workbook has no such sheet."
+      "sheet_gone": "The workbook has no such sheet.",
+      "layout_columns": "The layout has no column read from the file.",
+      "layout_column_names": "Two columns have the same name.",
+      "layout_positions": "Each fixed-width field needs a start and an end (from 1, end not before start); other formats take no positions.",
+      "layout_positions_overlap": "Two fields overlap: their positions cross.",
+      "layout_date_pivot": "A date with a two-digit year needs its pivot year (0 to 100).",
+      "layout_decimal": "A rate ×100 needs at least two decimals.",
+      "layout_from": "A column's source cannot be used here: another column must come before; the sheet or record type exists only in workbooks and fixed width with records; the name's date needs a dated pattern and a date type.",
+      "layout_steps": "A step reads a column that does not come before.",
+      "layout_records": "The record types are not valid: unique lowercase names, a single detail without a condition, header and trailer with fields, the slice's value as long as its positions.",
+      "layout_record_fields": "Two header or trailer fields have the same name.",
+      "layout_checks": "A control is not valid: only in fixed width with records, a unique name, a header or trailer field, and a numeric column to sum or an integer one for the sequence.",
+      "layout_header": "A fixed-width file has no row of names: declare each field's name.",
+      "layout_sheets": "The extra sheets must be named and not repeated.",
+      "step_slice": "A slice needs a start other than 0 and an end not before the start.",
+      "step_split": "Split needs a separator and a part from 1.",
+      "step_concat": "Concatenate needs at least one column.",
+      "step_map": "A value map needs at least one value.",
+      "fixed_width_edit": "A change of a fixed-width file is not accepted as is: edit the set's layout (positions and types); it becomes a new version."
     },
     "name": "Name",
     "size": "Size",
@@ -1796,7 +1814,12 @@
     "dates": {
       "dmy": "day/month/year",
       "iso": "year-month-day",
-      "compact": "yyyymmdd"
+      "compact": "yyyymmdd",
+      "dmy_compact": "ddmmyyyy",
+      "mdy": "month/day/year",
+      "dmy_short": "dd/mm/yy",
+      "dmy_compact_short": "ddmmyy",
+      "compact_short": "yymmdd"
     },
     "layoutHint": "Layout detected in {{file}}: check each item; saving confirms it and lists its table in the explorer, to map it.",
     "series": "Series (schema)",
@@ -1826,7 +1849,12 @@
       "value_too_long": "the value is longer than its column allows",
       "row_field_count": "the row has another number of fields than the file's header",
       "row_bad_encoding": "the row has characters that are not text in the file's encoding",
-      "formula_without_value": "the cell is a formula with no saved value; open the workbook, recalculate and save it"
+      "formula_without_value": "the cell is a formula with no saved value; open the workbook, recalculate and save it",
+      "value_slice_out_of_range": "the text is shorter than the slice's positions",
+      "value_not_mapped": "the value is not in the value map and there is no default",
+      "value_split_missing": "the text does not have the asked part when split",
+      "row_record_unknown": "the line is of no declared record type",
+      "row_width": "the line has another width than its record type's"
     },
     "byPerson": "by {{who}}",
     "byServiceAccount": "by a service account of {{who}}",
@@ -1855,7 +1883,7 @@
     },
     "notes": {
       "no_separator": "No separator was found: each whole line is read as a single column (col_1).",
-      "fixed_width": "The file looks fixed-width (fields at fixed positions, padded with spaces). That format is not supported yet: ask for the file with a separator (for example ; or ,)."
+      "fixed_width": "The file looks fixed-width (fields at fixed positions, padded with spaces or zeros): press «Read as fixed width» and declare each field's start and end."
     },
     "oneColumn": "Yes, the file has a single column: read each whole line as one value.",
     "rereading": "Reading the file again…",

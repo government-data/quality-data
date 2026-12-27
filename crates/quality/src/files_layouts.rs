@@ -23,12 +23,13 @@ pub const MAX_COLUMNS: usize = 1000;
 
 /// The Trino (and Parquet) names of a layout's columns, in order.
 #[must_use]
-pub fn column_names(names: &[&str]) -> Vec<String> {
+pub fn column_names<S: AsRef<str>>(names: &[S]) -> Vec<String> {
     let mut seen = BTreeSet::new();
     names
         .iter()
         .enumerate()
         .map(|(i, raw)| {
+            let raw = raw.as_ref();
             let mut plain = String::new();
             for c in raw.trim().to_lowercase().chars() {
                 let c = match c {
@@ -66,14 +67,14 @@ pub fn column_names(names: &[&str]) -> Vec<String> {
 /// The provenance columns' Trino types, in [`PROVENANCE`]'s order.
 pub const PROVENANCE_TYPES: [&str; 4] = ["varchar", "varchar", "bigint", "bigint"];
 
-/// A part's listing: its columns (Trino name, Trino type) then the
-/// provenance columns.
+/// A part's listing: its table's columns (Trino name, Trino type) then
+/// the provenance columns.
 #[must_use]
 pub fn listing(layout: &Layout) -> Vec<(String, String)> {
     let names = column_names(&layout.names());
     let mut out: Vec<(String, String)> = names
         .into_iter()
-        .zip(layout.columns.iter())
+        .zip(layout.table_columns().iter())
         .map(|(n, c)| (n, c.ty.value.trino_type()))
         .collect();
     out.extend(
@@ -89,7 +90,7 @@ pub fn listing(layout: &Layout) -> Vec<(String, String)> {
 #[must_use]
 pub fn invalid(layout: &Layout) -> Option<&'static str> {
     let names = layout.names();
-    let unique: BTreeSet<&str> = names.iter().copied().collect();
+    let unique: BTreeSet<&str> = names.iter().map(String::as_str).collect();
     if names.is_empty() || names.len() > MAX_COLUMNS {
         Some("layout_columns")
     } else if unique.len() != names.len()
@@ -98,8 +99,10 @@ pub fn invalid(layout: &Layout) -> Option<&'static str> {
             .any(|n| n.trim().is_empty() || n.chars().count() > MAX_COLUMN)
     {
         Some("layout_column_names")
+    } else if column_names(&names).iter().collect::<BTreeSet<_>>().len() != names.len() {
+        Some("layout_column_names")
     } else {
-        None
+        crate::files_layouts_check::invalid(layout)
     }
 }
 

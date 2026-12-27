@@ -30,7 +30,7 @@ pub struct Plan {
 impl Plan {
     /// A file exactly as its layout: every column in its place.
     pub fn of(layout: &Layout) -> Self {
-        let n = layout.columns.len();
+        let n = layout.field_columns().count();
         Self {
             positions: (0..n).collect(),
             width: n,
@@ -84,6 +84,9 @@ pub fn check(saved: &Layout, sample: &[u8]) -> Result<Plan, Mismatch> {
     if text.contains('\0') {
         return Err(Mismatch::of(LayoutCode::FileUnreadable));
     }
+    if saved.fixed_width() {
+        return crate::matching_fixed::check(saved, &text, sample);
+    }
     let (sep, _) = saved.delimiters();
     let rows = sample_records(&text, sep);
     let mut plan = match (saved.header.value, rows.first()) {
@@ -121,7 +124,7 @@ fn empty(sample: &[u8]) -> bool {
 }
 
 fn separator_changed(saved: &Layout, width: usize) -> bool {
-    width == 1 && saved.columns.len() > 1
+    width == 1 && saved.field_columns().count() > 1
 }
 
 pub(crate) fn by_header_names(
@@ -129,7 +132,8 @@ pub(crate) fn by_header_names(
     first: &[String],
     rows: &[Vec<String>],
 ) -> Result<Plan, Mismatch> {
-    let one_known = first.len() == 1 && saved.names().contains(&first[0].trim());
+    let known = saved.field_names();
+    let one_known = first.len() == 1 && known.contains(&first[0].trim());
     if separator_changed(saved, first.len()) && !one_known {
         return Err(Mismatch::layout("separator"));
     }
@@ -139,13 +143,12 @@ pub(crate) fn by_header_names(
         .enumerate()
         .map(|(i, n)| (n.as_str(), i))
         .collect();
-    let gone: Vec<String> = saved
-        .names()
-        .into_iter()
-        .filter(|n| !at.contains_key(n))
-        .map(str::to_owned)
+    let gone: Vec<String> = known
+        .iter()
+        .filter(|n| !at.contains_key(*n))
+        .map(|n| (*n).to_owned())
         .collect();
-    if gone.len() == saved.columns.len() && !header(rows).value {
+    if gone.len() == known.len() && !header(rows).value {
         return Err(Mismatch::layout("header"));
     }
     if !gone.is_empty() {
@@ -154,9 +157,8 @@ pub(crate) fn by_header_names(
             ..Mismatch::of(LayoutCode::SourceColumnGone)
         });
     }
-    let positions: Vec<usize> = saved.names().iter().map(|n| at[n]).collect();
-    let moved: Vec<String> = saved
-        .names()
+    let positions: Vec<usize> = known.iter().map(|n| at[n]).collect();
+    let moved: Vec<String> = known
         .iter()
         .zip(&positions)
         .enumerate()
@@ -173,7 +175,7 @@ pub(crate) fn by_header_names(
     }
     let new_columns = file
         .iter()
-        .filter(|n| !saved.names().contains(&n.as_str()))
+        .filter(|n| !known.contains(&n.as_str()))
         .cloned()
         .collect();
     Ok(Plan {
@@ -196,7 +198,7 @@ fn by_width(saved: &Layout, rows: &[Vec<String>]) -> Result<Plan, Mismatch> {
     if separator_changed(saved, width) {
         return Err(Mismatch::layout("separator"));
     }
-    if width != saved.columns.len() {
+    if width != saved.field_columns().count() {
         return Err(Mismatch::of(LayoutCode::FileWidthChanged));
     }
     if header_appeared(saved, rows) {
@@ -211,12 +213,13 @@ fn header_appeared(saved: &Layout, rows: &[Vec<String>]) -> bool {
     let Some((first, rest)) = rows.split_first() else {
         return false;
     };
-    let typed = |c: &usize| saved.columns[*c].ty.value != ColumnType::TEXT;
+    let fields: Vec<&crate::layout::Column> = saved.field_columns().collect();
+    let typed = |c: &usize| fields[*c].ty.value != ColumnType::TEXT;
     let fails = |r: &Vec<String>, c: usize| {
         r.get(c)
-            .is_none_or(|v| saved.columns[c].ty.value.parse(v).is_err())
+            .is_none_or(|v| fields[c].ty.value.parse(v).is_err())
     };
-    let cols: Vec<usize> = (0..saved.columns.len())
+    let cols: Vec<usize> = (0..fields.len())
         .filter(typed)
         .filter(|c| fails(first, *c))
         .collect();
@@ -229,10 +232,9 @@ fn header_appeared(saved: &Layout, rows: &[Vec<String>]) -> bool {
 
 pub(crate) fn drift_of(saved: &Layout, plan: &Plan, body: &[Vec<String>]) -> Vec<String> {
     saved
-        .columns
-        .iter()
+        .field_columns()
         .zip(&plan.positions)
-        .filter(|(c, _)| c.ty.value != ColumnType::TEXT)
+        .filter(|(c, _)| c.ty.value != ColumnType::TEXT && c.steps.is_empty())
         .filter(|(c, p)| {
             let vals: Vec<&str> = body
                 .iter()

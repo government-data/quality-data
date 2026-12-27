@@ -618,3 +618,33 @@ fn measures_out(
         })
         .collect()
 }
+
+/// Files converted in the last week whose control totals disagree with
+/// their header.
+pub async fn checks_failed(pool: &PgPool) -> Result<Vec<super::files::ChecksFailed>, sqlx::Error> {
+    let rows: Vec<(String, String, String, String, String, String, Vec<String>)> = sqlx::query_as(
+        "SELECT source, series, part, name, sha256, fingerprint,
+                ARRAY(SELECT c->>'name' FROM jsonb_array_elements(tally->'checks') c
+                       WHERE (c->>'ok')::boolean IS FALSE ORDER BY 1)
+           FROM quality.file_conversions
+          WHERE jsonb_typeof(tally->'checks') = 'array'
+            AND converted_at > now() - interval '7 days'",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(source, set, part, file, sha256, fingerprint, failed)| super::files::ChecksFailed {
+                source,
+                set,
+                part,
+                file,
+                sha256,
+                fingerprint,
+                failed,
+            },
+        )
+        .filter(|c| !c.failed.is_empty())
+        .collect())
+}

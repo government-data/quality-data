@@ -54,7 +54,7 @@ fn a_windows_1252_export_is_detected() {
         l.names(),
         ["TipoDoc", "NumDoc", "Nombre", "FechaNac", "Saldo", "Ciudad"]
     );
-    let types: Vec<ColumnType> = l.columns.iter().map(|c| c.ty.value).collect();
+    let types: Vec<ColumnType> = l.columns.iter().map(|c| c.ty.value.clone()).collect();
     assert_eq!(
         types[1],
         ColumnType::TEXT,
@@ -62,18 +62,12 @@ fn a_windows_1252_export_is_detected() {
     );
     assert_eq!(
         types[3],
-        ColumnType::Date {
-            format: DateFormat::Dmy
-        },
+        ColumnType::date(DateFormat::Dmy),
         "one bad date of 61 is a reject"
     );
     assert_eq!(
         types[4],
-        ColumnType::Decimal {
-            point: ',',
-            grouping: Some('.'),
-            scale: 2
-        },
+        ColumnType::decimal(',', Some('.'), 2),
         "one word of 61 is a reject"
     );
     assert!(!l.confirmed());

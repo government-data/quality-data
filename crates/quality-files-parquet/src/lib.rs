@@ -27,8 +27,8 @@ use parquet::basic::Compression;
 use parquet::file::properties::WriterProperties;
 use quality_files::sheet::Sheet;
 use quality_files::{
-    convert, ColumnType, FileRef, Layout, Outcome, Plan, Provenance, ReadError, Reject, Row, Tally,
-    Value, DECIMAL_PRECISION, PROVENANCE,
+    convert, ColumnType, ControlResult, FileRef, Layout, Metadata, Outcome, Plan, Provenance,
+    ReadError, Reject, Row, Tally, Value, DECIMAL_PRECISION, PROVENANCE,
 };
 
 /// A file's rejects counted by column (none: row-wide) and reason.
@@ -40,6 +40,10 @@ pub struct Converted {
     pub tally: Tally,
     /// Its rejects by column (the Trino name) and reason.
     pub rejects: RejectCounts,
+    /// A fixed-width file's header and trailer fields.
+    pub metadata: Metadata,
+    /// The layout's control totals against the metadata.
+    pub controls: Vec<ControlResult>,
 }
 
 /// Rows per record batch written.
@@ -93,13 +97,13 @@ fn provenance_fields() -> Vec<Field> {
     ]
 }
 
-/// The part's Parquet schema: its columns (`names`, the Trino names in
-/// the layout's order) typed, then the provenance.
+/// The part's Parquet schema: its table's columns (`names`, the Trino
+/// names in the table's order) typed, then the provenance.
 #[must_use]
 pub fn data_schema(layout: &Layout, names: &[String]) -> SchemaRef {
     let mut fields: Vec<Field> = names
         .iter()
-        .zip(&layout.columns)
+        .zip(&layout.table_columns())
         .map(|(n, c)| Field::new(n, data_type(&c.ty.value), true))
         .collect();
     fields.extend(provenance_fields());
@@ -226,7 +230,7 @@ impl DataBatch {
         Self {
             schema,
             cols: layout
-                .columns
+                .table_columns()
                 .iter()
                 .map(|c| Col::of(&c.ty.value))
                 .collect(),
@@ -266,7 +270,7 @@ impl RejectBatch {
     fn new(names: &[String], layout: &Layout, schema: SchemaRef) -> Self {
         Self {
             schema,
-            names: layout.names().iter().map(|n| (*n).to_string()).collect(),
+            names: layout.names(),
             cols: names.iter().map(|_| StringBuilder::new()).collect(),
             prov: ProvenanceCols::new(),
             column: StringBuilder::new(),
@@ -334,25 +338,51 @@ pub fn to_parquet<R: Read, D: Write + Send, J: Write + Send>(
     Ok(Converted {
         tally: conversion.tally(),
         rejects: counts,
+        controls: conversion.controls(),
+        metadata: conversion.metadata().clone(),
     })
 }
 
-/// Converts a workbook's sheet under `layout` and `plan`, as
-/// [`to_parquet`] a text file (`_sheet` its name, `_offset` null).
+/// Converts a workbook's sheets under `layout`, each with its plan, as
+/// [`to_parquet`] a text file (`_sheet` each row's sheet, `_offset` null):
+/// the layout's sheet, then the ones it also reads, into one table.
 pub fn sheet_to_parquet<D: Write + Send, J: Write + Send>(
-    sheet: &Sheet,
+    sheets: &[(Sheet, Plan)],
     layout: &Layout,
-    plan: &Plan,
     file: &FileRef,
     names: &[String],
     data: D,
     rejects: J,
 ) -> Result<Converted, ConvertError> {
-    let mut conversion = quality_files::sheet::convert(sheet, layout, plan, file);
-    let counts = write(conversion.by_ref().map(Ok), layout, names, data, rejects)?;
+    let refs: Vec<FileRef> = sheets
+        .iter()
+        .map(|(sheet, _)| FileRef {
+            sheet: Some(sheet.name.clone()),
+            ..file.clone()
+        })
+        .collect();
+    let mut runs: Vec<_> = sheets
+        .iter()
+        .zip(&refs)
+        .map(|((sheet, plan), f)| quality_files::sheet::convert(sheet, layout, plan, f))
+        .collect();
+    let counts = {
+        let all = runs.iter_mut().flat_map(|c| c.by_ref().map(Ok));
+        write(all, layout, names, data, rejects)?
+    };
+    let mut tally = Tally::default();
+    for c in &runs {
+        let t = c.tally();
+        tally.read += t.read;
+        tally.loaded += t.loaded;
+        tally.rejected += t.rejected;
+        tally.blank += t.blank;
+    }
     Ok(Converted {
-        tally: conversion.tally(),
+        tally,
         rejects: counts,
+        controls: Vec::new(),
+        metadata: Metadata::default(),
     })
 }
 

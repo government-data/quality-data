@@ -583,7 +583,9 @@
         "failed": "Failed",
         "notNotified": "Not notified",
         "queued": "Queued",
-        "tries": "Tries"
+        "tries": "Tries",
+        "file": "File",
+        "checks": "Controls that disagree"
       },
       "listing": {
         "failed": "The source {{source}} could not be listed",
@@ -718,6 +720,11 @@
         "duration": "The load of the cut {{cut}} of {{dataset}} took {{value}} min{{range}}.",
         "durationRange": " (expected at most {{high}} min)",
         "open": "Loads out of range to decide on: {{count}}. Accept them as normal or dismiss them on the source's loads page."
+      },
+      "fileChecks": {
+        "title": "Controls of file {{file}} disagree in {{source}}",
+        "detail_one": "Control {{names}} disagrees with the file's header. Its rows were loaded; check the file with whoever sent it.",
+        "detail_other": "{{count}} controls disagree with the file's header: {{names}}. Its rows were loaded; check the file with whoever sent it."
       }
     }
   },

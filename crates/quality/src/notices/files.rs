@@ -98,3 +98,53 @@ pub fn changed(c: &Changed) -> Option<Notice> {
         removable: true,
     })
 }
+
+/// A converted file whose control totals disagree with its header (decision
+/// 0114, amendment of 2026-12-27, ruling 3): its rows were loaded, the
+/// finding is told once per file and layout version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChecksFailed {
+    pub source: String,
+    pub set: String,
+    pub part: String,
+    pub file: String,
+    pub sha256: String,
+    pub fingerprint: String,
+    /// The controls that disagree, by name.
+    pub failed: Vec<String>,
+}
+
+/// The finding's notification; none when every control agrees.
+pub fn checks_failed(c: &ChecksFailed) -> Option<Notice> {
+    if c.failed.is_empty() {
+        return None;
+    }
+    let values = [("source", c.source.clone()), ("file", c.file.clone())];
+    let mut b = body(
+        State::Notice,
+        both("fileChecks.title", &values, 200),
+        audience(crate::source_api::VIEW, &format!("source/{}", c.source)),
+    );
+    b["detail"] = both(
+        "fileChecks.detail",
+        &[
+            ("count", c.failed.len().to_string()),
+            ("names", c.failed.join(", ")),
+        ],
+        2000,
+    );
+    b["facts"] = json!([
+        fact("source", &c.source),
+        fact("set", format!("{}.{}", c.set, c.part)),
+        fact("file", &c.file),
+        fact("checks", c.failed.join(", ")),
+    ]);
+    b["link"] = json!(format!("/apps/quality/sources/{}/files", c.source));
+    let short: String = c.sha256.chars().take(16).collect();
+    Some(Notice {
+        key: key("file-checks", &[&c.source, &short]),
+        body: b,
+        version: Some(c.fingerprint.clone()),
+        removable: false,
+    })
+}

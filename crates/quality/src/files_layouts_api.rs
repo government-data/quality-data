@@ -28,11 +28,11 @@ use crate::files_layouts::{self, Saved, Suggestion, ToSave};
 use crate::source_api::{MANAGE, VIEW};
 
 #[derive(Clone)]
-struct Api {
-    pool: PgPool,
-    lake: Option<Arc<dyn LakeFiles>>,
-    names: Option<Arc<dyn crate::files::AccountNames>>,
-    locations: Option<Arc<dyn crate::files_location::Locations>>,
+pub(crate) struct Api {
+    pub(crate) pool: PgPool,
+    pub(crate) lake: Option<Arc<dyn LakeFiles>>,
+    pub(crate) names: Option<Arc<dyn crate::files::AccountNames>>,
+    pub(crate) locations: Option<Arc<dyn crate::files_location::Locations>>,
 }
 
 /// The routes.
@@ -59,6 +59,10 @@ pub fn routes_located(
         .route("/quality/sources/{source}/layouts", get(list))
         .route("/quality/sources/{source}/layouts/detect", post(detect))
         .route(
+            "/quality/sources/{source}/layouts/preview",
+            post(crate::files_layouts_preview::preview),
+        )
+        .route(
             "/quality/sources/{source}/layouts/{series}/{part}",
             put(save),
         )
@@ -72,8 +76,9 @@ pub fn routes_located(
 
 #[derive(Debug, OpenApi)]
 #[openapi(
-    paths(list, detect, save),
-    components(schemas(Saved, Suggestion, DetectIn, Detected, SaveIn)),
+    paths(list, detect, save, crate::files_layouts_preview::preview),
+    components(schemas(Saved, Suggestion, DetectIn, Detected, SaveIn,
+        crate::files_layouts_preview::PreviewIn, crate::files_layouts_preview::PreviewOut)),
     tags((name = "files", description = "Files landed on a files source (decision 0114)")),
 )]
 pub struct LayoutsDoc;
@@ -101,6 +106,10 @@ pub struct DetectIn {
     /// A workbook's row its table starts at (1-based; guessed by default).
     #[serde(default)]
     pub first_row: Option<u32>,
+    /// Read as fixed width: the lines' width as one column, a header or
+    /// trailer record when the first or last line is of another width.
+    #[serde(default)]
+    pub fixed_width: Option<bool>,
 }
 
 /// A workbook's sheet, as the layout step lists it.
@@ -248,38 +257,10 @@ async fn detect(
     let Some(hints) = body.hints() else {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "separator");
     };
-    let Some(name) = files::listed_name(&body.name) else {
-        return refuse(StatusCode::NOT_FOUND, "file_not_found");
-    };
-    let raw = crate::files_location::raw_store(
-        api.locations.as_ref(),
-        api.lake.as_ref(),
-        &api.pool,
-        &source,
-    )
-    .await;
-    let lake = match raw {
-        Ok(Some(lake)) => lake,
-        Ok(None) => return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_not_configured"),
-        Err(f) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, f.code()),
-    };
-    let current = match files::current(&api.pool, &source, &body.folder, &name).await {
-        Ok(Some(sha)) => sha,
-        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
-        Err(e) => return unavailable("current", &e),
-    };
-    let key = match files::key_of(&api.pool, &source, &body.folder, &name, &current).await {
-        Ok(Some(k)) => k,
-        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
-        Err(e) => return unavailable("key", &e),
-    };
-    let sample = match lake
-        .head_bytes(&key, quality_files::SAMPLE_BYTES as u64)
-        .await
+    let (lake, key, name, sample) = match read_sample(&api, &source, &body.folder, &body.name).await
     {
-        Ok(Some(b)) => b,
-        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
-        Err(e) => return unavailable("lake", &e),
+        Ok(r) => r,
+        Err(r) => return *r,
     };
     if quality_files::sheet::is_workbook(&sample) {
         return detect_sheet(lake.as_ref(), &key, &name, &body).await;
@@ -289,7 +270,12 @@ async fn detect(
             "format": format.code(), "accepted": quality_files::ACCEPTED });
         return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(body)).into_response();
     }
-    let layout = match quality_files::detect_with(&sample, hints) {
+    let layout = if body.fixed_width == Some(true) {
+        quality_files::detect_fixed(&sample, body.encoding)
+    } else {
+        quality_files::detect_with(&sample, hints)
+    };
+    let layout = match layout {
         Ok(l) => l,
         Err(code) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, code.code()),
     };
@@ -304,28 +290,79 @@ async fn detect(
     .into_response()
 }
 
-/// A workbook's layout guessed (decision 0114, Phase 2): the whole file
-/// read (at most `MAX_WORKBOOK`), its sheets listed, the one asked for (or
-/// the first with values) guessed as a text file is.
-async fn detect_sheet(lake: &dyn LakeFiles, key: &str, name: &str, body: &DetectIn) -> Response {
-    use quality_files::sheet;
+/// A landed file's store, its key, its name and its first bytes.
+pub(crate) async fn read_sample(
+    api: &Api,
+    source: &str,
+    folder: &str,
+    name: &str,
+) -> Result<(Arc<dyn LakeFiles>, String, String, Vec<u8>), Box<Response>> {
+    let no = |code| Box::new(refuse(StatusCode::NOT_FOUND, code));
+    let name = files::listed_name(name).ok_or_else(|| no("file_not_found"))?;
+    let raw = crate::files_location::raw_store(
+        api.locations.as_ref(),
+        api.lake.as_ref(),
+        &api.pool,
+        source,
+    )
+    .await;
+    let lake = match raw {
+        Ok(Some(lake)) => lake,
+        Ok(None) => {
+            return Err(Box::new(refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "lake_not_configured",
+            )))
+        }
+        Err(f) => return Err(Box::new(refuse(StatusCode::UNPROCESSABLE_ENTITY, f.code()))),
+    };
+    let current = match files::current(&api.pool, source, folder, &name).await {
+        Ok(Some(sha)) => sha,
+        Ok(None) => return Err(no("file_not_found")),
+        Err(e) => return Err(Box::new(unavailable("current", &e))),
+    };
+    let key = match files::key_of(&api.pool, source, folder, &name, &current).await {
+        Ok(Some(k)) => k,
+        Ok(None) => return Err(no("file_not_found")),
+        Err(e) => return Err(Box::new(unavailable("key", &e))),
+    };
+    match lake
+        .head_bytes(&key, quality_files::SAMPLE_BYTES as u64)
+        .await
+    {
+        Ok(Some(b)) => Ok((lake, key, name, b)),
+        Ok(None) => Err(no("file_not_found")),
+        Err(e) => Err(Box::new(unavailable("lake", &e))),
+    }
+}
+
+/// A whole landed file (a workbook, at most what the converter reads).
+pub(crate) async fn whole(lake: &dyn LakeFiles, key: &str) -> Result<Vec<u8>, Box<Response>> {
     let path = crate::files_api::spool_dir().join(format!("detect-{}", uuid::Uuid::new_v4()));
     let got = lake.get_file(key, &path).await;
     let bytes = match got {
         Ok(true) => tokio::fs::read(&path).await,
         Ok(false) => {
             let _ = tokio::fs::remove_file(&path).await;
-            return refuse(StatusCode::NOT_FOUND, "file_not_found");
+            return Err(Box::new(refuse(StatusCode::NOT_FOUND, "file_not_found")));
         }
         Err(e) => {
             let _ = tokio::fs::remove_file(&path).await;
-            return unavailable("lake", &e);
+            return Err(Box::new(unavailable("lake", &e)));
         }
     };
     let _ = tokio::fs::remove_file(&path).await;
-    let bytes = match bytes {
+    bytes.map_err(|e| Box::new(unavailable("spool", &e)))
+}
+
+/// A workbook's layout guessed (decision 0114, Phase 2): the whole file
+/// read (at most `MAX_WORKBOOK`), its sheets listed, the one asked for (or
+/// the first with values) guessed as a text file is.
+async fn detect_sheet(lake: &dyn LakeFiles, key: &str, name: &str, body: &DetectIn) -> Response {
+    use quality_files::sheet;
+    let bytes = match whole(lake, key).await {
         Ok(b) => b,
-        Err(e) => return unavailable("spool", &e),
+        Err(r) => return *r,
     };
     let (asked, hints) = (
         body.sheet.clone(),
@@ -479,19 +516,114 @@ fn recheck(api: &Api, source: &str, (series, part): (&str, &str)) {
     });
 }
 
-/// Saves it, audits it and lists the source again, together.
+/// The set's newest version, whether a file of it was converted already.
+async fn before(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    (source, series, part): (&str, &str, &str),
+) -> Result<(Option<(i32, serde_json::Value, String)>, bool), sqlx::Error> {
+    let newest: Option<(i32, serde_json::Value, String)> = sqlx::query_as(
+        "SELECT version, layout, fingerprint FROM quality.source_file_layout_versions
+          WHERE source = $1 AND series = $2 AND part = $3 ORDER BY version DESC LIMIT 1",
+    )
+    .bind(source)
+    .bind(series)
+    .bind(part)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let converted: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM quality.file_conversions
+                         WHERE source = $1 AND series = $2 AND part = $3)",
+    )
+    .bind(source)
+    .bind(series)
+    .bind(part)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok((newest, converted))
+}
+
+/// The set's table with `layout` as its newest version: its columns and
+/// read items, then the columns only older versions have (older files
+/// still read them).
+fn widened(layout: &quality_files::Layout, older: &serde_json::Value) -> quality_files::Layout {
+    let mut out = layout.clone();
+    if let Ok(old) = serde_json::from_value::<quality_files::Layout>(older.clone()) {
+        for c in old.columns {
+            if !out.columns.iter().any(|n| n.name == c.name) {
+                out.columns.push(c);
+            }
+        }
+    }
+    out
+}
+
+/// Saves it, audits it and lists the source again, together. Once a file
+/// of the set was converted, a changed format is a new version (older
+/// files keep theirs, files whose structure changed are judged again);
+/// before that, it is the set's only version, as when first saved.
 async fn store(pool: &PgPool, caller: &Caller, s: &ToSave<'_>) -> Result<(), Box<Response>> {
     let failed = |e: sqlx::Error| Box::new(unavailable("save", &e));
     let mut tx = pool.begin().await.map_err(failed)?;
+    let set = (s.source, s.series, s.part);
+    let (newest, converted) = before(&mut tx, set).await.map_err(failed)?;
+    let after = serde_json::to_value(s.layout).unwrap_or_default();
+    let changed = crate::files_layout_diff::changed(newest.as_ref().map(|n| &n.1), &after);
+    let fingerprint = crate::files::layout_fingerprint(s.layout);
+    let keep = newest.as_ref().filter(|n| converted && n.2 != fingerprint);
     let replaced = files_layouts::save(&mut tx, s).await.map_err(failed)?;
-    // Saved again by a person, it is the set's only version: every file
-    // is checked again under it.
-    crate::files_sets::reset_versions(
-        &mut tx,
-        (s.source, s.series, s.part),
-        s.layout,
-        (s.detected_from, s.saved_by),
+    let version = if let Some((n, older, _)) = keep {
+        let table = widened(s.layout, older);
+        let next = n + 1;
+        crate::files_sets::add_version(&mut tx, set, next, s.layout, (s.detected_from, s.saved_by))
+            .await
+            .map_err(failed)?;
+        sqlx::query(
+            "UPDATE quality.source_file_layouts SET layout = $4, fingerprint = $5
+              WHERE source = $1 AND series = $2 AND part = $3",
+        )
+        .bind(s.source)
+        .bind(s.series)
+        .bind(s.part)
+        .bind(sqlx::types::Json(&table))
+        .bind(crate::files::layout_fingerprint(&table))
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        sqlx::query(
+            "DELETE FROM quality.file_checks
+              WHERE source = $1 AND series = $2 AND part = $3 AND state = 'changed'",
+        )
+        .bind(s.source)
+        .bind(s.series)
+        .bind(s.part)
+        .execute(&mut *tx)
+        .await
+        .map_err(failed)?;
+        next
+    } else if newest
+        .as_ref()
+        .is_some_and(|n| converted && n.2 == fingerprint)
+    {
+        newest.as_ref().map_or(1, |n| n.0)
+    } else {
+        crate::files_sets::reset_versions(&mut tx, set, s.layout, (s.detected_from, s.saved_by))
+            .await
+            .map_err(failed)?;
+        newest.as_ref().map_or(1, |n| n.0 + 1)
+    };
+    sqlx::query(
+        "INSERT INTO quality.layout_changes
+            (source, series, part, version, new_version, changed, saved_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
+    .bind(s.source)
+    .bind(s.series)
+    .bind(s.part)
+    .bind(version)
+    .bind(keep.is_some())
+    .bind(sqlx::types::Json(&changed))
+    .bind(s.saved_by)
+    .execute(&mut *tx)
     .await
     .map_err(failed)?;
     crate::source_tables::queue(&mut tx, s.source)
@@ -499,7 +631,10 @@ async fn store(pool: &PgPool, caller: &Caller, s: &ToSave<'_>) -> Result<(), Box
         .map_err(failed)?;
     let entry = AuditEntry {
         action: MANAGE,
-        resource: format!("source/{}/layout/{}/{}", s.source, s.series, s.part),
+        resource: format!(
+            "source/{}/layout/{}/{}/v{version}",
+            s.source, s.series, s.part
+        ),
         change: if replaced {
             Change::Changed
         } else {

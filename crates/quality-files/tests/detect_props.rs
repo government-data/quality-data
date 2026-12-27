@@ -23,8 +23,13 @@ fn same_values(t: &Table, got: &quality_files::Layout) -> Result<(), TestCaseErr
     prop_assert_eq!(got.delimiters(), t.layout.delimiters());
     prop_assert_eq!(got.header.value, t.layout.header.value);
     prop_assert_eq!(got.names(), t.layout.names());
-    let types: Vec<ColumnType> = got.columns.iter().map(|c| c.ty.value).collect();
-    let want: Vec<ColumnType> = t.layout.columns.iter().map(|c| c.ty.value).collect();
+    let types: Vec<ColumnType> = got.columns.iter().map(|c| c.ty.value.clone()).collect();
+    let want: Vec<ColumnType> = t
+        .layout
+        .columns
+        .iter()
+        .map(|c| c.ty.value.clone())
+        .collect();
     prop_assert_eq!(types, want);
     Ok(())
 }
@@ -173,8 +178,8 @@ proptest! {
         prop_assert_eq!(off.delimiters(), on.delimiters());
         prop_assert_eq!(off.encoding.value, on.encoding.value);
         // And back on again, as detected.
-        prop_assert_eq!(on.columns.iter().map(|c| c.ty.value).collect::<Vec<_>>(),
-            detect(&raw).unwrap().columns.iter().map(|c| c.ty.value).collect::<Vec<_>>());
+        prop_assert_eq!(on.columns.iter().map(|c| c.ty.value.clone()).collect::<Vec<_>>(),
+            detect(&raw).unwrap().columns.iter().map(|c| c.ty.value.clone()).collect::<Vec<_>>());
     }
 
     /// Delimited text in any encoding the platform reads is never taken
@@ -270,7 +275,7 @@ proptest! {
         if decimals {
             prop_assert!(matches!(k.value, ColumnType::Decimal { point: ',', scale: 2, .. }), "{:?}", k);
         } else {
-            prop_assert_eq!(k.value, ColumnType::Integer);
+            prop_assert_eq!(&k.value, &ColumnType::Integer);
         }
         let c = sure(&k);
         if bads.is_empty() {

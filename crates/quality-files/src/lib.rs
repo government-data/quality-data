@@ -25,36 +25,55 @@
 //!   bucket of the lake, an S3-compatible store) and what a listing of
 //!   it changed.
 //!
-//! Fixed width (Phase 2) extends [`Format`]; see its notes.
+//! - [`steps`], [`cells`], [`records_fixed`]: the declarative layout
+//!   extension (amendment of 2026-12-27): a column's closed list of steps,
+//!   where its text comes from, fixed-width lines, record types, a header's
+//!   metadata and the control totals checked against it.
 
+pub mod cells;
 mod codes;
 mod convert;
+mod datefmt;
 mod dates;
 mod detect;
+mod detect_fixed;
 mod encoding;
 mod layout;
 pub mod location;
 mod matching;
+mod matching_fixed;
+mod numbers;
+pub mod preview;
 mod records;
+pub mod records_fixed;
 mod select;
 pub mod sets;
 pub mod sheet;
 mod sniff;
 mod split;
+pub mod steps;
 mod types;
 
 pub use codes::{LayoutCode, RejectReason};
 pub use convert::{
-    convert, convert_row, Conversion, FileRef, Outcome, Provenance, Reject, Row, Tally, PROVENANCE,
+    convert, convert_row, read_metadata, Conversion, FileRef, Outcome, Provenance, Reject, Row,
+    Tally, PROVENANCE,
 };
+pub use datefmt::{century, read as read_date, render as render_date};
 pub use detect::{
     detect, detect_with, header, looks_fixed_width, Hints, QUOTE, SAMPLE_BYTES, SAMPLE_RECORDS,
     SEPARATORS,
 };
+pub use detect_fixed::detect_fixed;
 pub use encoding::{encoding, Encoding};
-pub use layout::{Column, Format, Item, Layout, Origin};
+pub use layout::{Column, ColumnFrom, Format, Item, Layout, Origin};
 pub use matching::{check, Mismatch, Plan};
+pub use numbers::written_scale;
+pub use preview::{preview, preview_workbook, Preview, PreviewReject};
 pub use records::{line_at, RawRecord, ReadError, Records, MAX_RECORD};
+pub use records_fixed::{
+    Align, Control, ControlKind, ControlResult, LineEnd, Metadata, Record, Role, When,
+};
 pub use select::{
     dated, file_date, file_value, files_for_cut, files_read, loads_read, readable_only, reload_due,
     rows_read, Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded, NamePattern, Pick, Picked,
@@ -62,9 +81,10 @@ pub use select::{
 };
 pub use sniff::{binary_format, BinaryFormat, ACCEPTED, SNIFF_BYTES};
 pub use split::{join, records, split};
+pub use steps::Step;
 pub use types::{
-    confidence, date, kind, ColumnType, DateFormat, Value, DECIMAL_PRECISION, MIXED_CONFIDENCE,
-    TYPE_SHARE,
+    confidence, date, display, kind, ColumnType, DateFormat, Value, DECIMAL_PRECISION,
+    MIXED_CONFIDENCE, TYPE_SHARE,
 };
 
 /// The explorer's levels for a files source, outermost first (decision

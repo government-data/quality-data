@@ -16,11 +16,7 @@ pub struct Table {
     pub crlf: bool,
 }
 
-pub const DECIMAL: ColumnType = ColumnType::Decimal {
-    point: ',',
-    grouping: None,
-    scale: 2,
-};
+pub const DECIMAL: ColumnType = ColumnType::decimal(',', None, 2);
 
 /// 1900-01-01 and 2099-12-31 as days since 1970-01-01.
 pub const DAY_1900: i32 = -25_567;
@@ -30,12 +26,8 @@ pub fn typed() -> impl Strategy<Value = ColumnType> {
     prop_oneof![
         Just(ColumnType::Integer),
         Just(DECIMAL),
-        Just(ColumnType::Date {
-            format: DateFormat::Dmy
-        }),
-        Just(ColumnType::Date {
-            format: DateFormat::Iso
-        }),
+        Just(ColumnType::date(DateFormat::Dmy)),
+        Just(ColumnType::date(DateFormat::Iso)),
     ]
 }
 
@@ -81,13 +73,15 @@ pub fn layout() -> impl Strategy<Value = Layout> {
                 .into_iter()
                 .zip(names)
                 .enumerate()
-                .map(|(i, (ty, name))| Column {
-                    name: if header {
-                        name
-                    } else {
-                        format!("col_{}", i + 1)
-                    },
-                    ty: Item::detected(ty, 100),
+                .map(|(i, (ty, name))| {
+                    Column::new(
+                        if header {
+                            name
+                        } else {
+                            format!("col_{}", i + 1)
+                        },
+                        Item::detected(ty, 100),
+                    )
                 })
                 .collect();
             Layout {
@@ -98,12 +92,17 @@ pub fn layout() -> impl Strategy<Value = Layout> {
                 encoding: Item::detected(enc, 100),
                 header: Item::detected(header, 100),
                 columns,
+                checks: Vec::new(),
             }
         })
 }
 
 pub fn rows(layout: &Layout, n: std::ops::Range<usize>) -> BoxedStrategy<Vec<Vec<Value>>> {
-    let row: Vec<BoxedStrategy<Value>> = layout.columns.iter().map(|c| value(c.ty.value)).collect();
+    let row: Vec<BoxedStrategy<Value>> = layout
+        .columns
+        .iter()
+        .map(|c| value(c.ty.value.clone()))
+        .collect();
     prop::collection::vec(row, n).boxed()
 }
 

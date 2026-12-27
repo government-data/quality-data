@@ -583,7 +583,9 @@
         "failed": "Fallidos",
         "notNotified": "No notificados",
         "queued": "En cola",
-        "tries": "Intentos"
+        "tries": "Intentos",
+        "file": "Archivo",
+        "checks": "Controles que no cuadran"
       },
       "listing": {
         "failed": "No se pudo listar la fuente {{source}}",
@@ -718,6 +720,11 @@
         "duration": "La carga del corte {{cut}} de {{dataset}} tardó {{value}} min{{range}}.",
         "durationRange": " (se esperaba hasta {{high}} min)",
         "open": "Cargas fuera de rango por decidir: {{count}}. Aceptarlas como normales o descartarlas en la página de cargas de la fuente."
+      },
+      "fileChecks": {
+        "title": "Controles del archivo {{file}} no cuadran en {{source}}",
+        "detail_one": "El control {{names}} no cuadra con el encabezado del archivo. Las filas se cargaron; revisar el archivo con quien lo envía.",
+        "detail_other": "{{count}} controles no cuadran con el encabezado del archivo: {{names}}. Las filas se cargaron; revisar el archivo con quien lo envía."
       }
     }
   },
