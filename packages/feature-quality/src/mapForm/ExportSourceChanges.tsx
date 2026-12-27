@@ -54,7 +54,7 @@ export const ExportSourceChanges: Component<{ source: string; version: unknown }
             <div class="qd-actions-inline qd-end">
               <button
                 type="button"
-                class="fk-btn fk-btn--small"
+                class="fk-btn fk-btn--sm"
                 disabled={busy()}
                 onClick={() => void run()}
               >

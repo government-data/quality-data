@@ -72,7 +72,7 @@ export const AddedPanel: Component<{
           {" "}
           ← {p().column} ({props.u.declared_type})
         </small>
-        <button type="button" class="fk-btn fk-btn--small" onClick={props.onClose}>
+        <button type="button" class="fk-btn fk-btn--sm" onClick={props.onClose}>
           {t("quality:mapForm.close")}
         </button>
       </header>

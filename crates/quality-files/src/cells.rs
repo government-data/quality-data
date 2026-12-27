@@ -76,8 +76,9 @@ pub fn build(
                 },
                 None => return Err(fail(RejectReason::ValueNotDate, ctx.file.to_owned())),
             },
-            ColumnFrom::Header { field: f, .. } => {
-                values.push(ctx.metadata.values.get(f).cloned().unwrap_or(Value::Null));
+            ColumnFrom::Header { record, field: f } => {
+                let v = ctx.metadata.values.get(&Metadata::key(record, f));
+                values.push(v.cloned().unwrap_or(Value::Null));
                 continue;
             }
         };

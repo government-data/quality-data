@@ -252,6 +252,9 @@ pub struct CutOut {
     /// Failed as `reference_cut_missing|_running|_failed`: the dataset its
     /// rules read whose cut of the day was not ready.
     pub reference: Option<String>,
+    /// The request that opened it, when a person asked for it (the
+    /// platform's `X-Request-Id`, shown as its reference).
+    pub request_id: Option<String>,
 }
 
 /// Which screen asks: `pipelines` (the default) or `rules`.
@@ -359,7 +362,7 @@ pub(crate) async fn recent_cuts(
                      CASE WHEN e.state = 'failed' THEN 'extract' ELSE 'evaluate' END) END AS failed_at,
                 CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_class, v.error, e.error) END
                     AS error,
-                m.detail, rf.reference
+                m.detail, rf.reference, c.request_id
            FROM quality.cuts c
            LEFT JOIN quality.reference_refusals rf
              ON rf.dataset = c.dataset AND rf.cut = c.cut AND c.state = 'failed'

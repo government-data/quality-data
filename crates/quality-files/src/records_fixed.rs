@@ -222,16 +222,45 @@ pub fn needs_last(records: &[Record]) -> bool {
 
 /// A file's metadata: its header's and trailer's fields, typed, and those
 /// that did not read (a finding, never a reject: the file is not a row).
+/// Each field is keyed by its record type and name, `<record>.<field>`
+/// ([`Metadata::key`]): a header and a trailer may each have a `total`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Metadata {
     pub values: BTreeMap<String, Value>,
-    /// A field that did not read, and why.
+    /// A field that did not read (`<record>.<field>`), or a record whose
+    /// lines are not its width (`<record>`), and why.
     pub errors: BTreeMap<String, RejectReason>,
     /// The record types met (`header`, `trailer` by name).
     pub seen: BTreeSet<String>,
 }
 
 impl Metadata {
+    /// A field's key: its record type's name and its own (record types'
+    /// names are plain, so the dot parts them).
+    #[must_use]
+    pub fn key(record: &str, field: &str) -> String {
+        format!("{record}.{field}")
+    }
+
+    /// A field's value by its key, or, as a layout saved before fields
+    /// were keyed by record names it (`total`), by its name alone when one
+    /// record type only has a field of that name.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&Value> {
+        if let Some(v) = self.values.get(name) {
+            return Some(v);
+        }
+        if name.contains('.') {
+            return None;
+        }
+        let suffix = format!(".{name}");
+        let mut found = self.values.iter().filter(|(k, _)| k.ends_with(&suffix));
+        match (found.next(), found.next()) {
+            (Some((_, v)), None) => Some(v),
+            _ => None,
+        }
+    }
+
     /// Each field as the platform shows it.
     #[must_use]
     pub fn shown(&self) -> BTreeMap<String, String> {
@@ -338,7 +367,7 @@ impl ControlTally {
         controls
             .iter()
             .map(|c| {
-                let expected = c.field.as_ref().and_then(|f| meta.values.get(f));
+                let expected = c.field.as_ref().and_then(|f| meta.get(f));
                 let found: (i128, u8) = match &c.kind {
                     ControlKind::Count => (i128::from(self.count), 0),
                     ControlKind::Sum { column } => self.sums.get(column).copied().unwrap_or((0, 0)),

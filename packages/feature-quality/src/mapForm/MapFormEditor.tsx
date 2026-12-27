@@ -5,6 +5,7 @@ import { drafted, draftsOf, mappingsChanged } from "../explorerCache";
 import { t } from "../i18n";
 import { mapFormApi, type ChangeIn, type MapFormOut } from "./api";
 import { AddedPanel, added } from "./AddedPanel";
+import { DerivedFields } from "./DerivedFields";
 import { ExportChanges } from "./ExportChanges";
 import { subject } from "./changeSet";
 import { editorDraft, editsOf } from "./editorDraft";
@@ -16,6 +17,14 @@ import { addAddress, draftOf, rulesAddress, type DraftOfFile } from "./fieldRule
 import { refusal } from "./refusal";
 
 type Add = Extract<ChangeIn, { op: "add_field" }>;
+
+/** Under the fields: the derived fields, then what is left to export. */
+const Below: Component<{ dataset: string; version: string; onSaved: () => void }> = (props) => (
+  <>
+    <DerivedFields dataset={props.dataset} onSaved={props.onSaved} />
+    <ExportChanges dataset={props.dataset} version={props.version} />
+  </>
+);
 
 /** The panel of what is opened: a mapped field, or a column being added. */
 const Opened: Component<{
@@ -282,7 +291,7 @@ export const MapFormEditor: Component<{ dataset: string }> = (props) => {
           <Show when={editing()}>
             <SaveBar f={f()} changes={changes()} busy={busy()} onSave={() => void save(f())} />
           </Show>
-          <ExportChanges dataset={props.dataset} version={f().commit} />
+          <Below dataset={props.dataset} version={f().commit} onSaved={() => void refetch()} />
         </div>
       )}
     </Show>

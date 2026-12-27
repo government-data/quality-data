@@ -297,7 +297,9 @@
     },
     "todo": "Qué hacer",
     "engineTitle": "El motor dijo",
-    "failure": "Por qué falló"
+    "failure": "Por qué falló",
+    "reference": "Referencia",
+    "referenceCopy": "Copiar la referencia de la solicitud que abrió este corte"
   },
   "schedules": {
     "title": "Programaciones",
@@ -832,7 +834,8 @@
       "lastRun": "Última corrida",
       "noRun": "Sin cortes aún",
       "lake": "Lago",
-      "openOf": "Propiedades de {{table}}"
+      "openOf": "Propiedades de {{table}}",
+      "derived": "Campos derivados"
     },
     "review": "Revisar en Borradores",
     "removeSchedule": "Eliminar la programación {{what}}",
@@ -1837,7 +1840,6 @@
     "encoding": "Codificación",
     "encodings": {
       "utf8": "UTF-8",
-      "utf8_bom": "UTF-8 con BOM",
       "utf16_le": "UTF-16LE",
       "utf16_be": "UTF-16BE",
       "windows1252": "windows-1252",
@@ -2022,7 +2024,8 @@
       "rejects": "Filas rechazadas",
       "rejectLine": "Línea {{line}}, {{column}}: {{reason}}.",
       "checksFailed_one": "{{count}} control no cuadra",
-      "checksFailed_other": "{{count}} controles no cuadran"
+      "checksFailed_other": "{{count}} controles no cuadran",
+      "metadataMasked": "Valores enmascarados: sin permiso para ver datos personales de los datos a los que pertenece este archivo."
     },
     "steps": {
       "trim": "Quitar espacios a los lados",
@@ -2399,8 +2402,8 @@
       "rows": "por defecto en una tabla"
     },
     "export": {
-      "hint": "La configuración {{release}} de la entidad declaró esta fuente y su seguimiento de cargas cambió aquí desde entonces. Exportar el cambio para llevarlo a su repositorio: un .zip con el archivo de la fuente (la sección monitoring: escrita de nuevo, el resto como vino), changes.patch y export.json.",
-      "done": "Se descargó la exportación del seguimiento de cargas de la fuente."
+      "hint": "La configuración {{release}} de la entidad declaró esta fuente y cambió aquí desde entonces (su seguimiento de cargas, las tablas de su tablero o los formatos de sus archivos). Exportar los cambios para llevarlos a su repositorio: un .zip con los archivos de la fuente (catalog/sources/<fuente>.yaml con lo cambiado escrito de nuevo; catalog/sources/<fuente>/layouts/<serie>.yaml por cada serie de archivos cuyo formato cambió), changes.patch y export.json.",
+      "done": "Se descargó la exportación de los cambios de la fuente."
     }
   },
   "leftovers": {
@@ -2562,6 +2565,40 @@
       "ready": "Análisis la muestra en el tablero de la fuente.",
       "failed": "Análisis no pudo incluirla en su última pasada, o no responde. Revisar el módulo de Análisis; se intenta de nuevo cada minuto.",
       "removing": "Análisis la quita del tablero en su próxima pasada."
+    }
+  },
+  "derived": {
+    "title": "Campos derivados",
+    "hint": "Un campo derivado se calcula en plata a partir de los campos mapeados, con funciones de nombre SQL estándar. Las reglas lo leen como cualquier otro campo.",
+    "earlierCuts": "Un campo agregado o cambiado se escribe desde el próximo corte: los cortes anteriores lo dejan vacío (plata no se reescribe). Para tenerlo en un corte anterior, correr ese corte de nuevo.",
+    "none": "Sin campos derivados.",
+    "edit": "Editar",
+    "add": "Agregar campo",
+    "remove": "Quitar",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "saved": "Campos derivados guardados en main.",
+    "name": "Nombre",
+    "type": "Tipo",
+    "expr": "Expresión",
+    "description": "Descripción",
+    "exprExample": "Saldo * Tasa / 100",
+    "reads": "Campos que se pueden leer: {{fields}}",
+    "functions": "Funciones admitidas: {{functions}}",
+    "preview": "Vista previa",
+    "previewNone": "La vista previa necesita expresiones válidas y un corte ya derivado de la tabla.",
+    "previewRunning": "Leyendo el corte más reciente…",
+    "previewFailed": "El motor no pudo calcular la vista previa.",
+    "previewForbidden": "La vista previa corre en la consola: requiere el permiso quality:QueryData.",
+    "error": {
+      "noName": "Falta el nombre.",
+      "noExpr": "Falta la expresión.",
+      "repeated": "Nombre repetido.",
+      "derived_name": "Nombre no válido: solo letras, cifras y «_», sin empezar por «_», distinto de los campos mapeados.",
+      "derived_type": "Tipo no válido.",
+      "derived_syntax": "La expresión no se puede leer desde el carácter {{at}}.",
+      "derived_unknown_field": "«{{subject}}» no es un campo mapeado.",
+      "derived_function": "La función «{{subject}}» no está entre las admitidas o lleva otro número de argumentos."
     }
   }
 }

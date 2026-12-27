@@ -144,7 +144,9 @@ proptest! {
             prop_assert_eq!(&r.values[5], &Value::Integer(rows.len() as i64));
             prop_assert_eq!(&r.values[7], &Value::Date(cut));
         }
-        prop_assert_eq!(meta.values.get("fecha_corte"), Some(&Value::Date(cut)));
+        prop_assert_eq!(meta.values.get("encabezado.fecha_corte"), Some(&Value::Date(cut)));
+        // A field named alone, as layouts saved before named it.
+        prop_assert_eq!(meta.get("fecha_corte"), Some(&Value::Date(cut)));
         prop_assert!(controls.iter().all(|c| c.ok), "{:?}", controls);
     }
 
@@ -242,7 +244,10 @@ fn the_preview_is_the_conversion() {
     assert_eq!((p.loaded, p.rejected), (2, 1));
     assert_eq!(p.rows[0][0], "1000000000");
     assert_eq!(p.rejects[0].column.as_deref(), Some("fecha"));
-    assert_eq!(p.metadata.get("registros").map(String::as_str), Some("3"));
+    assert_eq!(
+        p.metadata.get("encabezado.registros").map(String::as_str),
+        Some("3")
+    );
     assert!(p.controls.iter().any(|c| c.name == "saldo" && !c.ok));
     assert!(p.controls.iter().any(|c| c.name == "registros" && c.ok));
     assert_eq!(p.columns.len(), 8);
@@ -270,4 +275,50 @@ fn a_latin1_plano_matches() {
         .collect();
     assert_eq!(out.len(), 1);
     assert!(format!("{:?}", out[0]).contains("Peña Ruíz"));
+}
+
+/// A header and a trailer may name a field alike: each is kept under its
+/// record type, a column reads the header's, a control names the trailer's.
+#[test]
+fn a_header_and_a_trailer_field_of_one_name_do_not_collide() {
+    let mut v = serde_json::to_value(layout()).unwrap();
+    let records = v["format"]["records"].as_array_mut().unwrap();
+    let mut trailer = records[0].clone();
+    trailer["name"] = "pie".into();
+    trailer["role"] = "trailer".into();
+    trailer["when"] = serde_json::json!({ "line": "last" });
+    records.push(trailer);
+    v["checks"] = serde_json::json!([
+        { "name": "registros", "field": "pie.registros", "kind": "count" }
+    ]);
+    let l: Layout = serde_json::from_value(v).unwrap();
+    let rows: Vec<Detail> = (0..2)
+        .map(|i| Detail {
+            cuenta: 1_000_000_000 + i,
+            nombre: "Ana".into(),
+            saldo: 100,
+            fecha: 0,
+        })
+        .collect();
+    let mut lines = vec![header(7, 200, 0)];
+    lines.extend(rows.iter().map(line));
+    lines.push(header(2, 200, 0));
+    let raw = bytes(&lines);
+    let plan = check(&l, &raw).unwrap();
+    let f = file();
+    let mut c = convert(raw.as_slice(), &l, &plan, &f);
+    let out: Vec<Outcome> = c.by_ref().map(Result::unwrap).collect();
+    let meta = c.metadata().clone();
+    assert_eq!(
+        meta.values.get("encabezado.registros"),
+        Some(&Value::Integer(7))
+    );
+    assert_eq!(meta.values.get("pie.registros"), Some(&Value::Integer(2)));
+    // Two records have it: a bare name says neither.
+    assert_eq!(meta.get("registros"), None);
+    let Outcome::Loaded(r) = &out[0] else {
+        panic!("{:?}", out[0])
+    };
+    assert_eq!(r.values[5], Value::Integer(7), "the column is the header's");
+    assert!(c.controls().iter().all(|x| x.ok), "{:?}", c.controls());
 }

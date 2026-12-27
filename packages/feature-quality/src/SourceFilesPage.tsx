@@ -10,6 +10,7 @@ import { LoadFailed } from "./Notify";
 import { loadsPagePath } from "./loadsApi";
 import { setsApi } from "./setsApi";
 import { SourceDashboardControl } from "./SourceDashboardControl";
+import { ExportSourceChanges } from "./mapForm/ExportSourceChanges";
 
 /** How often the page asks again (a listing, a check, a map or a cut on its way). */
 const EVERY_MS = 5000;
@@ -45,6 +46,9 @@ export const SourceFilesPage: Component = () => {
     void refetch();
     againCuts();
   };
+  /** The sets' formats, as one key: the export list is read again when one is saved. */
+  const formats = () =>
+    (o.latest?.sets ?? []).map((s) => `${s.series}/${s.part}/${s.version}/${s.folder}`).join(",");
   const timer = setInterval(again, EVERY_MS);
   onCleanup(() => clearInterval(timer));
   return (
@@ -65,6 +69,7 @@ export const SourceFilesPage: Component = () => {
         <SourceDashboardControl source={source()} compact />
       </section>
       <LoadFailed when={o.error} />
+      <ExportSourceChanges source={source()} version={formats()} />
       <Show when={o.latest}>
         {(ov) => (
           <FilesFlowTabs

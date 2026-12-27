@@ -207,13 +207,14 @@ pub fn read_metadata(record: &Record, chars: &[char], file: &str, meta: &mut Met
         let earlier = |n: &str| texts.get(n).cloned();
         let read = crate::steps::run(&f.steps, &raw, &earlier)
             .and_then(|t| f.ty.value.parse(&t).map(|v| (t, v)));
+        let key = Metadata::key(&record.name, &f.name);
         match read {
             Ok((t, v)) => {
                 texts.insert(f.name.clone(), t);
-                meta.values.insert(f.name.clone(), v);
+                meta.values.insert(key, v);
             }
             Err(r) => {
-                meta.errors.insert(f.name.clone(), r);
+                meta.errors.insert(key, r);
             }
         }
     }

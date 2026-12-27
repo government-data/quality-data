@@ -8,6 +8,7 @@ import {
   controlsOf,
   fixedOf,
   metadataFields,
+  metadataLabel,
   textColumn,
   withControls,
   withFixed,
@@ -259,7 +260,11 @@ const Controls: Component<{ layout: Layout; onChange: (l: Layout) => void }> = (
               onChange={(e) => set(i(), { ...c, field: e.currentTarget.value || null })}
             >
               <option value="">—</option>
-              <For each={meta()}>{(n) => <option value={n}>{n}</option>}</For>
+              {/* A control saved before fields were named by record names one alone. */}
+              <Show when={c.field && !meta().includes(c.field)}>
+                <option value={c.field ?? ""}>{c.field}</option>
+              </Show>
+              <For each={meta()}>{(n) => <option value={n}>{metadataLabel(n)}</option>}</For>
             </select>{" "}
             <button
               type="button"

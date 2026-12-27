@@ -77,7 +77,11 @@ const HeaderRead: Component<{ f: OverviewFile }> = (props) => {
               : t("quality:files.layout.metadata")}
           </small>
         </summary>
-        <MetadataAndChecks metadata={props.f.metadata} checks={props.f.controls} />
+        <MetadataAndChecks
+          metadata={props.f.metadata}
+          checks={props.f.controls}
+          masked={props.f.masked}
+        />
       </details>
     </Show>
   );

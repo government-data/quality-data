@@ -160,9 +160,20 @@ pub struct Check {
     #[schema(value_type = Option<Object>)]
     pub change: Option<serde_json::Value>,
     pub resolved_by: Option<String>,
+    /// The checker's build that took it ([`quality_files::CHECKER`]).
+    #[serde(skip)]
+    pub checker: String,
 }
 
 impl Check {
+    /// Whether it stands for this build: a person's (`accepted`,
+    /// `discarded`), or the checker's own; else it is taken again.
+    #[must_use]
+    pub fn current(&self) -> bool {
+        matches!(self.state.as_str(), "accepted" | "discarded")
+            || self.checker == quality_files::CHECKER
+    }
+
     /// Whether a cut may read it, and under which version.
     #[must_use]
     pub fn readable(&self) -> Option<i32> {
@@ -196,9 +207,10 @@ pub async fn checks(
         Option<i32>,
         Option<serde_json::Value>,
         Option<String>,
+        String,
     );
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT series, part, name, sha256, state, version, change, resolved_by
+        "SELECT series, part, name, sha256, state, version, change, resolved_by, checker
            FROM quality.file_checks
           WHERE source = $1 AND ($2::text IS NULL OR (series = $2 AND part = $3))",
     )
@@ -208,7 +220,7 @@ pub async fn checks(
     .fetch_all(pool)
     .await?;
     let mut out: BTreeMap<(String, String), Vec<Check>> = BTreeMap::new();
-    for (s, p, name, sha256, state, version, change, resolved_by) in rows {
+    for (s, p, name, sha256, state, version, change, resolved_by, checker) in rows {
         out.entry((s, p)).or_default().push(Check {
             name,
             sha256,
@@ -216,6 +228,7 @@ pub async fn checks(
             version,
             change,
             resolved_by,
+            checker,
         });
     }
     Ok(out)
@@ -338,7 +351,10 @@ pub async fn check_pending(
             .filter(|s| {
                 !known
                     .get(&(s.series.clone(), s.part.clone()))
-                    .is_some_and(|c| c.iter().any(|c| c.name == name && c.sha256 == sha256))
+                    .is_some_and(|c| {
+                        c.iter()
+                            .any(|c| c.name == name && c.sha256 == sha256 && c.current())
+                    })
             })
             .collect();
         if due.is_empty() {
@@ -378,9 +394,17 @@ async fn record(
         Verdict::Matches { version } => ("matches", Some(*version), None),
         Verdict::Changed(c) => ("changed", None, serde_json::to_value(c).ok()),
     };
+    // A verdict another build of the checker took is taken again; a
+    // person's (`accepted`, `discarded`) stays.
     let new = sqlx::query(
-        "INSERT INTO quality.file_checks (source, series, part, name, sha256, state, version, change)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING",
+        "INSERT INTO quality.file_checks
+                (source, series, part, name, sha256, state, version, change, checker)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         ON CONFLICT (source, series, part, name, sha256) DO UPDATE
+            SET state = EXCLUDED.state, version = EXCLUDED.version, change = EXCLUDED.change,
+                checker = EXCLUDED.checker, checked_at = now()
+          WHERE quality.file_checks.state IN ('matches', 'changed')
+            AND quality.file_checks.checker <> EXCLUDED.checker",
     )
     .bind(source)
     .bind(&s.series)
@@ -390,6 +414,7 @@ async fn record(
     .bind(state)
     .bind(version)
     .bind(&change)
+    .bind(quality_files::CHECKER)
     .execute(pool)
     .await?
     .rows_affected()
@@ -537,8 +562,18 @@ mod tests {
             version,
             change: Some(serde_json::json!({ "code": "file_new_columns", "columns": ["Z"] })),
             resolved_by: None,
+            checker: String::new(),
         };
         assert_eq!(c("matches", Some(2)).readable(), Some(2));
+        // Another build's verdict is taken again; a person's stays.
+        assert!(!c("matches", Some(2)).current());
+        assert!(!c("changed", None).current());
+        assert!(c("accepted", Some(3)).current());
+        let mine = Check {
+            checker: quality_files::CHECKER.into(),
+            ..c("changed", None)
+        };
+        assert!(mine.current());
         assert_eq!(c("accepted", Some(3)).readable(), Some(3));
         assert_eq!(c("changed", None).readable(), None);
         assert_eq!(c("discarded", None).readable(), None);

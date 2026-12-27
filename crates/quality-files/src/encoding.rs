@@ -11,11 +11,18 @@ use crate::layout::{Item, Origin};
 /// words); the earlier snake-case names are still read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Encoding {
-    #[serde(rename = "UTF-8", alias = "utf8", alias = "utf-8")]
+    /// UTF-8, with or without its byte order mark (read and left out
+    /// when there is one). `UTF-8-BOM` and `utf8_bom`, the names of a time
+    /// when the mark was an encoding of its own (no IANA name), still read
+    /// as this.
+    #[serde(
+        rename = "UTF-8",
+        alias = "utf8",
+        alias = "utf-8",
+        alias = "UTF-8-BOM",
+        alias = "utf8_bom"
+    )]
     Utf8,
-    /// UTF-8 starting with its byte order mark (no IANA name of its own).
-    #[serde(rename = "UTF-8-BOM", alias = "utf8_bom")]
-    Utf8Bom,
     /// UTF-16 little endian, with its BOM.
     #[serde(rename = "UTF-16LE", alias = "utf16_le")]
     Utf16Le,
@@ -39,7 +46,7 @@ impl Encoding {
     /// The byte order mark a file of this encoding may start with.
     pub fn bom(self) -> &'static [u8] {
         match self {
-            Self::Utf8 | Self::Utf8Bom => BOM_UTF8,
+            Self::Utf8 => BOM_UTF8,
             Self::Utf16Le => BOM_UTF16LE,
             Self::Utf16Be => BOM_UTF16BE,
             Self::Windows1252 | Self::Latin1 => &[],
@@ -67,9 +74,7 @@ impl Encoding {
     /// in this encoding (never a replacement character).
     pub fn decode(self, bytes: &[u8]) -> Option<String> {
         let e = match self {
-            Self::Utf8 | Self::Utf8Bom => {
-                return std::str::from_utf8(bytes).ok().map(str::to_owned)
-            }
+            Self::Utf8 => return std::str::from_utf8(bytes).ok().map(str::to_owned),
             Self::Utf16Le => encoding_rs::UTF_16LE,
             Self::Utf16Be => encoding_rs::UTF_16BE,
             Self::Windows1252 => encoding_rs::WINDOWS_1252,
@@ -83,7 +88,7 @@ impl Encoding {
     /// has no place in it (Windows-1252 holds 251 characters).
     pub fn encode(self, text: &str) -> Option<Vec<u8>> {
         match self {
-            Self::Utf8 | Self::Utf8Bom => Some(text.as_bytes().to_vec()),
+            Self::Utf8 => Some(text.as_bytes().to_vec()),
             Self::Utf16Le => Some(text.encode_utf16().flat_map(u16::to_le_bytes).collect()),
             Self::Utf16Be => Some(text.encode_utf16().flat_map(u16::to_be_bytes).collect()),
             Self::Windows1252 => {
@@ -103,7 +108,7 @@ impl Encoding {
     pub(crate) fn admits(self, other: Encoding, ascii_only: bool) -> bool {
         use Encoding::*;
         match (self, other) {
-            (Utf8 | Utf8Bom, Utf8 | Utf8Bom) => true,
+            (Utf8, Utf8) => true,
             (Windows1252, Windows1252) => true,
             // Latin-1 reads every byte; a single-byte file is detected as
             // Windows-1252, never as Latin-1.
@@ -125,7 +130,7 @@ pub fn encoding(sample: &[u8]) -> Item<Encoding> {
         origin: Origin::Detected { confidence },
     };
     if sample.starts_with(BOM_UTF8) {
-        return sure(Encoding::Utf8Bom, 100);
+        return sure(Encoding::Utf8, 100);
     }
     if sample.starts_with(BOM_UTF16LE) {
         return sure(Encoding::Utf16Le, 100);
@@ -149,7 +154,7 @@ pub fn encoding(sample: &[u8]) -> Item<Encoding> {
 pub(crate) fn sample_text(sample: &[u8], enc: Encoding) -> Option<String> {
     let body = sample.strip_prefix(enc.bom()).unwrap_or(sample);
     let body = match enc {
-        Encoding::Utf8 | Encoding::Utf8Bom => match std::str::from_utf8(body) {
+        Encoding::Utf8 => match std::str::from_utf8(body) {
             Err(e) if e.error_len().is_none() => &body[..e.valid_up_to()],
             _ => body,
         },

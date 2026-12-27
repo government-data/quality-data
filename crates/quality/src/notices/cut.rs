@@ -122,6 +122,8 @@ pub struct CutState {
     /// The referenced dataset whose day's cut refused this one
     /// (`reference_cut_missing|_running|_failed`).
     pub reference: Option<String>,
+    /// The request a person opened it by (`X-Request-Id`): its reference.
+    pub request_id: Option<String>,
 }
 
 /// The refusal classes that mean "not yet": the cut goes on once they pass.
@@ -224,40 +226,176 @@ fn facts(c: &CutState, date: &str) -> Vec<Value> {
     if let Some(e) = &c.error {
         f.push(fact("error", e));
     }
+    if let Some(r) = &c.request_id {
+        f.push(fact("requestId", r));
+    }
     f
+}
+
+/// A reason's text cut where its cause ends and what to do begins: the
+/// reasons are written «cause; what to do» (or «cause. What to do»), as
+/// the cuts dialog's failure block reads them. Pure.
+pub fn split_reason(text: &str) -> (String, Option<String>) {
+    let cut = text.find("; ").map(|i| (i, 2)).or_else(|| {
+        text.char_indices().find_map(|(i, ch)| {
+            let rest = &text[i + ch.len_utf8()..];
+            let next = rest.trim_start_matches(char::is_whitespace);
+            let gap = rest.len() - next.len();
+            (ch == '.' && gap > 0 && next.chars().next().is_some_and(char::is_uppercase))
+                .then_some((i, 1 + gap))
+        })
+    });
+    let Some((i, n)) = cut else {
+        return (capital(text.trim()), None);
+    };
+    let (cause, todo) = (text[..i].trim(), text[i + n..].trim());
+    if cause.is_empty() || todo.is_empty() {
+        return (capital(text.trim()), None);
+    }
+    (capital(cause), Some(capital(todo)))
+}
+
+/// A sentence's first letter in capital, unless its first word is a name
+/// (`detallado_operaciones`, `v1.2`), which stays as written.
+fn capital(s: &str) -> String {
+    let word = s.split(char::is_whitespace).next().unwrap_or_default();
+    if word.contains(['_', '.']) || word.chars().any(|c| c.is_ascii_digit()) {
+        return s.to_owned();
+    }
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
+/// The reason of a failed cut in one language, as the cuts dialog's
+/// failure block words it (`cutFailure.ts`): a referenced dataset named, a
+/// column silver lacks at derive, Iceberg's clock refusal; else the code's.
+fn failure_reason(language: Language, c: &CutState, e: &str) -> String {
+    if let Some(r) = c
+        .reference
+        .as_deref()
+        .filter(|_| e.starts_with("reference_cut_"))
+    {
+        if super::has_text(&format!("why.{e}_of")) {
+            return text(
+                language,
+                &format!("why.{e}_of"),
+                &[("dataset", r.to_owned())],
+            );
+        }
+    }
+    if c.failed_at.as_deref() == Some("derive") && e == "column_not_found" {
+        return reason(language, "derive_column_missing");
+    }
+    let detail = c.detail.as_deref().unwrap_or_default();
+    // A set saying "stop the cut" on changed files: each file and its change.
+    if e == "file_structure_changed" {
+        if let Some(held) = held_files(detail) {
+            if let [(file, change)] = held.as_slice() {
+                return text(
+                    language,
+                    "why.file_structure_changed",
+                    &[("file", file.clone()), ("change", change.clone())],
+                );
+            }
+            let files: Vec<String> = held.iter().map(|(f, c)| format!("{f} ({c})")).collect();
+            return text(
+                language,
+                "why.file_structure_changed_many",
+                &[
+                    ("count", held.len().to_string()),
+                    ("files", files.join("; ")),
+                ],
+            );
+        }
+    }
+    if let Some(table) = unreadable_table(detail) {
+        return text(language, "why.table_metadata_broken", &[("table", table)]);
+    }
+    if detail.contains("Invalid update timestamp") && detail.contains("before last") {
+        return reason(language, "lake_clock_behind");
+    }
+    reason(language, e)
+}
+
+/// The files a cut stopped on (`file A: CODE…; file B: CODE…`), each with
+/// its change as written (the code, then what it names), if each reads.
+pub fn held_files(detail: &str) -> Option<Vec<(String, String)>> {
+    let parts: Vec<&str> = detail.split("; file ").collect();
+    let mut out = Vec::with_capacity(parts.len());
+    for (i, part) in parts.iter().enumerate() {
+        let part = if i == 0 {
+            part.strip_prefix("file ")?
+        } else {
+            part
+        };
+        let (file, change) = part.split_once(": ")?;
+        let code_ok = change.split([' ', ':']).next().is_some_and(|c| {
+            !c.is_empty() && c.chars().all(|x| x.is_ascii_lowercase() || x == '_')
+        });
+        if file.is_empty() || !code_ok {
+            return None;
+        }
+        out.push((file.to_owned(), change.to_owned()));
+    }
+    Some(out)
+}
+
+/// The lake table whose metadata Trino could not read ("Error processing
+/// metadata for table T"), if the words say so.
+pub fn unreadable_table(detail: &str) -> Option<String> {
+    let rest = detail
+        .split("Error processing metadata for table ")
+        .nth(1)?;
+    let table: String = rest
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '-'))
+        .collect();
+    let table = table.trim_end_matches('.').to_owned();
+    (!table.is_empty()).then_some(table)
+}
+
+/// A failed cut's lines, laid out as the cuts dialog's failure block: the
+/// step and the class on the head line, the cause, what to do, then the
+/// engine's (or the files') words.
+fn failure_lines(language: Language, c: &CutState) -> Vec<String> {
+    let at = c.failed_at.as_deref().unwrap_or("other");
+    let at = if super::has_text(&format!("cut.failedAt.{at}")) {
+        at
+    } else {
+        "other"
+    };
+    let head = text(language, &format!("cut.failedAt.{at}"), &[]);
+    let mut lines = Vec::new();
+    match &c.error {
+        Some(e) => {
+            lines.push(format!("{head} · {e}"));
+            let (cause, todo) = split_reason(&failure_reason(language, c, e));
+            lines.push(format!("{cause}."));
+            if let Some(todo) = todo {
+                let todo = todo.trim_end_matches('.');
+                lines.push(text(language, "cut.todo", &[("todo", format!("{todo}."))]));
+            }
+        }
+        None => lines.push(format!("{head}.")),
+    }
+    if let Some(d) = c.detail.as_deref().filter(|d| !d.is_empty()) {
+        let k = if at == "convert" {
+            "cut.filesSaid"
+        } else {
+            "cut.engineSaid"
+        };
+        lines.push(text(language, k, &[("message", d.to_owned())]));
+    }
+    lines
 }
 
 fn detail(language: Language, c: &CutState, state: State) -> String {
     let mut lines = Vec::new();
     match state {
-        State::Failed => {
-            let at = c.failed_at.as_deref().unwrap_or("other");
-            let at = if super::has_text(&format!("cut.failedAt.{at}")) {
-                at
-            } else {
-                "other"
-            };
-            let head = text(language, &format!("cut.failedAt.{at}"), &[]);
-            match (&c.error, &c.reference) {
-                (Some(e), Some(r))
-                    if e.starts_with("reference_cut_")
-                        && super::has_text(&format!("why.{e}_of")) =>
-                {
-                    let why = text(language, &format!("why.{e}_of"), &[("dataset", r.clone())]);
-                    lines.push(format!("{head}: {why}."));
-                }
-                (Some(e), _) => lines.push(format!("{head}: {}.", reason(language, e))),
-                (None, _) => lines.push(format!("{head}.")),
-            }
-            if let Some(d) = c.detail.as_deref().filter(|d| !d.is_empty()) {
-                let k = if at == "convert" {
-                    "cut.filesSaid"
-                } else {
-                    "cut.engineSaid"
-                };
-                lines.push(text(language, k, &[("message", d.to_owned())]));
-            }
-        }
+        State::Failed => lines.extend(failure_lines(language, c)),
         State::Done => match (c.records, c.rules) {
             (Some(r), Some((rules, failing, findings))) => lines.push(text(
                 language,

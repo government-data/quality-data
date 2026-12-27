@@ -297,7 +297,9 @@
     },
     "todo": "What to do",
     "engineTitle": "The engine said",
-    "failure": "Why it failed"
+    "failure": "Why it failed",
+    "reference": "Reference",
+    "referenceCopy": "Copy the reference of the request that opened this cut"
   },
   "schedules": {
     "title": "Schedules",
@@ -832,7 +834,8 @@
       "lastRun": "Last run",
       "noRun": "No cuts yet",
       "lake": "Lake",
-      "openOf": "Properties of {{table}}"
+      "openOf": "Properties of {{table}}",
+      "derived": "Derived fields"
     },
     "review": "Review in Drafts",
     "removeSchedule": "Remove the schedule {{what}}",
@@ -1837,7 +1840,6 @@
     "encoding": "Encoding",
     "encodings": {
       "utf8": "UTF-8",
-      "utf8_bom": "UTF-8 with BOM",
       "utf16_le": "UTF-16LE",
       "utf16_be": "UTF-16BE",
       "windows1252": "windows-1252",
@@ -2022,7 +2024,8 @@
       "rejects": "Rejected rows",
       "rejectLine": "Line {{line}}, {{column}}: {{reason}}.",
       "checksFailed_one": "{{count}} control disagrees",
-      "checksFailed_other": "{{count}} controls disagree"
+      "checksFailed_other": "{{count}} controls disagree",
+      "metadataMasked": "Values masked: no permission to see personal data of the data this file belongs to."
     },
     "steps": {
       "trim": "Trim",
@@ -2399,8 +2402,8 @@
       "rows": "by default for a table"
     },
     "export": {
-      "hint": "The entity's configuration {{release}} declared this source and its loads' watch changed here since. Export the change to take it to its repository: a .zip with the source's file (the monitoring: section written again, the rest as it came), changes.patch and export.json.",
-      "done": "The export of the source's loads' watch was downloaded."
+      "hint": "The entity's configuration {{release}} declared this source and it changed here since (its load monitoring, its dashboard's tables or its files' formats). Export the changes to take them to its repository: a .zip with the source's files (catalog/sources/<source>.yaml with what changed written again; catalog/sources/<source>/layouts/<series>.yaml for each file series whose format changed), changes.patch and export.json.",
+      "done": "The source's changes were downloaded."
     }
   },
   "leftovers": {
@@ -2562,6 +2565,40 @@
       "ready": "Analytics shows it in the source's dashboard.",
       "failed": "Analytics could not add it on its last pass, or does not answer. Check the Analytics module; it is tried again every minute.",
       "removing": "Analytics takes it out of the dashboard on its next pass."
+    }
+  },
+  "derived": {
+    "title": "Derived fields",
+    "hint": "A derived field is computed in silver from the mapped fields, with standard SQL function names. Rules read it like any other field.",
+    "earlierCuts": "A field added or changed is written from the next cut on: earlier cuts keep it empty (silver is not rewritten). To have it in an earlier cut, run that cut again.",
+    "none": "No derived fields.",
+    "edit": "Edit",
+    "add": "Add field",
+    "remove": "Remove",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Derived fields saved to main.",
+    "name": "Name",
+    "type": "Type",
+    "expr": "Expression",
+    "description": "Description",
+    "exprExample": "Saldo * Tasa / 100",
+    "reads": "Fields that may be read: {{fields}}",
+    "functions": "Functions accepted: {{functions}}",
+    "preview": "Preview",
+    "previewNone": "The preview needs valid expressions and a cut of the table already derived.",
+    "previewRunning": "Reading the newest cut…",
+    "previewFailed": "The engine could not compute the preview.",
+    "previewForbidden": "The preview runs in the console: it needs the quality:QueryData permission.",
+    "error": {
+      "noName": "The name is missing.",
+      "noExpr": "The expression is missing.",
+      "repeated": "Name repeated.",
+      "derived_name": "Invalid name: letters, digits and \"_\" only, not starting with \"_\", different from the mapped fields.",
+      "derived_type": "Invalid type.",
+      "derived_syntax": "The expression cannot be read from character {{at}} on.",
+      "derived_unknown_field": "\"{{subject}}\" is not a mapped field.",
+      "derived_function": "The function \"{{subject}}\" is not among those accepted or takes another number of arguments."
     }
   }
 }

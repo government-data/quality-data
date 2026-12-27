@@ -26,7 +26,7 @@ proptest! {
     /// A BOM wins whatever follows it.
     #[test]
     fn a_bom_wins(rest in prop::collection::vec(any::<u8>(), 0..64), which in 0usize..3) {
-        let enc = [Encoding::Utf8Bom, Encoding::Utf16Le, Encoding::Utf16Be][which];
+        let enc = [Encoding::Utf8, Encoding::Utf16Le, Encoding::Utf16Be][which];
         let mut b = enc.bom().to_vec();
         b.extend(rest);
         prop_assert_eq!(encoding(&b).value, enc);

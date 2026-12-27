@@ -24,6 +24,7 @@ export type SaveOut = S["SaveOut"];
 export type KeyCheckAsked = S["KeyCheckAsked"];
 export type KeyCheckOut = S["KeyCheckOut"];
 export type KeyCounts = S["KeyCounts"];
+export type DerivedBody = S["DerivedBody"];
 
 const job = (id: string) => ({ params: { path: { job: id } } });
 const dataset = (name: string) => ({ params: { path: { dataset: name } } });
@@ -66,6 +67,22 @@ export const mapFormApi = {
     done(api.POST("/quality/maps/{job}/key-check", { ...job(id), body: { key }, headers: csrf() })),
   /** A key check's state and, once read, its counts. */
   readKeyCheck: (id: string) => done(api.GET("/quality/key-checks/{job}", job(id))),
+  /** The dataset's derived fields on `main`, and the fields they may read. */
+  derived: (name: string) => done(api.GET("/quality/datasets/{dataset}/derived", dataset(name))),
+  /** Checks derived fields as a save would, without saving; a preview statement. */
+  checkDerived: (name: string, body: DerivedBody) =>
+    done(
+      api.POST("/quality/datasets/{dataset}/derived/check", {
+        ...dataset(name),
+        body,
+        headers: csrf(),
+      }),
+    ),
+  /** Sets the dataset's derived fields, committed to `main`. */
+  saveDerived: (name: string, body: DerivedBody) =>
+    done(
+      api.PUT("/quality/datasets/{dataset}/derived", { ...dataset(name), body, headers: csrf() }),
+    ),
   /** Registers the dataset's own dashboard, or takes it out. */
   dashboard: (name: string, shown: boolean) =>
     done(

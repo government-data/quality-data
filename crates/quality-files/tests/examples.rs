@@ -390,7 +390,8 @@ fn standard_names_are_written_and_old_ones_read() {
     let to = |v: &serde_json::Value| serde_json::to_value(v).unwrap();
     for (old, new) in [
         ("utf8", "UTF-8"),
-        ("utf8_bom", "UTF-8-BOM"),
+        ("utf8_bom", "UTF-8"),
+        ("UTF-8-BOM", "UTF-8"),
         ("windows1252", "windows-1252"),
         ("latin1", "ISO-8859-1"),
     ] {

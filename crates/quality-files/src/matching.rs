@@ -107,7 +107,7 @@ pub fn check(saved: &Layout, sample: &[u8]) -> Result<Plan, Mismatch> {
 /// Nothing but a BOM and empty lines (`\n` or `\r\n` each), in any
 /// encoding the platform reads: no record for [`crate::Records`] to cut.
 fn empty(sample: &[u8]) -> bool {
-    let (enc, body) = [Encoding::Utf16Le, Encoding::Utf16Be, Encoding::Utf8Bom]
+    let (enc, body) = [Encoding::Utf16Le, Encoding::Utf16Be, Encoding::Utf8]
         .into_iter()
         .find_map(|e| sample.strip_prefix(e.bom()).map(|b| (e, b)))
         .unwrap_or((Encoding::Utf8, sample));

@@ -2771,6 +2771,7 @@ dependencies = [
  "contracts",
  "croner",
  "futures-util",
+ "http-kit",
  "logging",
  "prometheus-client",
  "proptest",

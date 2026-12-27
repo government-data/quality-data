@@ -1071,6 +1071,50 @@
       }
     },
     "/quality/datasets/{dataset}/derived": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "The dataset's derived fields and the fields they may read.",
+        "operationId": "quality_read_derived",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DerivedRead"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "No such dataset"
+          },
+          "422": {
+            "description": "`mapping`: main's mapping does not read"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      },
       "put": {
         "tags": [
           "rules"
@@ -1119,6 +1163,62 @@
           },
           "422": {
             "description": "`derived_type`: not text, number, date nor boolean; `derived_name`, `derived_syntax`, `derived_unknown_field`, `derived_function`: a field's name or expression; `mapping`: it does not read"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/datasets/{dataset}/derived/check": {
+      "post": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "Checks a form's derived fields as a save would, without saving.",
+        "operationId": "quality_check_derived",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DerivedBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DerivedChecked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "No such dataset"
+          },
+          "422": {
+            "description": "`mapping`: main's mapping does not read"
           },
           "503": {
             "description": ""
@@ -7484,7 +7584,8 @@
           "blank",
           "reasons",
           "metadata",
-          "checks"
+          "checks",
+          "masked"
         ],
         "properties": {
           "blank": {
@@ -7518,6 +7619,10 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "masked": {
+            "type": "boolean",
+            "description": "`metadata` and the controls' values masked (letters `x`, digits\n`9`): no `quality:ViewPersonalData` on the dataset."
           },
           "metadata": {
             "type": "object",
@@ -7619,6 +7724,13 @@
               "null"
             ],
             "description": "Failed as `reference_cut_missing|_running|_failed`: the dataset its\nrules read whose cut of the day was not ready."
+          },
+          "request_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The request that opened it, when a person asked for it (the\nplatform's `X-Request-Id`, shown as its reference)."
           },
           "run": {
             "type": "integer",
@@ -8218,6 +8330,58 @@
         },
         "additionalProperties": false
       },
+      "DerivedChecked": {
+        "type": "object",
+        "description": "A form checked; a preview once every field reads and the dataset has\na silver table.",
+        "required": [
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldCheck"
+            }
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DerivedPreview"
+              }
+            ]
+          }
+        }
+      },
+      "DerivedField": {
+        "type": "object",
+        "description": "A derived field as the mapping writes it.",
+        "required": [
+          "name",
+          "expr",
+          "type"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expr": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "`text`, `number`, `date` or `boolean`."
+          }
+        }
+      },
       "DerivedOne": {
         "type": "object",
         "description": "One derived field.",
@@ -8262,6 +8426,53 @@
           }
         }
       },
+      "DerivedPreview": {
+        "type": "object",
+        "description": "The statement previewing the fields on the newest cut, for the console.",
+        "required": [
+          "catalog",
+          "statement"
+        ],
+        "properties": {
+          "catalog": {
+            "type": "string",
+            "description": "The lake catalog it reads (the dataset's bucket's)."
+          },
+          "statement": {
+            "type": "string"
+          }
+        }
+      },
+      "DerivedRead": {
+        "type": "object",
+        "description": "The dataset's derived fields on `main`.",
+        "required": [
+          "fields",
+          "mapped",
+          "functions"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DerivedField"
+            }
+          },
+          "functions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The functions an expression may call, by their SQL names."
+          },
+          "mapped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MappedField"
+            }
+          }
+        }
+      },
       "DetectIn": {
         "type": "object",
         "description": "A file to guess a layout from, and what a person already set (the\ndialog's header switch reads the file again with it).",
@@ -8275,7 +8486,7 @@
               "string",
               "null"
             ],
-            "description": "`utf8`, `utf8_bom`, `utf16_le`, `utf16_be`, `windows1252` or `latin1`."
+            "description": "`UTF-8` (with or without its BOM), `UTF-16LE`, `UTF-16BE`,\n`windows-1252` or `ISO-8859-1`; the earlier names still read."
           },
           "first_row": {
             "type": [
@@ -8631,6 +8842,37 @@
           },
           "shape": {
             "type": "string"
+          }
+        }
+      },
+      "FieldCheck": {
+        "type": "object",
+        "description": "One field of a form checked: `error` the refusal's code (`derived_type`,\n`derived_name`, `derived_syntax`, `derived_unknown_field`,\n`derived_function`), `at` the character where the expression stops\nreading (syntax), `subject` the name refused (a field, a function).",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -10228,6 +10470,22 @@
           }
         }
       },
+      "MappedField": {
+        "type": "object",
+        "description": "A mapped field an expression may read.",
+        "required": [
+          "field",
+          "type"
+        ],
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        }
+      },
       "MayOut": {
         "type": "object",
         "description": "What the caller may change.",
@@ -10650,7 +10908,7 @@
             "items": {
               "$ref": "#/components/schemas/FileCheck"
             },
-            "description": "Its control totals against that header, from the same conversion."
+            "description": "Its control totals against them, from the same conversion."
           },
           "folder": {
             "type": "string"
@@ -10659,9 +10917,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "masked": {
+            "type": "boolean",
+            "description": "`metadata` and the controls' values shown masked: no\n`quality:ViewPersonalData` on every dataset its sets map (on every\ndataset, when none maps them)."
+          },
           "metadata": {
             "type": "object",
-            "description": "Its header record's fields, by `<record>_<field>`, as its newest\nconversion read them (none: not converted, or no header record).",
+            "description": "Its header's and trailer's fields, by `<record>.<field>` (a file\nconverted before 2026-12-27: by `<field>`), as its newest conversion\nread them (none: not converted, or no such record).",
             "additionalProperties": {
               "type": "string"
             },

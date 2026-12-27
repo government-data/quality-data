@@ -211,11 +211,20 @@ export function tableNames(layout: Layout): string[] {
   return [...cols, ...header];
 }
 
-/** The header's and trailer's fields, by name (what a control compares with). */
+/**
+ * The header's and trailer's fields (what a control compares with), each
+ * as `<record>.<field>`: a header and a trailer may both have a `total`.
+ */
 export function metadataFields(layout: Layout): string[] {
   return (fixedOf(layout)?.records ?? [])
     .filter((r) => r.role === "header" || r.role === "trailer")
-    .flatMap((r) => (r.fields ?? []).map((f) => f.name));
+    .flatMap((r) => (r.fields ?? []).map((f) => `${r.name}.${f.name}`));
+}
+
+/** A metadata key as shown: `encabezado.total` → «encabezado · total». */
+export function metadataLabel(key: string): string {
+  const at = key.indexOf(".");
+  return at > 0 ? `${key.slice(0, at)} · ${key.slice(at + 1)}` : key;
 }
 
 /** The layout with column `i` replaced by `f(column)`. */

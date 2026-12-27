@@ -80,10 +80,10 @@ export const NewRow: Component<{ column: string; open: () => void; drop: () => v
       <span class="qd-badge">{t("quality:mapForm.badge.new")}</span>
     </td>
     <td>
-      <button type="button" class="fk-btn fk-btn--small" onClick={() => props.open()}>
+      <button type="button" class="fk-btn fk-btn--sm" onClick={() => props.open()}>
         {t("quality:mapForm.viewEdit")}
       </button>
-      <button type="button" class="fk-btn fk-btn--small" onClick={() => props.drop()}>
+      <button type="button" class="fk-btn fk-btn--sm" onClick={() => props.drop()}>
         {t("quality:mapForm.removeField")}
       </button>
     </td>

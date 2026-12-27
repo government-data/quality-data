@@ -395,6 +395,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/datasets/{dataset}/dashboard",
             "/quality/datasets/{dataset}/deletion",
             "/quality/datasets/{dataset}/derived",
+            "/quality/datasets/{dataset}/derived/check",
             "/quality/datasets/{dataset}/drafts",
             "/quality/datasets/{dataset}/fields",
             "/quality/datasets/{dataset}/files/{file}",

@@ -24,7 +24,7 @@ export const CopyButton: Component<{ text: string; title?: string }> = (props) =
   return (
     <button
       type="button"
-      class="fk-btn fk-btn--small"
+      class="fk-btn fk-btn--sm"
       title={props.title ?? t("quality:code.copyTitle")}
       onClick={() => {
         void copyText(props.text).then((ok) => {

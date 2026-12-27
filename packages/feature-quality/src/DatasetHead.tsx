@@ -34,7 +34,7 @@ const DatasetActions: Component<DatasetProps> = (props) => (
     </Show>
     <button
       type="button"
-      class="fk-btn fk-btn--small"
+      class="fk-btn fk-btn--sm"
       title={t("quality:mapForm.editMappingHint")}
       onClick={() => openEditor(props.dataset.name)}
     >
@@ -43,7 +43,7 @@ const DatasetActions: Component<DatasetProps> = (props) => (
     <Show when={props.approves}>
       <button
         type="button"
-        class="fk-btn fk-btn--small fk-btn--danger"
+        class="fk-btn fk-btn--sm fk-btn--danger"
         onClick={() => openDelete({ dataset: props.dataset.name }, props.onChanged)}
       >
         {t("quality:delete.datasetAction")}
