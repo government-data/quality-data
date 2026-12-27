@@ -492,3 +492,38 @@ mod derived_tests {
         assert!(derived_of(": not yaml").is_empty());
     }
 }
+
+#[cfg(test)]
+mod global_file_tests {
+    use super::*;
+    use quality_rules::check::FieldType;
+
+    const GLOBALS: &str = "dataset: agencias\n\nlists: {}\n\nderived: {}\n\n\
+                           measures:\n  completeness: [Codigo, Correo]\n  validity:\n    \
+                           Correo: email\n\nreferences: {}\n\nnamed: {}\n";
+
+    fn schema() -> Schema {
+        let mut schema = Schema::default();
+        schema.fields.insert("Codigo".into(), FieldType::Text);
+        schema.fields.insert("Correo".into(), FieldType::Email);
+        schema
+    }
+
+    fn errors(file: &str) -> Vec<String> {
+        view(GLOBALS, &schema(), Some(file), Some(GLOBALS))
+            .findings
+            .into_iter()
+            .filter(|f| f.severity == "error")
+            .map(|f| f.code)
+            .collect()
+    }
+
+    /// The global rules checked under their own name have no error, as the
+    /// editor shows them; under no name (what a test did) they had some.
+    #[test]
+    fn the_global_file_lints_clean_only_under_its_own_name() {
+        assert_eq!(errors(GLOBAL_FILE), Vec::<String>::new());
+        // `QR016`: measures outside the global rules.
+        assert_eq!(errors(""), ["QR016"]);
+    }
+}

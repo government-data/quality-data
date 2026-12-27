@@ -9,6 +9,7 @@ import {
   may,
   QualityError,
   rulesApi,
+  type FindingOut,
   type Me,
   type RuleTested,
   type TestedRecord,
@@ -16,6 +17,7 @@ import {
 } from "./api";
 import { masked, reveal, scopes, type Reason, type Revealing } from "./reveal";
 import { revealApi } from "./revealApi";
+import { GLOBAL_FILE } from "./newRule";
 
 type TestReport = NonNullable<TestOut["report"]>;
 
@@ -83,15 +85,25 @@ export type TestState =
   | { phase: "waiting"; rule?: string; cut?: string; state: string; since: number }
   | ({ phase: "done"; rule?: string } & Revealing<TestOut>)
   | { phase: "expired"; rule?: string }
-  | { phase: "refused"; rule?: string; reason: TestRefusal };
+  | { phase: "refused"; rule?: string; reason: TestRefusal; findings?: FindingOut[] };
 
 /**
  * Why a test was refused, as the editor names it (`editor.test.refused.<reason>`):
- * each refusal of the API by its code, `gone` a test no longer there, and
- * `other` only a failure of the network or the server, where trying again may help.
+ * each refusal of the API by its code (`global`: `no_rules` of the table's
+ * global rules), `gone` a test no longer there, and `other` only a failure
+ * of the network or the server, where trying again may help.
  */
 export type TestRefusal =
-  "lint" | "columns" | "mapping" | "no_cut" | "not_found" | "forbidden" | "gone" | "other";
+  | "lint"
+  | "no_rules"
+  | "global"
+  | "columns"
+  | "mapping"
+  | "no_cut"
+  | "not_found"
+  | "forbidden"
+  | "gone"
+  | "other";
 
 /** Why the API refused to start a test (`POST /quality/rules/test`). */
 export function startRefusal(e: unknown): TestRefusal {
@@ -100,9 +112,31 @@ export function startRefusal(e: unknown): TestRefusal {
   if (e.status === 403) return "forbidden";
   if (e.status === 404) return "not_found";
   if (e.status === 409 && error === "no_cut") return "no_cut";
+  if (e.status === 422 && error === "no_rules")
+    return (e.body as { global?: boolean }).global ? "global" : "no_rules";
   if (e.status === 422 && (error === "lint" || error === "columns" || error === "mapping"))
     return error;
   return "other";
+}
+
+/** The errors a refusal for lint names, to list in _Result_. */
+export function refusedFindings(e: unknown): FindingOut[] | undefined {
+  if (!(e instanceof QualityError) || e.status !== 422) return undefined;
+  const body = e.body as { error?: string; findings?: FindingOut[] } | undefined;
+  return body?.error === "lint" ? (body.findings ?? []) : undefined;
+}
+
+/**
+ * Why a file cannot be tested before it is asked, if it cannot: the
+ * table's global rules (decision 0045) hold no rule (their measures are
+ * taken when a cut is evaluated), and a file with no rule has nothing to run.
+ */
+export function untestable(
+  file: string,
+  rules: number | undefined,
+): "global" | "no_rules" | undefined {
+  if (file === GLOBAL_FILE) return "global";
+  return rules === 0 ? "no_rules" : undefined;
 }
 
 /** Why asking after a test failed: `404` is a test no longer there. */
@@ -249,12 +283,18 @@ export function createRuleTest(dataset: () => string, file: () => string) {
       const since = Date.now();
       setTest({ phase: "waiting", rule, state: "queued", since });
       try {
-        const started = await rulesApi.test(dataset(), yaml, rule, columns);
+        const started = await rulesApi.test(dataset(), yaml, rule, columns, file());
         const a = { job: started.job, rule, cut: started.cut, since };
         stored.write(key(), a);
         await follow(mine, a);
       } catch (e) {
-        if (mine === asked) setTest({ phase: "refused", rule, reason: startRefusal(e) });
+        if (mine === asked)
+          setTest({
+            phase: "refused",
+            rule,
+            reason: startRefusal(e),
+            findings: refusedFindings(e),
+          });
       }
     },
   };

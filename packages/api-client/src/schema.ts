@@ -4397,6 +4397,12 @@ export interface components {
              */
             columns?: string[];
             dataset: string;
+            /**
+             * @description The file the text is, as the editor checks it: `reglas_globales.yaml`
+             *     or a field's own (decision 0044). Without it, a field's file is
+             *     assumed (the global rules then do not lint).
+             */
+            file?: string | null;
             rule?: string | null;
             yaml: string;
         };
@@ -8146,7 +8152,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `lint`: the errors that keep it from running, as `findings`; `columns`: a field the mapping does not have */
+            /** @description `lint`: the errors that keep it from running under the file's name, as `findings`; `no_rules`: no rule to run (`global`: the table's global rules); `columns`: a field the mapping does not have */
             422: {
                 headers: {
                     [name: string]: unknown;

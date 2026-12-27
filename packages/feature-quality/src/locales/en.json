@@ -546,14 +546,20 @@
       "expired": "This test's result is no longer kept (results are kept for a day). Test again.",
       "failed": "The test did not finish.",
       "refused": {
-        "lint": "Fix the errors to test.",
+        "lint": "Fix the errors to test:",
         "columns": "One of the fields chosen to show is not in the dataset's mapping. Remove it from the fields and test again.",
         "mapping": "This dataset's mapping cannot be read: fix it to test its rules.",
         "no_cut": "This dataset has no extracted data yet. Run an extraction to test rules.",
         "not_found": "This dataset is not on main yet: approve its draft to test its rules.",
         "forbidden": "You may not test the rules of this dataset.",
         "gone": "This test is no longer available. Test again.",
-        "other": "The test could not be started. Try again."
+        "other": "The test could not be started. Try again.",
+        "no_rules": "This file has no rules to test.",
+        "global": "The global rules have no rules to test: their measures are computed when a cut is evaluated, and each field's rules are tested from its own file."
+      },
+      "untestable": {
+        "global": "This file holds the table's global rules (lists, derived fields, measures, references and named rules), no rule to run: its measures are computed when a cut is evaluated. To test rules, open a field's file (for example “Field.yaml”) and press “Test”.",
+        "no_rules": "This file has no rules to test yet. Add a rule to test it here."
       },
       "extract": "Extract now",
       "read_one": "{{records}} record in the cut of {{cut}}",
