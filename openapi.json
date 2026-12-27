@@ -1873,6 +1873,94 @@
         }
       }
     },
+    "/quality/datasets/{dataset}/source-dashboard": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Whether a table is checked in its source's quality dashboard.",
+        "operationId": "quality_dataset_source_dashboard",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetDashboardView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "`not_found`, or `not_mapped`: mapped from no source"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Checks or unchecks a table in its source's quality dashboard, on\n`main`: the first table checked makes the dashboard, the last one\nunchecked removes it.",
+        "operationId": "quality_save_dataset_source_dashboard",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceDashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDashboardSaved"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/datasets/{dataset}/split": {
       "post": {
         "tags": [
@@ -3836,7 +3924,7 @@
         "tags": [
           "sources"
         ],
-        "summary": "The sources with their dashboard on that the caller may see: by\n`quality:ViewSources` on the source, or `quality:ViewResults` on one of\nits datasets; each with its state and the datasets whose results the\ncaller may view.",
+        "summary": "The sources with a table checked that the caller may see: by\n`quality:ViewSources` on the source, or `quality:ViewResults` on one of\nits datasets; each with its state and the datasets whose results the\ncaller may view.",
         "operationId": "quality_source_dashboards",
         "responses": {
           "200": {
@@ -4599,7 +4687,7 @@
         "tags": [
           "sources"
         ],
-        "summary": "Turns a source's quality dashboard on or off, on `main`.",
+        "summary": "Checks every table mapped from the source (its dashboard made with all\nof them), or none (its dashboard removed), on `main`.",
         "operationId": "quality_save_source_dashboard",
         "parameters": [
           {
@@ -4637,6 +4725,9 @@
           },
           "404": {
             "description": ""
+          },
+          "409": {
+            "description": "`no_datasets`: no table is mapped from the source"
           },
           "503": {
             "description": ""
@@ -7428,6 +7519,60 @@
           "own": {
             "type": "boolean",
             "description": "The source's own database (its `database` field)."
+          }
+        }
+      },
+      "DatasetDashboardView": {
+        "type": "object",
+        "description": "A table's check, as its page reads it.",
+        "required": [
+          "dataset",
+          "source",
+          "title",
+          "shown",
+          "state",
+          "source_state",
+          "others",
+          "manages",
+          "views"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string"
+          },
+          "manages": {
+            "type": "boolean",
+            "description": "The caller may change it (`quality:ManageSources` on the source)."
+          },
+          "others": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The other tables of the source checked.",
+            "minimum": 0
+          },
+          "shown": {
+            "type": "boolean",
+            "description": "The table is checked: its source's dashboard shows it."
+          },
+          "source": {
+            "type": "string",
+            "description": "The source it is mapped from."
+          },
+          "source_state": {
+            "$ref": "#/components/schemas/State",
+            "description": "The source's dashboard's own state."
+          },
+          "state": {
+            "$ref": "#/components/schemas/State",
+            "description": "Its place in the dashboard: off, being put in, shown (ready), failed or being taken out."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its source's dashboard's title."
+          },
+          "views": {
+            "type": "boolean",
+            "description": "The caller may open it on this table (`quality:ViewResults` on the dataset)."
           }
         }
       },
@@ -12724,18 +12869,26 @@
         "required": [
           "source",
           "shown",
+          "chosen",
           "title",
           "manages",
           "state",
           "datasets"
         ],
         "properties": {
+          "chosen": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tables checked (datasets mapped from the source), which it shows."
+          },
           "datasets": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The datasets mapped from the source, which it shows."
+            "description": "The datasets mapped from the source, checked or not."
           },
           "manages": {
             "type": "boolean",
@@ -12743,7 +12896,7 @@
           },
           "shown": {
             "type": "boolean",
-            "description": "On: the analytics module keeps «Calidad · <fuente>»."
+            "description": "A table is checked: the analytics module keeps «Calidad · <fuente>»."
           },
           "source": {
             "type": "string"
@@ -12835,7 +12988,7 @@
       },
       "State": {
         "type": "string",
-        "description": "Where a source's dashboard stands, as its page shows it.",
+        "description": "Where a source's dashboard (or one table's place in it) stands.",
         "enum": [
           "off",
           "no_datasets",

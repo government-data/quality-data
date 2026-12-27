@@ -406,6 +406,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/datasets/{dataset}/relations",
             "/quality/datasets/{dataset}/restore",
             "/quality/datasets/{dataset}/rules",
+            "/quality/datasets/{dataset}/source-dashboard",
             "/quality/datasets/{dataset}/split",
             "/quality/declared-sources",
             "/quality/drafts",

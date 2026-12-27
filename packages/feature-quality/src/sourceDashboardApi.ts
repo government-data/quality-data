@@ -1,8 +1,10 @@
 /**
- * A source's quality dashboard (decision 0116): an opt-in check kept in the
- * source's document on `main`; the BI module keeps «Calidad · <fuente>» for
- * every source with it on, and tells quality which ones it holds, so each
- * reads off, being made, ready, failed or being removed.
+ * A source's quality dashboard (decision 0116, checked per table): each
+ * table mapped from a source has its check, kept in the source's document
+ * on `main`, unchecked by default; the BI module keeps «Calidad · <fuente>»
+ * for every source with a table checked, showing only those tables, and
+ * tells quality which ones it holds, so each reads off, being made, ready,
+ * failed or being removed. The source's switch checks every table or none.
  */
 
 import { createSignal } from "solid-js";
@@ -13,6 +15,7 @@ import { sourceDashboard } from "./biLink";
 export type SourceDashboardView = components["schemas"]["SourceDashboardView"];
 export type SourceDashboardItem = components["schemas"]["SourceDashboardItem"];
 export type SourceDashboardState = SourceDashboardView["state"];
+export type DatasetDashboardView = components["schemas"]["DatasetDashboardView"];
 
 const at = (source: string) => ({ params: { path: { source } } });
 
@@ -26,7 +29,23 @@ export const sourceDashboardApi = {
         headers: csrf(),
       }),
     ),
-  /** The sources with it on that the person may see, each with its state. */
+  /** A table's check in its source's dashboard. */
+  table: (dataset: string) =>
+    done(
+      api.GET("/quality/datasets/{dataset}/source-dashboard", {
+        params: { path: { dataset } },
+      }),
+    ),
+  /** Checks or unchecks a table: the first checked makes the dashboard, the last unchecked removes it. */
+  saveTable: (dataset: string, shown: boolean) =>
+    done(
+      api.PUT("/quality/datasets/{dataset}/source-dashboard", {
+        params: { path: { dataset } },
+        body: { shown },
+        headers: csrf(),
+      }),
+    ),
+  /** The sources with a table checked that the person may see, each with its state. */
   list: () => done(api.GET("/quality/source-dashboards")),
 };
 
@@ -92,3 +111,16 @@ export function openTop(href: string) {
 /** The states worth asking again for, until they settle. */
 export const settling = (state: SourceDashboardState | undefined) =>
   state === "creating" || state === "removing";
+
+/** How many of a source's mapped tables are checked: none, some or all. */
+export function checkedShare(
+  view: Pick<SourceDashboardView, "chosen" | "datasets"> | undefined,
+): "none" | "some" | "all" {
+  const chosen = view?.chosen.length ?? 0;
+  if (!chosen) return "none";
+  return chosen >= (view?.datasets.length ?? 0) ? "all" : "some";
+}
+
+/** Whether unchecking this table removes its source's whole dashboard (no other table checked). */
+export const lastChecked = (view: Pick<DatasetDashboardView, "shown" | "others">) =>
+  view.shown && view.others === 0;
