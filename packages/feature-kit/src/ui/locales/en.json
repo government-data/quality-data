@@ -17,5 +17,11 @@
     "savedAt": "Saved on {{when}}, before your session ended.",
     "recover": "Recover",
     "discard": "Discard"
+  },
+  "confirm": {
+    "working": "Working…",
+    "failed": "The action could not be completed.",
+    "typeBefore": "Type ",
+    "typeAfter": " to confirm"
   }
 }

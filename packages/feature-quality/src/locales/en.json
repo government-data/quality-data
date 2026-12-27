@@ -1951,8 +1951,15 @@
       "stageOf": "step {{n}} of {{total}}",
       "failedTry": "The last try failed ({{at}}); the platform tries again by itself, every few minutes at first and at most every 30 minutes. If it keeps failing, the install's logs (Monitoring → Logs by run) say why.",
       "refused": "The lake did not accept the mark. {{why}} Check it in",
-      "confirmTitle": "Mark {{bucket}} for layers?",
-      "confirm": "The bucket {{bucket}} becomes a data bucket with layers: this source's tables keep their bronze, silver and gold there, beside the files. Versioning is turned on and rules deleting current objects are removed. Once it holds tables, the mark cannot be removed.",
+      "confirmTitle": "Mark {{bucket}} for layers",
+      "confirm": "The bucket {{bucket}} becomes a data bucket with layers: this source's tables keep their bronze, silver, rejects and gold there, beside the files.",
+      "confirmDetails": {
+        "key": "The bucket gets its own query engine key.",
+        "versions": "The bucket's versioning stays on.",
+        "lifecycle": "Lifecycle rules that expire or move current objects are refused; one added later is removed at the hourly check.",
+        "unmark": "It cannot be unmarked while it holds tables.",
+        "ready": "Getting it ready takes a few minutes; its progress shows here."
+      },
       "events": {
         "on": "The lake tells as each file arrives: it is compared with its set within seconds. A listing once a day (and «List now») checks nothing was missed.",
         "pending": "The lake does not tell of this bucket's files yet (it is set up by itself within a minute); meanwhile they are read when listed.",

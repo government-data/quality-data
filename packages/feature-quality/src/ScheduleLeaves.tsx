@@ -4,7 +4,7 @@ import { formatDateTime } from "@knime-orchestador/i18n";
 import { may, QualityError, schedulesApi, type ScheduleOut } from "./api";
 import { schedulesChanged, who } from "./explorerCache";
 import { t } from "./i18n";
-import { notify, warn } from "./Notify";
+import { notify } from "./Notify";
 import { ScheduleForm } from "./ScheduleForm";
 import { outcome } from "./schedules";
 import { describeWhen } from "./trigger";
@@ -12,21 +12,26 @@ import { describeWhen } from "./trigger";
 /**
  * _×_ beside a schedule of the tree, for whoever may manage it: asks
  * first, then deletes it; one that has fired cuts is refused by the API
- * (disable it instead), and that is said in a toast.
+ * (disable it instead), and that is said in the dialog.
  */
 const RemoveSchedule: Component<{ schedule: ScheduleOut }> = (props) => {
   const [asking, setAsking] = createSignal(false);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string>();
   const what = () => describeWhen(props.schedule);
   const remove = async () => {
-    setAsking(false);
+    setBusy(true);
+    setError(undefined);
     try {
       await schedulesApi.remove(props.schedule.id);
+      setAsking(false);
       notify(t("quality:schedules.deleted"));
       schedulesChanged();
     } catch (err) {
       const hasCuts = err instanceof QualityError && err.status === 409;
-      if (hasCuts) warn(t("quality:schedules.hasCuts"));
-      else notify(t("quality:common.saveError"), true);
+      setError(hasCuts ? t("quality:schedules.hasCuts") : t("quality:common.saveError"));
+    } finally {
+      setBusy(false);
     }
   };
   return (
@@ -47,7 +52,12 @@ const RemoveSchedule: Component<{ schedule: ScheduleOut }> = (props) => {
         open={asking()}
         title={what()}
         message={t("quality:schedules.confirmDelete")}
-        onCancel={() => setAsking(false)}
+        pending={busy()}
+        error={error()}
+        onCancel={() => {
+          setAsking(false);
+          setError(undefined);
+        }}
         onConfirm={() => void remove()}
       />
     </>

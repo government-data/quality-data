@@ -1951,8 +1951,15 @@
       "stageOf": "paso {{n}} de {{total}}",
       "failedTry": "El último intento falló ({{at}}); la plataforma lo intenta de nuevo sola, cada pocos minutos al principio y como mucho cada 30 minutos. Si sigue fallando, los registros de la instalación (Monitorización → Logs por ejecución) dicen por qué.",
       "refused": "El lago no aceptó marcarlo. {{why}} Revisarlo en",
-      "confirmTitle": "¿Marcar {{bucket}} para capas?",
-      "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata y oro, junto a los archivos. Se activa el versionado y se quitan las reglas que borran objetos actuales. Una vez tenga tablas, la marca no se puede quitar.",
+      "confirmTitle": "Marcar {{bucket}} para capas",
+      "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata, rechazos y oro, junto a los archivos.",
+      "confirmDetails": {
+        "key": "El bucket recibe su propia clave del motor de consultas.",
+        "versions": "Las versiones del bucket quedan activadas siempre.",
+        "lifecycle": "No se aceptan reglas del ciclo de vida que venzan o muevan objetos actuales; una regla así agregada después se quita en la revisión de cada hora.",
+        "unmark": "No se le podrá quitar la marca mientras guarde tablas.",
+        "ready": "Prepararlo tarda unos minutos; el avance se ve aquí."
+      },
       "events": {
         "on": "El lago avisa al llegar cada archivo: se compara con su conjunto en segundos. Un listado una vez al día (y «Listar ahora») revisa que nada se haya perdido.",
         "pending": "El lago aún no avisa de los archivos de este bucket (se configura solo en un minuto); mientras tanto se leen al listar.",

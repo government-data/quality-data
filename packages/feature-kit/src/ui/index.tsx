@@ -11,7 +11,9 @@ import "./ui.css";
 
 export { Allowed, Denied } from "./Allowed";
 export { Modal } from "./Modal";
-export { ConfirmDialog } from "./ConfirmDialog";
+export { ConfirmDialog, type ConfirmText } from "./ConfirmDialog";
+export { confirmAction } from "./confirmAction";
+export { confirmReady, failureText, initialFocus, trapTab, type ConfirmTone } from "./confirm";
 export { DraftOffer } from "./DraftOffer";
 export { Leaving, Spiral } from "./Spiral";
 export { Status } from "./Status";

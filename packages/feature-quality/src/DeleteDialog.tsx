@@ -1,10 +1,10 @@
 import { createSignal, onCleanup, Show, type Component } from "solid-js";
-import { Modal } from "@knime-orchestador/feature-kit/ui";
+import { ConfirmDialog } from "@knime-orchestador/feature-kit/ui";
 import { deleteApi, may, QualityError } from "./api";
 import { knownMe, listingsChanged, mappingsChanged } from "./explorerCache";
 import { t } from "./i18n";
 import { DatasetDelete } from "./DatasetDelete";
-import { notify, warn } from "./Notify";
+import { notify } from "./Notify";
 import type { MenuItem } from "./TreeMenu";
 
 /**
@@ -63,69 +63,44 @@ function refusal(err: unknown): string {
 
 /**
  * Deleting a lake table or namespace (decision 0055): what goes said, its
- * name typed again; _Delete_ only when it matches. A dataset has its own
- * dialog ([`DatasetDelete`], decision 0113).
+ * name typed again; _Delete_ only when it matches; a refusal is said in
+ * the dialog. A dataset has its own dialog ([`DatasetDelete`], decision 0113).
  */
 const DeleteDialog: Component<{ what: LakeDeleting; onClose: () => void }> = (props) => {
-  const [typed, setTyped] = createSignal("");
   const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string>();
   const name = () => nameOf(props.what);
-  const run = async () => {
+  const run = async (typed: string) => {
     setBusy(true);
+    setError(undefined);
     try {
       const w = props.what;
-      if ("table" in w) await deleteApi.lakeTable(w.namespace, w.table, typed());
-      else await deleteApi.lakeNamespace(w.namespace, typed());
+      if ("table" in w) await deleteApi.lakeTable(w.namespace, w.table, typed);
+      else await deleteApi.lakeNamespace(w.namespace, typed);
       notify(t("quality:delete.done", { name: name() }));
       mappingsChanged();
       listingsChanged();
       props.onClose();
     } catch (err) {
-      warn(t(refusal(err), { name: name() }));
+      setError(t(refusal(err), { name: name() }));
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Modal open title={t("quality:delete.title")} onClose={props.onClose}>
-      <form
-        class="qd-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (typed() === name()) void run();
-        }}
-      >
-        <p>
-          <code class="qd-delete-name">{name()}</code>
-        </p>
-        <p>{whatGoes(props.what)}</p>
-        <p class="qd-error">{t("quality:delete.undone")}</p>
-        <label class="qd-field">
-          <span>
-            {t("quality:delete.type")} <code class="qd-delete-name">{name()}</code>
-          </span>
-          <input
-            class="qd-mono"
-            autocomplete="off"
-            spellcheck={false}
-            value={typed()}
-            onInput={(e) => setTyped(e.currentTarget.value)}
-          />
-        </label>
-        <div class="qd-actions">
-          <button type="button" class="fk-btn" onClick={props.onClose}>
-            {t("quality:common.cancel")}
-          </button>
-          <button
-            type="submit"
-            class="fk-btn fk-btn--danger"
-            disabled={busy() || typed() !== name()}
-          >
-            {t("quality:delete.confirm")}
-          </button>
-        </div>
-      </form>
-    </Modal>
+    <ConfirmDialog
+      open
+      title={t("quality:delete.title")}
+      message={whatGoes(props.what)}
+      details={[t("quality:delete.undone")]}
+      confirmLabel={t("quality:delete.confirm")}
+      cancelLabel={t("quality:common.cancel")}
+      typeToConfirm={name()}
+      pending={busy()}
+      error={error()}
+      onCancel={props.onClose}
+      onConfirm={(typed) => void run(typed ?? "")}
+    />
   );
 };
 

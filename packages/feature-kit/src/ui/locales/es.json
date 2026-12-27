@@ -17,5 +17,11 @@
     "savedAt": "Guardado el {{when}}, antes de que se cerrara la sesión.",
     "recover": "Recuperar",
     "discard": "Descartar"
+  },
+  "confirm": {
+    "working": "En curso…",
+    "failed": "No se pudo completar la acción.",
+    "typeBefore": "Escribir ",
+    "typeAfter": " para confirmar"
   }
 }
