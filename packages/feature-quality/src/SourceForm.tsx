@@ -3,6 +3,7 @@ import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
 import { DraftOffer, Modal } from "@knime-orchestador/feature-kit/ui";
 import { sourcesApi, type DeclaredSource, type Driver, type Refusal, type SourceView } from "./api";
 import { FilesLocation } from "./FilesLocation";
+import { SourceDashboardField } from "./SourceDashboardControl";
 import { placeMissing } from "./filesLocation";
 import { t } from "./i18n";
 import {
@@ -17,6 +18,17 @@ import {
   sourceBody,
   validName,
 } from "./sources";
+
+/** What the form still needs before it may be saved: the driver's fields, and a files source's place. */
+function lackingOf(
+  d: Driver | undefined,
+  values: Record<string, string>,
+  stored: string[],
+): string[] {
+  if (!d) return [];
+  const location = d.id === "files" ? placeMissing(values, stored) : [];
+  return [...missing(d, values, stored), ...location];
+}
 
 /**
  * A source's form (decision 0036): its fields come from the driver catalog,
@@ -46,12 +58,7 @@ export const SourceForm: Component<{
   const [saving, setSaving] = createSignal(false);
   const driver = () => props.drivers.find((d) => d.id === driverId());
   const stored = () => props.editing?.secrets ?? [];
-  const lacking = () => {
-    const d = driver();
-    if (!d) return [];
-    const location = d.id === "files" ? placeMissing(values(), stored()) : [];
-    return [...missing(d, values(), stored()), ...location];
-  };
+  const lacking = () => lackingOf(driver(), values(), stored());
   const set = (key: string, value: string) => setValues({ ...values(), [key]: value });
 
   // What was typed and not saved survives the session's end; the
@@ -74,7 +81,6 @@ export const SourceForm: Component<{
     void draft.done();
     props.onClose();
   };
-
   const save = async (e: Event) => {
     e.preventDefault();
     const d = driver();
@@ -121,6 +127,7 @@ export const SourceForm: Component<{
         <Show when={driverId() === "files"}>
           <FilesLocation source={name()} values={values()} stored={stored()} onValues={setValues} />
         </Show>
+        <Show when={props.editing}>{(e) => <SourceDashboardField source={e().name} />}</Show>
         <Notices refusals={refusals()} failed={failed()} lacking={lacking()} />
         <div class="qd-actions">
           <button type="button" class="fk-btn" onClick={cancel}>

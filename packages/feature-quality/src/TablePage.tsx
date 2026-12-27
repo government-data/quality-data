@@ -25,6 +25,7 @@ import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { DeleteHost } from "./DeleteDialog";
 import { DatasetProperties } from "./DatasetProperties";
+import { boardLink, sourceDashboards, sourceDashboardsChanged } from "./sourceDashboardApi";
 import { AddRuleLink } from "./AddRule";
 
 const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
@@ -170,8 +171,8 @@ const asked = (search: {
  * without a file: where it is, the datasets that read it with where each
  * comes from, its ETL and its lake tables, and its columns with their
  * types, fields, marks and the rules that read them; a column asked for
- * (`?column=`) marked. Each dataset links to its dashboard in BI (decision
- * 0103) for whoever may view results and open BI.
+ * (`?column=`) marked. Each dataset links to its source's dashboard in BI
+ * (decision 0116) when it is on and ready, for whoever may open it.
  */
 export const TablePage: Component = () => {
   const [search] = useSearchParams<{
@@ -184,8 +185,10 @@ export const TablePage: Component = () => {
   const [found, { refetch }] = createResource(() => asked(search), load);
   const [me] = createResource(who);
   const [bi] = createResource(biOpens);
-  // The BI module's id, for whoever may see results and open BI.
-  const dashboards = () => (may(me(), "quality:ViewResults") ? bi() : undefined);
+  // Each dataset's source's dashboard (decision 0116), once ready and for whoever may open it.
+  const [boards] = createResource(sourceDashboardsChanged, () =>
+    sourceDashboards().catch(() => []),
+  );
   const reading = () => {
     const f = found();
     return f?.table ? f.datasets.filter((d) => f.table!.datasets.includes(d.name)) : [];
@@ -229,7 +232,7 @@ export const TablePage: Component = () => {
                         may(me(), "quality:ApproveRules") && may(me(), "quality:ManageDatasets")
                       }
                       bi={bi()}
-                      dashboards={dashboards()}
+                      board={boardLink(boards(), bi(), dataset)}
                       datasets={found()?.datasets}
                       onChanged={() => void refetch()}
                     />
