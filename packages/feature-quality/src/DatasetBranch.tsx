@@ -6,7 +6,12 @@ import { BranchMark } from "./ColumnHistory";
 import { bronzeOf, queryMenu } from "./Console";
 import { deleteMenu } from "./DeleteDialog";
 import { Branch } from "./Branch";
-import { qualityDashboard } from "./biLink";
+import {
+  boardLink,
+  openTop,
+  sourceDashboards,
+  sourceDashboardsChanged,
+} from "./sourceDashboardApi";
 import {
   columnsOf,
   datasetTable,
@@ -126,13 +131,17 @@ const listingOf = ({ from }: DatasetOut): Promise<ListingView | undefined> =>
 export interface DatasetMenuMay {
   pipelines: boolean;
   run: boolean;
-  /** The BI module's id, for whoever may see results and open BI. */
-  dashboard?: string;
+  /**
+   * Its source's dashboard in BI (decision 0116), when it is ready and the
+   * person may open it: «Tablero».
+   */
+  board?: string;
 }
 
 /**
  * A dataset's menu (decision 0049): run it now, its cuts and schedules (in
- * the runs dialog), its dashboard in BI, its rules, the console on its
+ * the runs dialog), its source's dashboard in BI when it is on and ready
+ * (decision 0116), its rules, the console on its
  * bronze table, and deleting it.
  */
 export function datasetMenu(
@@ -151,13 +160,8 @@ export function datasetMenu(
           { label: t("quality:explorer.schedulesMenu"), run: () => openRun(name, "schedules") },
         ]
       : []),
-    ...(can.dashboard
-      ? [
-          {
-            label: t("quality:explorer.dashboard"),
-            run: () => go(qualityDashboard(name, can.dashboard)),
-          },
-        ]
+    ...(can.board
+      ? [{ label: t("quality:explorer.dashboard"), run: () => openTop(can.board!) }]
       : []),
     // Its table's properties: origin, ETL and lake (decision 0108).
     ...(dataset.from
@@ -201,10 +205,13 @@ export const DatasetBranch: Component<{
   const navigate = useNavigate();
   const [me] = createResource(who);
   const [bi] = createResource(biOpens);
+  const [boards] = createResource(sourceDashboardsChanged, () =>
+    sourceDashboards().catch(() => []),
+  );
   const can = (): DatasetMenuMay => ({
     pipelines: props.pipelines,
     run: may(me(), RUN_PIPELINE),
-    dashboard: may(me(), "quality:ViewResults") ? bi() : undefined,
+    board: boardLink(boards(), bi(), props.dataset),
   });
   // In its source's tree the node is the source's table, by its own name
   // (decision 0108); the dataset's name is in its properties.

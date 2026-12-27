@@ -443,6 +443,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/rules/tidy",
             "/quality/schedules",
             "/quality/schedules/{id}",
+            "/quality/source-dashboards",
             "/quality/sources",
             "/quality/sources/{name}",
             "/quality/sources/{name}/databases",

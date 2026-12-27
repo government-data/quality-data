@@ -9,6 +9,7 @@ import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { loadsPagePath } from "./loadsApi";
 import { setsApi } from "./setsApi";
+import { SourceDashboardControl } from "./SourceDashboardControl";
 
 /** How often the page asks again (a listing, a check, a map or a cut on its way). */
 const EVERY_MS = 5000;
@@ -59,6 +60,10 @@ export const SourceFilesPage: Component = () => {
       </p>
       <h1>{t("quality:flow.title", { source: source() })}</h1>
       <p class="qd-hint">{t("quality:flow.intro")}</p>
+      <section class="card qd-board-card" aria-label={t("quality:sourceDashboard.check")}>
+        <strong>{t("quality:sourceDashboard.check")}</strong>
+        <SourceDashboardControl source={source()} compact />
+      </section>
       <LoadFailed when={o.error} />
       <Show when={o.latest}>
         {(ov) => (

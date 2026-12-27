@@ -30,7 +30,8 @@
       "driver": "Motor",
       "host": "Servidor",
       "secrets": "Credenciales",
-      "rotated": "Versión anterior"
+      "rotated": "Versión anterior",
+      "dashboard": "Tablero de calidad"
     },
     "secretsSet_one": "{{count}} guardada",
     "secretsSet_other": "{{count}} guardadas",
@@ -179,7 +180,8 @@
         "other": "No se pudo probar la ubicación."
       },
       "reachedEmpty": "Conectó, pero no hay nada bajo el prefijo {{prefix}}: revisar que sea la carpeta del bucket donde están los archivos (vacío: todo el bucket)."
-    }
+    },
+    "allHint": "Todas las fuentes: credenciales, seguimiento de cargas y tablero de calidad"
   },
   "cron": {
     "daily": "Todos los días a las {{time}}",
@@ -770,7 +772,7 @@
     "noRules": "Ninguna regla lee esta columna.",
     "schedules": "Programaciones",
     "cuts": "Cortes",
-    "dashboard": "Dashboard",
+    "dashboard": "Tablero",
     "drafts": "Borradores",
     "next": "próxima {{at}}",
     "records_one": "{{n}} registro",
@@ -2294,13 +2296,38 @@
   "sourceDashboard": {
     "menu": "Tablero de calidad de la fuente",
     "title": "Tablero de calidad de {{source}}",
-    "intro": "Al marcarlo, Análisis muestra «{{title}}»: la calidad de todos los conjuntos de datos mapeados desde esta fuente (conformidad por dimensión y regla, hallazgos y tendencia por corte, registros, deriva, atípicos y cambios de banda). Cada persona ve solo los conjuntos que puede leer.",
+    "intro": "Activado, Análisis muestra «{{title}}»: la calidad de todos los datasets mapeados desde esta fuente (conformidad por dimensión y regla, hallazgos y tendencia por corte, registros, deriva, atípicos y cambios de banda). Cada persona ve solo los datasets que puede leer; el menú de cada tabla ofrece «Tablero» cuando está listo.",
     "check": "Tablero de calidad de la fuente",
     "readOnly": "Solo quien administra la fuente puede cambiarlo.",
-    "when": "El tablero aparece en Análisis en cerca de un minuto.",
     "open": "Abrir el tablero",
     "savedOn": "Tablero de calidad de la fuente activado.",
-    "savedOff": "Tablero de calidad de la fuente desactivado: Análisis lo retira."
+    "savedOff": "Tablero de calidad de la fuente desactivado: Análisis lo retira.",
+    "switchOn": "Activar",
+    "switchOff": "Desactivar",
+    "switchingOff": "Desactivando…",
+    "offTitle": "¿Desactivar el tablero de calidad de {{source}}?",
+    "offMessage": "Análisis retira «{{title}}» en su próxima pasada (cerca de un minuto).",
+    "offDetails": {
+      "links": "Los enlaces y marcadores al tablero dejan de abrir; el menú de las tablas ya no ofrece «Tablero».",
+      "data": "No se borra ningún dato: cortes, reglas y resultados siguen igual.",
+      "again": "Se puede activar de nuevo cuando se quiera."
+    },
+    "state": {
+      "off": "Desactivado",
+      "no_datasets": "Sin tablas mapeadas",
+      "creating": "Creándose",
+      "ready": "Listo",
+      "failed": "Falló",
+      "removing": "Retirándose"
+    },
+    "why": {
+      "off": "Activarlo para ver la calidad de la fuente en un solo tablero.",
+      "no_datasets": "Activado, pero ninguna tabla de esta fuente está mapeada: Análisis lo crea con el primer dataset.",
+      "creating": "Análisis lo crea en su próxima pasada (cerca de un minuto).",
+      "ready": "Listo en Análisis.",
+      "failed": "Análisis no pudo crearlo en su última pasada, o no responde. Revisar el módulo de Análisis; se intenta de nuevo cada minuto.",
+      "removing": "Análisis lo retira en su próxima pasada."
+    }
   },
   "code": {
     "copy": "Copiar",

@@ -30,7 +30,8 @@
       "driver": "Engine",
       "host": "Server",
       "secrets": "Credentials",
-      "rotated": "Previous version"
+      "rotated": "Previous version",
+      "dashboard": "Quality dashboard"
     },
     "secretsSet_one": "{{count}} stored",
     "secretsSet_other": "{{count}} stored",
@@ -179,7 +180,8 @@
         "other": "The location could not be tested."
       },
       "reachedEmpty": "Reached, but there is nothing under the prefix {{prefix}}: check it is the bucket's folder the files are in (empty: the whole bucket)."
-    }
+    },
+    "allHint": "Every source: credentials, loads' watch and quality dashboard"
   },
   "cron": {
     "daily": "Every day at {{time}}",
@@ -2294,13 +2296,38 @@
   "sourceDashboard": {
     "menu": "Source quality dashboard",
     "title": "Quality dashboard of {{source}}",
-    "intro": "When checked, Analytics shows «{{title}}»: the quality of every dataset mapped from this source (compliance by dimension and rule, findings and trend across cuts, records, drift, outliers and band moves). Each person sees only the datasets they may read.",
+    "intro": "When on, Analytics shows «{{title}}»: the quality of every dataset mapped from this source (compliance by dimension and rule, findings and trend across cuts, records, drift, outliers and band moves). Each person sees only the datasets they may read; each table's menu offers «Dashboard» once it is ready.",
     "check": "Source quality dashboard",
     "readOnly": "Only whoever manages the source may change it.",
-    "when": "The dashboard shows in Analytics in about a minute.",
     "open": "Open the dashboard",
     "savedOn": "Source quality dashboard turned on.",
-    "savedOff": "Source quality dashboard turned off: Analytics removes it."
+    "savedOff": "Source quality dashboard turned off: Analytics removes it.",
+    "switchOn": "Turn on",
+    "switchOff": "Turn off",
+    "switchingOff": "Turning off…",
+    "offTitle": "Turn off the quality dashboard of {{source}}?",
+    "offMessage": "Analytics removes «{{title}}» on its next pass (about a minute).",
+    "offDetails": {
+      "links": "Links and bookmarks to the dashboard stop opening; the tables' menu no longer offers «Dashboard».",
+      "data": "No data is deleted: cuts, rules and results stay as they are.",
+      "again": "It can be turned on again at any time."
+    },
+    "state": {
+      "off": "Off",
+      "no_datasets": "No mapped tables",
+      "creating": "Being made",
+      "ready": "Ready",
+      "failed": "Failed",
+      "removing": "Being removed"
+    },
+    "why": {
+      "off": "Turn it on to see the source's quality in one dashboard.",
+      "no_datasets": "On, but no table of this source is mapped: Analytics makes it with the first dataset.",
+      "creating": "Analytics makes it on its next pass (about a minute).",
+      "ready": "Ready in Analytics.",
+      "failed": "Analytics could not make it on its last pass, or does not answer. Check the Analytics module; it is tried again every minute.",
+      "removing": "Analytics removes it on its next pass."
+    }
   },
   "code": {
     "copy": "Copy",

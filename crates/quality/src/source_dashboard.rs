@@ -111,6 +111,80 @@ pub fn document(on: &BTreeSet<String>, mapped: &BTreeMap<String, String>) -> Doc
     }
 }
 
+/// What the analytics module last said it holds (`PUT
+/// /internal/quality/v1/source-dashboards/state`, after each of its
+/// passes): the sources whose dashboard it has now, and why its pass
+/// failed, if it did.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Report {
+    /// The sources whose dashboard it holds.
+    #[serde(default)]
+    pub held: BTreeSet<String>,
+    /// Why its last pass did not make the dashboards (a short cause, no data).
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// How long the analytics module may stay silent before a dashboard not
+/// made yet is said to have failed: it reports every minute.
+pub const SILENT_SECS: u64 = 300;
+
+/// Where a source's dashboard stands, as its page shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    /// The check is off and BI holds none.
+    Off,
+    /// The check is on but no dataset is mapped from the source: BI makes none.
+    NoDatasets,
+    /// The check is on; BI has not made it yet.
+    Creating,
+    /// BI holds it: it opens.
+    Ready,
+    /// BI's last pass failed, or BI has said nothing for a while.
+    Failed,
+    /// The check is off; BI still holds it until its next pass.
+    Removing,
+}
+
+/// The state of `source`'s dashboard: its check (`shown`), whether a
+/// dataset is mapped from it, BI's last report and how old it is (in
+/// seconds; none before the first one since quality started).
+pub fn state(
+    source: &str,
+    shown: bool,
+    has_datasets: bool,
+    report: Option<(&Report, u64)>,
+) -> State {
+    let held = report.is_some_and(|(r, _)| r.held.contains(source));
+    if !shown {
+        return if held { State::Removing } else { State::Off };
+    }
+    if held {
+        return State::Ready;
+    }
+    if !has_datasets {
+        return State::NoDatasets;
+    }
+    match report {
+        Some((r, _)) if r.error.is_some() => State::Failed,
+        Some((_, age)) if age > SILENT_SECS => State::Failed,
+        _ => State::Creating,
+    }
+}
+
+/// The datasets mapped from each source, of the catalog's mappings
+/// (dataset → its source).
+pub fn by_source(mapped: &BTreeMap<String, String>) -> BTreeMap<String, Vec<String>> {
+    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (dataset, source) in mapped {
+        if crate::job_grants::is_name(dataset) {
+            by.entry(source.clone()).or_default().push(dataset.clone());
+        }
+    }
+    by
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,6 +238,36 @@ mod tests {
         assert_eq!(d.sources[0].source, "sqlserver");
         assert_eq!(d.sources[0].title, "Calidad · sqlserver");
         assert_eq!(d.sources[0].datasets, ["asesores", "clientes"]);
+    }
+
+    #[test]
+    fn a_dashboard_s_state_follows_the_check_and_bi_s_report() {
+        let held = Report {
+            held: ["a".to_string()].into(),
+            error: None,
+        };
+        let failed = Report {
+            held: BTreeSet::new(),
+            error: Some("no_generic".into()),
+        };
+        let empty = Report::default();
+        assert_eq!(state("a", false, true, None), State::Off);
+        assert_eq!(state("a", false, true, Some((&held, 5))), State::Removing);
+        assert_eq!(state("a", true, true, None), State::Creating);
+        assert_eq!(state("a", true, true, Some((&empty, 5))), State::Creating);
+        assert_eq!(state("a", true, true, Some((&held, 5))), State::Ready);
+        assert_eq!(
+            state("a", true, true, Some((&held, 9999))),
+            State::Ready,
+            "held is held, however old the word"
+        );
+        assert_eq!(state("a", true, true, Some((&failed, 5))), State::Failed);
+        assert_eq!(state("a", true, true, Some((&empty, 301))), State::Failed);
+        assert_eq!(
+            state("a", true, false, Some((&empty, 5))),
+            State::NoDatasets
+        );
+        assert_eq!(state("b", true, true, Some((&held, 5))), State::Creating);
     }
 
     proptest! {

@@ -10,12 +10,14 @@ import { MapDialog } from "./MapDialog";
 import { SourcesNavIcon } from "./NavIcon";
 import { SourceDelete } from "./SourceDelete";
 import { SourceForm } from "./SourceForm";
+import { SourceDashboardControl } from "./SourceDashboardControl";
 import { TablesDialog } from "./TablesDialog";
 
 /**
  * Data → Sources (decision 0036): the installation's sources, their credentials by
  * name only; create, edit, delete (refused while a dataset reads one), see
- * its tables, read when it is saved (0042), and map one of them (0038).
+ * its tables, read when it is saved (0042), map one of them (0038), and
+ * switch its quality dashboard on or off (0116).
  */
 export const SourcesPage: Component = () => {
   const [list, { refetch }] = createResource(sourcesApi.list);
@@ -121,6 +123,7 @@ const SourcesTable: Component<{
             <th>{t("quality:sources.col.host")}</th>
             <th>{t("quality:sources.col.secrets")}</th>
             <th>{t("quality:sources.col.rotated")}</th>
+            <th>{t("quality:sources.col.dashboard")}</th>
             <th />
           </tr>
         </thead>
@@ -146,6 +149,9 @@ const SourcesTable: Component<{
                   {s.previous
                     ? t("quality:sources.previousKept")
                     : t("quality:sources.previousNone")}
+                </td>
+                <td>
+                  <SourceDashboardControl source={s.name} compact />
                 </td>
                 <td class="qd-row-actions">
                   <A class="fk-btn fk-btn--sm" href={loadsPagePath(s.name)}>

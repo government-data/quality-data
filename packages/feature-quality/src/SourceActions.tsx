@@ -1,4 +1,5 @@
 import { createResource, createSignal, lazy, Show, type Component } from "solid-js";
+import { A } from "@solidjs/router";
 import { sourcesApi, type DeclaredSource, type SourceView } from "./api";
 import { openFiles } from "./FilesDialog";
 import { t } from "./i18n";
@@ -60,7 +61,9 @@ export const NewSource: Component<{
   const adds = () => props.manages || (props.campaigns && !!props.editsCampaigns);
   return (
     <div class="qd-explorer__head">
-      <span>{t("quality:sources.title")}</span>
+      <A class="qd-explorer__title" href="/quality/sources" title={t("quality:sources.allHint")}>
+        {t("quality:sources.title")}
+      </A>
       <Show when={!adds() && props.campaigns}>
         <button type="button" class="qd-explorer__link" onClick={() => setCampaigns(true)}>
           {t("quality:campaigns.title")}

@@ -738,7 +738,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every layers bucket's datasets and leftovers. */
+        /**
+         * Every layers bucket's datasets and leftovers; a retired bucket whose
+         *     gold is gone and that was unmarked since is not listed.
+         */
         get: operations["quality_lake_leftovers"];
         put?: never;
         post?: never;
@@ -1226,6 +1229,28 @@ export interface paths {
         post?: never;
         /** Deletes a schedule that has fired no cut; one that has is disabled. */
         delete: operations["quality_delete_schedule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/source-dashboards": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The sources with their dashboard on that the caller may see: by
+         *     `quality:ViewSources` on the source, or `quality:ViewResults` on one of
+         *     its datasets; each with its state and the datasets whose results the
+         *     caller may view.
+         */
+        get: operations["quality_source_dashboards"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4229,17 +4254,32 @@ export interface components {
         SourceDashboardBody: {
             shown: boolean;
         };
+        /** @description One source's dashboard in the list. */
+        SourceDashboardItem: {
+            /** @description The datasets of it whose results the caller may view. */
+            datasets: string[];
+            source: string;
+            state: components["schemas"]["State"];
+        };
+        /** @description The sources with their dashboard on that the caller may see. */
+        SourceDashboardList: {
+            sources: components["schemas"]["SourceDashboardItem"][];
+        };
         /** @description `main`'s commit after it was written. */
         SourceDashboardSaved: {
             commit: string;
         };
         /** @description The check, as the source's page reads it. */
         SourceDashboardView: {
+            /** @description The datasets mapped from the source, which it shows. */
+            datasets: string[];
             /** @description The caller may change it. */
             manages: boolean;
             /** @description On: the analytics module keeps «Calidad · <fuente>». */
             shown: boolean;
             source: string;
+            /** @description Where it stands: off, no dataset mapped, being made, ready, failed or being removed. */
+            state: components["schemas"]["State"];
             /** @description Its title. */
             title: string;
         };
@@ -4270,6 +4310,11 @@ export interface components {
             /** @description When the current secrets were written (RFC 3339). */
             secrets_set_at: string;
         };
+        /**
+         * @description Where a source's dashboard stands, as its page shows it.
+         * @enum {string}
+         */
+        State: "off" | "no_datasets" | "creating" | "ready" | "failed" | "removing";
         /**
          * @description What a landed file's name suggests: its series (and part, the same for
          *     a text file), and a name pattern with the date it carries, if any.
@@ -8324,6 +8369,31 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ScheduleRefusal"];
                 };
+            };
+        };
+    };
+    quality_source_dashboards: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDashboardList"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

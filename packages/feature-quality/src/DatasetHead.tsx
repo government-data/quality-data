@@ -1,7 +1,5 @@
 import { Show, type Component } from "solid-js";
-import { A } from "@solidjs/router";
 import { type DatasetOut, type SourceView } from "./api";
-import { qualityDashboard } from "./biLink";
 import { type TableNode } from "./explorer";
 import { t } from "./i18n";
 import { openEditor } from "./mapForm/host";
@@ -21,8 +19,8 @@ export type DatasetProps = {
   approves?: boolean;
   /** The BI module's id, for the owners' dashboard's link. */
   bi?: string;
-  /** The BI module's id for whoever may view results: the dataset's dashboard. */
-  dashboards?: string;
+  /** Its source's dashboard in BI (decision 0116), when ready and the person may open it. */
+  board?: string;
   /** The datasets the person may open, for the relations' links. */
   datasets?: DatasetOut[];
   onChanged?: () => void;
@@ -59,13 +57,13 @@ export const DatasetHead: Component<DatasetProps> = (props) => (
   <header class="qd-dataset-head">
     <h2>
       {t("quality:explorer.dataset", { name: props.dataset.name })}
-      <Show when={props.dashboards}>
-        {(app) => (
+      <Show when={props.board}>
+        {(href) => (
           <>
             {" "}
-            <A class="qd-link" href={qualityDashboard(props.dataset.name, app())}>
+            <a class="qd-link" href={href()} target="_top">
               <small>{t("quality:explorer.dashboard")}</small>
-            </A>
+            </a>
           </>
         )}
       </Show>

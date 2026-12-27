@@ -588,6 +588,7 @@ async fn a_source_s_dashboard_check_and_its_watch_keep_each_other() {
             documents: f.docs.clone(),
             catalog: Arc::new(Movs),
             tokens: Arc::new(Tokens),
+            reports: quality::source_dashboard_api::Reports::global(),
         });
     let ask = |auth: &'static str| {
         let internal = internal.clone();
@@ -638,4 +639,91 @@ async fn a_source_s_dashboard_check_and_its_watch_keep_each_other() {
         .call("GET", "/quality/sources/nadie/dashboard", None)
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_source_s_dashboard_reads_as_bi_says() {
+    let f = fixture().await;
+    let (status, _) = f
+        .call(
+            "PUT",
+            "/quality/sources/entregas/dashboard",
+            Some(json!({"shown": true})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let internal =
+        quality::source_dashboard_api::internal_routes(quality::source_dashboard_api::Internal {
+            pool: f.app.clone(),
+            documents: f.docs.clone(),
+            catalog: Arc::new(Movs),
+            tokens: Arc::new(Tokens),
+            reports: quality::source_dashboard_api::Reports::global(),
+        });
+    // BI not heard yet: being made; its word that it holds it: ready.
+    let (_, v) = f
+        .call("GET", "/quality/sources/entregas/dashboard", None)
+        .await;
+    assert_eq!(v["state"], "creating", "{v}");
+    assert_eq!(v["datasets"], json!(["movs"]));
+    let tell = |auth: &'static str, body: Value| {
+        let internal = internal.clone();
+        async move {
+            let req = Request::builder()
+                .method("PUT")
+                .uri(quality::source_dashboard_api::STATE_PATH)
+                .header("authorization", auth)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            internal.oneshot(req).await.unwrap().status()
+        }
+    };
+    assert_eq!(
+        tell("Bearer nobody", json!({"held": ["entregas"]})).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        tell(
+            "Bearer token-bi",
+            json!({"held": [], "error": "no_generic"})
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (_, v) = f
+        .call("GET", "/quality/sources/entregas/dashboard", None)
+        .await;
+    assert_eq!(v["state"], "failed", "{v}");
+    assert_eq!(
+        tell("Bearer token-bi", json!({"held": ["entregas"]})).await,
+        StatusCode::NO_CONTENT
+    );
+    let (_, v) = f
+        .call("GET", "/quality/sources/entregas/dashboard", None)
+        .await;
+    assert_eq!(v["state"], "ready", "{v}");
+    let (status, l) = f.call("GET", "/quality/source-dashboards", None).await;
+    assert_eq!(status, StatusCode::OK, "{l}");
+    assert_eq!(
+        l,
+        json!({"sources": [{"source": "core", "state": "no_datasets", "datasets": []},
+                           {"source": "entregas", "state": "ready", "datasets": ["movs"]}]}),
+        "the fake documents answer every source alike"
+    );
+    let (status, _) = f
+        .call(
+            "PUT",
+            "/quality/sources/entregas/dashboard",
+            Some(json!({"shown": false})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    // Off while BI still holds it: being removed, out of the list.
+    let (_, v) = f
+        .call("GET", "/quality/sources/entregas/dashboard", None)
+        .await;
+    assert_eq!(v["state"], "removing", "{v}");
+    let (_, l) = f.call("GET", "/quality/source-dashboards", None).await;
+    assert_eq!(l, json!({"sources": []}));
 }

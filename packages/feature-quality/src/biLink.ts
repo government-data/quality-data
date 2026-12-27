@@ -28,11 +28,20 @@ const encoded = (raw: string) =>
  * and its apps' menu stay), or its own path without the module's id.
  */
 export function qualityDashboard(dataset: string, app?: string): string {
+  return inFrame(`${QUALITY_DASHBOARD}${withDataset(dataset)}`, app);
+}
+
+/** The dataset filter's `native_filters` query, set to `dataset`. */
+function withDataset(dataset: string): string {
   const v = rison(dataset);
   const filters =
     `(${DATASET_FILTER}:(extraFormData:(filters:!((col:dataset,op:IN,val:!(${v})))),` +
     `filterState:(label:${v},validateStatus:!f,value:!(${v})),id:${DATASET_FILTER},ownState:()))`;
-  const path = `${QUALITY_DASHBOARD}?native_filters=${encoded(filters)}`;
+  return `?native_filters=${encoded(filters)}`;
+}
+
+/** A BI path, in Government Data's frame of the module (`/apps/<app>/…`) when its id is known. */
+function inFrame(path: string, app?: string): string {
   return app ? `/apps/${encodeURIComponent(app)}/${path.slice(BI.length)}` : path;
 }
 
@@ -61,13 +70,15 @@ export const OWNERS_DASHBOARD = "/bi/superset/dashboard/qd-owners-es/";
 
 /** The owners' dashboard, in Government Data's frame of the BI module when its id is known. */
 export function ownersDashboard(app?: string): string {
-  return app
-    ? `/apps/${encodeURIComponent(app)}/${OWNERS_DASHBOARD.slice(BI.length)}`
-    : OWNERS_DASHBOARD;
+  return inFrame(OWNERS_DASHBOARD, app);
 }
 
-/** A source's quality dashboard (decision 0116): `qd-src-<source>`, made by the BI module. */
-export function sourceDashboard(source: string, app?: string): string {
+/**
+ * A source's quality dashboard (decision 0116): `qd-src-<source>`, made by
+ * the BI module from the generic one, its dataset filter kept: with
+ * `dataset`, opened on that dataset.
+ */
+export function sourceDashboard(source: string, app?: string, dataset?: string): string {
   const path = `/bi/superset/dashboard/qd-src-${encodeURIComponent(source)}/`;
-  return app ? `/apps/${encodeURIComponent(app)}/${path.slice(BI.length)}` : path;
+  return inFrame(dataset ? `${path}${withDataset(dataset)}` : path, app);
 }

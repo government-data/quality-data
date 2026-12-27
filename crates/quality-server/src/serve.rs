@@ -275,6 +275,7 @@ fn app(
                         tokens: Arc::new(crate::runners::RunnerTokens(core.clone())),
                         readers: outside.readers.clone(),
                     }),
+                    reports: quality::source_dashboard_api::Reports::global(),
                 },
             ));
         }
