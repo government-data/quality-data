@@ -168,6 +168,11 @@ pub fn columns_fingerprint(mapping: &Mapping) -> String {
     if mapping.roles().contains(&crate::mapping::FieldRole::Entity) {
         text.push_str("entity\n");
     }
+    // A derived field is a silver column prepare adds (decision 0114,
+    // amendment of 2026-12-27, ruling 7); none, nothing written.
+    for (field, d) in &mapping.derived {
+        text.push_str(&format!("derived\t{field}\t{:?}\n", d.value.kind));
+    }
     // Where prepare makes its tables (decision 0114, layers per bucket);
     // absent or `qd-lake`, nothing written: a platform dataset keeps the
     // fingerprint it had.
@@ -556,6 +561,16 @@ mod tests {
             columns_fingerprint(&a),
             columns_fingerprint(&entity),
             "silver's key columns"
+        );
+        let derived = Mapping::parse(
+            "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text }\n\
+             derived:\n  Big: { expr: upper(Code), type: text }\n",
+        )
+        .unwrap();
+        assert_ne!(
+            columns_fingerprint(&a),
+            columns_fingerprint(&derived),
+            "a derived field is a silver column"
         );
         let steps = cut_steps("loans", "2026-10-31", &a, false);
         let kinds: Vec<&str> = steps.iter().map(|s| s.kind.as_str()).collect();
