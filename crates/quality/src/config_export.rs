@@ -185,9 +185,9 @@ pub fn source_change(
     if monitoring_of(base) != section {
         after = with_monitoring(&after, section.as_deref());
     }
-    let shown = crate::source_dashboard::shown(main);
-    if crate::source_dashboard::shown(base) != shown {
-        after = crate::source_dashboard::with_shown(&after, shown);
+    let chosen = crate::source_dashboard::chosen(main);
+    if crate::source_dashboard::chosen(base) != chosen {
+        after = crate::source_dashboard::with_chosen(&after, &chosen);
     }
     if after == before {
         return None;

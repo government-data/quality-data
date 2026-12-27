@@ -10,6 +10,7 @@ import { describeCron } from "./schedules";
 import { t } from "./i18n";
 import { OwnersDashboardProp } from "./OwnersDashboardProp";
 import { ownersDashboardApi } from "./ownersDashboardApi";
+import { TableDashboardProp } from "./TableDashboardProp";
 import { Tabs } from "./Tabs";
 import { Prop, PropsTable } from "./PropsTable";
 import { RelationsPanel } from "./RelationsPanel";
@@ -76,7 +77,10 @@ const LoadProp: Component<{
   );
 };
 
-/** Where the dataset comes from: its source, the server, the table by its full name, its columns. */
+/**
+ * Where the dataset comes from: its source, the server, the table by its
+ * full name, its columns, and its check in its source's quality dashboard.
+ */
 const OriginPanel: Component<DatasetProps> = (props) => {
   const from = () => props.dataset.from;
   const database = () =>
@@ -103,6 +107,9 @@ const OriginPanel: Component<DatasetProps> = (props) => {
         />
       </Prop>
       <Prop name={t("quality:explorer.props.columns")}>{columnCount(props.table)}</Prop>
+      <Show when={from()?.source}>
+        <TableDashboardProp dataset={props.dataset.name} />
+      </Show>
     </PropsTable>
   );
 };

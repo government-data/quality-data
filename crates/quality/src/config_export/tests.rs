@@ -125,7 +125,10 @@ fn a_sources_monitoring_is_written_back_into_its_file_keeping_the_rest() {
     assert!(source_change("entregas", None, None, Some(main)).is_none());
     // The dashboard's check (decision 0116) alone: its line only, the
     // release's monitoring as it came.
-    let on = format!("{}dashboard: true\n", "monitoring:\n  sensitivity: 3\n");
+    let on = format!(
+        "{}dashboard: [\"ventas\"]\n",
+        "monitoring:\n  sensitivity: 3\n"
+    );
     let c = source_change(
         "entregas",
         Some(release),
@@ -135,7 +138,7 @@ fn a_sources_monitoring_is_written_back_into_its_file_keeping_the_rest() {
     .unwrap();
     assert_eq!(
         c.after.as_deref().unwrap(),
-        format!("{release}dashboard: true\n")
+        format!("{release}dashboard: [\"ventas\"]\n")
     );
     assert_eq!(
         monitoring_of(Some(&on)).as_deref(),

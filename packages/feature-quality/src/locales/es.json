@@ -2296,24 +2296,24 @@
   "sourceDashboard": {
     "menu": "Tablero de calidad de la fuente",
     "title": "Tablero de calidad de {{source}}",
-    "intro": "Activado, Análisis muestra «{{title}}»: la calidad de todos los datasets mapeados desde esta fuente (conformidad por dimensión y regla, hallazgos y tendencia por corte, registros, deriva, atípicos y cambios de banda). Cada persona ve solo los datasets que puede leer; el menú de cada tabla ofrece «Tablero» cuando está listo.",
+    "intro": "Con tablas marcadas, Análisis muestra «{{title}}»: la calidad de las tablas marcadas de esta fuente (conformidad por dimensión y regla, hallazgos y tendencia por corte, registros, deriva, atípicos y cambios de banda). Cada tabla se marca en sus propiedades (pestaña Origen, «Tablero de calidad»); «Activar» las marca todas. Cada persona ve solo los datasets que puede leer; el menú de cada tabla marcada ofrece «Tablero» cuando está listo.",
     "check": "Tablero de calidad de la fuente",
     "readOnly": "Solo quien administra la fuente puede cambiarlo.",
     "open": "Abrir el tablero",
-    "savedOn": "Tablero de calidad de la fuente activado.",
-    "savedOff": "Tablero de calidad de la fuente desactivado: Análisis lo retira.",
-    "switchOn": "Activar",
+    "savedOn": "Todas las tablas de la fuente marcadas: Análisis crea el tablero.",
+    "savedOff": "Tablas desmarcadas: Análisis retira el tablero.",
+    "switchOn": "Activar (todas las tablas)",
     "switchOff": "Desactivar",
     "switchingOff": "Desactivando…",
     "offTitle": "¿Desactivar el tablero de calidad de {{source}}?",
-    "offMessage": "Análisis retira «{{title}}» en su próxima pasada (cerca de un minuto).",
+    "offMessage": "Se desmarcan todas sus tablas y Análisis retira «{{title}}» en su próxima pasada (cerca de un minuto).",
     "offDetails": {
       "links": "Los enlaces y marcadores al tablero dejan de abrir; el menú de las tablas ya no ofrece «Tablero».",
       "data": "No se borra ningún dato: cortes, reglas y resultados siguen igual.",
       "again": "Se puede activar de nuevo cuando se quiera."
     },
     "state": {
-      "off": "Desactivado",
+      "off": "Sin tablas marcadas",
       "no_datasets": "Sin tablas mapeadas",
       "creating": "Creándose",
       "ready": "Listo",
@@ -2321,12 +2321,18 @@
       "removing": "Retirándose"
     },
     "why": {
-      "off": "Activarlo para ver la calidad de la fuente en un solo tablero.",
-      "no_datasets": "Activado, pero ninguna tabla de esta fuente está mapeada: Análisis lo crea con el primer dataset.",
+      "off": "El tablero se crea al marcar una tabla: en sus propiedades, o todas con «Activar».",
+      "no_datasets": "Las tablas marcadas ya no están mapeadas desde esta fuente: Análisis no crea el tablero.",
       "creating": "Análisis lo crea en su próxima pasada (cerca de un minuto).",
       "ready": "Listo en Análisis.",
       "failed": "Análisis no pudo crearlo en su última pasada, o no responde. Revisar el módulo de Análisis; se intenta de nuevo cada minuto.",
       "removing": "Análisis lo retira en su próxima pasada."
+    },
+    "switchAll": "Marcar todas las tablas",
+    "noTables": "Ninguna tabla está mapeada desde esta fuente: no hay tablas que marcar.",
+    "share": {
+      "some": "Tablas marcadas: {{chosen}} de {{count}}",
+      "all": "Tablas marcadas: todas ({{count}})"
     }
   },
   "code": {
@@ -2392,5 +2398,32 @@
     "listedBack_other": "{{n}} volvieron",
     "listedUnchanged_one": "{{n}} sin cambios",
     "listedUnchanged_other": "{{n}} sin cambios"
+  },
+  "tableDashboard": {
+    "check": "Tablero de calidad",
+    "include": "Mostrar en «{{title}}»",
+    "open": "Ver tablero",
+    "uncheck": "Desmarcar y retirar",
+    "saving": "Guardando…",
+    "savedOn": "Tabla marcada: Análisis la incluye en el tablero de la fuente.",
+    "savedOff": "Tabla desmarcada: Análisis la quita del tablero de la fuente.",
+    "lastTitle": "¿Retirar el tablero de calidad de {{source}}?",
+    "lastMessage": "Es la única tabla marcada: al desmarcarla, Análisis retira «{{title}}» en su próxima pasada (cerca de un minuto).",
+    "state": {
+      "off": "Sin marcar",
+      "no_datasets": "Sin tablas mapeadas",
+      "creating": "Incluyéndose",
+      "ready": "En el tablero",
+      "failed": "Falló",
+      "removing": "Quitándose"
+    },
+    "why": {
+      "off": "Marcar para crear el tablero de la fuente con esta tabla, o incluirla en él.",
+      "no_datasets": "Esta tabla ya no está mapeada desde la fuente.",
+      "creating": "Análisis la incluye en su próxima pasada (cerca de un minuto).",
+      "ready": "Análisis la muestra en el tablero de la fuente.",
+      "failed": "Análisis no pudo incluirla en su última pasada, o no responde. Revisar el módulo de Análisis; se intenta de nuevo cada minuto.",
+      "removing": "Análisis la quita del tablero en su próxima pasada."
+    }
   }
 }
