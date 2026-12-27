@@ -2384,7 +2384,7 @@
         "tags": [
           "cuts"
         ],
-        "summary": "Every layers bucket's datasets and leftovers.",
+        "summary": "Every layers bucket's datasets and leftovers; a retired bucket whose\ngold is gone and that was unmarked since is not listed.",
         "operationId": "quality_lake_leftovers",
         "responses": {
           "200": {
@@ -3827,6 +3827,30 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/quality/source-dashboards": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "The sources with their dashboard on that the caller may see: by\n`quality:ViewSources` on the source, or `quality:ViewResults` on one of\nits datasets; each with its state and the datasets whose results the\ncaller may view.",
+        "operationId": "quality_source_dashboards",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDashboardList"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": ""
           }
         }
       }
@@ -12643,6 +12667,45 @@
           }
         }
       },
+      "SourceDashboardItem": {
+        "type": "object",
+        "description": "One source's dashboard in the list.",
+        "required": [
+          "source",
+          "state",
+          "datasets"
+        ],
+        "properties": {
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The datasets of it whose results the caller may view."
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          }
+        }
+      },
+      "SourceDashboardList": {
+        "type": "object",
+        "description": "The sources with their dashboard on that the caller may see.",
+        "required": [
+          "sources"
+        ],
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceDashboardItem"
+            }
+          }
+        }
+      },
       "SourceDashboardSaved": {
         "type": "object",
         "description": "`main`'s commit after it was written.",
@@ -12662,9 +12725,18 @@
           "source",
           "shown",
           "title",
-          "manages"
+          "manages",
+          "state",
+          "datasets"
         ],
         "properties": {
+          "datasets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The datasets mapped from the source, which it shows."
+          },
           "manages": {
             "type": "boolean",
             "description": "The caller may change it."
@@ -12675,6 +12747,10 @@
           },
           "source": {
             "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State",
+            "description": "Where it stands: off, no dataset mapped, being made, ready, failed or being removed."
           },
           "title": {
             "type": "string",
@@ -12756,6 +12832,18 @@
             "description": "When the current secrets were written (RFC 3339)."
           }
         }
+      },
+      "State": {
+        "type": "string",
+        "description": "Where a source's dashboard stands, as its page shows it.",
+        "enum": [
+          "off",
+          "no_datasets",
+          "creating",
+          "ready",
+          "failed",
+          "removing"
+        ]
       },
       "Suggestion": {
         "type": "object",

@@ -148,7 +148,12 @@ impl QualityModule {
     /// check (decision 0116): both written in the source's document.
     fn watch_routes(&self, s: &SourceServices) -> Router {
         crate::load_watch_api::routes(s.pool.clone(), self.watch.clone(), s.catalog.clone()).merge(
-            crate::source_dashboard_api::routes(s.pool.clone(), self.watch.documents.clone()),
+            crate::source_dashboard_api::routes(
+                s.pool.clone(),
+                self.watch.documents.clone(),
+                s.catalog.clone(),
+                crate::source_dashboard_api::Reports::global(),
+            ),
         )
     }
 
