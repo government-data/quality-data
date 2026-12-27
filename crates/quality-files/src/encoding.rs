@@ -98,6 +98,9 @@ impl Encoding {
         match (self, other) {
             (Utf8 | Utf8Bom, Utf8 | Utf8Bom) => true,
             (Windows1252, Windows1252) => true,
+            // Latin-1 reads every byte; a single-byte file is detected as
+            // Windows-1252, never as Latin-1.
+            (Latin1, Windows1252 | Latin1) => true,
             (Windows1252 | Latin1, Utf8) => ascii_only,
             (a, b) => a == b,
         }

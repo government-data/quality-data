@@ -247,3 +247,27 @@ fn the_preview_is_the_conversion() {
     assert!(p.controls.iter().any(|c| c.name == "registros" && c.ok));
     assert_eq!(p.columns.len(), 8);
 }
+
+/// A plano saved as Latin-1 (never detected: a single-byte file reads as
+/// Windows-1252) matches its file and reads its accents back.
+#[test]
+fn a_latin1_plano_matches() {
+    let mut l = layout();
+    l.encoding.value = Encoding::Latin1;
+    let d = Detail {
+        cuenta: 1_234_567,
+        nombre: "Peña Ruíz".into(),
+        saldo: 1050,
+        fecha: 0,
+    };
+    let raw = Encoding::Latin1
+        .encode(&format!("{}\r\n{}\r\n", header(1, 1050, 0), line(&d)))
+        .unwrap();
+    let plan = check(&l, &raw).expect("a Latin-1 plano matches its layout");
+    let f = file();
+    let out: Vec<Outcome> = convert(raw.as_slice(), &l, &plan, &f)
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(out.len(), 1);
+    assert!(format!("{:?}", out[0]).contains("Peña Ruíz"));
+}
