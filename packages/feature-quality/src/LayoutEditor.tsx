@@ -1,3 +1,4 @@
+import { encodingKey, standardEncoding } from "./standardNames";
 import { createSignal, For, Show, type Component } from "solid-js";
 import {
   ENCODINGS,
@@ -59,11 +60,11 @@ const ReadAs: Component<{
     <label>
       {t("quality:files.encoding")}{" "}
       <select
-        value={props.layout.encoding.value}
+        value={standardEncoding(props.layout.encoding.value)}
         onChange={(e) => props.onChange(withEncoding(props.layout, e.currentTarget.value))}
       >
         <For each={ENCODINGS}>
-          {(c) => <option value={c}>{t(`quality:files.encodings.${c}`)}</option>}
+          {(c) => <option value={c}>{t(`quality:files.encodings.${encodingKey(c)}`)}</option>}
         </For>
       </select>
     </label>{" "}

@@ -1815,14 +1815,14 @@
       "text": "texto"
     },
     "dates": {
-      "dmy": "día/mes/año",
-      "iso": "año-mes-día",
-      "compact": "aaaammdd",
-      "dmy_compact": "ddmmaaaa",
-      "mdy": "mes/día/año",
-      "dmy_short": "dd/mm/aa",
-      "dmy_compact_short": "ddmmaa",
-      "compact_short": "aammdd"
+      "dmy": "dd/MM/yyyy (día/mes/año)",
+      "iso": "yyyy-MM-dd (año-mes-día)",
+      "compact": "yyyyMMdd (añomesdía)",
+      "dmy_compact": "ddMMyyyy (díamesaño)",
+      "mdy": "MM/dd/yyyy (mes/día/año)",
+      "dmy_short": "dd/MM/yy (año en dos cifras)",
+      "dmy_compact_short": "ddMMyy (año en dos cifras)",
+      "compact_short": "yyMMdd (año en dos cifras)"
     },
     "layoutHint": "Formato detectado en {{file}}: revisar cada dato; al guardar queda confirmado y su tabla aparece en el explorador para mapearla.",
     "series": "Serie (esquema)",
@@ -1832,10 +1832,10 @@
     "encodings": {
       "utf8": "UTF-8",
       "utf8_bom": "UTF-8 con BOM",
-      "utf16_le": "UTF-16 LE",
-      "utf16_be": "UTF-16 BE",
-      "windows1252": "Windows-1252",
-      "latin1": "Latin-1 (ISO-8859-1)"
+      "utf16_le": "UTF-16LE",
+      "utf16_be": "UTF-16BE",
+      "windows1252": "windows-1252",
+      "latin1": "ISO-8859-1 (Latin-1)"
     },
     "separator": "Separador",
     "header": "Primera fila es encabezado",

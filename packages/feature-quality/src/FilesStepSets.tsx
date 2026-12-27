@@ -150,7 +150,7 @@ export const FilesStepSets: Component<{
           <a
             class="fk-btn fk-btn--sm"
             href={`/quality/api/quality/sources/${encodeURIComponent(props.source)}/layouts/export`}
-            download={`formatos-${props.source}.zip`}
+            download={`layouts-${props.source}.zip`}
           >
             {t("quality:flow.sets.export")}
           </a>

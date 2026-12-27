@@ -208,16 +208,9 @@ export function landedName(name: string): string {
   return name.normalize("NFC");
 }
 
-export const ENCODINGS = [
-  "utf8",
-  "utf8_bom",
-  "utf16_le",
-  "utf16_be",
-  "windows1252",
-  "latin1",
-] as const;
+export { ENCODINGS } from "./standardNames";
 export const TYPE_KINDS: TypeKind[] = ["integer", "decimal", "date", "text"];
-export const DATE_FORMATS = ["dmy", "iso", "compact"] as const;
+export const DATE_FORMATS = ["dd/MM/yyyy", "yyyy-MM-dd", "yyyyMMdd"] as const;
 
 /** An item a person set: no longer a guess (the server writes who and when on save). */
 function set<T>(value: T): Item<T> {
@@ -233,7 +226,7 @@ export function typeOf(kind: TypeKind, old: ColumnType): ColumnType {
     case "decimal":
       return { kind, point: ",", grouping: null, scale: 2 };
     case "date":
-      return { kind, format: "dmy" };
+      return { kind, format: "dd/MM/yyyy" };
     case "text":
       return { kind, max_chars: null };
   }

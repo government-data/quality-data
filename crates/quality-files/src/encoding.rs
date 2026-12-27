@@ -6,21 +6,28 @@ use serde::{Deserialize, Serialize};
 
 use crate::layout::{Item, Origin};
 
-/// The encodings a file may come in.
+/// The encodings a file may come in, written by their IANA charset names
+/// (amendment of 2026-12-27: machine-readable values in the standard's
+/// words); the earlier snake-case names are still read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum Encoding {
+    #[serde(rename = "UTF-8", alias = "utf8", alias = "utf-8")]
     Utf8,
-    /// UTF-8 starting with its byte order mark.
+    /// UTF-8 starting with its byte order mark (no IANA name of its own).
+    #[serde(rename = "UTF-8-BOM", alias = "utf8_bom")]
     Utf8Bom,
     /// UTF-16 little endian, with its BOM.
+    #[serde(rename = "UTF-16LE", alias = "utf16_le")]
     Utf16Le,
     /// UTF-16 big endian, with its BOM.
+    #[serde(rename = "UTF-16BE", alias = "utf16_be")]
     Utf16Be,
+    #[serde(rename = "windows-1252", alias = "windows1252")]
     Windows1252,
     /// ISO-8859-1 (Latin-1): each byte its own character, U+0000 to U+00FF
     /// (amendment of 2026-12-27, ruling 1). Never guessed: a person says it
     /// (Windows-1252 reads the same but for 0x80–0x9F).
+    #[serde(rename = "ISO-8859-1", alias = "latin1", alias = "iso-8859-1")]
     Latin1,
 }
 

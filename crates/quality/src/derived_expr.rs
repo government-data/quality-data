@@ -14,9 +14,11 @@
 //! atom    := number | 'text' | Field | function "(" expr ("," expr)* ")" | "(" expr ")"
 //! ```
 //!
-//! Functions: `upper`, `lower`, `trim`, `length`, `substr(t, start[, n])`,
-//! `concat(a, b…)`, `coalesce(a, b…)`, `nullif(a, b)`, `round(n[, d])`,
-//! `abs`, `year`, `month`, `day`, `days_between(a, b)`, `if(c, a, b)`.
+//! Functions, by their SQL (Trino) names: `upper`, `lower`, `trim`,
+//! `length`, `substring(t, start[, n])` (also `substr`), `concat(a, b…)`,
+//! `coalesce(a, b…)`, `nullif(a, b)`, `round(n[, d])`, `abs`, `year`,
+//! `month`, `day`, `date_diff('day' | 'month' | 'year', a, b)`,
+//! `if(c, a, b)`, and `cast(a AS varchar | bigint | double | date | boolean)`.
 //! A field is a mapped field's name (letters, digits, `_`).
 
 use std::collections::BTreeSet;
@@ -132,11 +134,12 @@ fn lex(s: &str) -> Result<Vec<(usize, Tok)>, ExprError> {
 }
 
 /// The functions: name, least and most arguments (`usize::MAX`: any).
-const FUNCTIONS: [(&str, usize, usize); 15] = [
+const FUNCTIONS: [(&str, usize, usize); 16] = [
     ("upper", 1, 1),
     ("lower", 1, 1),
     ("trim", 1, 1),
     ("length", 1, 1),
+    ("substring", 2, 3),
     ("substr", 2, 3),
     ("concat", 2, 16),
     ("coalesce", 2, 16),
@@ -146,7 +149,7 @@ const FUNCTIONS: [(&str, usize, usize); 15] = [
     ("year", 1, 1),
     ("month", 1, 1),
     ("day", 1, 1),
-    ("days_between", 2, 2),
+    ("date_diff", 3, 3),
     ("if", 3, 3),
 ];
 
@@ -279,12 +282,18 @@ impl Parser<'_> {
             Tok::Name(n) if self.peek() == Some(&Tok::Open) => {
                 self.at += 1;
                 let lower = n.to_lowercase();
+                if lower == "cast" {
+                    return self.cast();
+                }
                 let (_, least, most) = FUNCTIONS
                     .iter()
                     .find(|(f, _, _)| *f == lower)
                     .ok_or_else(|| ExprError::Function(n.clone()))?;
                 let a = self.args()?;
                 if a.len() < *least || a.len() > *most {
+                    return Err(ExprError::Function(n));
+                }
+                if lower == "date_diff" && !DATE_UNITS.contains(&a[0].as_str()) {
                     return Err(ExprError::Function(n));
                 }
                 Ok(function(&lower, &a))
@@ -299,11 +308,41 @@ impl Parser<'_> {
     }
 }
 
+/// `date_diff`'s units, as SQL texts.
+const DATE_UNITS: [&str; 3] = ["'day'", "'month'", "'year'"];
+
+/// `cast`'s types.
+const CAST_TYPES: [&str; 5] = ["varchar", "bigint", "double", "date", "boolean"];
+
+impl Parser<'_> {
+    /// `cast(a AS type)`, after `cast(`.
+    fn cast(&mut self) -> Result<String, ExprError> {
+        let v = self.expr()?;
+        let word = |p: &Self, i: usize| match p.toks.get(i) {
+            Some((_, Tok::Name(n))) => Some(n.to_lowercase()),
+            _ => None,
+        };
+        if word(self, self.at).as_deref() != Some("as") {
+            return Err(ExprError::Syntax(self.here()));
+        }
+        self.at += 1;
+        let ty = word(self, self.at)
+            .filter(|t| CAST_TYPES.contains(&t.as_str()))
+            .ok_or_else(|| ExprError::Function("cast".into()))?;
+        self.at += 1;
+        if self.peek() != Some(&Tok::Close) {
+            return Err(ExprError::Syntax(self.here()));
+        }
+        self.at += 1;
+        Ok(format!("CAST({v} AS {})", ty.to_uppercase()))
+    }
+}
+
 fn function(name: &str, a: &[String]) -> String {
     let text = |v: &str| format!("CAST({v} AS VARCHAR)");
     match name {
         "upper" | "lower" | "trim" | "length" => format!("{name}({})", text(&a[0])),
-        "substr" => format!(
+        "substr" | "substring" => format!(
             "substr({}, {})",
             text(&a[0]),
             a[1..]
@@ -318,9 +357,9 @@ fn function(name: &str, a: &[String]) -> String {
         ),
         "round" if a.len() == 2 => format!("round({}, CAST({} AS INTEGER))", a[0], a[1]),
         "year" | "month" | "day" => format!("{name}(CAST({} AS DATE))", a[0]),
-        "days_between" => format!(
-            "date_diff('day', CAST({} AS DATE), CAST({} AS DATE))",
-            a[0], a[1]
+        "date_diff" => format!(
+            "date_diff({}, CAST({} AS DATE), CAST({} AS DATE))",
+            a[0], a[1], a[2]
         ),
         "if" => format!("(CASE WHEN {} THEN {} ELSE {} END)", a[0], a[1], a[2]),
         _ => format!("{name}({})", a.join(", ")),
@@ -380,7 +419,29 @@ mod tests {
         let p = parse("upper(trim(Nombre)) || ' ' || Apellido", &fields).unwrap();
         assert!(p.sql.starts_with("concat(CAST(upper(CAST(trim("));
         assert!(parse("if(Saldo > 0, 'activo', 'sin saldo')", &fields).is_ok());
-        assert!(parse("days_between(Fecha, Fecha)", &fields).is_ok());
+        assert_eq!(
+            parse("date_diff('day', Fecha, Fecha)", &fields)
+                .unwrap()
+                .sql,
+            "date_diff('day', CAST(s.\"Fecha\" AS DATE), CAST(s.\"Fecha\" AS DATE))"
+        );
+        assert_eq!(
+            parse("date_diff('week', Fecha, Fecha)", &fields),
+            Err(ExprError::Function("date_diff".into()))
+        );
+        assert_eq!(
+            parse("cast(Saldo as varchar)", &fields).unwrap().sql,
+            "CAST(s.\"Saldo\" AS VARCHAR)"
+        );
+        assert_eq!(
+            parse("CAST(Saldo AS json)", &fields),
+            Err(ExprError::Function("cast".into()))
+        );
+        assert!(matches!(
+            parse("cast(Saldo)", &fields),
+            Err(ExprError::Syntax(_))
+        ));
+        assert!(parse("substring(Nombre, 1, 3)", &fields).is_ok());
         assert_eq!(
             parse("Otro + 1", &fields),
             Err(ExprError::UnknownField("Otro".into()))

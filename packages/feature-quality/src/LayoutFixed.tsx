@@ -1,3 +1,4 @@
+import { encodingKey, standardEncoding } from "./standardNames";
 import { For, Match, Show, Switch, type Component } from "solid-js";
 import { ENCODINGS, withEncoding, type Layout } from "./filesApi";
 import { t } from "./i18n";
@@ -305,11 +306,13 @@ export const LayoutFixed: Component<{ layout: Layout; onChange: (l: Layout) => v
             <label>
               {t("quality:files.encoding")}{" "}
               <select
-                value={props.layout.encoding.value}
+                value={standardEncoding(props.layout.encoding.value)}
                 onChange={(e) => props.onChange(withEncoding(props.layout, e.currentTarget.value))}
               >
                 <For each={ENCODINGS}>
-                  {(c) => <option value={c}>{t(`quality:files.encodings.${c}`)}</option>}
+                  {(c) => (
+                    <option value={c}>{t(`quality:files.encodings.${encodingKey(c)}`)}</option>
+                  )}
                 </For>
               </select>
             </label>{" "}

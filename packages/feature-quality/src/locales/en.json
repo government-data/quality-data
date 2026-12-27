@@ -1815,14 +1815,14 @@
       "text": "text"
     },
     "dates": {
-      "dmy": "day/month/year",
-      "iso": "year-month-day",
-      "compact": "yyyymmdd",
-      "dmy_compact": "ddmmyyyy",
-      "mdy": "month/day/year",
-      "dmy_short": "dd/mm/yy",
-      "dmy_compact_short": "ddmmyy",
-      "compact_short": "yymmdd"
+      "dmy": "dd/MM/yyyy (day/month/year)",
+      "iso": "yyyy-MM-dd (year-month-day)",
+      "compact": "yyyyMMdd (yearmonthday)",
+      "dmy_compact": "ddMMyyyy (daymonthyear)",
+      "mdy": "MM/dd/yyyy (month/day/year)",
+      "dmy_short": "dd/MM/yy (two-digit year)",
+      "dmy_compact_short": "ddMMyy (two-digit year)",
+      "compact_short": "yyMMdd (two-digit year)"
     },
     "layoutHint": "Layout detected in {{file}}: check each item; saving confirms it and lists its table in the explorer, to map it.",
     "series": "Series (schema)",
@@ -1832,10 +1832,10 @@
     "encodings": {
       "utf8": "UTF-8",
       "utf8_bom": "UTF-8 with BOM",
-      "utf16_le": "UTF-16 LE",
-      "utf16_be": "UTF-16 BE",
-      "windows1252": "Windows-1252",
-      "latin1": "Latin-1 (ISO-8859-1)"
+      "utf16_le": "UTF-16LE",
+      "utf16_be": "UTF-16BE",
+      "windows1252": "windows-1252",
+      "latin1": "ISO-8859-1 (Latin-1)"
     },
     "separator": "Separator",
     "header": "First row is a header",

@@ -68,7 +68,7 @@ describe("a layout edited by a person", () => {
     const d = { kind: "decimal", point: ".", grouping: null, scale: 4 } as const;
     expect(typeOf("decimal", d)).toBe(d);
     expect(typeOf("text", d)).toEqual({ kind: "text", max_chars: null });
-    expect(typeOf("date", d)).toEqual({ kind: "date", format: "dmy" });
+    expect(typeOf("date", d)).toEqual({ kind: "date", format: "dd/MM/yyyy" });
   });
 
   it("says how an item came", () => {

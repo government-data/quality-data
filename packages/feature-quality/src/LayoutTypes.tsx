@@ -1,3 +1,4 @@
+import { dateKey, standardDate } from "./standardNames";
 import { For, Show, type Component } from "solid-js";
 import { TYPE_KINDS, typeOf, type ColumnType, type TypeKind } from "./filesApi";
 import { t } from "./i18n";
@@ -54,30 +55,30 @@ const DateOptions: Component<{ ty: DateType; onChange: (ty: ColumnType) => void 
   const toggle = (f: string, on: boolean) =>
     props.onChange({
       ...props.ty,
-      also: on ? [...also(), f] : also().filter((x) => x !== f),
+      also: on ? [...also(), f] : also().filter((x) => standardDate(x) !== f),
     });
   return (
     <>
       <select
         aria-label={t("quality:files.dateFormat")}
-        value={props.ty.format}
+        value={standardDate(props.ty.format)}
         onChange={(e) => props.onChange({ ...props.ty, format: e.currentTarget.value })}
       >
         <For each={ALL_DATE_FORMATS}>
-          {(f) => <option value={f}>{t(`quality:files.dates.${f}`)}</option>}
+          {(f) => <option value={f}>{t(`quality:files.dates.${dateKey(f)}`)}</option>}
         </For>
       </select>{" "}
       <details class="qd-inline">
         <summary>{t("quality:files.layout.alsoDates", { count: also().length })}</summary>
-        <For each={ALL_DATE_FORMATS.filter((f) => f !== props.ty.format)}>
+        <For each={ALL_DATE_FORMATS.filter((f) => f !== standardDate(props.ty.format))}>
           {(f) => (
             <label class="qd-block">
               <input
                 type="checkbox"
-                checked={also().includes(f)}
+                checked={also().some((x) => standardDate(x) === f)}
                 onChange={(e) => toggle(f, e.currentTarget.checked)}
               />{" "}
-              {t(`quality:files.dates.${f}`)}
+              {t(`quality:files.dates.${dateKey(f)}`)}
             </label>
           )}
         </For>

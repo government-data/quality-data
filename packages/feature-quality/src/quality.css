@@ -3535,6 +3535,12 @@ a.qd-rule-add:hover span {
   min-width: 0;
 }
 
+.qd-failure__engine-head .fk-btn {
+  padding: 0 var(--space-2);
+  min-height: 0;
+  font-size: 0.75rem;
+}
+
 .qd-failure__engine-head {
   display: flex;
   align-items: center;
@@ -3594,20 +3600,21 @@ a.qd-rule-add:hover span {
   display: grid;
   gap: var(--space-1);
   margin: 0;
-  padding-left: var(--space-4);
+  padding-left: var(--space-2);
+  list-style: none;
 }
 
 .qd-cut-file__reasons li {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 3ch max-content minmax(0, 1fr);
   align-items: baseline;
   gap: var(--space-2);
   overflow-wrap: anywhere;
 }
 
 .qd-cut-file__count {
-  min-width: 2ch;
   font-weight: 600;
+  text-align: right;
 }
 
 .qd-cut-file__checks {

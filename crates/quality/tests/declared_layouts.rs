@@ -18,7 +18,7 @@ parts:
     pattern: "plano_{yyyymmdd}.txt"
     layout:
       format: {format: fixed_width, line_end: crlf}
-      encoding: latin1
+      encoding: ISO-8859-1
       header: false
       columns:
         - {name: cuenta, type: {kind: text}, start: 1, end: 4}
@@ -108,7 +108,7 @@ async fn a_release_saves_its_layouts_once_applied_and_the_source_is_there() {
     .unwrap();
     assert_eq!(
         (by.as_str(), encoding.as_str()),
-        ("configuration:0.1.0", "latin1")
+        ("configuration:0.1.0", "ISO-8859-1")
     );
     assert_eq!(
         count(

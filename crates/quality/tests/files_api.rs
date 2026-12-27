@@ -426,7 +426,7 @@ async fn a_layout_is_guessed_saved_confirmed_and_lists_the_source_again() {
     assert_eq!(status, StatusCode::OK, "{guess}");
     assert_eq!(guess["suggestion"]["series"], "movs");
     assert_eq!(guess["suggestion"]["pattern"], "movs_{yyyymmdd}.csv");
-    assert_eq!(guess["layout"]["encoding"]["value"], "windows1252");
+    assert_eq!(guess["layout"]["encoding"]["value"], "windows-1252");
     assert_eq!(guess["layout"]["encoding"]["origin"], "detected");
     assert_eq!(
         guess["columns"],

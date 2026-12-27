@@ -333,7 +333,7 @@ fn a_layout_is_saved_and_read_back() {
         "{json}"
     );
     assert!(
-        json.contains(r#""encoding":{"value":"windows1252","origin":"detected""#),
+        json.contains(r#""encoding":{"value":"windows-1252","origin":"detected""#),
         "{json}"
     );
     assert_eq!(
@@ -381,4 +381,32 @@ fn fixed_width_text_is_told_apart() {
     // A list of codes, one per line, is one column but not fixed width.
     let codes = "codigo\n0012\n0345\n0999\n";
     assert!(!quality_files::looks_fixed_width(codes.as_bytes()));
+}
+
+/// Encodings and date forms are written by their standards' names (IANA
+/// charsets, `DateTimeFormatter` patterns); the earlier names still read.
+#[test]
+fn standard_names_are_written_and_old_ones_read() {
+    let to = |v: &serde_json::Value| serde_json::to_value(v).unwrap();
+    for (old, new) in [
+        ("utf8", "UTF-8"),
+        ("utf8_bom", "UTF-8-BOM"),
+        ("windows1252", "windows-1252"),
+        ("latin1", "ISO-8859-1"),
+    ] {
+        let e: Encoding = serde_json::from_value(old.into()).unwrap();
+        assert_eq!(serde_json::to_value(e).unwrap(), to(&new.into()));
+        let back: Encoding = serde_json::from_value(new.into()).unwrap();
+        assert_eq!(back, e);
+    }
+    for (old, new) in [
+        ("dmy", "dd/MM/yyyy"),
+        ("iso", "yyyy-MM-dd"),
+        ("compact", "yyyyMMdd"),
+        ("dmy_compact", "ddMMyyyy"),
+    ] {
+        let d: DateFormat = serde_json::from_value(old.into()).unwrap();
+        assert_eq!(serde_json::to_value(d).unwrap(), to(&new.into()));
+        assert_eq!(serde_json::from_value::<DateFormat>(new.into()).unwrap(), d);
+    }
 }

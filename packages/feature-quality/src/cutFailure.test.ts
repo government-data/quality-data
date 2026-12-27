@@ -140,21 +140,21 @@ describe("a cut refused for a referenced dataset", () => {
 describe("a reason cut in cause and what to do", () => {
   it("cuts at the first «; »", () => {
     expect(splitReason("la fuente se estaba listando; correrlo de nuevo")).toEqual({
-      cause: "la fuente se estaba listando",
+      cause: "La fuente se estaba listando",
       todo: "Correrlo de nuevo",
     });
   });
 
   it("cuts at a sentence's end when there is no «; »", () => {
     expect(splitReason("el lago rechazó la escritura. Revisar los relojes")).toEqual({
-      cause: "el lago rechazó la escritura",
+      cause: "El lago rechazó la escritura",
       todo: "Revisar los relojes",
     });
   });
 
   it("keeps a reason with neither whole", () => {
     expect(splitReason("el mapeo no dice de qué tabla leer")).toEqual({
-      cause: "el mapeo no dice de qué tabla leer",
+      cause: "El mapeo no dice de qué tabla leer",
     });
     expect(splitReason("")).toEqual({ cause: "" });
   });

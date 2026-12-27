@@ -161,9 +161,14 @@ export function splitReason(text: string): ReasonParts {
   const at = text.indexOf("; ");
   const dot = /\.\s+(?=\p{Lu})/u.exec(text);
   const cut = at >= 0 ? { i: at, n: 2 } : dot ? { i: dot.index, n: dot[0].length } : undefined;
-  if (!cut) return { cause: text.trim() };
+  if (!cut) return { cause: capital(text.trim()) };
   const cause = text.slice(0, cut.i).trim();
   const todo = text.slice(cut.i + cut.n).trim();
-  if (!cause || !todo) return { cause: text.trim() };
-  return { cause, todo: todo.charAt(0).toUpperCase() + todo.slice(1) };
+  if (!cause || !todo) return { cause: capital(text.trim()) };
+  return { cause: capital(cause), todo: capital(todo) };
+}
+
+/** A sentence's first letter in capital. */
+function capital(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

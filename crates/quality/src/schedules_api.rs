@@ -525,6 +525,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_derived_field_moves_the_fingerprint() {
+        let a = Mapping::parse(
+            "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text }\n",
+        )
+        .unwrap();
+        let derived = Mapping::parse(
+            "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text }\n\
+             derived:\n  Big: { expr: upper(Code), type: text }\n",
+        )
+        .unwrap();
+        // Silver gets a column for it: prepare runs again.
+        assert_ne!(columns_fingerprint(&a), columns_fingerprint(&derived));
+    }
+
+    #[test]
     fn the_fingerprint_moves_with_the_columns_only() {
         let a = Mapping::parse(
             "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text }\n",
@@ -561,16 +576,6 @@ mod tests {
             columns_fingerprint(&a),
             columns_fingerprint(&entity),
             "silver's key columns"
-        );
-        let derived = Mapping::parse(
-            "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text }\n\
-             derived:\n  Big: { expr: upper(Code), type: text }\n",
-        )
-        .unwrap();
-        assert_ne!(
-            columns_fingerprint(&a),
-            columns_fingerprint(&derived),
-            "a derived field is a silver column"
         );
         let steps = cut_steps("loans", "2026-10-31", &a, false);
         let kinds: Vec<&str> = steps.iter().map(|s| s.kind.as_str()).collect();

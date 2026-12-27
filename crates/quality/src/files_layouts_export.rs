@@ -89,7 +89,7 @@ pub(crate) async fn export(
         return unavailable("audit", &e);
     }
     tracing::info!(source, files = entries.len(), "a source's layouts exported");
-    let name = format!("formatos-{source}.zip");
+    let name = format!("layouts-{source}.zip");
     (
         [
             (header::CONTENT_TYPE, "application/zip".to_string()),

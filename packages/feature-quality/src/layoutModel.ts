@@ -86,24 +86,7 @@ export interface Control {
   column?: string;
 }
 
-/** Every date form a column may read (detection guesses the first three). */
-export const ALL_DATE_FORMATS = [
-  "dmy",
-  "iso",
-  "compact",
-  "dmy_compact",
-  "mdy",
-  "dmy_short",
-  "dmy_compact_short",
-  "compact_short",
-] as const;
-
-export type DateForm = (typeof ALL_DATE_FORMATS)[number];
-
-/** Whether a form writes the year in two digits (it needs a pivot). */
-export function shortYear(f: string): boolean {
-  return f.endsWith("_short");
-}
+export { ALL_DATE_FORMATS, shortYear } from "./standardNames";
 
 /** A layout's fixed-width format, if it reads one. */
 export function fixedOf(layout: Layout): FixedWidthFormat | undefined {

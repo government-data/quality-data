@@ -10,25 +10,32 @@ use serde::{Deserialize, Serialize};
 use crate::codes::RejectReason;
 use crate::layout::Item;
 
-/// How a date is written.
+/// How a date is written, by its `java.time.format.DateTimeFormatter`
+/// pattern (Trino's `parse_datetime` syntax: `dd` day, `MM` month, `yyyy` /
+/// `yy` year; amendment of 2026-12-27). The earlier names (`dmy`, `iso`,
+/// `compact`…) are still read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum DateFormat {
-    /// `dd/mm/yyyy`, the common form in Colombia.
+    /// The common form in Colombia.
+    #[serde(rename = "dd/MM/yyyy", alias = "dmy")]
     Dmy,
-    /// `yyyy-mm-dd`.
+    #[serde(rename = "yyyy-MM-dd", alias = "iso")]
     Iso,
-    /// `yyyymmdd`.
+    #[serde(rename = "yyyyMMdd", alias = "compact")]
     Compact,
-    /// `ddmmyyyy`, as regulators' planos write it.
+    /// As regulators' planos write it.
+    #[serde(rename = "ddMMyyyy", alias = "dmy_compact")]
     DmyCompact,
-    /// `mm/dd/yyyy`.
+    #[serde(rename = "MM/dd/yyyy", alias = "mdy")]
     Mdy,
-    /// `dd/mm/yy`: the century from the column's pivot.
+    /// The century from the column's pivot.
+    #[serde(rename = "dd/MM/yy", alias = "dmy_short")]
     DmyShort,
-    /// `ddmmyy`: the century from the column's pivot.
+    /// The century from the column's pivot.
+    #[serde(rename = "ddMMyy", alias = "dmy_compact_short")]
     DmyCompactShort,
-    /// `yymmdd`: the century from the column's pivot.
+    /// The century from the column's pivot.
+    #[serde(rename = "yyMMdd", alias = "compact_short")]
     CompactShort,
 }
 
