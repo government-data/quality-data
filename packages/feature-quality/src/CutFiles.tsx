@@ -96,7 +96,7 @@ export const CutFiles: Component<{ dataset: string; cut: string }> = (props) => 
               <Show when={Object.keys(f.metadata).length > 0 || f.checks.length > 0}>
                 <details class="qd-cut-file__more">
                   <summary>{t("quality:files.layout.metadata")}</summary>
-                  <MetadataAndChecks metadata={f.metadata} checks={f.checks} />
+                  <MetadataAndChecks metadata={f.metadata} checks={f.checks} masked={f.masked} />
                 </details>
               </Show>
             </li>

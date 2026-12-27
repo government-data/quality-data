@@ -322,6 +322,7 @@ impl Module for QualityModule {
             migration!("0031_process_forgets"),
             migration!("0032_layout_changes"),
             migration!("0033_declared_layouts"),
+            migration!("0034_file_checker_and_cut_request"),
         ]
     }
 
@@ -377,6 +378,7 @@ impl Module for QualityModule {
         doc.merge(<field_api::FieldDoc as utoipa::OpenApi>::openapi());
         doc.merge(<load_api::LoadDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::derived_api::DerivedDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::derived_check::DerivedCheckDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::owners_dashboard_api::OwnersDashboardDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::relations_api::RelationsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::rule_alerts::RuleAlertsDoc as utoipa::OpenApi>::openapi());

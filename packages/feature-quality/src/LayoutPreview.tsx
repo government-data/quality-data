@@ -1,6 +1,7 @@
 import { createSignal, For, Show, type Component } from "solid-js";
 import { filesApi, type Layout, type Preview } from "./filesApi";
 import { t } from "./i18n";
+import { metadataLabel } from "./layoutModel";
 import { refusedWith } from "./reason";
 
 /** A reject's reason in words (its code when the dialog has no text for it). */
@@ -14,15 +15,20 @@ function rejectText(reason: string): string {
 export const MetadataAndChecks: Component<{
   metadata: Record<string, string>;
   checks: Preview["controls"];
+  /** The values masked: no quality:ViewPersonalData on the data they belong to. */
+  masked?: boolean;
 }> = (props) => (
   <>
     <Show when={Object.keys(props.metadata).length > 0}>
       <h4>{t("quality:files.layout.metadata")}</h4>
+      <Show when={props.masked}>
+        <p class="qd-hint">{t("quality:files.layout.metadataMasked")}</p>
+      </Show>
       <dl class="qd-facts">
         <For each={Object.entries(props.metadata)}>
           {([k, v]) => (
             <>
-              <dt class="qd-mono">{k}</dt>
+              <dt class="qd-mono">{metadataLabel(k)}</dt>
               <dd>{v}</dd>
             </>
           )}

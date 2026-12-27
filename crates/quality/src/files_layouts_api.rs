@@ -95,7 +95,8 @@ pub struct LayoutsDoc;
 pub struct DetectIn {
     pub folder: String,
     pub name: String,
-    /// `utf8`, `utf8_bom`, `utf16_le`, `utf16_be`, `windows1252` or `latin1`.
+    /// `UTF-8` (with or without its BOM), `UTF-16LE`, `UTF-16BE`,
+    /// `windows-1252` or `ISO-8859-1`; the earlier names still read.
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     pub encoding: Option<quality_files::Encoding>,

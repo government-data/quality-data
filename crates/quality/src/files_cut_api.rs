@@ -59,6 +59,9 @@ pub struct CutFile {
     /// expected, found, ok}`): one that disagrees is a finding, its rows
     /// loaded all the same.
     pub checks: Vec<FileCheck>,
+    /// `metadata` and the controls' values masked (letters `x`, digits
+    /// `9`): no `quality:ViewPersonalData` on the dataset.
+    pub masked: bool,
 }
 
 /// A control total of a file.
@@ -119,6 +122,7 @@ fn of_tally(name: String, correction: bool, converted: bool, t: &Value) -> CutFi
             .get("checks")
             .and_then(|m| serde_json::from_value(m.clone()).ok())
             .unwrap_or_default(),
+        masked: false,
     }
 }
 
@@ -163,12 +167,22 @@ async fn files(
     .bind(cut)
     .fetch_all(&pool)
     .await;
+    // A header's fields are the entity's data: whole only with the
+    // dataset's personal data (as its columns, decision 0064).
+    let sees = caller.can(crate::rule_test::PERSONAL, &format!("pipeline/{dataset}"));
     match rows {
         Ok(rows) => Json(
             rows.into_iter()
-                .map(|(name, correction, converted, t, held)| CutFile {
-                    held,
-                    ..of_tally(name, correction, converted, &t.unwrap_or_default())
+                .map(|(name, correction, converted, t, held)| {
+                    let mut f = CutFile {
+                        held,
+                        ..of_tally(name, correction, converted, &t.unwrap_or_default())
+                    };
+                    if !sees && !(f.metadata.is_empty() && f.checks.is_empty()) {
+                        crate::files_layouts_preview::mask_read(&mut f.metadata, &mut f.checks);
+                        f.masked = true;
+                    }
+                    f
                 })
                 .collect::<Vec<_>>(),
         )

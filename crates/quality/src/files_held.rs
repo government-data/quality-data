@@ -164,6 +164,7 @@ mod tests {
             version,
             change: Some(serde_json::json!({ "code": "source_column_gone", "columns": ["B"] })),
             resolved_by: None,
+            checker: String::new(),
         }
     }
 

@@ -6,6 +6,8 @@ describe("standard names", () => {
     expect(standardEncoding("windows1252")).toBe("windows-1252");
     expect(standardEncoding("latin1")).toBe("ISO-8859-1");
     expect(standardEncoding("UTF-8")).toBe("UTF-8");
+    expect(standardEncoding("UTF-8-BOM")).toBe("UTF-8");
+    expect(standardEncoding("utf8_bom")).toBe("UTF-8");
     expect(standardDate("dmy")).toBe("dd/MM/yyyy");
     expect(standardDate("ddMMyyyy")).toBe("ddMMyyyy");
   });

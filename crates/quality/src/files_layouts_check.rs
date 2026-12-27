@@ -117,8 +117,8 @@ fn records_invalid(layout: &Layout) -> Option<&'static str> {
     if open_details > 1 {
         return Some("layout_records");
     }
-    let mut meta: BTreeSet<&str> = BTreeSet::new();
     for r in records {
+        let mut meta: BTreeSet<&str> = BTreeSet::new();
         let metadata = matches!(r.role, Role::Header | Role::Trailer);
         if metadata == r.fields.is_empty() || r.width == Some(0) {
             return Some("layout_records");
@@ -146,23 +146,38 @@ fn records_invalid(layout: &Layout) -> Option<&'static str> {
     None
 }
 
+/// The fields a control may name: each header's or trailer's field by
+/// `<record>.<field>`, and by its name alone when no other record type has
+/// one of that name (as layouts saved before named them).
+fn control_fields(layout: &Layout) -> BTreeSet<String> {
+    let fields: Vec<(&str, &str)> = layout
+        .records()
+        .iter()
+        .filter(|r| matches!(r.role, Role::Header | Role::Trailer))
+        .flat_map(|r| r.fields.iter().map(|f| (r.name.as_str(), f.name.as_str())))
+        .collect();
+    let mut out = BTreeSet::new();
+    for (record, field) in &fields {
+        out.insert(quality_files::Metadata::key(record, field));
+        if fields.iter().filter(|(_, f)| f == field).count() == 1 {
+            out.insert((*field).to_string());
+        }
+    }
+    out
+}
+
 fn checks_invalid(layout: &Layout) -> Option<&'static str> {
     if layout.checks.is_empty() {
         return None;
     }
-    let meta: BTreeSet<&str> = layout
-        .records()
-        .iter()
-        .filter(|r| matches!(r.role, Role::Header | Role::Trailer))
-        .flat_map(|r| r.fields.iter().map(|f| f.name.as_str()))
-        .collect();
+    let meta = control_fields(layout);
     let mut names = BTreeSet::new();
     for c in &layout.checks {
         if c.name.trim().is_empty() || !names.insert(c.name.as_str()) {
             return Some("layout_checks");
         }
         let field_ok = match (&c.field, &c.kind) {
-            (Some(f), _) => meta.contains(f.as_str()),
+            (Some(f), _) => meta.contains(f),
             (None, quality_files::ControlKind::Sequence { .. }) => true,
             (None, _) => false,
         };

@@ -30,6 +30,10 @@
 //!   where its text comes from, fixed-width lines, record types, a header's
 //!   metadata and the control totals checked against it.
 
+/// This build's checker, by its sources' fingerprint: a file's verdict
+/// taken under another one is taken again.
+pub const CHECKER: &str = env!("QUALITY_FILES_CHECKER");
+
 pub mod cells;
 mod codes;
 mod convert;

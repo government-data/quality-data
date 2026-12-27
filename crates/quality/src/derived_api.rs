@@ -12,7 +12,7 @@ use std::sync::Arc;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::put;
+use axum::routing::{post, put};
 use axum::{Extension, Json, Router};
 use contracts::{AuditEntry, Caller, Change};
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,14 @@ use crate::source::valid_name;
 /// `PUT /quality/datasets/{dataset}/derived`.
 pub fn routes(catalog: Arc<dyn DraftCatalog>) -> Router {
     Router::new()
-        .route("/quality/datasets/{dataset}/derived", put(change))
+        .route(
+            "/quality/datasets/{dataset}/derived",
+            put(change).get(crate::derived_check::read),
+        )
+        .route(
+            "/quality/datasets/{dataset}/derived/check",
+            post(crate::derived_check::check),
+        )
         .with_state(catalog)
 }
 
@@ -64,7 +71,7 @@ pub struct DerivedOut {
     pub commit: String,
 }
 
-const KINDS: [&str; 4] = ["text", "number", "date", "boolean"];
+pub const KINDS: [&str; 4] = ["text", "number", "date", "boolean"];
 
 fn quoted(s: &str) -> String {
     serde_json::Value::String(s.to_owned()).to_string()
@@ -153,7 +160,21 @@ async fn change(
     };
     let text = match with_derived(&yaml, &body) {
         Ok(text) => text,
-        Err(why) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, why),
+        Err(why) => {
+            // The field refused, and where, as the form's check says.
+            let first = Mapping::parse(&yaml).ok().and_then(|m| {
+                crate::derived_check::check_fields(&m, &body)
+                    .into_iter()
+                    .find(|f| f.error.is_some())
+            });
+            let body = match first {
+                Some(f) => {
+                    json!({ "error": why, "field": f.name, "at": f.at, "subject": f.subject })
+                }
+                None => json!({ "error": why }),
+            };
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(body)).into_response();
+        }
     };
     let author = format!("{0} <{0}@accounts.invalid>", caller.account);
     let edit = MappingEdit {

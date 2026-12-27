@@ -2334,8 +2334,8 @@ summary:hover > .qd-tree-more,
 .qd-map-editor input[type="checkbox"] {
   accent-color: var(--color-accent);
 }
-.qd-map-form .fk-btn--small,
-.qd-map-editor .fk-btn--small {
+.qd-map-form .fk-btn--sm,
+.qd-map-editor .fk-btn--sm {
   padding: 0.25rem 0.55rem;
   font-size: 0.8rem;
   white-space: nowrap;
@@ -3631,4 +3631,56 @@ a.qd-rule-add:hover span {
   color: var(--color-muted);
   cursor: pointer;
   font-size: 0.8125rem;
+}
+
+/* A dataset's derived fields (decision 0114, ruling 7 of 2026-12-27). */
+.qd-derived {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 1rem;
+}
+.qd-derived__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.qd-derived__head h3 {
+  margin: 0;
+}
+.qd-derived__rows {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qd-derived__row {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--fk-border, currentColor);
+  border-radius: 6px;
+}
+.qd-derived__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.qd-derived__line input {
+  flex: 1 1 12rem;
+}
+.qd-derived__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.qd-derived__preview {
+  overflow-x: auto;
+}
+.qd-cut-item__ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
 }

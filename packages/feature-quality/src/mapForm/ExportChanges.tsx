@@ -62,7 +62,7 @@ export const ExportChanges: Component<{ dataset: string; version: string }> = (p
             <div class="qd-actions-inline qd-end">
               <button
                 type="button"
-                class="fk-btn fk-btn--small"
+                class="fk-btn fk-btn--sm"
                 disabled={busy()}
                 onClick={() => void run([props.dataset])}
               >
@@ -71,7 +71,7 @@ export const ExportChanges: Component<{ dataset: string; version: string }> = (p
               <Show when={exportable().length > 1}>
                 <button
                   type="button"
-                  class="fk-btn fk-btn--small"
+                  class="fk-btn fk-btn--sm"
                   disabled={busy()}
                   onClick={() => void run(exportable().map((x) => x.dataset))}
                 >

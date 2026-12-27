@@ -65,6 +65,24 @@ pub fn mask(text: &str) -> String {
         .collect()
 }
 
+/// A file's header and trailer fields and its control totals, as the
+/// page shows them, masked as a preview's ([`mask`]) for whoever may not
+/// see the personal data of the datasets that read it (decision 0064, the
+/// ruling of 2026-12-20: without `quality:ViewPersonalData` every source
+/// column is masked; a header's field is one, whatever its type).
+pub fn mask_read(
+    metadata: &mut std::collections::BTreeMap<String, String>,
+    checks: &mut [crate::files_cut_api::FileCheck],
+) {
+    for v in metadata.values_mut() {
+        *v = mask(v);
+    }
+    for c in checks {
+        c.expected = c.expected.as_deref().map(mask);
+        c.found = mask(&c.found);
+    }
+}
+
 fn masked(mut p: quality_files::Preview) -> quality_files::Preview {
     for row in &mut p.rows {
         for v in row.iter_mut() {

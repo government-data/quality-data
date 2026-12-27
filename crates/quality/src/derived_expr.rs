@@ -134,7 +134,9 @@ fn lex(s: &str) -> Result<Vec<(usize, Tok)>, ExprError> {
 }
 
 /// The functions: name, least and most arguments (`usize::MAX`: any).
-const FUNCTIONS: [(&str, usize, usize); 16] = [
+/// The functions an expression may call, with their least and most
+/// arguments.
+pub const FUNCTIONS: [(&str, usize, usize); 16] = [
     ("upper", 1, 1),
     ("lower", 1, 1),
     ("trim", 1, 1),

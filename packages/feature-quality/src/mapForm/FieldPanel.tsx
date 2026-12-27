@@ -62,7 +62,7 @@ const Rules: Component<{
             </select>
             <button
               type="button"
-              class="fk-btn fk-btn--small"
+              class="fk-btn fk-btn--sm"
               disabled={!props.editable}
               onClick={() => props.change({ op: "remove_rule", file: r.file, id: r.id })}
             >
@@ -259,7 +259,7 @@ export const FieldPanel: Component<{
       <header>
         <strong class="qd-mono">{name()}</strong>
         <small class="qd-hint qd-mono"> ← {props.field.column}</small>
-        <button type="button" class="fk-btn fk-btn--small" onClick={props.onClose}>
+        <button type="button" class="fk-btn fk-btn--sm" onClick={props.onClose}>
           {t("quality:mapForm.close")}
         </button>
       </header>

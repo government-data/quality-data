@@ -344,10 +344,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The dataset's derived fields and the fields they may read. */
+        get: operations["quality_read_derived"];
         /** Sets the dataset's derived fields, on `main`. */
         put: operations["quality_change_derived"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/quality/datasets/{dataset}/derived/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks a form's derived fields as a save would, without saving. */
+        post: operations["quality_check_derived"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2382,6 +2400,11 @@ export interface components {
             held?: Record<string, never> | null;
             /** Format: int64 */
             loaded: number;
+            /**
+             * @description `metadata` and the controls' values masked (letters `x`, digits
+             *     `9`): no `quality:ViewPersonalData` on the dataset.
+             */
+            masked: boolean;
             /** @description A fixed-width file's header and trailer fields, as shown. */
             metadata: {
                 [key: string]: string;
@@ -2426,6 +2449,11 @@ export interface components {
              *     rules read whose cut of the day was not ready.
              */
             reference?: string | null;
+            /**
+             * @description The request that opened it, when a person asked for it (the
+             *     platform's `X-Request-Id`, shown as its reference).
+             */
+            request_id?: string | null;
             /**
              * Format: int32
              * @description 1, and one more each time it was replaced.
@@ -2660,6 +2688,22 @@ export interface components {
                 [key: string]: components["schemas"]["DerivedOne"];
             };
         };
+        /**
+         * @description A form checked; a preview once every field reads and the dataset has
+         *     a silver table.
+         */
+        DerivedChecked: {
+            fields: components["schemas"]["FieldCheck"][];
+            preview?: null | components["schemas"]["DerivedPreview"];
+        };
+        /** @description A derived field as the mapping writes it. */
+        DerivedField: {
+            description?: string | null;
+            expr: string;
+            name: string;
+            /** @description `text`, `number`, `date` or `boolean`. */
+            type: string;
+        };
         /** @description One derived field. */
         DerivedOne: {
             description?: string | null;
@@ -2676,12 +2720,28 @@ export interface components {
             field: string;
             reads: string[];
         };
+        /** @description The statement previewing the fields on the newest cut, for the console. */
+        DerivedPreview: {
+            /** @description The lake catalog it reads (the dataset's bucket's). */
+            catalog: string;
+            statement: string;
+        };
+        /** @description The dataset's derived fields on `main`. */
+        DerivedRead: {
+            fields: components["schemas"]["DerivedField"][];
+            /** @description The functions an expression may call, by their SQL names. */
+            functions: string[];
+            mapped: components["schemas"]["MappedField"][];
+        };
         /**
          * @description A file to guess a layout from, and what a person already set (the
          *     dialog's header switch reads the file again with it).
          */
         DetectIn: {
-            /** @description `utf8`, `utf8_bom`, `utf16_le`, `utf16_be`, `windows1252` or `latin1`. */
+            /**
+             * @description `UTF-8` (with or without its BOM), `UTF-16LE`, `UTF-16BE`,
+             *     `windows-1252` or `ISO-8859-1`; the earlier names still read.
+             */
             encoding?: string | null;
             /**
              * Format: int32
@@ -2807,6 +2867,18 @@ export interface components {
             count: number;
             records: components["schemas"]["TestedRecord"][];
             shape: string;
+        };
+        /**
+         * @description One field of a form checked: `error` the refusal's code (`derived_type`,
+         *     `derived_name`, `derived_syntax`, `derived_unknown_field`,
+         *     `derived_function`), `at` the character where the expression stops
+         *     reading (syntax), `subject` the name refused (a field, a function).
+         */
+        FieldCheck: {
+            at?: number | null;
+            error?: string | null;
+            name: string;
+            subject?: string | null;
         };
         /** @description A field of a mapping and the column it reads. */
         FieldColumn: {
@@ -3349,6 +3421,11 @@ export interface components {
             /** @description The map job's state: `queued`, `running`, `done` or `failed`. */
             state: string;
         };
+        /** @description A mapped field an expression may read. */
+        MappedField: {
+            field: string;
+            type: string;
+        };
         /** @description What the caller may change. */
         MayOut: {
             /** @description Rules and measures straight on `main` (`quality:ApproveRules`). */
@@ -3499,14 +3576,21 @@ export interface components {
         OverviewFile: {
             /** @description Its verdict in each set that checked it. */
             checks: components["schemas"]["FileVerdict"][];
-            /** @description Its control totals against that header, from the same conversion. */
+            /** @description Its control totals against them, from the same conversion. */
             controls: components["schemas"]["FileCheck"][];
             folder: string;
             /** Format: date-time */
             landed_at: string;
             /**
-             * @description Its header record's fields, by `<record>_<field>`, as its newest
-             *     conversion read them (none: not converted, or no header record).
+             * @description `metadata` and the controls' values shown masked: no
+             *     `quality:ViewPersonalData` on every dataset its sets map (on every
+             *     dataset, when none maps them).
+             */
+            masked?: boolean;
+            /**
+             * @description Its header's and trailer's fields, by `<record>.<field>` (a file
+             *     converted before 2026-12-27: by `<field>`), as its newest conversion
+             *     read them (none: not converted, or no such record).
              */
             metadata: {
                 [key: string]: string;
@@ -5685,6 +5769,59 @@ export interface operations {
             };
         };
     };
+    quality_read_derived: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DerivedRead"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such dataset */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `mapping`: main's mapping does not read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     quality_change_derived: {
         parameters: {
             query?: never;
@@ -5728,6 +5865,63 @@ export interface operations {
                 content?: never;
             };
             /** @description `derived_type`: not text, number, date nor boolean; `derived_name`, `derived_syntax`, `derived_unknown_field`, `derived_function`: a field's name or expression; `mapping`: it does not read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_check_derived: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DerivedBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DerivedChecked"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such dataset */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `mapping`: main's mapping does not read */
             422: {
                 headers: {
                     [name: string]: unknown;

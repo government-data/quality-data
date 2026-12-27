@@ -560,7 +560,8 @@
           "convert": "Falló al convertir los archivos",
           "other": "Falló"
         },
-        "unknownWhy": "código «{{code}}»"
+        "unknownWhy": "código «{{code}}»",
+        "todo": "Qué hacer: {{todo}}"
       },
       "fact": {
         "dataset": "Tabla",
@@ -590,7 +591,8 @@
         "tries": "Intentos",
         "file": "Archivo",
         "checks": "Controles que no cuadran",
-        "notDerived": "Filas sin campo derivado"
+        "notDerived": "Filas sin campo derivado",
+        "requestId": "Referencia"
       },
       "listing": {
         "failed": "No se pudo listar la fuente {{source}}",
@@ -708,7 +710,11 @@
         "version_column_not_listed": "la fuente no lista la columna de versión de la carga",
         "waits_for_data_bucket": "el bucket de la fuente aún no está marcado como de datos; un administrador lo marca en Configuración → Lago y el corte sigue",
         "waits_for_file": "su conjunto de archivos no tiene un archivo nuevo desde el último corte; el horario espera a que llegue uno (hasta 6 horas)",
-        "window_column_not_listed": "la fuente no lista la columna de la ventana"
+        "window_column_not_listed": "la fuente no lista la columna de la ventana",
+        "derive_column_missing": "la tabla silver del dataset no tiene una columna que el mapeo escribe (un campo nuevo o derivado aún sin preparar); correr el corte de nuevo: su preparación agrega la columna",
+        "file_structure_changed": "el archivo {{file}} cambió de estructura ({{change}}) y su conjunto dice detener el corte: aceptar el cambio o descartar el archivo en la página de archivos de la fuente, y correr el corte de nuevo",
+        "file_structure_changed_many": "{{count}} archivos cambiaron de estructura y su conjunto dice detener el corte: {{files}}. Aceptar el cambio o descartar cada archivo en la página de archivos de la fuente, y correr el corte de nuevo",
+        "table_metadata_broken": "no se pueden leer los metadatos de la tabla {{table}} del lago: los escribió una máquina del lago con el reloj atrasado. Revisar los relojes de las máquinas (línea «clock» de qd doctor); si la tabla está vacía, la plataforma la crea de nuevo sola"
       },
       "load": {
         "title": "Carga fuera de rango: {{table}} ({{source}})",

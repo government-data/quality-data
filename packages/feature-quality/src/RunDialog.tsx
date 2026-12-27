@@ -8,6 +8,7 @@ import { allSchedules, scheduled, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { AddSchedule, ScheduleItem } from "./ScheduleLeaves";
+import { CopyButton } from "./RuleCode";
 import { RUN_PIPELINE } from "./ruleTest";
 import { runCut } from "./runCut";
 import { setShown, shown, type RunTab } from "./runDialogState";
@@ -67,6 +68,14 @@ const Cuts: Component<{ dataset: string }> = (props) => {
                       count: cut.records ?? 0,
                     })}
                   </small>
+                </Show>
+                <Show when={cut.request_id}>
+                  {(id) => (
+                    <small class="qd-hint qd-cut-item__ref">
+                      {t("quality:cuts.reference")}: <code class="qd-mono">{id()}</code>{" "}
+                      <CopyButton text={id()} title={t("quality:cuts.referenceCopy")} />
+                    </small>
+                  )}
                 </Show>
               </div>
               <Show when={cut.failed_at}>

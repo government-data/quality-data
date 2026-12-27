@@ -36,7 +36,7 @@ const Title: Component<{ dataset: string; file: string; draft?: string; fromMap?
       {" · "}
       <button
         type="button"
-        class="fk-btn fk-btn--small"
+        class="fk-btn fk-btn--sm"
         onClick={() => {
           draftsChanged();
           openEditor(props.dataset);

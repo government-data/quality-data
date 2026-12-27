@@ -9,7 +9,10 @@
 //! A source the release declared whose `monitoring:` (decision 0115) was
 //! edited here since is listed too (for `quality:ViewSources` on it) and
 //! exported as the release's `catalog/sources/<s>.yaml` with that section
-//! written again; recorded as `source:<s>`.
+//! written again; recorded as `source:<s>`. A files source's layouts saved
+//! here unlike the release's declared ones go with it, one
+//! `catalog/sources/<s>/layouts/<series>.yaml` per series
+//! ([`crate::config_export_layouts`]).
 //! A dataset whose files came from the newest applied configuration
 //! release and changed on `main` since is listed with its files; an export
 //! downloads a `.zip`: the changed files as `main` has them at their
@@ -162,20 +165,59 @@ async fn list(State(api): State<Api>, Extension(caller): Extension<Caller>) -> R
     Json(json!({ "release": release.version, "datasets": out, "sources": sources })).into_response()
 }
 
-/// The release's sources with a `monitoring:` to export the caller may see.
+/// A source's changes to export: its document's (`monitoring:`, the
+/// dashboard's tables) when the release carries it, then its layouts'.
+async fn all_source_changes(
+    api: &Api,
+    release: &Record,
+    source: &str,
+    yaml: Option<&String>,
+) -> Result<Vec<FileChange>, String> {
+    let mut files = match yaml {
+        Some(yaml) => source_changes_of(api, release, source, yaml).await?,
+        None => Vec::new(),
+    };
+    files.extend(
+        crate::config_export_layouts::of_source(api.store.pool(), source)
+            .await
+            .map_err(|e| e.to_string())?,
+    );
+    Ok(files)
+}
+
+/// The sources a release carries or declared layouts for.
+async fn release_sources(
+    api: &Api,
+    release: &Record,
+) -> Result<std::collections::BTreeMap<String, Option<String>>, String> {
+    let mut out: std::collections::BTreeMap<String, Option<String>> = api
+        .store
+        .sources(&release.version)
+        .await
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(s, y)| (s, Some(y)))
+        .collect();
+    for s in crate::config_export_layouts::sources(api.store.pool())
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        out.entry(s).or_insert(None);
+    }
+    Ok(out)
+}
+
+/// The release's sources with a `monitoring:` or layouts to export the
+/// caller may see.
 async fn listed_sources(
     api: &Api,
     caller: &Caller,
     release: &Record,
 ) -> Result<Vec<Value>, String> {
-    let yamls = api
-        .store
-        .sources(&release.version)
-        .await
-        .map_err(|e| e.to_string())?;
+    let all = release_sources(api, release).await?;
     let mut out = Vec::new();
-    for (source, yaml) in yamls.iter().filter(|(s, _)| views_source(caller, s)) {
-        let files = source_changes_of(api, release, source, yaml).await?;
+    for (source, yaml) in all.iter().filter(|(s, _)| views_source(caller, s)) {
+        let files = all_source_changes(api, release, source, yaml.as_ref()).await?;
         if files.is_empty() {
             continue;
         }
@@ -308,13 +350,13 @@ async fn export(
         }
     }
     if !sources.is_empty() {
-        let yamls = match api.store.sources(&release.version).await {
+        let all = match release_sources(&api, &release).await {
             Ok(y) => y,
-            Err(e) => return unavailable(&e.to_string()),
+            Err(e) => return unavailable(&e),
         };
         for s in &sources {
-            let Some(yaml) = yamls.get(s) else { continue };
-            match source_changes_of(&api, &release, s, yaml).await {
+            let Some(yaml) = all.get(s) else { continue };
+            match all_source_changes(&api, &release, s, yaml.as_ref()).await {
                 Ok(f) if f.is_empty() => {}
                 Ok(f) => changes.push((source_key(s), f)),
                 Err(e) => return unavailable(&e),

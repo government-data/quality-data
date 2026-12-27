@@ -156,7 +156,10 @@ fn background(
         });
     crate::converter_wiring::spawn(core, converter);
     if let Some(locations) = outside.locations.clone() {
-        spawn_locations(pool, &locations, catalog.clone(), events_token);
+        let lake: Arc<dyn quality::files_api::LakeFiles> = Arc::new(
+            crate::lake_files_wiring::LakeObjects::over_core(core.clone()),
+        );
+        spawn_locations(pool, &locations, lake, catalog.clone(), events_token);
     }
     if let Some(accounts) = &outside.accounts {
         crate::owners::spawn_notifier(core, pool, accounts.clone(), labels);
@@ -197,6 +200,7 @@ fn background(
 fn spawn_locations(
     pool: &PgPool,
     locations: &Arc<dyn quality::files_location::Locations>,
+    lake: Arc<dyn quality::files_api::LakeFiles>,
     catalog: Option<Arc<dyn quality::catalog::Catalog>>,
     token: Option<String>,
 ) {
@@ -204,6 +208,11 @@ fn spawn_locations(
     tokio::spawn(async move {
         let mut passed = quality::files_reconcile::Passed::new();
         loop {
+            // Verdicts another build of the checker took (an image changed):
+            // taken again, so a file's verdict follows the running checker.
+            if let Err(e) = quality::files_reconcile::recheck_stale(&p, &l, &lake).await {
+                tracing::warn!("files' verdicts taken again: {e}");
+            }
             if let Err(e) = quality::files_location::claim_all(&p, l.as_ref()).await {
                 tracing::warn!("claiming files sources' data buckets: {e}");
             }

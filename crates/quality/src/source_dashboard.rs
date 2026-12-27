@@ -40,11 +40,11 @@ struct Line {
 /// The datasets checked in the source's document `doc` (plain names only;
 /// a document that does not read, or none, or a bare flag, checks none).
 pub fn chosen(doc: Option<&str>) -> BTreeSet<String> {
-    let text = doc.unwrap_or_default();
+    let text = own_lines(doc.unwrap_or_default());
     if text.trim().is_empty() {
         return BTreeSet::new();
     }
-    match serde_saphyr::from_str::<Line>(text)
+    match serde_saphyr::from_str::<Line>(&text)
         .ok()
         .and_then(|l| l.dashboard)
     {
@@ -54,6 +54,28 @@ pub fn chosen(doc: Option<&str>) -> BTreeSet<String> {
             .collect(),
         _ => BTreeSet::new(),
     }
+}
+
+/// The document's top-level `dashboard:` line and the lines continuing
+/// it, alone: the other keys' values are not this line's to read (a
+/// number YAML cannot hold, `1e310`, made the whole document unread).
+fn own_lines(doc: &str) -> String {
+    let mut out = String::new();
+    let mut taking = false;
+    for l in doc.split_inclusive('\n') {
+        if taking && continues(l) {
+            out.push_str(l);
+            continue;
+        }
+        taking = is_line(l);
+        if taking {
+            out.push_str(l);
+            if !l.ends_with('\n') {
+                out.push('\n');
+            }
+        }
+    }
+    out
 }
 
 /// Whether the document checks any table.

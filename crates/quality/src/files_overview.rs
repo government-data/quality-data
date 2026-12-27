@@ -33,11 +33,31 @@ pub struct OverviewFile {
     pub sets: Vec<String>,
     /// Its verdict in each set that checked it.
     pub checks: Vec<FileVerdict>,
-    /// Its header record's fields, by `<record>_<field>`, as its newest
-    /// conversion read them (none: not converted, or no header record).
+    /// Its header's and trailer's fields, by `<record>.<field>` (a file
+    /// converted before 2026-12-27: by `<field>`), as its newest conversion
+    /// read them (none: not converted, or no such record).
     pub metadata: BTreeMap<String, String>,
-    /// Its control totals against that header, from the same conversion.
+    /// Its control totals against them, from the same conversion.
     pub controls: Vec<crate::files_cut_api::FileCheck>,
+    /// `metadata` and the controls' values shown masked: no
+    /// `quality:ViewPersonalData` on every dataset its sets map (on every
+    /// dataset, when none maps them).
+    #[serde(default)]
+    pub masked: bool,
+}
+
+/// The datasets that read `f`: those mapping any of its sets.
+#[must_use]
+pub fn readers_of(o: &Overview, f: &OverviewFile) -> Vec<String> {
+    let mut out: Vec<String> = o
+        .sets
+        .iter()
+        .filter(|s| f.sets.contains(&format!("{}.{}", s.series, s.part)))
+        .flat_map(|s| s.datasets.iter().cloned())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 /// A file's verdict in one set.
@@ -237,6 +257,7 @@ fn assemble(
             checks: verdicts,
             metadata: BTreeMap::new(),
             controls: Vec::new(),
+            masked: false,
         });
     }
     out.sets = sets
@@ -321,6 +342,7 @@ mod tests {
             version: Some(1),
             change: None,
             resolved_by: None,
+            checker: String::new(),
         };
         let mut checks = BTreeMap::new();
         checks.insert(

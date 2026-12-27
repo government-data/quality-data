@@ -14,6 +14,8 @@ pub struct Table {
     pub layout: Layout,
     pub rows: Vec<Vec<Value>>,
     pub crlf: bool,
+    /// A UTF-8 file written with its byte order mark.
+    pub bom: bool,
 }
 
 pub const DECIMAL: ColumnType = ColumnType::decimal(',', None, 2);
@@ -48,7 +50,6 @@ pub fn value(ty: ColumnType) -> BoxedStrategy<Value> {
 fn encodings() -> impl Strategy<Value = Encoding> {
     prop_oneof![
         Just(Encoding::Utf8),
-        Just(Encoding::Utf8Bom),
         Just(Encoding::Windows1252),
         Just(Encoding::Utf16Le),
         Just(Encoding::Utf16Be),
@@ -108,7 +109,7 @@ pub fn rows(layout: &Layout, n: std::ops::Range<usize>) -> BoxedStrategy<Vec<Vec
 
 pub fn table() -> impl Strategy<Value = Table> {
     layout().prop_flat_map(|l| {
-        (rows(&l, 10..40), any::<bool>()).prop_map(move |(mut rows, crlf)| {
+        (rows(&l, 10..40), any::<bool>(), any::<bool>()).prop_map(move |(mut rows, crlf, bom)| {
             if let Some(i) = l
                 .columns
                 .iter()
@@ -120,6 +121,7 @@ pub fn table() -> impl Strategy<Value = Table> {
                 layout: l.clone(),
                 rows,
                 crlf,
+                bom,
             }
         })
     })
@@ -165,5 +167,9 @@ pub fn bytes_of(layout: &Layout, lines: &[String], crlf: bool) -> Vec<u8> {
 }
 
 pub fn bytes(t: &Table) -> Vec<u8> {
-    bytes_of(&t.layout, &lines(t), t.crlf)
+    let mut out = bytes_of(&t.layout, &lines(t), t.crlf);
+    if t.bom && t.layout.encoding.value == Encoding::Utf8 {
+        out.splice(0..0, Encoding::Utf8.bom().iter().copied());
+    }
+    out
 }

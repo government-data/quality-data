@@ -24,7 +24,7 @@ const AddRuleButton: Component<{ to: ToRules }> = (props) => (
     {(add) => (
       <button
         type="button"
-        class="fk-btn fk-btn--small qd-rule-add"
+        class="fk-btn fk-btn--sm qd-rule-add"
         title={
           props.to.blocked ? t("quality:mapForm.rulesBlocked") : t("quality:mapForm.addRuleHint")
         }
@@ -50,7 +50,7 @@ const RulesCount: Component<{ count: number; to: ToRules }> = (props) => {
   return (
     <button
       type="button"
-      class="fk-btn fk-btn--small qd-rules-count"
+      class="fk-btn fk-btn--sm qd-rules-count"
       title={hint()}
       aria-label={hint()}
       disabled={props.to.blocked}
@@ -90,12 +90,12 @@ const Options: Component<{
 }> = (props) => (
   <td>
     <div class="qd-row-options">
-      <button type="button" class="fk-btn fk-btn--small" onClick={props.open}>
+      <button type="button" class="fk-btn fk-btn--sm" onClick={props.open}>
         {t("quality:mapForm.viewEdit")}
       </button>
       <button
         type="button"
-        class="fk-btn fk-btn--small"
+        class="fk-btn fk-btn--sm"
         disabled={props.to.blocked}
         title={props.to.blocked ? t("quality:mapForm.rulesBlocked") : undefined}
         onClick={() => props.to.go()}
@@ -105,7 +105,7 @@ const Options: Component<{
       <Show when={props.editing && props.manage}>
         <button
           type="button"
-          class="fk-btn fk-btn--small"
+          class="fk-btn fk-btn--sm"
           onClick={() => props.remove(!props.removed)}
         >
           {props.removed ? t("quality:mapForm.restoreField") : t("quality:mapForm.removeField")}

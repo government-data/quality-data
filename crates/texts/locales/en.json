@@ -560,7 +560,8 @@
           "convert": "Failed converting the files",
           "other": "Failed"
         },
-        "unknownWhy": "code “{{code}}”"
+        "unknownWhy": "code “{{code}}”",
+        "todo": "What to do: {{todo}}"
       },
       "fact": {
         "dataset": "Table",
@@ -590,7 +591,8 @@
         "tries": "Tries",
         "file": "File",
         "checks": "Controls that disagree",
-        "notDerived": "Rows not derived"
+        "notDerived": "Rows not derived",
+        "requestId": "Reference"
       },
       "listing": {
         "failed": "The source {{source}} could not be listed",
@@ -708,7 +710,11 @@
         "version_column_not_listed": "the source does not list the load's version column",
         "waits_for_data_bucket": "the source's bucket is not marked as a data bucket yet; an administrator marks it in Settings → Lake and the cut goes on",
         "waits_for_file": "its files set has no new file since the last cut; the schedule waits for one to arrive (up to 6 hours)",
-        "window_column_not_listed": "the source does not list the window's column"
+        "window_column_not_listed": "the source does not list the window's column",
+        "derive_column_missing": "the dataset's silver table lacks a column the mapping writes (a new or derived field not prepared yet); run the cut again: its preparation adds the column",
+        "file_structure_changed": "the file {{file}} changed its structure ({{change}}) and its set says to stop the cut: accept the change or discard the file on the source's files page, then run the cut again",
+        "file_structure_changed_many": "{{count}} files changed their structure and their set says to stop the cut: {{files}}. Accept the change or discard each file on the source's files page, then run the cut again",
+        "table_metadata_broken": "the lake table {{table}}'s metadata cannot be read: a lake machine whose clock was behind wrote it. Check the machines' clocks (qd doctor's clock line); an empty table is made again by the platform itself"
       },
       "load": {
         "title": "Load out of range: {{table}} ({{source}})",

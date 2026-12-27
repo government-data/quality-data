@@ -168,7 +168,10 @@ export function splitReason(text: string): ReasonParts {
   return { cause: capital(cause), todo: capital(todo) };
 }
 
-/** A sentence's first letter in capital. */
+/** A sentence's first letter in capital, unless its first word is a name
+ *  (`detallado_operaciones`, `v1.2`), which stays as written. */
 function capital(s: string): string {
+  const word = s.split(/\s/, 1)[0] ?? "";
+  if (/[_.\d]/.test(word)) return s;
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

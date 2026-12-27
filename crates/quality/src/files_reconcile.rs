@@ -67,3 +67,50 @@ pub async fn list_next(
     crate::files_sets::check_pending(pool, &source, files.as_ref(), None, 500).await?;
     Ok(Some(source))
 }
+
+/// The files sources with a verdict another build of the checker took
+/// (`matches` or `changed`: a person's stays).
+pub async fn stale_checks(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT source FROM quality.file_checks
+          WHERE state IN ('matches', 'changed') AND checker <> $1
+          ORDER BY source",
+    )
+    .bind(quality_files::CHECKER)
+    .fetch_all(pool)
+    .await
+}
+
+/// Takes again the verdicts another build of the checker took, a source
+/// at a time (up to 500 files each round): after an image changed, a
+/// file's verdict follows the new checker without its layout saved again.
+pub async fn recheck_stale(
+    pool: &PgPool,
+    locations: &std::sync::Arc<dyn Locations>,
+    lake: &std::sync::Arc<dyn crate::files_api::LakeFiles>,
+) -> Result<(), String> {
+    for source in stale_checks(pool).await.map_err(|e| e.to_string())? {
+        let store = match crate::files_location::raw_store(
+            Some(locations),
+            Some(lake),
+            pool,
+            &source,
+        )
+        .await
+        {
+            Ok(Some(s)) => s,
+            Ok(None) | Err(_) => continue,
+        };
+        let checked =
+            crate::files_sets::check_pending(pool, &source, store.as_ref(), None, 500).await?;
+        if checked.checked > 0 {
+            tracing::info!(
+                source,
+                checked = checked.checked,
+                changed = checked.changed,
+                "a files source's verdicts taken again by this build's checker"
+            );
+        }
+    }
+    Ok(())
+}

@@ -13,6 +13,7 @@ import { ownersDashboardApi } from "./ownersDashboardApi";
 import { TableDashboardProp } from "./TableDashboardProp";
 import { Tabs } from "./Tabs";
 import { Prop, PropsTable } from "./PropsTable";
+import { DerivedFields } from "./mapForm/DerivedFields";
 import { RelationsPanel } from "./RelationsPanel";
 import { hasRelations, relationsApi } from "./relationsApi";
 
@@ -173,14 +174,14 @@ const LakePanel: Component<{ dataset: DatasetOut }> = (props) => (
   </PropsTable>
 );
 
-const TAB_IDS = ["origin", "load", "relations", "owners", "lake"] as const;
+const TAB_IDS = ["origin", "load", "derived", "relations", "owners", "lake"] as const;
 type TabId = (typeof TAB_IDS)[number];
 
 /**
  * A dataset's properties (decision 0108) in tabs: where it comes from, its
  * load and schedule, its relations to other tables (its rules' references
  * and the tables reading it), its link to the owners' dashboard (0112) and
- * its tables in the lake. The tab chosen is kept in the address (`?tab=`);
+ * its tables in the lake; its derived fields for whoever manages it. The tab chosen is kept in the address (`?tab=`);
  * the relations' and owners' tabs only when they have something to show,
  * for whoever may read the table's rules.
  */
@@ -201,13 +202,17 @@ export const DatasetProperties: Component<DatasetProps> = (props) => {
   const labels: Record<TabId, string> = {
     origin: "quality:explorer.props.origin",
     load: "quality:explorer.props.loadTab",
+    derived: "quality:explorer.props.derived",
     relations: "quality:relations.title",
     owners: "quality:ownersDashboard.title",
     lake: "quality:explorer.props.lake",
   };
   const shown = () =>
     TAB_IDS.filter(
-      (id) => (id !== "owners" || !!ownersInfo()) && (id !== "relations" || !!relationsInfo()),
+      (id) =>
+        (id !== "owners" || !!ownersInfo()) &&
+        (id !== "relations" || !!relationsInfo()) &&
+        (id !== "derived" || !!props.manages),
     );
   const current = (): TabId => {
     const asked = search.tab as TabId | undefined;
@@ -241,6 +246,9 @@ export const DatasetProperties: Component<DatasetProps> = (props) => {
       </Panel>
       <Panel id="load">
         <LoadPanel {...props} />
+      </Panel>
+      <Panel id="derived">
+        <DerivedFields dataset={props.dataset.name} onSaved={props.onChanged} />
       </Panel>
       <Panel id="relations">
         <Show when={relationsInfo()}>

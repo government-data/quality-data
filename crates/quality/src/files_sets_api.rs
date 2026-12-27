@@ -214,8 +214,31 @@ async fn overview(
         return *r;
     }
     match state(&p, &source).await {
-        Ok(o) => Json(o).into_response(),
+        Ok(mut o) => {
+            mask_files(&caller, &mut o);
+            Json(o).into_response()
+        }
         Err(r) => *r,
+    }
+}
+
+/// Each file's header and trailer fields masked for whoever may not see
+/// the personal data of every dataset that reads it (of every dataset,
+/// when none maps its sets).
+fn mask_files(caller: &Caller, o: &mut Overview) {
+    let readers: Vec<Vec<String>> = o
+        .files
+        .iter()
+        .map(|f| files_overview::readers_of(o, f))
+        .collect();
+    for (f, readers) in o.files.iter_mut().zip(readers) {
+        if f.metadata.is_empty() && f.controls.is_empty() {
+            continue;
+        }
+        if !crate::personal_data::on_datasets(caller, &readers) {
+            crate::files_layouts_preview::mask_read(&mut f.metadata, &mut f.controls);
+            f.masked = true;
+        }
     }
 }
 

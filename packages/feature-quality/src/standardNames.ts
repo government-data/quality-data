@@ -9,7 +9,6 @@
 /** Each encoding's standard name and its text's key. */
 const ENCODING_KEYS: Readonly<Record<string, string>> = {
   "UTF-8": "utf8",
-  "UTF-8-BOM": "utf8_bom",
   "UTF-16LE": "utf16_le",
   "UTF-16BE": "utf16_be",
   "windows-1252": "windows1252",
@@ -30,7 +29,13 @@ const DATE_KEYS: Readonly<Record<string, string>> = {
 
 const byKey = (m: Readonly<Record<string, string>>) =>
   Object.fromEntries(Object.entries(m).map(([name, key]) => [key, name]));
-const ENCODING_NAMES = byKey(ENCODING_KEYS);
+/** Earlier names that are no encoding of their own now: UTF-8 with its
+ * byte order mark is UTF-8 (the mark is read and left out). */
+const ENCODING_NAMES: Readonly<Record<string, string>> = {
+  ...byKey(ENCODING_KEYS),
+  utf8_bom: "UTF-8",
+  "UTF-8-BOM": "UTF-8",
+};
 const DATE_NAMES = byKey(DATE_KEYS);
 
 /** The encodings, by standard name. */

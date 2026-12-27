@@ -21,7 +21,7 @@ export const EditConnection: Component<{ source: SourceView; onChanged?: () => v
     <Show when={may(me(), "quality:ManageSources")}>
       <button
         type="button"
-        class="fk-btn fk-btn--small"
+        class="fk-btn fk-btn--sm"
         title={t("quality:mapForm.editConnectionHint", { source: props.source.name })}
         onClick={() => setOpen(true)}
       >

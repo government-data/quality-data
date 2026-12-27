@@ -231,10 +231,13 @@ fn a_failed_cut_says_why() {
     valid(&n);
     assert_eq!(n.body["state"], "failed");
     let d = es(&n.body["detail"]);
+    // Laid out as the cuts dialog's failure block: step and class, the
+    // cause, what to do, the engine's words.
     assert!(
-        d.starts_with("Falló al extraer: la fuente ya no tiene una columna"),
+        d.starts_with("Falló al extraer · source_column_gone\n\nLa fuente ya no tiene una columna"),
         "{d}"
     );
+    assert!(d.contains("\n\nQué hacer: Restaurarla en la fuente"), "{d}");
     assert!(d.contains("El motor dijo: Table 'x' does not exist"));
     assert!(n.body["detail"]["en"]
         .as_str()
@@ -244,7 +247,32 @@ fn a_failed_cut_says_why() {
     c.error = Some("brand_new_code".into());
     c.failed_at = Some("somewhere".into());
     let n = notice(&c).unwrap();
-    assert!(es(&n.body["detail"]).starts_with("Falló: código «brand_new_code»"));
+    assert!(es(&n.body["detail"]).starts_with("Falló · brand_new_code\n\nCódigo «brand_new_code»"));
+    // A person's cut carries its request's id as its reference.
+    c.request_id = Some("18ef39a2b133c937".into());
+    let n = notice(&c).unwrap();
+    let facts = n.body["facts"].as_array().unwrap();
+    assert!(facts
+        .iter()
+        .any(|f| f["value"] == "18ef39a2b133c937" && f["label"]["es"] == "Referencia"));
+}
+
+#[test]
+fn a_reason_is_cut_where_what_to_do_begins() {
+    use super::cut::split_reason;
+    assert_eq!(
+        split_reason("la fuente cambió; listarla de nuevo"),
+        ("La fuente cambió".into(), Some("Listarla de nuevo".into()))
+    );
+    assert_eq!(
+        split_reason("el reloj va atrasado. Revisar los relojes"),
+        (
+            "El reloj va atrasado".into(),
+            Some("Revisar los relojes".into())
+        )
+    );
+    assert_eq!(split_reason("sin permiso"), ("Sin permiso".into(), None));
+    assert_eq!(split_reason("v1.2 falló"), ("v1.2 falló".into(), None));
 }
 
 #[test]
@@ -260,7 +288,7 @@ fn a_cut_refused_for_a_missing_reference_names_it() {
     let d = es(&n.body["detail"]);
     assert!(
         d.starts_with(
-            "Falló al evaluar: detallado_operaciones, que sus reglas consultan, no tiene corte"
+            "Falló al evaluar · reference_cut_missing\n\ndetallado_operaciones, que sus reglas consultan, no tiene corte"
         ),
         "{d}"
     );
@@ -273,7 +301,8 @@ fn a_cut_refused_for_a_missing_reference_names_it() {
     // Without the dataset kept, the general words.
     c.reference = None;
     let n = notice(&c).unwrap();
-    assert!(es(&n.body["detail"]).contains("falta el corte de hoy"));
+    let d = es(&n.body["detail"]);
+    assert!(d.to_lowercase().contains("falta el corte de hoy"), "{d}");
 }
 
 #[test]
@@ -484,4 +513,37 @@ fn the_same_body_has_the_same_digest() {
 fn a_fact_value_is_one_plain_line() {
     assert_eq!(fact_value("a\nb<i>[x](y)"), "a b‹i>[x] (y)");
     assert_eq!(fact_value(&"z".repeat(400)).chars().count(), 300);
+}
+
+#[test]
+fn a_cut_stopped_on_changed_files_names_them() {
+    use super::cut::{held_files, unreadable_table};
+    assert_eq!(
+        held_files("file planos/a.txt: file_width_changed"),
+        Some(vec![("planos/a.txt".into(), "file_width_changed".into())])
+    );
+    assert_eq!(
+        held_files("file a.csv: file_columns_missing: x, y; file b.csv: file_width_changed")
+            .map(|h| h.len()),
+        Some(2)
+    );
+    assert_eq!(held_files("Table x does not exist"), None);
+    assert_eq!(
+        unreadable_table("Error processing metadata for table qd.t_silver.planos. Caused by"),
+        Some("qd.t_silver.planos".into())
+    );
+    let mut c = open_cut(&["prepare", "convert", "extract", "derive", "evaluate"]);
+    c.dataset = "planos".into();
+    c.state = Some("failed".into());
+    c.failed_at = Some("convert".into());
+    c.error = Some("file_structure_changed".into());
+    c.detail = Some("file planos/plano_20261228.txt: file_width_changed".into());
+    let n = notice(&c).unwrap();
+    let d = es(&n.body["detail"]);
+    assert!(
+        d.contains(
+            "El archivo planos/plano_20261228.txt cambió de estructura (file_width_changed)"
+        ),
+        "{d}"
+    );
 }
