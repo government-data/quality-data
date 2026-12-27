@@ -457,7 +457,11 @@
         "bucket": "The bucket {{bucket}} cannot hold a dataset's layers: it must be qd-lake or a data bucket (3 to 63 of a-z, 0-9 and -), not qd-… nor maint…",
         "ownerKey": "The field {{field}} holds an owner's group or e-mail, so the dataset's key must be one field, the owner code",
         "owners": "The owners' directory section is not valid at {{field}}: the key must be one field, the owner code, and each label a word of 1 to 40 characters without markup",
-        "noColumn": "The source {{source}} has no column {{column}}"
+        "noColumn": "The source {{source}} has no column {{column}}",
+        "derived_name": "Derived field {{field}} needs a name of its own (letters, digits and _), other than the mapped fields'.",
+        "derived_syntax": "The expression of derived field {{field}} is not understood: use fields, numbers, 'texts', + - * / ||, comparisons and the functions taken.",
+        "derived_unknown_field": "The expression of derived field {{field}} names a field that is not mapped.",
+        "derived_function": "The expression of derived field {{field}} uses a function not taken, or with another number of arguments."
       },
       "catalog": {
         "usage": "Usage: quality-server quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]",
@@ -585,7 +589,8 @@
         "queued": "Queued",
         "tries": "Tries",
         "file": "File",
-        "checks": "Controls that disagree"
+        "checks": "Controls that disagree",
+        "notDerived": "Rows not derived"
       },
       "listing": {
         "failed": "The source {{source}} could not be listed",

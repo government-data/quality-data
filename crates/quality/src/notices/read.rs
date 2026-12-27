@@ -132,6 +132,7 @@ struct CutRow {
     rows_read: Option<i64>,
     rows_loaded: Option<i64>,
     records: Option<i64>,
+    not_derived: Option<i64>,
     rules: Option<i64>,
     failing: Option<i64>,
     findings: Option<i64>,
@@ -153,7 +154,7 @@ async fn full(
                 c.fired_at, COALESCE(f.steps, cs.steps) AS steps,
                 (c.schedule_id IS NOT NULL OR cs.job IS NOT NULL) AS started,
                 o.source, o.table_name, lo.rows_read, lo.rows_loaded,
-                s.records, rr.rules, rr.failing, rr.findings,
+                s.records, nd.not_derived, rr.rules, rr.failing, rr.findings,
                 CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_step,
                      CASE WHEN e.state = 'failed' THEN 'extract' ELSE 'evaluate' END) END
                     AS failed_at,
@@ -173,6 +174,16 @@ async fn full(
                  ORDER BY l.at DESC LIMIT 1) lo ON true
            LEFT JOIN quality.run_summary s
              ON c.state = 'done' AND s.dataset = c.dataset AND s.cut = c.cut
+           LEFT JOIN LATERAL (
+                SELECT (st->'rows'->0->>0)::bigint AS not_derived
+                  FROM quality.job_bundles b
+                  JOIN quality.job_reports r ON r.run = b.run,
+                       jsonb_array_elements(r.report->'statements') st
+                 WHERE b.kind = 'derive' AND b.dataset = c.dataset AND b.cut = c.cut
+                   AND r.state = 'done' AND r.received_at >= c.fired_at
+                   AND st->>'id' = 'not_derived'
+                 ORDER BY r.received_at DESC
+                 LIMIT 1) nd ON true
            LEFT JOIN LATERAL (
                 SELECT count(*) AS rules, count(*) FILTER (WHERE r.failures > 0) AS failing,
                        sum(r.failures)::bigint AS findings
@@ -231,6 +242,7 @@ fn state_of(r: CutRow) -> CutState {
         rows_read: r.rows_read,
         rows_loaded: r.rows_loaded,
         records: r.records,
+        not_derived: r.not_derived.filter(|n| *n > 0),
         rules: match (r.rules, r.failing, r.findings) {
             (Some(a), Some(b), Some(c)) => Some((a, b, c)),
             _ => None,

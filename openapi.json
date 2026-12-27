@@ -1070,6 +1070,62 @@
         }
       }
     },
+    "/quality/datasets/{dataset}/derived": {
+      "put": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "Sets the dataset's derived fields, on `main`.",
+        "operationId": "quality_change_derived",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DerivedBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DerivedOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "No such dataset"
+          },
+          "422": {
+            "description": "`derived_type`: not text, number, date nor boolean; `derived_name`, `derived_syntax`, `derived_unknown_field`, `derived_function`: a field's name or expression; `mapping`: it does not read"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/datasets/{dataset}/drafts": {
       "post": {
         "tags": [
@@ -5119,6 +5175,57 @@
         }
       }
     },
+    "/quality/sources/{source}/layouts/preview": {
+      "post": {
+        "tags": [
+          "files"
+        ],
+        "summary": "What the layout makes of the file.",
+        "operationId": "quality_preview_layout",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "description": "The files source",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file under the layout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "May not manage the source"
+          },
+          "404": {
+            "description": "No such files source or file"
+          },
+          "422": {
+            "description": "`layout` (or a layout's refusal code): the layout cannot be saved as sent; a layout code (`file_width_changed`, `layout_mismatch`…): the file does not match it"
+          }
+        }
+      }
+    },
     "/quality/sources/{source}/layouts/{series}/{part}": {
       "put": {
         "tags": [
@@ -7247,13 +7354,22 @@
           "loaded",
           "rejected",
           "blank",
-          "reasons"
+          "reasons",
+          "metadata",
+          "checks"
         ],
         "properties": {
           "blank": {
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileCheck"
+            },
+            "description": "Its control totals against the header (`{name, kind, field,\nexpected, found, ok}`): one that disagrees is a finding, its rows\nloaded all the same."
           },
           "converted": {
             "type": "boolean",
@@ -7274,6 +7390,16 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "metadata": {
+            "type": "object",
+            "description": "A fixed-width file's header and trailer fields, as shown.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "name": {
             "type": "string"
@@ -7891,6 +8017,50 @@
           }
         }
       },
+      "DerivedBody": {
+        "type": "object",
+        "description": "Every derived field of the dataset (none: the block removed).",
+        "required": [
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DerivedOne"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "DerivedOne": {
+        "type": "object",
+        "description": "One derived field.",
+        "required": [
+          "expr",
+          "type"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expr": {
+            "type": "string",
+            "description": "The expression over the mapped fields."
+          },
+          "type": {
+            "type": "string",
+            "description": "`text`, `number`, `date` or `boolean`."
+          }
+        },
+        "additionalProperties": false
+      },
       "DerivedOut": {
         "type": "object",
         "description": "A derived field and the dataset's fields it reads, each once, in order;\nanother derived field it reads is expanded to its own.",
@@ -7933,6 +8103,13 @@
             "format": "int32",
             "description": "A workbook's row its table starts at (1-based; guessed by default).",
             "minimum": 0
+          },
+          "fixed_width": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Read as fixed width: the lines' width as one column, a header or\ntrailer record when the first or last line is of another width."
           },
           "folder": {
             "type": "string"
@@ -8486,6 +8663,43 @@
           "file": {
             "type": "string",
             "description": "A rules file's name, or `mapping` for the dataset's mapping."
+          }
+        }
+      },
+      "FileCheck": {
+        "type": "object",
+        "description": "A control total of a file.",
+        "required": [
+          "name",
+          "kind",
+          "found",
+          "ok"
+        ],
+        "properties": {
+          "expected": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "found": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`count`, `sum`, `distinct`, `sequence`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
           }
         }
       },
@@ -10826,6 +11040,47 @@
             "type": "string"
           }
         }
+      },
+      "PreviewIn": {
+        "type": "object",
+        "description": "A file and the layout to try on it.",
+        "required": [
+          "folder",
+          "name",
+          "layout"
+        ],
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "layout": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PreviewOut": {
+        "allOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "object",
+            "required": [
+              "masked"
+            ],
+            "properties": {
+              "masked": {
+                "type": "boolean",
+                "description": "Values shown masked: no `quality:ViewPersonalData` on every dataset."
+              }
+            }
+          }
+        ],
+        "description": "[`quality_files::Preview`]: `{columns, rows, rejects: [{line, column,\nreason, text}], loaded, rejected, metadata, metadata_errors, controls,\npartial, masked}`."
       },
       "Probe": {
         "type": "object",

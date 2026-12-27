@@ -4,6 +4,7 @@ import { filesApi } from "./filesApi";
 import { changeOf } from "./filesFlow";
 import { changeText } from "./FilesSetRow";
 import { counted, t } from "./i18n";
+import { MetadataAndChecks } from "./LayoutPreview";
 
 /**
  * The files a files dataset's cut read (decision 0114): each with its
@@ -11,7 +12,9 @@ import { counted, t } from "./i18n";
  * delivery must correct; those of the cut's newest run, a failed one's
  * too (a file it did not get to convert says so). Nothing for a dataset
  * read from a database. A file held out because its structure changed
- * says what changed (decision 0114, amendment of 2026-12-24).
+ * says what changed (decision 0114, amendment of 2026-12-24). A
+ * fixed-width file shows its header's data and its control totals; one that
+ * disagrees is marked (its rows loaded all the same).
  */
 export const CutFiles: Component<{ dataset: string; cut: string }> = (props) => {
   const [files] = createResource(
@@ -61,6 +64,20 @@ export const CutFiles: Component<{ dataset: string; cut: string }> = (props) => 
                     )}
                   </For>
                 </ul>
+              </Show>
+              <Show when={f.checks.some((c) => !c.ok)}>
+                {" "}
+                <small class="qd-pill qd-pill--warning">
+                  {t("quality:files.layout.checksFailed", {
+                    count: f.checks.filter((c) => !c.ok).length,
+                  })}
+                </small>
+              </Show>
+              <Show when={Object.keys(f.metadata).length > 0 || f.checks.length > 0}>
+                <details>
+                  <summary>{t("quality:files.layout.metadata")}</summary>
+                  <MetadataAndChecks metadata={f.metadata} checks={f.checks} />
+                </details>
               </Show>
             </li>
           )}

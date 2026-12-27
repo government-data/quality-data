@@ -337,6 +337,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/datasets/{dataset}/derived": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets the dataset's derived fields, on `main`. */
+        put: operations["quality_change_derived"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/datasets/{dataset}/drafts": {
         parameters: {
             query?: never;
@@ -1604,6 +1621,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/sources/{source}/layouts/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What the layout makes of the file. */
+        post: operations["quality_preview_layout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/sources/{source}/layouts/{series}/{part}": {
         parameters: {
             query?: never;
@@ -2286,6 +2320,12 @@ export interface components {
             /** Format: int64 */
             blank: number;
             /**
+             * @description Its control totals against the header (`{name, kind, field,
+             *     expected, found, ok}`): one that disagrees is a finding, its rows
+             *     loaded all the same.
+             */
+            checks: components["schemas"]["FileCheck"][];
+            /**
              * @description Converted by this cut's run; not (yet) when its run failed or
              *     stopped before it.
              */
@@ -2300,6 +2340,10 @@ export interface components {
             held?: Record<string, never> | null;
             /** Format: int64 */
             loaded: number;
+            /** @description A fixed-width file's header and trailer fields, as shown. */
+            metadata: {
+                [key: string]: string;
+            };
             name: string;
             /** Format: int64 */
             read: number;
@@ -2545,6 +2589,20 @@ export interface components {
             commit: string;
             yaml: string;
         };
+        /** @description Every derived field of the dataset (none: the block removed). */
+        DerivedBody: {
+            fields: {
+                [key: string]: components["schemas"]["DerivedOne"];
+            };
+        };
+        /** @description One derived field. */
+        DerivedOne: {
+            description?: string | null;
+            /** @description The expression over the mapped fields. */
+            expr: string;
+            /** @description `text`, `number`, `date` or `boolean`. */
+            type: string;
+        };
         /**
          * @description A derived field and the dataset's fields it reads, each once, in order;
          *     another derived field it reads is expanded to its own.
@@ -2565,6 +2623,11 @@ export interface components {
              * @description A workbook's row its table starts at (1-based; guessed by default).
              */
             first_row?: number | null;
+            /**
+             * @description Read as fixed width: the lines' width as one column, a header or
+             *     trailer record when the first or last line is of another width.
+             */
+            fixed_width?: boolean | null;
             folder: string;
             /** @description Whether the first record names the columns. */
             header?: boolean | null;
@@ -2734,6 +2797,16 @@ export interface components {
             before?: string | null;
             /** @description A rules file's name, or `mapping` for the dataset's mapping. */
             file: string;
+        };
+        /** @description A control total of a file. */
+        FileCheck: {
+            expected?: string | null;
+            field?: string | null;
+            found: string;
+            /** @description `count`, `sum`, `distinct`, `sequence`. */
+            kind: string;
+            name: string;
+            ok: boolean;
         };
         /** @description A file of the set, by name. */
         FileIn: {
@@ -3557,6 +3630,21 @@ export interface components {
         PairOut: {
             expenses: string;
             income: string;
+        };
+        /** @description A file and the layout to try on it. */
+        PreviewIn: {
+            folder: string;
+            layout: Record<string, never>;
+            name: string;
+        };
+        /**
+         * @description [`quality_files::Preview`]: `{columns, rows, rejects: [{line, column,
+         *     reason, text}], loaded, rejected, metadata, metadata_errors, controls,
+         *     partial, masked}`.
+         */
+        PreviewOut: Record<string, never> & {
+            /** @description Values shown masked: no `quality:ViewPersonalData` on every dataset. */
+            masked: boolean;
         };
         /**
          * @description What a test of a location found: the objects and folders right under
@@ -5502,6 +5590,63 @@ export interface operations {
             };
             /** @description Never deleted */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_change_derived: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DerivedBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DerivedOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such dataset */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `derived_type`: not text, number, date nor boolean; `derived_name`, `derived_syntax`, `derived_unknown_field`, `derived_function`: a field's name or expression; `mapping`: it does not read */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9595,6 +9740,54 @@ export interface operations {
                 content?: never;
             };
             /** @description `file_unreadable`: not delimited text nor a readable workbook; `separator`: more than one character; `sheet_gone`: no such sheet; `file_limits`: a workbook past its caps */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_preview_layout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The files source */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewIn"];
+            };
+        };
+        responses: {
+            /** @description The file under the layout */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewOut"];
+                };
+            };
+            /** @description May not manage the source */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such files source or file */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `layout` (or a layout's refusal code): the layout cannot be saved as sent; a layout code (`file_width_changed`, `layout_mismatch`…): the file does not match it */
             422: {
                 headers: {
                     [name: string]: unknown;

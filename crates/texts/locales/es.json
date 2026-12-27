@@ -457,7 +457,11 @@
         "bucket": "El bucket {{bucket}} no puede tener las capas de un conjunto: debe ser qd-lake o un bucket de datos (3 a 63 de a-z, 0-9 y -), ni qd-… ni maint…",
         "ownerKey": "El campo {{field}} tiene el grupo o el correo del responsable, así que la llave del conjunto debe ser un solo campo, el código del responsable",
         "owners": "La sección del directorio de responsables no es válida en {{field}}: la llave debe ser un solo campo, el código del responsable, y cada etiqueta una palabra de 1 a 40 caracteres sin marcas",
-        "noColumn": "La fuente {{source}} no tiene la columna {{column}}"
+        "noColumn": "La fuente {{source}} no tiene la columna {{column}}",
+        "derived_name": "El campo derivado {{field}} necesita un nombre propio (letras, números y _), distinto de los campos mapeados.",
+        "derived_syntax": "La expresión del campo derivado {{field}} no se entiende: usar campos, números, 'textos', + - * / ||, comparaciones y las funciones admitidas.",
+        "derived_unknown_field": "La expresión del campo derivado {{field}} nombra un campo que no está mapeado.",
+        "derived_function": "La expresión del campo derivado {{field}} usa una función que no se admite o con otro número de argumentos."
       },
       "catalog": {
         "usage": "Uso: quality-server quality catalog import --mapping ARCHIVO REGLAS... [--author \"Nombre <correo>\"]",
@@ -585,7 +589,8 @@
         "queued": "En cola",
         "tries": "Intentos",
         "file": "Archivo",
-        "checks": "Controles que no cuadran"
+        "checks": "Controles que no cuadran",
+        "notDerived": "Filas sin campo derivado"
       },
       "listing": {
         "failed": "No se pudo listar la fuente {{source}}",

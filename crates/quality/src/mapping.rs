@@ -16,6 +16,9 @@ mod load_section;
 pub use load_section::{
     Corrections, Incremental, Keyed, Load, LoadStrategy, Reload, ReloadEvery, MAX_OVERLAP_DAYS,
 };
+#[path = "mapping_derived.rs"]
+mod derived_section;
+pub use derived_section::{Derived, NOT_DERIVED};
 #[path = "mapping_owners.rs"]
 mod owners_section;
 use owners_section::valid_label;
@@ -43,6 +46,10 @@ pub struct Mapping {
     pub owners: Option<Owners>,
     /// Field → where it comes from and what it is.
     pub fields: BTreeMap<String, At<FieldMapping>>,
+    /// Field → an expression over the fields (decision 0114, amendment of
+    /// 2026-12-27, ruling 7): a silver column of its own.
+    #[serde(default)]
+    pub derived: BTreeMap<String, At<Derived>>,
     /// The field linked to the owners' dashboard (decision 0112, ruling
     /// 10): not written in the mapping but in the table's global rules
     /// (`owners_dashboard`), set by [`crate::owners_dashboard::apply`].
@@ -353,6 +360,14 @@ pub enum MappingError {
     Bucket {
         bucket: String,
     },
+    /// A derived field named as a mapped one, or whose expression does not
+    /// parse over the mapped fields (`code`: `derived_syntax`,
+    /// `derived_unknown_field`, `derived_function`, `derived_name`).
+    Derived {
+        field: String,
+        code: &'static str,
+        at: Position,
+    },
 }
 
 impl Mapping {
@@ -401,7 +416,43 @@ impl Mapping {
                 });
             }
         }
+        self.check_derived()?;
         self.check_roles()
+    }
+
+    /// Each derived field: a name of its own, an expression over the
+    /// mapped fields.
+    fn check_derived(&self) -> Result<(), MappingError> {
+        for (name, d) in &self.derived {
+            let fail = |code| MappingError::Derived {
+                field: name.clone(),
+                code,
+                at: d.at,
+            };
+            let plain = !name.is_empty()
+                && !name.starts_with('_')
+                && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+            if !plain || self.fields.keys().any(|f| f.eq_ignore_ascii_case(name)) {
+                return Err(fail("derived_name"));
+            }
+            self.derived_sql(name).map_err(|e| fail(e.code()))?;
+        }
+        Ok(())
+    }
+
+    /// A derived field's expression as Trino SQL over the typed fields of
+    /// the relation `s`, and the fields it reads.
+    pub fn derived_sql(&self, name: &str) -> Result<crate::derived_expr::Parsed, crate::derived_expr::ExprError> {
+        let d = self
+            .derived
+            .get(name)
+            .ok_or_else(|| crate::derived_expr::ExprError::UnknownField(name.into()))?;
+        let field = |f: &str| {
+            self.fields
+                .contains_key(f)
+                .then(|| format!("s.\"{}\"", f.replace('"', "\"\"")))
+        };
+        crate::derived_expr::parse(&d.value.expr, &field)
     }
 
     fn check_roles(&self) -> Result<(), MappingError> {
@@ -636,6 +687,15 @@ impl Mapping {
                 };
                 (name.clone(), t)
             })
+            .chain(self.derived.iter().map(|(name, d)| {
+                let t = match d.value.kind {
+                    Kind::Text => FieldType::Text,
+                    Kind::Number => FieldType::Number,
+                    Kind::Date => FieldType::Date,
+                    Kind::Boolean => FieldType::Boolean,
+                };
+                (name.clone(), t)
+            }))
             .collect();
         let updated = self
             .fields

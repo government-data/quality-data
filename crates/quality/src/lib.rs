@@ -44,6 +44,8 @@ pub mod files_cut_api;
 pub mod files_events;
 pub mod files_events_subs;
 pub mod files_held;
+pub mod derived_api;
+pub mod derived_expr;
 pub mod files_layout_diff;
 pub mod files_layouts;
 pub mod files_layouts_api;
