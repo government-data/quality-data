@@ -2,7 +2,9 @@
 //! its files are and whether that bucket is ready, its files with the sets
 //! that take each and their verdicts, its sets with their counts and the
 //! datasets mapping them, and the sets proposed for files no set takes.
-//! Read only: names, counts and codes, never a value.
+//! Read only: names, counts and codes, never a row's value; a file's
+//! header metadata (its header record's fields, decision 0114 amendment
+//! of 2026-12-27) and control totals as its newest conversion read them.
 
 use std::collections::BTreeMap;
 
@@ -31,6 +33,11 @@ pub struct OverviewFile {
     pub sets: Vec<String>,
     /// Its verdict in each set that checked it.
     pub checks: Vec<FileVerdict>,
+    /// Its header record's fields, by `<record>_<field>`, as its newest
+    /// conversion read them (none: not converted, or no header record).
+    pub metadata: BTreeMap<String, String>,
+    /// Its control totals against that header, from the same conversion.
+    pub controls: Vec<crate::files_cut_api::FileCheck>,
 }
 
 /// A file's verdict in one set.
@@ -130,7 +137,49 @@ pub async fn of(
     .bind(source)
     .fetch_all(pool)
     .await?;
-    Ok(assemble(source, &sets, &checks, rows, mappings))
+    let mut out = assemble(source, &sets, &checks, rows, mappings);
+    let read = header_reads(pool, source).await?;
+    for f in &mut out.files {
+        if let Some((m, c)) = read.get(&f.name) {
+            f.metadata.clone_from(m);
+            f.controls.clone_from(c);
+        }
+    }
+    Ok(out)
+}
+
+type HeaderRead = (
+    BTreeMap<String, String>,
+    Vec<crate::files_cut_api::FileCheck>,
+);
+
+/// Each converted file's header metadata and control totals, by name, from
+/// its newest conversion that has any.
+async fn header_reads(
+    pool: &PgPool,
+    source: &str,
+) -> Result<BTreeMap<String, HeaderRead>, sqlx::Error> {
+    let rows: Vec<(String, Option<serde_json::Value>, Option<serde_json::Value>)> = sqlx::query_as(
+        "SELECT DISTINCT ON (name) name, tally->'metadata', tally->'checks'
+           FROM quality.file_conversions
+          WHERE source = $1 AND (tally ? 'metadata' OR tally ? 'checks')
+          ORDER BY name, converted_at DESC",
+    )
+    .bind(source)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(name, m, c)| {
+            let m = m
+                .and_then(|m| serde_json::from_value(m).ok())
+                .unwrap_or_default();
+            let c = c
+                .and_then(|c| serde_json::from_value(c).ok())
+                .unwrap_or_default();
+            (name, (m, c))
+        })
+        .collect())
 }
 
 fn assemble(
@@ -186,6 +235,8 @@ fn assemble(
             seen_by,
             sets: takes.iter().map(|&i| name_of(&sets[i])).collect(),
             checks: verdicts,
+            metadata: BTreeMap::new(),
+            controls: Vec::new(),
         });
     }
     out.sets = sets

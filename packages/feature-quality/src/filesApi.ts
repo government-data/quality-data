@@ -7,6 +7,7 @@
 
 import type { components } from "@knime-orchestador/api-client";
 import { api, csrf, done, QualityError, requestIdOf } from "./apiCore";
+import type { Column, Control, FixedWidthFormat } from "./layoutModel";
 
 export type LandedFile = components["schemas"]["LandedFile"];
 export type SavedLayout = components["schemas"]["Saved"];
@@ -24,8 +25,26 @@ export interface Item<T> {
 
 export type ColumnType =
   | { kind: "integer" }
-  | { kind: "decimal"; point: string; grouping: string | null; scale: number }
-  | { kind: "date"; format: "dmy" | "iso" | "compact" }
+  | {
+      kind: "decimal";
+      point: string;
+      grouping: string | null;
+      scale: number;
+      /** The decimals written without a mark (`0001250` is 12,50). */
+      implied?: boolean;
+      /** The sign after the digits (`125-`). */
+      trailing_sign?: boolean;
+      /** A rate written ×100 (`12,50` is 0,1250). */
+      percent?: boolean;
+    }
+  | {
+      kind: "date";
+      format: string;
+      /** Other forms tried in order. */
+      also?: string[];
+      /** Two-digit years below it are 20yy, the others 19yy. */
+      pivot?: number | null;
+    }
   | { kind: "text"; max_chars: number | null };
 
 export type TypeKind = ColumnType["kind"];
@@ -42,13 +61,16 @@ export interface SheetFormat {
   format: "sheet";
   sheet: Item<string>;
   first_row: Item<number>;
+  /** Other sheets read as the same table (their name as a column, if asked). */
+  also?: string[];
 }
 
 export interface Layout {
-  format: DelimitedFormat | SheetFormat;
+  format: DelimitedFormat | SheetFormat | FixedWidthFormat;
   encoding: Item<string>;
   header: Item<boolean>;
-  columns: { name: string; type: Item<ColumnType> }[];
+  columns: Column[];
+  checks?: Control[];
 }
 
 /**
@@ -64,6 +86,27 @@ export interface Detected {
   sheets?: { name: string; rows: number }[];
 }
 
+/** What a layout makes of a file's first bytes (the preview). */
+export interface Preview {
+  columns: string[];
+  rows: string[][];
+  rejects: { line: number; column: string | null; reason: string; text: string }[];
+  loaded: number;
+  rejected: number;
+  metadata: Record<string, string>;
+  metadata_errors: Record<string, string>;
+  controls: {
+    name: string;
+    kind: string;
+    field?: string | null;
+    expected?: string | null;
+    found: string;
+    ok: boolean;
+  }[];
+  partial: boolean;
+  masked: boolean;
+}
+
 /** What a person already set, for the file to be read again with it. */
 export interface Hints {
   encoding?: string;
@@ -74,6 +117,8 @@ export interface Hints {
   sheet?: string;
   /** A workbook's row the table starts at (1-based); guessed when absent. */
   first_row?: number;
+  /** Read as fixed width (positions declared after). */
+  fixed_width?: boolean;
 }
 
 /** A layout's workbook format, if it reads a sheet. */
@@ -103,7 +148,8 @@ export function sheetHints(sheet: string, firstRow?: number): Hints {
  */
 export function reread(before: Layout, again: Layout): Layout {
   if (again.format.format === "sheet") return rereadSheet(before, again, again.format);
-  const f = before.format as DelimitedFormat;
+  if (again.format.format !== "delimited" || before.format.format !== "delimited") return again;
+  const f = before.format;
   return {
     ...again,
     encoding: set(before.encoding.value),
@@ -162,9 +208,9 @@ export function landedName(name: string): string {
   return name.normalize("NFC");
 }
 
-export const ENCODINGS = ["utf8", "utf8_bom", "utf16_le", "utf16_be", "windows1252"] as const;
+export { ENCODINGS } from "./standardNames";
 export const TYPE_KINDS: TypeKind[] = ["integer", "decimal", "date", "text"];
-export const DATE_FORMATS = ["dmy", "iso", "compact"] as const;
+export const DATE_FORMATS = ["dd/MM/yyyy", "yyyy-MM-dd", "yyyyMMdd"] as const;
 
 /** An item a person set: no longer a guess (the server writes who and when on save). */
 function set<T>(value: T): Item<T> {
@@ -180,7 +226,7 @@ export function typeOf(kind: TypeKind, old: ColumnType): ColumnType {
     case "decimal":
       return { kind, point: ",", grouping: null, scale: 2 };
     case "date":
-      return { kind, format: "dmy" };
+      return { kind, format: "dd/MM/yyyy" };
     case "text":
       return { kind, max_chars: null };
   }
@@ -285,6 +331,14 @@ export const filesApi = {
         headers: csrf(),
       }),
     ),
+  preview: async (source: string, folder: string, name: string, layout: Layout) =>
+    (await done(
+      api.POST("/quality/sources/{source}/layouts/preview", {
+        params: { path: { source } },
+        body: { folder, name, layout: layout as unknown as Record<string, never> },
+        headers: csrf(),
+      }),
+    )) as unknown as Preview,
   cutFiles: (dataset: string, cut: string) =>
     done(
       api.GET("/quality/datasets/{dataset}/cuts/{cut}/files", {

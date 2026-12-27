@@ -320,6 +320,8 @@ impl Module for QualityModule {
             migration!("0029_retired_layers_buckets"),
             migration!("0030_retired_buckets_namespace"),
             migration!("0031_process_forgets"),
+            migration!("0032_layout_changes"),
+            migration!("0033_declared_layouts"),
         ]
     }
 
@@ -374,6 +376,7 @@ impl Module for QualityModule {
         doc.merge(<split_api::SplitDoc as utoipa::OpenApi>::openapi());
         doc.merge(<field_api::FieldDoc as utoipa::OpenApi>::openapi());
         doc.merge(<load_api::LoadDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::derived_api::DerivedDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::owners_dashboard_api::OwnersDashboardDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::relations_api::RelationsDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::rule_alerts::RuleAlertsDoc as utoipa::OpenApi>::openapi());
@@ -425,6 +428,7 @@ impl Module for QualityModule {
                 self.sources.as_ref().map(|s| s.pool.clone()),
             ))
             .merge(crate::relations_api::routes(d.clone()))
+            .merge(crate::derived_api::routes(d.clone()))
             .merge(crate::rule_alerts::routes(
                 self.sources.as_ref().map(|s| s.pool.clone()),
             ))

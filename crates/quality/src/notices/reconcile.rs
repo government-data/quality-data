@@ -78,6 +78,12 @@ pub async fn wanted(
             .filter_map(super::files::changed),
     );
     out.extend(
+        read::checks_failed(pool)
+            .await?
+            .iter()
+            .filter_map(super::files::checks_failed),
+    );
+    out.extend(
         read::source_deletions(pool)
             .await?
             .iter()

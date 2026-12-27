@@ -32,6 +32,7 @@ fn submission(datasets: Vec<DatasetIn>) -> Submission {
         sources: Vec::new(),
         extras: Default::default(),
         documents: Vec::new(),
+        layouts: Vec::new(),
     }
 }
 

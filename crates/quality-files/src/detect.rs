@@ -78,10 +78,7 @@ pub fn detect_with(sample: &[u8], hints: Hints) -> Result<Layout, LayoutCode> {
                 .filter_map(|r| r.get(c))
                 .map(String::as_str)
                 .collect();
-            Column {
-                name,
-                ty: kind(&vals),
-            }
+            Column::new(name, kind(&vals))
         })
         .collect();
     let quoted = rows.is_empty() || text.contains(QUOTE);
@@ -93,6 +90,7 @@ pub fn detect_with(sample: &[u8], hints: Hints) -> Result<Layout, LayoutCode> {
         encoding: enc,
         header,
         columns,
+        checks: Vec::new(),
     })
 }
 

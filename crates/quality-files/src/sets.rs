@@ -152,9 +152,18 @@ pub fn verdict_sheet<'a>(
     versions: &[(i32, &'a Layout)],
     mut read: impl FnMut(&str) -> Option<&'a Sheet>,
 ) -> Verdict {
-    judge(versions, |l| match l.sheet() {
-        Some(name) => sheet::check(l, read(name)),
-        None => Err(Mismatch::of(crate::LayoutCode::FileUnreadable)),
+    judge(versions, |l| {
+        let sheets = l.sheets();
+        let Some((first, also)) = sheets.split_first() else {
+            return Err(Mismatch::of(crate::LayoutCode::FileUnreadable));
+        };
+        // The sheets it also reads must be there and read as the first.
+        for name in also {
+            let mut plan = sheet::check(l, read(name))?;
+            plan.new_columns.clear();
+            plan.drift.clear();
+        }
+        sheet::check(l, read(first))
     })
 }
 
@@ -163,16 +172,28 @@ pub fn verdict_sheet<'a>(
 /// keeping its confirmed type (the set's table keeps one type per column).
 #[must_use]
 pub fn accepted(newest: &Layout, found: &Layout) -> Layout {
-    let types: BTreeMap<&str, _> = newest
-        .columns
-        .iter()
-        .map(|c| (c.name.as_str(), &c.ty))
+    let kept: BTreeMap<&str, _> = newest
+        .field_columns()
+        .map(|c| (c.name.as_str(), c))
         .collect();
     let mut out = found.clone();
     for c in &mut out.columns {
-        if let Some(ty) = types.get(c.name.as_str()) {
-            c.ty = (*ty).clone();
+        if let Some(k) = kept.get(c.name.as_str()) {
+            // Its type and steps as the newest version confirmed them.
+            *c = (*k).clone();
         }
+    }
+    // The columns the newest version makes (a constant, the sheet, the
+    // file's date, a composition) and its control totals stay.
+    out.columns
+        .extend(newest.columns.iter().filter(|c| !c.is_field()).cloned());
+    out.checks = newest.checks.clone();
+    if let (
+        crate::layout::Format::Sheet { also: keep, .. },
+        crate::layout::Format::Sheet { also, .. },
+    ) = (&newest.format, &mut out.format)
+    {
+        also.clone_from(keep);
     }
     out
 }

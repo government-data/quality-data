@@ -186,17 +186,19 @@ pub async fn receive(
     // Checked by check_shape: each declares.
     let declared: Vec<Declared> = s.sources.iter().filter_map(|d| declare(d).ok()).collect();
     let names: Vec<&str> = declared.iter().map(|d| d.name.as_str()).collect();
+    let (layouts, layout_paths) = crate::files_layouts_release::of_release(version, &s.layouts);
     if s.dry_run {
         let changes = changes(catalog, s).await?;
         return Ok(
             json!({ "version": version, "state": "checked", "changes": changes,
-                          "missing_sources": missing, "declared_sources": names,
+                          "missing_sources": missing, "declared_sources": names, "declared_layouts": layout_paths,
                           "campaigns": s.extras.campaigns.iter().map(|c| &c.name).collect::<Vec<_>>(),
                           "schedules": s.extras.schedules.iter().map(|c| &c.name).collect::<Vec<_>>() }),
         );
     }
     store.declare(version, &declared).await?;
     store.documents(version, &s.documents).await?;
+    crate::files_layouts_declared::keep(store.pool(), version, &layouts).await?;
     if existing.is_none() {
         store.insert(s, "pending_approval", None).await?;
     }
@@ -245,6 +247,7 @@ pub async fn receive(
     };
     out["missing_sources"] = json!(missing);
     out["declared_sources"] = json!(names);
+    out["declared_layouts"] = json!(layout_paths);
     Ok(out)
 }
 
@@ -376,6 +379,7 @@ pub async fn approve(
         sources: Vec::new(),
         extras: Extras::default(),
         documents: Vec::new(),
+        layouts: Vec::new(),
     };
     if bucket_moved(store, &s.datasets).await?.is_some() {
         return Err(FlowError::Refused("bucket_fixed"));

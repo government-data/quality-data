@@ -7,7 +7,7 @@
 //! superseded load's delete drops whole files (T3).
 
 use quality::layers::{SourceClass, DERIVED_BY, ENTITY_KEY, KEY_NORMALIZED};
-use quality::mapping::{same_name, FieldRole, Kind, LoadStrategy, Mapping};
+use quality::mapping::{same_name, FieldRole, Kind, LoadStrategy, Mapping, NOT_DERIVED};
 use quality_rules_sql::{quote_text, Cut};
 
 use crate::extract::bronze_type;
@@ -300,6 +300,15 @@ fn silver_columns(mapping: &Mapping, provenance: bool) -> Vec<(String, &'static 
         .iter()
         .map(|(n, f)| (n.clone(), silver_type(f.value.kind)))
         .collect();
+    cols.extend(
+        mapping
+            .derived
+            .iter()
+            .map(|(n, d)| (n.clone(), silver_type(d.value.kind))),
+    );
+    if !mapping.derived.is_empty() {
+        cols.push((NOT_DERIVED.into(), "VARCHAR"));
+    }
     if !with_role(mapping, FieldRole::Entity).is_empty() {
         cols.push((ENTITY_KEY.into(), "VARCHAR"));
         cols.push((KEY_NORMALIZED.into(), "BOOLEAN"));
@@ -491,17 +500,64 @@ pub fn derive_silver_with(
         names.push(quoted(&n)?);
     }
     names.push(format!("cut, {LOAD}"));
-    let fields: Vec<String> = mapping
+    let mut fields: Vec<String> = mapping
         .fields
         .keys()
         .map(|f| quoted(f))
         .collect::<Result<_, _>>()?;
+    fields.extend(derived_values(mapping)?);
     Ok(plain(format!(
         "INSERT INTO {} ({}) SELECT {}, {} FROM ({typed}) s",
         table(silver)?,
         names.join(", "),
         fields.join(", "),
         extra.join(", ")
+    )))
+}
+
+/// Each derived field's value over the typed row `s` (its expression,
+/// tried and cast to its type), then `_not_derived`: the derived fields
+/// whose inputs were all present but gave no value, by name, or null.
+fn derived_values(mapping: &Mapping) -> Result<Vec<String>, Error> {
+    if mapping.derived.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut values = Vec::new();
+    let mut failed = Vec::new();
+    for (name, d) in &mapping.derived {
+        let p = mapping
+            .derived_sql(name)
+            .map_err(|_| Error::UnknownField(name.clone()))?;
+        let value = format!("TRY(CAST({} AS {}))", p.sql, silver_type(d.value.kind));
+        let present: Vec<String> = p
+            .fields
+            .iter()
+            .map(|f| Ok(format!("s.{} IS NOT NULL", quoted(f)?)))
+            .collect::<Result<_, Error>>()?;
+        let inputs = if present.is_empty() {
+            "TRUE".to_string()
+        } else {
+            present.join(" AND ")
+        };
+        failed.push(format!(
+            "CASE WHEN {inputs} AND {value} IS NULL THEN {} END",
+            quote_text(name)?
+        ));
+        values.push(value);
+    }
+    values.push(format!("NULLIF(concat_ws(',', {}), '')", failed.join(", ")));
+    Ok(values)
+}
+
+/// A load's rows of a cut whose derived fields could not all be derived,
+/// as one column `n` (decision 0114, amendment of 2026-12-27, ruling 7).
+pub fn not_derived_count(t: &TablePath, cut: &Cut, load: &str) -> Result<Statement, Error> {
+    Ok(plain(format!(
+        "SELECT count(*) AS n FROM {} WHERE cut = {} AND {LOAD} = {} AND {} IS NOT NULL",
+        table(t)?,
+        cut.literal(),
+        quote_text(load)?,
+        quoted(NOT_DERIVED)?
     )))
 }
 

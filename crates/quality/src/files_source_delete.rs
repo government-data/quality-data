@@ -89,6 +89,16 @@ pub async fn forget(
         .execute(&mut **tx)
         .await?
         .rows_affected();
+    sqlx::query("DELETE FROM quality.layout_changes WHERE source = $1")
+        .bind(source)
+        .execute(&mut **tx)
+        .await?;
+    // A release's layouts stay declared (as its sources do): a source made
+    // again under the name takes them again.
+    sqlx::query("UPDATE quality.declared_layouts SET applied = NULL WHERE source = $1")
+        .bind(source)
+        .execute(&mut **tx)
+        .await?;
     let layouts = sqlx::query("DELETE FROM quality.source_file_layouts WHERE source = $1")
         .bind(source)
         .execute(&mut **tx)

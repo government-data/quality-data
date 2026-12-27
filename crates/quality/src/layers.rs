@@ -52,6 +52,10 @@ pub struct SilverDerivation {
     /// The fields holding the `entity` role, in the mapping's order.
     pub entity: Vec<String>,
     pub key: &'static str,
+    /// The derived fields, `name: type = expr` each (none: absent, so a
+    /// mapping without them keeps its digest).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub derived: Vec<String>,
 }
 
 impl SilverDerivation {
@@ -79,6 +83,11 @@ impl SilverDerivation {
             fields,
             entity,
             key: KEY_RULE,
+            derived: mapping
+                .derived
+                .iter()
+                .map(|(n, d)| format!("{n}: {:?} = {}", d.value.kind, d.value.expr))
+                .collect(),
         }
     }
 

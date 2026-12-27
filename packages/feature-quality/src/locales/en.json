@@ -243,7 +243,6 @@
       "fingerprint": "Failed reading the source before extracting",
       "convert": "Failed converting the files"
     },
-    "engineSaid": "The engine said: {{message}}",
     "why": {
       "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
       "reference_cut_missing_of": "{{dataset}}, which its rules read, has no cut of this day and none scheduled for it; run it first, then this one",
@@ -293,8 +292,12 @@
       "location_unreachable": "the source's bucket could not be listed; it can be run again",
       "location_tls": "the source's store certificate is not trusted; enter its CA in the source",
       "location_invalid": "the source's location is incomplete",
-      "location_unavailable": "the platform could not read the source's bucket now; it can be run again"
-    }
+      "location_unavailable": "the platform could not read the source's bucket now; it can be run again",
+      "derive_column_missing": "the dataset's silver table lacks a column the mapping writes (a new or derived field not prepared yet); run the cut again: its preparation adds the column"
+    },
+    "todo": "What to do",
+    "engineTitle": "The engine said",
+    "failure": "Why it failed"
   },
   "schedules": {
     "title": "Schedules",
@@ -1773,7 +1776,25 @@
       "file_limits": "The file is past the reading limits (columns or line length).",
       "file_format_not_supported": "{{format}} is not supported. Read: {{accepted}} (delimited text and Excel or OpenDocument workbooks). Not Parquet, archives or PDF: export the data as CSV or as a workbook.",
       "separator": "The separator must be a single character.",
-      "sheet_gone": "The workbook has no such sheet."
+      "sheet_gone": "The workbook has no such sheet.",
+      "layout_columns": "The layout has no column read from the file.",
+      "layout_column_names": "Two columns have the same name.",
+      "layout_positions": "Each fixed-width field needs a start and an end (from 1, end not before start); other formats take no positions.",
+      "layout_positions_overlap": "Two fields overlap: their positions cross.",
+      "layout_date_pivot": "A date with a two-digit year needs its pivot year (0 to 100).",
+      "layout_decimal": "A rate ×100 needs at least two decimals.",
+      "layout_from": "A column's source cannot be used here: another column must come before; the sheet or record type exists only in workbooks and fixed width with records; the name's date needs a dated pattern and a date type.",
+      "layout_steps": "A step reads a column that does not come before.",
+      "layout_records": "The record types are not valid: unique lowercase names, a single detail without a condition, header and trailer with fields, the slice's value as long as its positions.",
+      "layout_record_fields": "Two header or trailer fields have the same name.",
+      "layout_checks": "A control is not valid: only in fixed width with records, a unique name, a header or trailer field, and a numeric column to sum or an integer one for the sequence.",
+      "layout_header": "A fixed-width file has no row of names: declare each field's name.",
+      "layout_sheets": "The extra sheets must be named and not repeated.",
+      "step_slice": "A slice needs a start other than 0 and an end not before the start.",
+      "step_split": "Split needs a separator and a part from 1.",
+      "step_concat": "Concatenate needs at least one column.",
+      "step_map": "A value map needs at least one value.",
+      "fixed_width_edit": "A change of a fixed-width file is not accepted as is: edit the set's layout (positions and types); it becomes a new version."
     },
     "name": "Name",
     "size": "Size",
@@ -1800,9 +1821,14 @@
       "text": "text"
     },
     "dates": {
-      "dmy": "day/month/year",
-      "iso": "year-month-day",
-      "compact": "yyyymmdd"
+      "dmy": "dd/MM/yyyy (day/month/year)",
+      "iso": "yyyy-MM-dd (year-month-day)",
+      "compact": "yyyyMMdd (yearmonthday)",
+      "dmy_compact": "ddMMyyyy (daymonthyear)",
+      "mdy": "MM/dd/yyyy (month/day/year)",
+      "dmy_short": "dd/MM/yy (two-digit year)",
+      "dmy_compact_short": "ddMMyy (two-digit year)",
+      "compact_short": "yyMMdd (two-digit year)"
     },
     "layoutHint": "Layout detected in {{file}}: check each item; saving confirms it and lists its table in the explorer, to map it.",
     "series": "Series (schema)",
@@ -1812,9 +1838,10 @@
     "encodings": {
       "utf8": "UTF-8",
       "utf8_bom": "UTF-8 with BOM",
-      "utf16_le": "UTF-16 LE",
-      "utf16_be": "UTF-16 BE",
-      "windows1252": "Windows-1252"
+      "utf16_le": "UTF-16LE",
+      "utf16_be": "UTF-16BE",
+      "windows1252": "windows-1252",
+      "latin1": "ISO-8859-1 (Latin-1)"
     },
     "separator": "Separator",
     "header": "First row is a header",
@@ -1822,7 +1849,6 @@
     "trinoName": "Name in Trino",
     "badName": "Series and part: lowercase letters, digits and underscore, starting with a letter.",
     "saveLayout": "Save layout",
-    "cutFile": "{{name}}: {{loaded}}, {{rejected}}",
     "correction": "correction",
     "wholeRow": "whole row",
     "rejects": {
@@ -1832,13 +1858,17 @@
       "value_too_long": "the value is longer than its column allows",
       "row_field_count": "the row has another number of fields than the file's header",
       "row_bad_encoding": "the row has characters that are not text in the file's encoding",
-      "formula_without_value": "the cell is a formula with no saved value; open the workbook, recalculate and save it"
+      "formula_without_value": "the cell is a formula with no saved value; open the workbook, recalculate and save it",
+      "value_slice_out_of_range": "the text is shorter than the slice's positions",
+      "value_not_mapped": "the value is not in the value map and there is no default",
+      "value_split_missing": "the text does not have the asked part when split",
+      "row_record_unknown": "the line is of no declared record type",
+      "row_width": "the line has another width than its record type's"
     },
     "byPerson": "by {{who}}",
     "byServiceAccount": "by a service account of {{who}}",
     "byListing": "found by listing the bucket",
     "byUnknown": "by an account that is gone",
-    "cutFileNotConverted": "{{name}}: not converted",
     "why": {
       "source_column_gone": "the file {{file}} no longer has the column {{columns}} the mapping reads; on the source's page, «Discard the file» and deliver one with that column, or «Accept the change» and take its field out of the mapping",
       "layout_mismatch": "the file {{file}} is not written as its set's format says (separator, quote, encoding or header row changed); on the source's page, «Accept the change» if files will come so, or «Discard the file» and deliver it fixed",
@@ -1861,7 +1891,7 @@
     },
     "notes": {
       "no_separator": "No separator was found: each whole line is read as a single column (col_1).",
-      "fixed_width": "The file looks fixed-width (fields at fixed positions, padded with spaces). That format is not supported yet: ask for the file with a separator (for example ; or ,)."
+      "fixed_width": "The file looks fixed-width (fields at fixed positions, padded with spaces or zeros): press «Read as fixed width» and declare each field's start and end."
     },
     "oneColumn": "Yes, the file has a single column: read each whole line as one value.",
     "rereading": "Reading the file again…",
@@ -1904,7 +1934,107 @@
       "firstRow": "First row",
       "firstRowHint": "The table's first row (its headers' row if it has headers); empty = detected.",
       "workbook": "Excel / OpenDocument workbook"
-    }
+    },
+    "layout": {
+      "scale": "Decimals",
+      "implied": "Implied decimals",
+      "trailingSign": "Trailing sign",
+      "percent": "Rate ×100",
+      "alsoDates_one": "Another form ({{count}})",
+      "alsoDates_other": "Other forms ({{count}})",
+      "pivot": "Pivot year",
+      "pivotHint": "A two-digit year below the pivot is 20yy; the others, 19yy.",
+      "start": "Start",
+      "end": "End",
+      "part": "Part",
+      "columns": "Columns",
+      "values": "Value map (A=one; B=two)",
+      "default": "Default",
+      "value": "Value",
+      "removeStep": "Remove the step",
+      "addStep": "Add a step…",
+      "fromHeader": "from the header",
+      "from": "Source",
+      "fromKinds": {
+        "field": "File's field",
+        "column": "Another column",
+        "part": "Sheet or record type",
+        "file_date": "Date in the file's name",
+        "constant": "Constant"
+      },
+      "positions": "Positions",
+      "steps": "Steps",
+      "removeColumn": "Remove the column",
+      "addColumn": "Add a column",
+      "when": "Lines",
+      "whenKinds": {
+        "any": "The other lines",
+        "first": "First line",
+        "last": "Last line",
+        "slice": "When the text at"
+      },
+      "equals": "Equals",
+      "fieldName": "Field's name",
+      "removeField": "Remove the field",
+      "addField": "Add a field",
+      "records": "Record types",
+      "recordsHint": "The header and the trailer are not rows of the table: their fields are kept as the file's data (the header's also as columns). The detail is the table.",
+      "recordName": "Record's name",
+      "role": "Kind",
+      "roles": {
+        "header": "Header",
+        "trailer": "Trailer",
+        "detail": "Detail",
+        "skip": "Skip"
+      },
+      "width": "Width",
+      "removeRecord": "Remove the record type",
+      "addRecord": "Add a record type",
+      "controls": "Controls",
+      "controlsHint": "Each control compares a total of the detail with a header or trailer field. When it disagrees the rows load all the same and a finding is left on the cut and in the notifications.",
+      "controlName": "Control's name",
+      "controlKind": "What it counts",
+      "controlKinds": {
+        "count": "Number of records",
+        "sum": "Sum of",
+        "distinct": "Distinct values of",
+        "sequence": "Sequence in"
+      },
+      "against": "against",
+      "field": "Field",
+      "removeControl": "Remove the control",
+      "addControl": "Add a control",
+      "fixedHint": "Fixed-width file: declare each field's start and end (from 1, both included), as the annex gives them.",
+      "lineEnd": "Line end",
+      "lineEnds": {
+        "any": "Either",
+        "crlf": "Windows (CRLF)",
+        "lf": "LF"
+      },
+      "readFixed": "Read as fixed width",
+      "alsoSheets": "Also read the sheets:",
+      "metadata": "The file's data",
+      "checkLine": "expected {{expected}}, found {{found}}",
+      "preview": "Preview",
+      "previewCounts": "In the sample: read {{loaded}}, rejected {{rejected}}.",
+      "previewPartial": "The sample is the file's start: the controls are checked on the whole file in the cut.",
+      "previewMasked": "Values masked: no permission to see personal data.",
+      "rejects": "Rejected rows",
+      "rejectLine": "Line {{line}}, {{column}}: {{reason}}.",
+      "checksFailed_one": "{{count}} control disagrees",
+      "checksFailed_other": "{{count}} controls disagree"
+    },
+    "steps": {
+      "trim": "Trim",
+      "strip_zeros": "Strip leading zeros",
+      "remove_spaces": "Remove inner spaces",
+      "slice": "Slice",
+      "concat": "Concatenate with",
+      "split": "Split by",
+      "map": "Value map",
+      "constant": "Constant"
+    },
+    "notConverted": "not converted"
   },
   "buckets": {
     "missing": {
@@ -2008,6 +2138,8 @@
       }
     },
     "sets": {
+      "export": "Export formats",
+      "exportHint": "The sets' formats travel in the configuration as catalog/sources/<source>/layouts/<series>.yaml: export them and keep them beside the rules.",
       "title": "Sets",
       "missing": {
         "none": "no sets yet",

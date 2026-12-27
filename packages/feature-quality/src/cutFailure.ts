@@ -119,6 +119,14 @@ export function failureWords(cut: {
   if (cut.detail && CLOCK_BEHIND.test(cut.detail)) {
     return { why: { key: "quality:cuts.why.lake_clock_behind", values: {} }, detail: cut.detail };
   }
+  // A column silver lacks at derive time is no column the source dropped
+  // (2026-12-27: a derived field before its table was prepared again).
+  if (cut.failed_at === "derive" && cut.error === "column_not_found") {
+    return {
+      why: { key: "quality:cuts.why.derive_column_missing", values: {} },
+      detail: cut.detail ?? undefined,
+    };
+  }
   return {
     why: cut.error ? { key: `quality:cuts.why.${cut.error}`, values: {} } : undefined,
     detail: cut.failed_at && cut.detail ? cut.detail : undefined,
@@ -136,4 +144,31 @@ export function failureText(cut: { error?: string | null }, w: FailureWords): st
   if (!w.why) return "";
   const general = cut.error ? t(`quality:cuts.why.${cut.error}`, { defaultValue: cut.error }) : "";
   return t(w.why.key, { ...w.why.values, defaultValue: general });
+}
+
+/** A reason's cause and, apart, what to do about it. */
+export interface ReasonParts {
+  cause: string;
+  todo?: string;
+}
+
+/**
+ * A reason's text cut in two where its cause ends and what to do begins:
+ * the reasons are written «cause; what to do» (or «cause. What to do»).
+ * A text with neither is all cause. Pure.
+ */
+export function splitReason(text: string): ReasonParts {
+  const at = text.indexOf("; ");
+  const dot = /\.\s+(?=\p{Lu})/u.exec(text);
+  const cut = at >= 0 ? { i: at, n: 2 } : dot ? { i: dot.index, n: dot[0].length } : undefined;
+  if (!cut) return { cause: capital(text.trim()) };
+  const cause = text.slice(0, cut.i).trim();
+  const todo = text.slice(cut.i + cut.n).trim();
+  if (!cause || !todo) return { cause: capital(text.trim()) };
+  return { cause: capital(cause), todo: capital(todo) };
+}
+
+/** A sentence's first letter in capital. */
+function capital(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }

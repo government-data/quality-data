@@ -6,18 +6,29 @@ use serde::{Deserialize, Serialize};
 
 use crate::layout::{Item, Origin};
 
-/// The encodings a file may come in.
+/// The encodings a file may come in, written by their IANA charset names
+/// (amendment of 2026-12-27: machine-readable values in the standard's
+/// words); the earlier snake-case names are still read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum Encoding {
+    #[serde(rename = "UTF-8", alias = "utf8", alias = "utf-8")]
     Utf8,
-    /// UTF-8 starting with its byte order mark.
+    /// UTF-8 starting with its byte order mark (no IANA name of its own).
+    #[serde(rename = "UTF-8-BOM", alias = "utf8_bom")]
     Utf8Bom,
     /// UTF-16 little endian, with its BOM.
+    #[serde(rename = "UTF-16LE", alias = "utf16_le")]
     Utf16Le,
     /// UTF-16 big endian, with its BOM.
+    #[serde(rename = "UTF-16BE", alias = "utf16_be")]
     Utf16Be,
+    #[serde(rename = "windows-1252", alias = "windows1252")]
     Windows1252,
+    /// ISO-8859-1 (Latin-1): each byte its own character, U+0000 to U+00FF
+    /// (amendment of 2026-12-27, ruling 1). Never guessed: a person says it
+    /// (Windows-1252 reads the same but for 0x80–0x9F).
+    #[serde(rename = "ISO-8859-1", alias = "latin1", alias = "iso-8859-1")]
+    Latin1,
 }
 
 const BOM_UTF8: &[u8] = &[0xEF, 0xBB, 0xBF];
@@ -31,7 +42,7 @@ impl Encoding {
             Self::Utf8 | Self::Utf8Bom => BOM_UTF8,
             Self::Utf16Le => BOM_UTF16LE,
             Self::Utf16Be => BOM_UTF16BE,
-            Self::Windows1252 => &[],
+            Self::Windows1252 | Self::Latin1 => &[],
         }
     }
 
@@ -62,6 +73,7 @@ impl Encoding {
             Self::Utf16Le => encoding_rs::UTF_16LE,
             Self::Utf16Be => encoding_rs::UTF_16BE,
             Self::Windows1252 => encoding_rs::WINDOWS_1252,
+            Self::Latin1 => return Some(bytes.iter().map(|&b| char::from(b)).collect()),
         };
         e.decode_without_bom_handling_and_without_replacement(bytes)
             .map(|c| c.into_owned())
@@ -78,6 +90,10 @@ impl Encoding {
                 let (b, _, errors) = encoding_rs::WINDOWS_1252.encode(text);
                 (!errors).then(|| b.into_owned())
             }
+            Self::Latin1 => text
+                .chars()
+                .map(|c| u8::try_from(u32::from(c)).ok())
+                .collect(),
         }
     }
 
@@ -89,7 +105,10 @@ impl Encoding {
         match (self, other) {
             (Utf8 | Utf8Bom, Utf8 | Utf8Bom) => true,
             (Windows1252, Windows1252) => true,
-            (Windows1252, Utf8) => ascii_only,
+            // Latin-1 reads every byte; a single-byte file is detected as
+            // Windows-1252, never as Latin-1.
+            (Latin1, Windows1252 | Latin1) => true,
+            (Windows1252 | Latin1, Utf8) => ascii_only,
             (a, b) => a == b,
         }
     }
@@ -143,7 +162,7 @@ pub(crate) fn sample_text(sample: &[u8], enc: Encoding) -> Option<String> {
                 _ => even,
             }
         }
-        Encoding::Windows1252 => body,
+        Encoding::Windows1252 | Encoding::Latin1 => body,
     };
     enc.decode(body)
 }

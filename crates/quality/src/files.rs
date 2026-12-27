@@ -144,7 +144,7 @@ pub fn metastore_of(source: &str) -> String {
 pub fn layout_fingerprint(layout: &quality_files::Layout) -> String {
     let (sep, quote) = layout.delimiters();
     let mut text = format!(
-        "{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
+        "{:?}\n{:?}\n{:?}\n{:?}\n[{}]",
         sep,
         quote,
         layout.encoding.value,
@@ -152,13 +152,19 @@ pub fn layout_fingerprint(layout: &quality_files::Layout) -> String {
         layout
             .columns
             .iter()
-            .map(|c| (&c.name, &c.ty.value))
+            .map(quality_files::Column::fingerprint_text)
             .collect::<Vec<_>>()
+            .join(", ")
     );
     // A sheet's place, after a text file's items (whose fingerprints stay).
-    if let quality_files::Format::Sheet { sheet, first_row } = &layout.format {
+    if let quality_files::Format::Sheet {
+        sheet, first_row, ..
+    } = &layout.format
+    {
         text.push_str(&format!("\n{:?}\n{}", sheet.value, first_row.value));
     }
+    // What the amendment of 2026-12-27 added, only when used.
+    text.push_str(&layout.fingerprint_extra());
     format!("{:x}", Sha256::digest(text.as_bytes()))[..12].to_string()
 }
 

@@ -57,6 +57,16 @@ proptest! {
         prop_assert_eq!(Encoding::Windows1252.decode(&b), Some(text));
     }
 
+    /// Latin-1: every byte is its own character, both ways; a character
+    /// past U+00FF has no place in it.
+    #[test]
+    fn latin_1_reads_every_byte(bytes in prop::collection::vec(any::<u8>(), 0..64)) {
+        let text = Encoding::Latin1.decode(&bytes).unwrap();
+        prop_assert_eq!(text.chars().count(), bytes.len());
+        prop_assert_eq!(Encoding::Latin1.encode(&text), Some(bytes));
+        prop_assert_eq!(Encoding::Latin1.encode("€"), None);
+    }
+
     /// Any cells written with a separator and the quote split back.
     #[test]
     fn split_round_trips(cells in prop::collection::vec("[a-zA-Z0-9 áñ.;,|\t^\"\r\n]{0,8}", 1..10), si in 0usize..5) {
@@ -74,7 +84,7 @@ proptest! {
 
     /// parse(render(v)) == v for every type.
     #[test]
-    fn cells_round_trip(v in typed().prop_flat_map(|t| value(t).prop_map(move |v| (t, v)))) {
+    fn cells_round_trip(v in typed().prop_flat_map(|t| value(t.clone()).prop_map(move |v| (t.clone(), v)))) {
         let (ty, v) = v;
         prop_assert_eq!(ty.parse(&ty.render(&v)), Ok(v));
     }
@@ -90,7 +100,7 @@ proptest! {
             }
             grouped.push(c);
         }
-        let ty = ColumnType::Decimal { point: ',', grouping: Some('.'), scale: 2 };
+        let ty = ColumnType::decimal(',', Some('.'), 2);
         let want = i128::from(int) * 100 + i128::from(frac);
         prop_assert_eq!(ty.parse(&format!("{grouped},{frac:02}")), Ok(quality_files::Value::Decimal { unscaled: want, scale: 2 }));
         let vals = [format!("{grouped},{frac:02}"), "1.234,5".to_owned()];
@@ -103,8 +113,8 @@ proptest! {
     #[test]
     fn date_forms_agree(d in DAY_1900..=DAY_2099) {
         let v = quality_files::Value::Date(d);
-        let dmy = ColumnType::Date { format: DateFormat::Dmy }.render(&v);
-        let iso = ColumnType::Date { format: DateFormat::Iso }.render(&v);
+        let dmy = ColumnType::date(DateFormat::Dmy).render(&v);
+        let iso = ColumnType::date(DateFormat::Iso).render(&v);
         prop_assert_eq!(date(&dmy, DateFormat::Dmy), Some(d));
         prop_assert_eq!(date(&iso, DateFormat::Iso), Some(d));
     }
@@ -141,7 +151,7 @@ proptest! {
                 prop_assert_eq!((row.at.line, row.at.offset), (line, Some(offset)));
             }
             Outcome::Rejected(r) => {
-                prop_assert!(r.column.is_none_or(|c| l.names().contains(&c.as_str())));
+                prop_assert!(r.column.is_none_or(|c| l.names().contains(&c)));
                 prop_assert_eq!((r.at.line, r.at.offset), (line, Some(offset)));
             }
         }

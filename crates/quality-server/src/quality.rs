@@ -181,6 +181,10 @@ pub(crate) fn mapping_error(language: Language, path: &str, e: &MappingError) ->
         MappingError::Bucket { bucket } => {
             format!("{path}: {}", t("bucket", &[("bucket", bucket.clone())]))
         }
+        MappingError::Derived { field, code, at } => {
+            let values = [("field", field.clone())];
+            format!("{path}:{}:{}: {}", at.line, at.column, t(code, &values))
+        }
     }
 }
 

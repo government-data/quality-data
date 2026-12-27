@@ -355,28 +355,29 @@ pub fn detect(sheet: &Sheet, hints: SheetHints) -> Result<Layout, LayoutCode> {
                 .filter_map(|r| r.get(c))
                 .map(String::as_str)
                 .collect();
-            Column {
-                name,
-                ty: kind(&vals),
-            }
+            Column::new(name, kind(&vals))
         })
         .collect();
     Ok(Layout {
         format: Format::Sheet {
             sheet: Item::detected(sheet.name.clone(), 100),
             first_row,
+            also: Vec::new(),
         },
         encoding: Item::detected(Encoding::Utf8, 100),
         header,
         columns,
+        checks: Vec::new(),
     })
 }
 
 /// The sheet and first row a sheet layout reads.
 fn place(layout: &Layout) -> Option<(&str, u32)> {
     match &layout.format {
-        Format::Sheet { sheet, first_row } => Some((&sheet.value, first_row.value)),
-        Format::Delimited { .. } => None,
+        Format::Sheet {
+            sheet, first_row, ..
+        } => Some((&sheet.value, first_row.value)),
+        _ => None,
     }
 }
 
@@ -402,7 +403,7 @@ pub fn check(saved: &Layout, sheet: Option<&Sheet>) -> Result<Plan, Mismatch> {
     let rows = texts(&rows.iter().map(|r| cut(r, left, width)).collect::<Vec<_>>());
     let mut plan = if saved.header.value {
         by_header_names(saved, &rows[0], &rows)?
-    } else if width == saved.columns.len() {
+    } else if width == saved.field_columns().count() {
         Plan::of(saved)
     } else {
         return Err(Mismatch::of(LayoutCode::FileWidthChanged));
@@ -421,7 +422,7 @@ pub fn check(saved: &Layout, sheet: Option<&Sheet>) -> Result<Plan, Mismatch> {
 #[derive(Debug)]
 pub struct SheetConversion<'a> {
     sheet: &'a Sheet,
-    layout: &'a Layout,
+    table: Vec<Column>,
     plan: &'a Plan,
     file: &'a FileRef,
     left: usize,
@@ -443,7 +444,7 @@ pub fn convert<'a>(
     let (left, width) = bounds(&rows, layout.header.value);
     SheetConversion {
         sheet,
-        layout,
+        table: layout.table_columns(),
         plan,
         file,
         left,
@@ -467,29 +468,36 @@ impl SheetConversion<'_> {
             line: (i + 1) as u64,
             offset: None,
         };
-        let mut values = Vec::with_capacity(self.layout.columns.len());
-        for (col, &p) in self.layout.columns.iter().zip(&self.plan.positions) {
-            let cell = cells.get(p).cloned().unwrap_or(Cell::Value(String::new()));
-            let Cell::Value(text) = cell else {
+        let mut field = |k: usize| {
+            let cell = self
+                .plan
+                .positions
+                .get(k)
+                .and_then(|p| cells.get(*p))
+                .cloned()
+                .unwrap_or(Cell::Value(String::new()));
+            match cell {
+                Cell::Value(text) => Ok(text),
+                Cell::NoValue => Err(RejectReason::FormulaWithoutValue),
+            }
+        };
+        let meta = crate::records_fixed::Metadata::default();
+        let ctx = crate::cells::Context {
+            part: Some(&self.sheet.name),
+            file: &self.file.name,
+            metadata: &meta,
+        };
+        let values = match crate::cells::build(&self.table, &mut field, &ctx) {
+            Ok(v) => v,
+            Err(f) => {
                 return Outcome::Rejected(Reject {
                     at,
-                    column: Some(col.name.clone()),
-                    reason: RejectReason::FormulaWithoutValue,
-                    text: String::new(),
-                });
-            };
-            match col.ty.value.parse(&text) {
-                Ok(v) => values.push(v),
-                Err(reason) => {
-                    return Outcome::Rejected(Reject {
-                        at,
-                        column: Some(col.name.clone()),
-                        reason,
-                        text,
-                    })
-                }
+                    column: Some(f.column),
+                    reason: f.reason,
+                    text: f.text,
+                })
             }
-        }
+        };
         Outcome::Loaded(Row { values, at })
     }
 }

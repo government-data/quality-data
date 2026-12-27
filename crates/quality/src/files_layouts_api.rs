@@ -28,11 +28,11 @@ use crate::files_layouts::{self, Saved, Suggestion, ToSave};
 use crate::source_api::{MANAGE, VIEW};
 
 #[derive(Clone)]
-struct Api {
-    pool: PgPool,
-    lake: Option<Arc<dyn LakeFiles>>,
-    names: Option<Arc<dyn crate::files::AccountNames>>,
-    locations: Option<Arc<dyn crate::files_location::Locations>>,
+pub(crate) struct Api {
+    pub(crate) pool: PgPool,
+    pub(crate) lake: Option<Arc<dyn LakeFiles>>,
+    pub(crate) names: Option<Arc<dyn crate::files::AccountNames>>,
+    pub(crate) locations: Option<Arc<dyn crate::files_location::Locations>>,
 }
 
 /// The routes.
@@ -59,6 +59,14 @@ pub fn routes_located(
         .route("/quality/sources/{source}/layouts", get(list))
         .route("/quality/sources/{source}/layouts/detect", post(detect))
         .route(
+            "/quality/sources/{source}/layouts/preview",
+            post(crate::files_layouts_preview::preview),
+        )
+        .route(
+            "/quality/sources/{source}/layouts/export",
+            get(crate::files_layouts_export::export),
+        )
+        .route(
             "/quality/sources/{source}/layouts/{series}/{part}",
             put(save),
         )
@@ -72,8 +80,10 @@ pub fn routes_located(
 
 #[derive(Debug, OpenApi)]
 #[openapi(
-    paths(list, detect, save),
-    components(schemas(Saved, Suggestion, DetectIn, Detected, SaveIn)),
+    paths(list, detect, save, crate::files_layouts_preview::preview,
+        crate::files_layouts_export::export),
+    components(schemas(Saved, Suggestion, DetectIn, Detected, SaveIn,
+        crate::files_layouts_preview::PreviewIn, crate::files_layouts_preview::PreviewOut)),
     tags((name = "files", description = "Files landed on a files source (decision 0114)")),
 )]
 pub struct LayoutsDoc;
@@ -85,7 +95,7 @@ pub struct LayoutsDoc;
 pub struct DetectIn {
     pub folder: String,
     pub name: String,
-    /// `utf8`, `utf8_bom`, `utf16_le`, `utf16_be` or `windows1252`.
+    /// `utf8`, `utf8_bom`, `utf16_le`, `utf16_be`, `windows1252` or `latin1`.
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     pub encoding: Option<quality_files::Encoding>,
@@ -101,6 +111,10 @@ pub struct DetectIn {
     /// A workbook's row its table starts at (1-based; guessed by default).
     #[serde(default)]
     pub first_row: Option<u32>,
+    /// Read as fixed width: the lines' width as one column, a header or
+    /// trailer record when the first or last line is of another width.
+    #[serde(default)]
+    pub fixed_width: Option<bool>,
 }
 
 /// A workbook's sheet, as the layout step lists it.
@@ -248,38 +262,10 @@ async fn detect(
     let Some(hints) = body.hints() else {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "separator");
     };
-    let Some(name) = files::listed_name(&body.name) else {
-        return refuse(StatusCode::NOT_FOUND, "file_not_found");
-    };
-    let raw = crate::files_location::raw_store(
-        api.locations.as_ref(),
-        api.lake.as_ref(),
-        &api.pool,
-        &source,
-    )
-    .await;
-    let lake = match raw {
-        Ok(Some(lake)) => lake,
-        Ok(None) => return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_not_configured"),
-        Err(f) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, f.code()),
-    };
-    let current = match files::current(&api.pool, &source, &body.folder, &name).await {
-        Ok(Some(sha)) => sha,
-        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
-        Err(e) => return unavailable("current", &e),
-    };
-    let key = match files::key_of(&api.pool, &source, &body.folder, &name, &current).await {
-        Ok(Some(k)) => k,
-        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
-        Err(e) => return unavailable("key", &e),
-    };
-    let sample = match lake
-        .head_bytes(&key, quality_files::SAMPLE_BYTES as u64)
-        .await
+    let (lake, key, name, sample) = match read_sample(&api, &source, &body.folder, &body.name).await
     {
-        Ok(Some(b)) => b,
-        Ok(None) => return refuse(StatusCode::NOT_FOUND, "file_not_found"),
-        Err(e) => return unavailable("lake", &e),
+        Ok(r) => r,
+        Err(r) => return *r,
     };
     if quality_files::sheet::is_workbook(&sample) {
         return detect_sheet(lake.as_ref(), &key, &name, &body).await;
@@ -289,7 +275,12 @@ async fn detect(
             "format": format.code(), "accepted": quality_files::ACCEPTED });
         return (StatusCode::UNSUPPORTED_MEDIA_TYPE, Json(body)).into_response();
     }
-    let layout = match quality_files::detect_with(&sample, hints) {
+    let layout = if body.fixed_width == Some(true) {
+        quality_files::detect_fixed(&sample, body.encoding)
+    } else {
+        quality_files::detect_with(&sample, hints)
+    };
+    let layout = match layout {
         Ok(l) => l,
         Err(code) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, code.code()),
     };
@@ -304,28 +295,79 @@ async fn detect(
     .into_response()
 }
 
-/// A workbook's layout guessed (decision 0114, Phase 2): the whole file
-/// read (at most `MAX_WORKBOOK`), its sheets listed, the one asked for (or
-/// the first with values) guessed as a text file is.
-async fn detect_sheet(lake: &dyn LakeFiles, key: &str, name: &str, body: &DetectIn) -> Response {
-    use quality_files::sheet;
+/// A landed file's store, its key, its name and its first bytes.
+pub(crate) async fn read_sample(
+    api: &Api,
+    source: &str,
+    folder: &str,
+    name: &str,
+) -> Result<(Arc<dyn LakeFiles>, String, String, Vec<u8>), Box<Response>> {
+    let no = |code| Box::new(refuse(StatusCode::NOT_FOUND, code));
+    let name = files::listed_name(name).ok_or_else(|| no("file_not_found"))?;
+    let raw = crate::files_location::raw_store(
+        api.locations.as_ref(),
+        api.lake.as_ref(),
+        &api.pool,
+        source,
+    )
+    .await;
+    let lake = match raw {
+        Ok(Some(lake)) => lake,
+        Ok(None) => {
+            return Err(Box::new(refuse(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "lake_not_configured",
+            )))
+        }
+        Err(f) => return Err(Box::new(refuse(StatusCode::UNPROCESSABLE_ENTITY, f.code()))),
+    };
+    let current = match files::current(&api.pool, source, folder, &name).await {
+        Ok(Some(sha)) => sha,
+        Ok(None) => return Err(no("file_not_found")),
+        Err(e) => return Err(Box::new(unavailable("current", &e))),
+    };
+    let key = match files::key_of(&api.pool, source, folder, &name, &current).await {
+        Ok(Some(k)) => k,
+        Ok(None) => return Err(no("file_not_found")),
+        Err(e) => return Err(Box::new(unavailable("key", &e))),
+    };
+    match lake
+        .head_bytes(&key, quality_files::SAMPLE_BYTES as u64)
+        .await
+    {
+        Ok(Some(b)) => Ok((lake, key, name, b)),
+        Ok(None) => Err(no("file_not_found")),
+        Err(e) => Err(Box::new(unavailable("lake", &e))),
+    }
+}
+
+/// A whole landed file (a workbook, at most what the converter reads).
+pub(crate) async fn whole(lake: &dyn LakeFiles, key: &str) -> Result<Vec<u8>, Box<Response>> {
     let path = crate::files_api::spool_dir().join(format!("detect-{}", uuid::Uuid::new_v4()));
     let got = lake.get_file(key, &path).await;
     let bytes = match got {
         Ok(true) => tokio::fs::read(&path).await,
         Ok(false) => {
             let _ = tokio::fs::remove_file(&path).await;
-            return refuse(StatusCode::NOT_FOUND, "file_not_found");
+            return Err(Box::new(refuse(StatusCode::NOT_FOUND, "file_not_found")));
         }
         Err(e) => {
             let _ = tokio::fs::remove_file(&path).await;
-            return unavailable("lake", &e);
+            return Err(Box::new(unavailable("lake", &e)));
         }
     };
     let _ = tokio::fs::remove_file(&path).await;
-    let bytes = match bytes {
+    bytes.map_err(|e| Box::new(unavailable("spool", &e)))
+}
+
+/// A workbook's layout guessed (decision 0114, Phase 2): the whole file
+/// read (at most `MAX_WORKBOOK`), its sheets listed, the one asked for (or
+/// the first with values) guessed as a text file is.
+async fn detect_sheet(lake: &dyn LakeFiles, key: &str, name: &str, body: &DetectIn) -> Response {
+    use quality_files::sheet;
+    let bytes = match whole(lake, key).await {
         Ok(b) => b,
-        Err(e) => return unavailable("spool", &e),
+        Err(r) => return *r,
     };
     let (asked, hints) = (
         body.sheet.clone(),
@@ -478,29 +520,20 @@ fn recheck(api: &Api, source: &str, (series, part): (&str, &str)) {
         }
     });
 }
-
 /// Saves it, audits it and lists the source again, together.
 async fn store(pool: &PgPool, caller: &Caller, s: &ToSave<'_>) -> Result<(), Box<Response>> {
     let failed = |e: sqlx::Error| Box::new(unavailable("save", &e));
     let mut tx = pool.begin().await.map_err(failed)?;
-    let replaced = files_layouts::save(&mut tx, s).await.map_err(failed)?;
-    // Saved again by a person, it is the set's only version: every file
-    // is checked again under it.
-    crate::files_sets::reset_versions(
-        &mut tx,
-        (s.source, s.series, s.part),
-        s.layout,
-        (s.detected_from, s.saved_by),
-    )
-    .await
-    .map_err(failed)?;
-    crate::source_tables::queue(&mut tx, s.source)
+    let stored = crate::files_layouts_store::store_tx(&mut tx, s)
         .await
         .map_err(failed)?;
     let entry = AuditEntry {
         action: MANAGE,
-        resource: format!("source/{}/layout/{}/{}", s.source, s.series, s.part),
-        change: if replaced {
+        resource: format!(
+            "source/{}/layout/{}/{}/v{}",
+            s.source, s.series, s.part, stored.version
+        ),
+        change: if stored.replaced {
             Change::Changed
         } else {
             Change::Created

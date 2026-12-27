@@ -219,7 +219,27 @@ async fn approve(
     }
     match flow::approve(api.catalog.as_ref(), &api.store, &version, &caller.account).await {
         Ok(main) => match audit(&caller, APPROVE, &version, Change::Approved).await {
-            Ok(()) => Json(json!({ "commit": main })).into_response(),
+            Ok(()) => {
+                let pool = api.store.pool();
+                for (resource, replaced) in
+                    crate::files_layouts_declared::apply_logged(pool, None).await
+                {
+                    let change = if replaced {
+                        Change::Changed
+                    } else {
+                        Change::Created
+                    };
+                    let entry = AuditEntry {
+                        action: crate::source_api::MANAGE,
+                        resource,
+                        change,
+                    };
+                    if let Err(e) = caller.audit(entry).await {
+                        tracing::warn!("a release's layout: the audit could not be recorded: {e}");
+                    }
+                }
+                Json(json!({ "commit": main })).into_response()
+            }
             Err(r) => *r,
         },
         Err(e) => failed(e),
