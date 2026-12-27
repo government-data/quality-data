@@ -23,6 +23,13 @@
       "description": "The dataset, as its rules name it.",
       "type": "string"
     },
+    "derived": {
+      "description": "Field → an expression over the fields (decision 0114, amendment of\n2026-12-27, ruling 7): a silver column of its own.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Derived"
+      }
+    },
     "description": {
       "description": "What the dataset holds, for whoever reads its rules.",
       "type": [
@@ -92,6 +99,32 @@
           "type": "string",
           "const": "fingerprint"
         }
+      ]
+    },
+    "Derived": {
+      "description": "A derived field.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "What the field holds.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expr": {
+          "description": "The expression over the mapped fields (`Saldo * Tasa / 100`,\n`upper(trim(Nombre)) || ' ' || Apellido`).",
+          "type": "string"
+        },
+        "type": {
+          "description": "Its type in silver.",
+          "$ref": "#/$defs/Kind"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "expr",
+        "type"
       ]
     },
     "FieldMapping": {

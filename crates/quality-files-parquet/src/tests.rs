@@ -123,9 +123,8 @@ fn a_sheet_converts_with_its_sheet_and_row() {
     };
     let (mut data, mut rejects) = (Vec::new(), Vec::new());
     let done = sheet_to_parquet(
-        &sheet,
+        &[(sheet, plan)],
         &layout,
-        &plan,
         &file,
         &names,
         &mut data,
@@ -145,4 +144,64 @@ fn a_sheet_converts_with_its_sheet_and_row() {
     let lines = lines.as_any().downcast_ref::<Int64Array>().unwrap();
     assert_eq!(lines.value(0), 2);
     assert!(col("_offset").is_null(0));
+}
+
+/// Two sheets of the same columns into one table, each row's sheet both
+/// its `_sheet` and, through a `map` step, a constant column of its own
+/// (decision 0114, amendment of 2026-12-27, ruling 6).
+#[test]
+fn two_sheets_one_table_with_a_constant_per_sheet() {
+    use quality_files::sheet::{Cell, Sheet};
+    let sheet = |name: &str, rows: &[[&str; 2]]| Sheet {
+        name: name.into(),
+        rows: std::iter::once(["codigo", "valor"])
+            .chain(rows.iter().copied())
+            .map(|r| r.iter().map(|c| Cell::Value((*c).into())).collect())
+            .collect(),
+    };
+    let activos = sheet("Activos", &[["A1", "10"], ["A2", "20"]]);
+    let inactivos = sheet("Inactivos", &[["B1", "5"]]);
+    let mut layout = quality_files::sheet::detect(&activos, Default::default()).unwrap();
+    if let quality_files::Format::Sheet { also, .. } = &mut layout.format {
+        also.push("Inactivos".into());
+    }
+    let mut estado = quality_files::Column::new(
+        "estado",
+        quality_files::Item::detected(ColumnType::TEXT, 100),
+    );
+    estado.from = quality_files::ColumnFrom::Part;
+    estado.steps = vec![quality_files::Step::Map {
+        values: [("Activos", "A"), ("Inactivos", "I")]
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .into(),
+        default: None,
+    }];
+    layout.columns.push(estado);
+    let plans: Vec<_> = [activos, inactivos]
+        .into_iter()
+        .map(|s| {
+            let p = quality_files::sheet::check(&layout, Some(&s)).unwrap();
+            (s, p)
+        })
+        .collect();
+    let names: Vec<String> = ["codigo", "valor", "estado"].map(String::from).to_vec();
+    let file = FileRef {
+        name: "libro.xlsx".into(),
+        sha256: "cd".repeat(32),
+        sheet: None,
+    };
+    let (mut data, mut rejects) = (Vec::new(), Vec::new());
+    let done = sheet_to_parquet(&plans, &layout, &file, &names, &mut data, &mut rejects).unwrap();
+    assert_eq!((done.tally.read, done.tally.loaded), (3, 3));
+    let d = read(data);
+    let col = |n: &str| d[0].column_by_name(n).unwrap().clone();
+    let estado = col("estado");
+    let estado = estado.as_any().downcast_ref::<StringArray>().unwrap();
+    assert_eq!(
+        (estado.value(0), estado.value(1), estado.value(2)),
+        ("A", "A", "I")
+    );
+    let sheets = col("_sheet");
+    let sheets = sheets.as_any().downcast_ref::<StringArray>().unwrap();
+    assert_eq!(sheets.value(2), "Inactivos");
 }

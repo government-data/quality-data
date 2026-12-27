@@ -243,7 +243,6 @@
       "fingerprint": "Falló al leer la fuente antes de extraer",
       "convert": "Falló al convertir los archivos"
     },
-    "engineSaid": "El motor dijo: {{message}}",
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; correr primero el corte de ese dataset",
       "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tiene corte de este día ni uno programado para ese día; correr primero el corte de {{dataset}} y luego este",
@@ -293,8 +292,12 @@
       "location_unreachable": "no se pudo listar el bucket de la fuente; se puede correr de nuevo",
       "location_tls": "el certificado del almacén de la fuente no es de confianza; escribir su CA en la fuente",
       "location_invalid": "la ubicación de la fuente está incompleta",
-      "location_unavailable": "la plataforma no pudo leer el bucket de la fuente ahora; se puede correr de nuevo"
-    }
+      "location_unavailable": "la plataforma no pudo leer el bucket de la fuente ahora; se puede correr de nuevo",
+      "derive_column_missing": "la tabla silver del dataset no tiene una columna que el mapeo escribe (un campo nuevo o derivado aún sin preparar); correr el corte de nuevo: su preparación agrega la columna"
+    },
+    "todo": "Qué hacer",
+    "engineTitle": "El motor dijo",
+    "failure": "Por qué falló"
   },
   "schedules": {
     "title": "Programaciones",
@@ -1767,7 +1770,25 @@
       "file_limits": "El archivo pasa los límites de lectura (columnas o largo de línea).",
       "file_format_not_supported": "No se admite {{format}}. Se leen: {{accepted}} (texto delimitado y libros de Excel u OpenDocument). Parquet, comprimidos y PDF no: exportar los datos como CSV o como libro.",
       "separator": "El separador debe ser un solo carácter.",
-      "sheet_gone": "El libro no tiene esa hoja."
+      "sheet_gone": "El libro no tiene esa hoja.",
+      "layout_columns": "El formato no tiene columnas leídas del archivo.",
+      "layout_column_names": "Dos columnas tienen el mismo nombre.",
+      "layout_positions": "Cada campo de ancho fijo necesita inicio y fin (desde 1, fin no menor que inicio); otros formatos no llevan posiciones.",
+      "layout_positions_overlap": "Dos campos se pisan: sus posiciones se cruzan.",
+      "layout_date_pivot": "Una fecha con año de dos dígitos necesita su año pivote (0 a 100).",
+      "layout_decimal": "Una tasa ×100 necesita al menos dos decimales.",
+      "layout_from": "El origen de una columna no se puede usar aquí: otra columna debe estar antes; la hoja o el tipo de registro solo existen en libros y en ancho fijo con registros; la fecha del nombre necesita un patrón con fecha y tipo fecha.",
+      "layout_steps": "Un paso lee una columna que no está antes.",
+      "layout_records": "Los tipos de registro no son válidos: nombres en minúsculas y únicos, un solo detalle sin condición, encabezado y pie con campos, el valor del recorte del mismo largo que sus posiciones.",
+      "layout_record_fields": "Dos campos del encabezado o del pie tienen el mismo nombre.",
+      "layout_checks": "Un control no es válido: solo en ancho fijo con registros, nombre único, un campo del encabezado o pie, y una columna numérica para sumar o entera para la secuencia.",
+      "layout_header": "Un archivo de ancho fijo no tiene fila de nombres: declarar los nombres de cada campo.",
+      "layout_sheets": "Las hojas adicionales deben tener nombre y no repetirse.",
+      "step_slice": "Un recorte necesita un inicio distinto de 0 y un fin no anterior al inicio.",
+      "step_split": "Dividir necesita un separador y una parte desde 1.",
+      "step_concat": "Unir necesita al menos una columna.",
+      "step_map": "Una tabla de equivalencias necesita al menos un valor.",
+      "fixed_width_edit": "Un cambio de un archivo de ancho fijo no se acepta tal cual: editar el formato del conjunto (posiciones y tipos); queda como una versión nueva."
     },
     "name": "Nombre",
     "size": "Tamaño",
@@ -1794,9 +1815,14 @@
       "text": "texto"
     },
     "dates": {
-      "dmy": "día/mes/año",
-      "iso": "año-mes-día",
-      "compact": "aaaammdd"
+      "dmy": "dd/MM/yyyy (día/mes/año)",
+      "iso": "yyyy-MM-dd (año-mes-día)",
+      "compact": "yyyyMMdd (añomesdía)",
+      "dmy_compact": "ddMMyyyy (díamesaño)",
+      "mdy": "MM/dd/yyyy (mes/día/año)",
+      "dmy_short": "dd/MM/yy (año en dos cifras)",
+      "dmy_compact_short": "ddMMyy (año en dos cifras)",
+      "compact_short": "yyMMdd (año en dos cifras)"
     },
     "layoutHint": "Formato detectado en {{file}}: revisar cada dato; al guardar queda confirmado y su tabla aparece en el explorador para mapearla.",
     "series": "Serie (esquema)",
@@ -1806,9 +1832,10 @@
     "encodings": {
       "utf8": "UTF-8",
       "utf8_bom": "UTF-8 con BOM",
-      "utf16_le": "UTF-16 LE",
-      "utf16_be": "UTF-16 BE",
-      "windows1252": "Windows-1252"
+      "utf16_le": "UTF-16LE",
+      "utf16_be": "UTF-16BE",
+      "windows1252": "windows-1252",
+      "latin1": "ISO-8859-1 (Latin-1)"
     },
     "separator": "Separador",
     "header": "Primera fila es encabezado",
@@ -1816,7 +1843,6 @@
     "trinoName": "Nombre en Trino",
     "badName": "La serie y la parte: minúsculas, números y guion bajo, empezando por una letra.",
     "saveLayout": "Guardar formato",
-    "cutFile": "{{name}}: {{loaded}}, {{rejected}}",
     "correction": "corrección",
     "wholeRow": "fila completa",
     "rejects": {
@@ -1826,13 +1852,17 @@
       "value_too_long": "el valor es más largo de lo que admite su columna",
       "row_field_count": "la fila trae otro número de campos que el encabezado del archivo",
       "row_bad_encoding": "la fila tiene caracteres que no son texto en la codificación del archivo",
-      "formula_without_value": "la celda es una fórmula sin valor guardado; abrir el libro, recalcular y guardarlo"
+      "formula_without_value": "la celda es una fórmula sin valor guardado; abrir el libro, recalcular y guardarlo",
+      "value_slice_out_of_range": "el texto es más corto que las posiciones del recorte",
+      "value_not_mapped": "el valor no está en la tabla de equivalencias y no hay valor por defecto",
+      "value_split_missing": "el texto no tiene la parte pedida al dividirlo",
+      "row_record_unknown": "la línea no es de ningún tipo de registro declarado",
+      "row_width": "la línea tiene otro ancho que el de su tipo de registro"
     },
     "byPerson": "por {{who}}",
     "byServiceAccount": "por una cuenta de servicio de {{who}}",
     "byListing": "encontrado al listar el bucket",
     "byUnknown": "por una cuenta que ya no está",
-    "cutFileNotConverted": "{{name}}: no se llegó a convertir",
     "why": {
       "source_column_gone": "el archivo {{file}} ya no trae la columna {{columns}} que lee el mapeo; en la página de la fuente, «Descartar el archivo» y entregar uno con esa columna, o «Aceptar el cambio» y quitar su campo del mapeo",
       "layout_mismatch": "el archivo {{file}} no está escrito como dice el formato de su conjunto (cambió el separador, la comilla, la codificación o la fila de encabezado); en la página de la fuente, «Aceptar el cambio» si así vendrán los archivos, o «Descartar el archivo» y entregarlo corregido",
@@ -1855,7 +1885,7 @@
     },
     "notes": {
       "no_separator": "No se encontró un separador: cada línea se lee completa como una sola columna (col_1).",
-      "fixed_width": "El archivo parece de ancho fijo (campos en posiciones fijas, rellenos con espacios). Ese formato aún no se admite: pedir el archivo con un separador (por ejemplo ; o ,)."
+      "fixed_width": "El archivo parece de ancho fijo (campos en posiciones fijas, rellenos con espacios o ceros): pulsar «Leer como ancho fijo» y declarar el inicio y el fin de cada campo."
     },
     "oneColumn": "Sí, el archivo tiene una sola columna: leer cada línea completa como un valor.",
     "rereading": "Leyendo el archivo de nuevo…",
@@ -1898,7 +1928,107 @@
       "firstRow": "Fila de inicio",
       "firstRowHint": "La primera fila de la tabla (la de los encabezados si los tiene); vacía = se detecta.",
       "workbook": "Libro de Excel / OpenDocument"
-    }
+    },
+    "layout": {
+      "scale": "Decimales",
+      "implied": "Decimales implícitos",
+      "trailingSign": "Signo al final",
+      "percent": "Tasa ×100",
+      "alsoDates_one": "Otro formato ({{count}})",
+      "alsoDates_other": "Otros formatos ({{count}})",
+      "pivot": "Año pivote",
+      "pivotHint": "Un año de dos dígitos menor que el pivote es 20aa; los demás, 19aa.",
+      "start": "Inicio",
+      "end": "Fin",
+      "part": "Parte",
+      "columns": "Columnas",
+      "values": "Equivalencias (A=uno; B=dos)",
+      "default": "Por defecto",
+      "value": "Valor",
+      "removeStep": "Quitar el paso",
+      "addStep": "Agregar paso…",
+      "fromHeader": "del encabezado",
+      "from": "Origen",
+      "fromKinds": {
+        "field": "Campo del archivo",
+        "column": "Otra columna",
+        "part": "Hoja o tipo de registro",
+        "file_date": "Fecha del nombre del archivo",
+        "constant": "Constante"
+      },
+      "positions": "Posiciones",
+      "steps": "Pasos",
+      "removeColumn": "Quitar la columna",
+      "addColumn": "Agregar columna",
+      "when": "Líneas",
+      "whenKinds": {
+        "any": "Las demás líneas",
+        "first": "Primera línea",
+        "last": "Última línea",
+        "slice": "Cuando el texto en"
+      },
+      "equals": "Es igual a",
+      "fieldName": "Nombre del campo",
+      "removeField": "Quitar el campo",
+      "addField": "Agregar campo",
+      "records": "Tipos de registro",
+      "recordsHint": "El encabezado y el pie no son filas de la tabla: sus campos se guardan como datos del archivo (los del encabezado también como columnas). El detalle es la tabla.",
+      "recordName": "Nombre del registro",
+      "role": "Tipo",
+      "roles": {
+        "header": "Encabezado",
+        "trailer": "Pie",
+        "detail": "Detalle",
+        "skip": "Omitir"
+      },
+      "width": "Ancho",
+      "removeRecord": "Quitar el tipo de registro",
+      "addRecord": "Agregar tipo de registro",
+      "controls": "Controles",
+      "controlsHint": "Cada control compara un total del detalle con un campo del encabezado o del pie. Si no cuadra, las filas se cargan igual y queda un hallazgo en el corte y en las notificaciones.",
+      "controlName": "Nombre del control",
+      "controlKind": "Qué cuenta",
+      "controlKinds": {
+        "count": "Número de registros",
+        "sum": "Suma de",
+        "distinct": "Valores distintos de",
+        "sequence": "Secuencia en"
+      },
+      "against": "contra",
+      "field": "Campo",
+      "removeControl": "Quitar el control",
+      "addControl": "Agregar control",
+      "fixedHint": "Archivo de ancho fijo: declarar el inicio y el fin de cada campo (desde 1, ambos incluidos), como los da el anexo.",
+      "lineEnd": "Fin de línea",
+      "lineEnds": {
+        "any": "Cualquiera",
+        "crlf": "Windows (CRLF)",
+        "lf": "LF"
+      },
+      "readFixed": "Leer como ancho fijo",
+      "alsoSheets": "También leer las hojas:",
+      "metadata": "Datos del archivo",
+      "checkLine": "esperado {{expected}}, encontrado {{found}}",
+      "preview": "Vista previa",
+      "previewCounts": "En la muestra: leídas {{loaded}}, rechazadas {{rejected}}.",
+      "previewPartial": "La muestra es el comienzo del archivo: los controles se revisan con el archivo completo en el corte.",
+      "previewMasked": "Valores enmascarados: sin permiso para ver datos personales.",
+      "rejects": "Filas rechazadas",
+      "rejectLine": "Línea {{line}}, {{column}}: {{reason}}.",
+      "checksFailed_one": "{{count}} control no cuadra",
+      "checksFailed_other": "{{count}} controles no cuadran"
+    },
+    "steps": {
+      "trim": "Quitar espacios a los lados",
+      "strip_zeros": "Quitar ceros a la izquierda",
+      "remove_spaces": "Quitar espacios internos",
+      "slice": "Recortar",
+      "concat": "Unir con",
+      "split": "Dividir por",
+      "map": "Equivalencias",
+      "constant": "Constante"
+    },
+    "notConverted": "no se llegó a convertir"
   },
   "buckets": {
     "missing": {
@@ -2002,6 +2132,8 @@
       }
     },
     "sets": {
+      "export": "Exportar formatos",
+      "exportHint": "Los formatos de los conjuntos viajan en la configuración como catalog/sources/<fuente>/layouts/<serie>.yaml: exportarlos y guardarlos junto a las reglas.",
       "title": "Conjuntos",
       "missing": {
         "none": "aún no hay conjuntos",

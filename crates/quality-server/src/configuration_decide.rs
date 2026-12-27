@@ -191,6 +191,15 @@ async fn approve(
             let resource = format!("configuration/{}", short(&version));
             d.record(&by, op.as_deref(), ("approved", APPROVE), resource)
                 .await;
+            let pool = d.store.pool();
+            for (resource, replaced) in
+                quality::files_layouts_declared::apply_logged(pool, None).await
+            {
+                let event = if replaced { "changed" } else { "created" };
+                let action = quality::source_api::MANAGE;
+                d.record(&by, op.as_deref(), (event, action), resource)
+                    .await;
+            }
             Json(json!({ "commit": main })).into_response()
         }
         Err(e) => failed(e),

@@ -75,11 +75,21 @@ pub enum RejectReason {
     RowBadEncoding,
     /// An Excel formula cell with no saved value (Phase 2).
     FormulaWithoutValue,
+    /// A `slice` step's positions past the text's length.
+    ValueSliceOutOfRange,
+    /// A `map` step's list has no such value and no default.
+    ValueNotMapped,
+    /// A `split` step's piece is not there.
+    ValueSplitMissing,
+    /// A fixed-width line no record type takes.
+    RowRecordUnknown,
+    /// A fixed-width line of another width than its record type's.
+    RowWidth,
 }
 
 impl RejectReason {
     /// Every reason, for the texts' completeness test.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 12] = [
         Self::ValueNotInteger,
         Self::ValueNotDecimal,
         Self::ValueNotDate,
@@ -87,6 +97,11 @@ impl RejectReason {
         Self::RowFieldCount,
         Self::RowBadEncoding,
         Self::FormulaWithoutValue,
+        Self::ValueSliceOutOfRange,
+        Self::ValueNotMapped,
+        Self::ValueSplitMissing,
+        Self::RowRecordUnknown,
+        Self::RowWidth,
     ];
 
     /// The snake_case code the rejects table, logs and texts use.
@@ -99,6 +114,11 @@ impl RejectReason {
             Self::RowFieldCount => "row_field_count",
             Self::RowBadEncoding => "row_bad_encoding",
             Self::FormulaWithoutValue => "formula_without_value",
+            Self::ValueSliceOutOfRange => "value_slice_out_of_range",
+            Self::ValueNotMapped => "value_not_mapped",
+            Self::ValueSplitMissing => "value_split_missing",
+            Self::RowRecordUnknown => "row_record_unknown",
+            Self::RowWidth => "row_width",
         }
     }
 }

@@ -3,7 +3,7 @@ import { Modal, Status } from "@knime-orchestador/feature-kit/ui";
 import { formatNumber } from "@knime-orchestador/i18n";
 import { cutsApi, may } from "./api";
 import { CutFiles } from "./CutFiles";
-import { failureText, failureWords } from "./cutFailure";
+import { CutFailure } from "./CutFailure";
 import { allSchedules, scheduled, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
@@ -57,32 +57,22 @@ const Cuts: Component<{ dataset: string }> = (props) => {
       <ul class="qd-run-list">
         <For each={cuts()} fallback={<li class="qd-hint">{t("quality:cuts.empty")}</li>}>
           {(cut) => (
-            <li>
-              <span class="fk-num">{cut.cut}</span> <Status {...cutState(cut.state)} />{" "}
-              <Show when={cut.records != null}>
-                <small class="qd-hint">
-                  {t("quality:explorer.records", {
-                    n: formatNumber(cut.records ?? 0),
-                    count: cut.records ?? 0,
-                  })}
-                </small>
-              </Show>{" "}
-              <Show when={cut.failed_at}>
-                {(at) => (
-                  <small class="qd-error" title={cut.error ?? undefined}>
-                    {t(`quality:cuts.failedAt.${at()}`)}
-                    {cut.error ? `: ${failureText(cut, failureWords(cut))}` : ""}
+            <li class="qd-cut-item">
+              <div class="qd-cut-item__head">
+                <span class="fk-num">{cut.cut}</span> <Status {...cutState(cut.state)} />
+                <Show when={cut.records != null}>
+                  <small class="qd-hint">
+                    {t("quality:explorer.records", {
+                      n: formatNumber(cut.records ?? 0),
+                      count: cut.records ?? 0,
+                    })}
                   </small>
-                )}
+                </Show>
+              </div>
+              <Show when={cut.failed_at}>
+                <CutFailure cut={cut} />
               </Show>
               <CutFiles dataset={props.dataset} cut={cut.cut} />
-              <Show when={failureWords(cut).detail}>
-                {(detail) => (
-                  <div class="qd-hint qd-run-detail">
-                    {t("quality:cuts.engineSaid", { message: detail() })}
-                  </div>
-                )}
-              </Show>
             </li>
           )}
         </For>

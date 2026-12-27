@@ -248,6 +248,17 @@ impl Converter {
                 let n = done.tally.get(k).and_then(serde_json::Value::as_u64);
                 *counts.entry(k.into()).or_default() += n.unwrap_or(0);
             }
+            let failed = checks_failed(&done.tally);
+            if failed > 0 {
+                tracing::warn!(
+                    run,
+                    source,
+                    file = f.name,
+                    failed,
+                    "a file's control totals disagree with its header: its rows loaded"
+                );
+            }
+            *counts.entry("checks_failed".into()).or_default() += failed;
             fc::record_converted(&self.pool, at, (&f.sha256, &f.name), &done)
                 .await
                 .map_err(|e| internal("picks", e))?;
@@ -340,7 +351,10 @@ impl Converter {
             rejects_key,
             tally: json!({ "read": tally.read, "loaded": tally.loaded,
                            "rejected": tally.rejected, "blank": tally.blank,
-                           "reasons": fc::reasons(&done.rejects) }),
+                           "reasons": fc::reasons(&done.rejects),
+                           "metadata": done.metadata.shown(),
+                           "metadata_errors": done.metadata.errors,
+                           "checks": done.controls }),
         };
         fc::record_conversion(&self.pool, p, (sha256, name), &converted)
             .await
@@ -506,6 +520,18 @@ impl Converter {
 
 /// A file not read: gone from its bucket (a lifecycle expired it) before
 /// it was ever converted, or not where it was recorded.
+/// How many of a conversion's control totals disagree with its header.
+fn checks_failed(tally: &serde_json::Value) -> u64 {
+    tally
+        .get("checks")
+        .and_then(serde_json::Value::as_array)
+        .map_or(0, |a| {
+            a.iter()
+                .filter(|c| c.get("ok").and_then(serde_json::Value::as_bool) == Some(false))
+                .count() as u64
+        })
+}
+
 fn gone_or_missing(name: &str, gone: bool) -> Failed {
     if gone {
         Failed::new("file_gone", format!("file {name}: file_gone"))
@@ -594,16 +620,22 @@ fn sheet_to_parquet(
     if !sheet::is_workbook(&bytes) {
         return Err(unreadable(quality_files::LayoutCode::FileUnreadable));
     }
-    let read = sheet::read(&bytes, file.sheet.as_deref().unwrap_or("")).map_err(unreadable)?;
+    // The layout's sheet, then those it also reads (decision 0114,
+    // amendment of 2026-12-27, ruling 6), each checked as the first is.
+    let mut read = Vec::new();
+    for name in layout.sheets() {
+        let one = sheet::read(&bytes, name).map_err(unreadable)?;
+        let plan = sheet::check(layout, one.as_ref()).map_err(|m| fc::mismatch(&file.name, &m))?;
+        let Some(one) = one else {
+            return Err(unreadable(quality_files::LayoutCode::SheetGone));
+        };
+        read.push((one, plan));
+    }
     drop(bytes);
-    let plan = sheet::check(layout, read.as_ref()).map_err(|m| fc::mismatch(&file.name, &m))?;
-    let Some(read) = read else {
-        return Err(unreadable(quality_files::LayoutCode::SheetGone));
-    };
     let open = |p: &Path| std::fs::File::create(p).map(std::io::BufWriter::new);
     let data = open(&s.data).map_err(|e| internal("spool", e))?;
     let rejects = open(&s.rejects).map_err(|e| internal("spool", e))?;
-    quality_files_parquet::sheet_to_parquet(&read, layout, &plan, file, names, data, rejects)
+    quality_files_parquet::sheet_to_parquet(&read, layout, file, names, data, rejects)
         .map_err(|e| internal("parquet", e))
 }
 

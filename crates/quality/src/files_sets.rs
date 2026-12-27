@@ -272,12 +272,16 @@ pub fn judge(set: &Set, sample: &Sample) -> Verdict {
         Sample::Book(bytes) => {
             let mut sheets: BTreeMap<String, Option<quality_files::sheet::Sheet>> = BTreeMap::new();
             for (_, l) in &versions {
-                let Some(name) = l.sheet() else { continue };
-                match quality_files::sheet::read(bytes, name) {
-                    Ok(s) => {
-                        sheets.insert(name.to_string(), s);
+                for name in l.sheets() {
+                    if sheets.contains_key(name) {
+                        continue;
                     }
-                    Err(code) => return unreadable(code),
+                    match quality_files::sheet::read(bytes, name) {
+                        Ok(s) => {
+                            sheets.insert(name.to_string(), s);
+                        }
+                        Err(code) => return unreadable(code),
+                    }
                 }
             }
             sets::verdict_sheet(&versions, |name| sheets.get(name).and_then(Option::as_ref))

@@ -137,12 +137,7 @@ fn an_ods_sheet_reads_its_dates() {
     let sheet = read(ODS, "datos").unwrap().unwrap();
     let l = detect(&sheet, SheetHints::default()).unwrap();
     assert_eq!(l.names(), ["codigo", "fecha"]);
-    assert_eq!(
-        l.columns[1].ty.value,
-        ColumnType::Date {
-            format: DateFormat::Iso
-        }
-    );
+    assert_eq!(l.columns[1].ty.value, ColumnType::date(DateFormat::Iso));
 }
 
 #[test]

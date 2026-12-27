@@ -111,6 +111,9 @@ pub struct CutState {
     pub rows_read: Option<i64>,
     pub rows_loaded: Option<i64>,
     pub records: Option<i64>,
+    /// Rows whose derived fields could not all be derived (decision 0114,
+    /// amendment of 2026-12-27, ruling 7).
+    pub not_derived: Option<i64>,
     /// Rules evaluated, those with findings, and the findings.
     pub rules: Option<(i64, i64, i64)>,
     pub failed_at: Option<String>,
@@ -210,6 +213,9 @@ fn facts(c: &CutState, date: &str) -> Vec<Value> {
     }
     if let Some(n) = c.records {
         f.push(fact("records", n));
+    }
+    if let Some(n) = c.not_derived {
+        f.push(fact("notDerived", n));
     }
     if let Some((rules, failing, findings)) = c.rules {
         f.push(fact("rules", format!("{failing} / {rules}")));

@@ -1,6 +1,6 @@
+import { encodingKey, standardEncoding } from "./standardNames";
 import { createSignal, For, Show, type Component } from "solid-js";
 import {
-  DATE_FORMATS,
   ENCODINGS,
   filesApi,
   hintsFor,
@@ -11,22 +11,21 @@ import {
   sheetHints,
   sheetOf,
   shownSeparator,
-  TYPE_KINDS,
-  typeOf,
   reread,
   validName,
   withEncoding,
   withSeparator,
-  withType,
-  type ColumnType,
   type DelimitedFormat,
   type Detected,
   type Hints,
   type Item,
   type Layout,
-  type TypeKind,
 } from "./filesApi";
 import { t } from "./i18n";
+import { LayoutColumns } from "./LayoutColumns";
+import { LayoutFixed } from "./LayoutFixed";
+import { alsoSheets, fixedOf, withAlsoSheets } from "./layoutModel";
+import { LayoutPreview } from "./LayoutPreview";
 import { refusedWith } from "./reason";
 
 /** How an item came, beside it: detected with its confidence, or confirmed. */
@@ -46,54 +45,6 @@ const Origin: Component<{ item: Item<unknown> }> = (props) => {
   );
 };
 
-/** A column's type: its kind, and its decimal mark or date format. */
-const TypeCell: Component<{ ty: ColumnType; onChange: (ty: ColumnType) => void }> = (props) => (
-  <>
-    <select
-      aria-label={t("quality:files.type")}
-      value={props.ty.kind}
-      onChange={(e) => props.onChange(typeOf(e.currentTarget.value as TypeKind, props.ty))}
-    >
-      <For each={TYPE_KINDS}>
-        {(k) => <option value={k}>{t(`quality:files.kinds.${k}`)}</option>}
-      </For>
-    </select>{" "}
-    <Show when={props.ty.kind === "decimal" && props.ty}>
-      {(d) => (
-        <select
-          aria-label={t("quality:files.point")}
-          value={(d() as { point: string }).point}
-          onChange={(e) =>
-            props.onChange({
-              ...(d() as ColumnType & { kind: "decimal" }),
-              point: e.currentTarget.value,
-            })
-          }
-        >
-          <option value=",">{t("quality:files.comma")}</option>
-          <option value=".">{t("quality:files.dot")}</option>
-        </select>
-      )}
-    </Show>
-    <Show when={props.ty.kind === "date"}>
-      <select
-        aria-label={t("quality:files.dateFormat")}
-        value={(props.ty as { format: string }).format}
-        onChange={(e) =>
-          props.onChange({
-            kind: "date",
-            format: e.currentTarget.value as "dmy" | "iso" | "compact",
-          })
-        }
-      >
-        <For each={DATE_FORMATS}>
-          {(f) => <option value={f}>{t(`quality:files.dates.${f}`)}</option>}
-        </For>
-      </select>
-    </Show>
-  </>
-);
-
 /**
  * How the files are read: encoding, separator, header, each with its
  * origin. Switching the header reads the file again (`onHeader`): its
@@ -109,11 +60,11 @@ const ReadAs: Component<{
     <label>
       {t("quality:files.encoding")}{" "}
       <select
-        value={props.layout.encoding.value}
+        value={standardEncoding(props.layout.encoding.value)}
         onChange={(e) => props.onChange(withEncoding(props.layout, e.currentTarget.value))}
       >
         <For each={ENCODINGS}>
-          {(c) => <option value={c}>{t(`quality:files.encodings.${c}`)}</option>}
+          {(c) => <option value={c}>{t(`quality:files.encodings.${encodingKey(c)}`)}</option>}
         </For>
       </select>
     </label>{" "}
@@ -154,6 +105,7 @@ const SheetAs: Component<{
   sheets: { name: string; rows: number }[];
   onRead: (sheet: string, firstRow?: number) => void;
   onHeader: (header: boolean) => void;
+  onAlso: (also: string[]) => void;
   busy: boolean;
 }> = (props) => {
   const f = () => sheetOf(props.layout);
@@ -210,6 +162,26 @@ const SheetAs: Component<{
               <small class="qd-hint">{t("quality:files.rereading")}</small>
             </Show>
           </div>
+          <Show when={props.sheets.length > 1}>
+            <div class="qd-files-row">
+              {t("quality:files.layout.alsoSheets")}{" "}
+              <For each={props.sheets.filter((s) => s.name !== sheet().sheet.value)}>
+                {(s) => (
+                  <label class="qd-inline">
+                    <input
+                      type="checkbox"
+                      checked={alsoSheets(props.layout).includes(s.name)}
+                      onChange={(e) => {
+                        const now = alsoSheets(props.layout).filter((x) => x !== s.name);
+                        props.onAlso(e.currentTarget.checked ? [...now, s.name] : now);
+                      }}
+                    />{" "}
+                    {s.name}
+                  </label>
+                )}
+              </For>
+            </div>
+          </Show>
         </>
       )}
     </Show>
@@ -224,6 +196,8 @@ const NoSeparator: Component<{
   notes: string[];
   oneColumn: boolean;
   onOneColumn: (v: boolean) => void;
+  onFixed: () => void;
+  busy: boolean;
 }> = (props) => (
   <Show when={props.notes.includes("no_separator")}>
     <div class="qd-files-warning" role="alert">
@@ -241,48 +215,12 @@ const NoSeparator: Component<{
           onChange={(e) => props.onOneColumn(e.currentTarget.checked)}
         />{" "}
         {t("quality:files.oneColumn")}
-      </label>
+      </label>{" "}
+      <button type="button" class="fk-btn" disabled={props.busy} onClick={() => props.onFixed()}>
+        {t("quality:files.layout.readFixed")}
+      </button>
     </div>
   </Show>
-);
-
-/** Each column: its name in the file and in Trino, its type and its origin. */
-const Columns: Component<{
-  layout: Layout;
-  names: string[];
-  onChange: (l: Layout) => void;
-}> = (props) => (
-  <div class="qd-scroll">
-    <table class="qd-table">
-      <thead>
-        <tr>
-          <th>{t("quality:files.column")}</th>
-          <th>{t("quality:files.trinoName")}</th>
-          <th>{t("quality:files.type")}</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        <For each={props.layout.columns}>
-          {(c, i) => (
-            <tr>
-              <td>{c.name}</td>
-              <td class="qd-mono">{props.names[i()]}</td>
-              <td>
-                <TypeCell
-                  ty={c.type.value}
-                  onChange={(ty) => props.onChange(withType(props.layout, i(), ty))}
-                />
-              </td>
-              <td>
-                <Origin item={c.type} />
-              </td>
-            </tr>
-          )}
-        </For>
-      </tbody>
-    </table>
-  </div>
 );
 
 /** The series and part a layout makes, and its files' name pattern. */
@@ -333,6 +271,56 @@ const SaveRow: Component<{ disabled: boolean; onCancel?: () => void }> = (props)
   </div>
 );
 
+/**
+ * How the file is read, by its kind: delimited text, a workbook's sheets,
+ * or fixed width (offered when no separator was found).
+ */
+const Reading: Component<{
+  layout: Layout;
+  sheets: { name: string; rows: number }[];
+  notes: string[];
+  oneColumn: boolean;
+  busy: boolean;
+  onChange: (l: Layout) => void;
+  onHeader: (header: boolean) => void;
+  onRead: (sheet: string, firstRow?: number) => void;
+  onOneColumn: (v: boolean) => void;
+  onFixed: () => void;
+}> = (props) => (
+  <>
+    <Show
+      when={sheetOf(props.layout)}
+      fallback={
+        <Show when={!fixedOf(props.layout)}>
+          <ReadAs
+            layout={props.layout}
+            onChange={props.onChange}
+            onHeader={props.onHeader}
+            busy={props.busy}
+          />
+        </Show>
+      }
+    >
+      <SheetAs
+        layout={props.layout}
+        sheets={props.sheets}
+        onRead={props.onRead}
+        onHeader={props.onHeader}
+        onAlso={(also) => props.onChange(withAlsoSheets(props.layout, also))}
+        busy={props.busy}
+      />
+    </Show>
+    <NoSeparator
+      notes={props.notes}
+      oneColumn={props.oneColumn}
+      onOneColumn={props.onOneColumn}
+      onFixed={props.onFixed}
+      busy={props.busy}
+    />
+    <LayoutFixed layout={props.layout} onChange={props.onChange} />
+  </>
+);
+
 export const LayoutEditor: Component<{
   source: string;
   folder: string;
@@ -343,7 +331,6 @@ export const LayoutEditor: Component<{
   onCancel?: () => void;
 }> = (props) => {
   const [layout, setLayout] = createSignal(props.guess.layout);
-  const [names, setNames] = createSignal(props.guess.columns);
   const [notes, setNotes] = createSignal(props.guess.notes ?? []);
   const [oneColumn, setOneColumn] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
@@ -361,7 +348,6 @@ export const LayoutEditor: Component<{
     try {
       const out = await filesApi.detect(props.source, props.folder, props.file, hints);
       setLayout(next(out.layout));
-      setNames(out.columns);
       setNotes(out.notes ?? []);
       if (out.sheets?.length) setSheets(out.sheets);
     } catch (e) {
@@ -374,6 +360,8 @@ export const LayoutEditor: Component<{
     const before = layout();
     void again(hintsFor(before, on), (l) => reread(before, l));
   };
+  const fixedWidth = () =>
+    void again({ encoding: layout().encoding.value, fixed_width: true }, (l) => l);
   const readOn = (sheet: string, firstRow?: number) =>
     void again(sheetHints(sheet, firstRow), (l) => rereadOn(l, firstRow !== undefined));
   const save = async () => {
@@ -410,20 +398,25 @@ export const LayoutEditor: Component<{
         onPart={setPart}
         onPattern={setPattern}
       />
-      <Show
-        when={sheetOf(layout())}
-        fallback={<ReadAs layout={layout()} onChange={setLayout} onHeader={header} busy={busy()} />}
-      >
-        <SheetAs
-          layout={layout()}
-          sheets={sheets()}
-          onRead={readOn}
-          onHeader={header}
-          busy={busy()}
-        />
-      </Show>
-      <NoSeparator notes={notes()} oneColumn={oneColumn()} onOneColumn={setOneColumn} />
-      <Columns layout={layout()} names={names()} onChange={setLayout} />
+      <Reading
+        layout={layout()}
+        sheets={sheets()}
+        notes={notes()}
+        oneColumn={oneColumn()}
+        busy={busy()}
+        onChange={setLayout}
+        onHeader={header}
+        onRead={readOn}
+        onOneColumn={setOneColumn}
+        onFixed={fixedWidth}
+      />
+      <LayoutColumns layout={layout()} onChange={setLayout} />
+      <LayoutPreview
+        source={props.source}
+        folder={props.folder}
+        file={props.file}
+        layout={layout()}
+      />
       <Show when={!valid()}>
         <p class="qd-error">{t("quality:files.badName")}</p>
       </Show>

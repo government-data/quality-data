@@ -1,50 +1,107 @@
-//! Column types, their cells and their detection (decision 0114, point 7):
-//! integer, decimal with `.` or `,` (and a thousands mark), date
-//! `dd/mm/yyyy` / `yyyy-mm-dd` / `yyyymmdd`, text. Leading zeros keep a
-//! code as text. An empty cell is null whatever the type.
+//! Column types, their cells and their detection (decision 0114, point 7,
+//! and the amendment of 2026-12-27, ruling 4): integer, decimal with `.` or
+//! `,` (and a thousands mark; implied decimals, a trailing sign, a rate
+//! written ×100), dates in the forms of [`DateFormat`] (several tried in
+//! order; two-digit years under a declared pivot), text. Leading zeros keep
+//! a code as text. An empty cell is null whatever the type.
 
 use serde::{Deserialize, Serialize};
 
 use crate::codes::RejectReason;
-use crate::dates::{civil, days};
 use crate::layout::Item;
 
-/// How a date is written.
+/// How a date is written, by its `java.time.format.DateTimeFormatter`
+/// pattern (Trino's `parse_datetime` syntax: `dd` day, `MM` month, `yyyy` /
+/// `yy` year; amendment of 2026-12-27). The earlier names (`dmy`, `iso`,
+/// `compact`…) are still read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 pub enum DateFormat {
-    /// `dd/mm/yyyy`, the common form in Colombia.
+    /// The common form in Colombia.
+    #[serde(rename = "dd/MM/yyyy", alias = "dmy")]
     Dmy,
-    /// `yyyy-mm-dd`.
+    #[serde(rename = "yyyy-MM-dd", alias = "iso")]
     Iso,
-    /// `yyyymmdd`.
+    #[serde(rename = "yyyyMMdd", alias = "compact")]
     Compact,
+    /// As regulators' planos write it.
+    #[serde(rename = "ddMMyyyy", alias = "dmy_compact")]
+    DmyCompact,
+    #[serde(rename = "MM/dd/yyyy", alias = "mdy")]
+    Mdy,
+    /// The century from the column's pivot.
+    #[serde(rename = "dd/MM/yy", alias = "dmy_short")]
+    DmyShort,
+    /// The century from the column's pivot.
+    #[serde(rename = "ddMMyy", alias = "dmy_compact_short")]
+    DmyCompactShort,
+    /// The century from the column's pivot.
+    #[serde(rename = "yyMMdd", alias = "compact_short")]
+    CompactShort,
 }
 
 impl DateFormat {
+    /// The forms detection tries (the others are declared by a person).
     pub const ALL: [Self; 3] = [Self::Dmy, Self::Iso, Self::Compact];
+
+    /// Every form, for the texts and the editor.
+    pub const EVERY: [Self; 8] = [
+        Self::Dmy,
+        Self::Iso,
+        Self::Compact,
+        Self::DmyCompact,
+        Self::Mdy,
+        Self::DmyShort,
+        Self::DmyCompactShort,
+        Self::CompactShort,
+    ];
+
+    /// Whether the form writes the year with two digits (a pivot needed).
+    #[must_use]
+    pub fn short_year(self) -> bool {
+        matches!(
+            self,
+            Self::DmyShort | Self::DmyCompactShort | Self::CompactShort
+        )
+    }
+}
+
+fn no(b: &bool) -> bool {
+    !*b
 }
 
 /// A column's type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum ColumnType {
     /// A signed 64-bit integer.
     Integer,
     /// A decimal written with `point` (`.` or `,`), optionally grouped in
     /// thousands by `grouping`; `scale` digits after the point at most.
+    /// `implied`: no point written, the last digits are the decimals;
+    /// `trailing_sign`: a `-` or `+` may follow the digits; `percent`: the
+    /// text is the value ×100 (a rate), so it holds two decimals fewer.
     Decimal {
         point: char,
         grouping: Option<char>,
         scale: u8,
+        #[serde(default, skip_serializing_if = "no")]
+        implied: bool,
+        #[serde(default, skip_serializing_if = "no")]
+        trailing_sign: bool,
+        #[serde(default, skip_serializing_if = "no")]
+        percent: bool,
     },
+    /// A date in `format`, else in each of `also` in order; a two-digit
+    /// year below `pivot` is 20yy, from it 19yy.
     Date {
         format: DateFormat,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<DateFormat>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pivot: Option<u8>,
     },
     /// Text, at most `max_chars` characters when bronze's type says so.
-    Text {
-        max_chars: Option<u32>,
-    },
+    Text { max_chars: Option<u32> },
 }
 
 /// A cell read under its column's type.
@@ -93,21 +150,88 @@ impl ColumnType {
         if cell.is_empty() {
             return Ok(Value::Null);
         }
-        match *self {
+        match self {
             Self::Integer => integer(cell)
                 .map(Value::Integer)
                 .ok_or(RejectReason::ValueNotInteger),
+            Self::Decimal { scale, .. } => crate::numbers::read(self, cell)
+                .map(|unscaled| Value::Decimal {
+                    unscaled,
+                    scale: *scale,
+                })
+                .ok_or(RejectReason::ValueNotDecimal),
+            Self::Date {
+                format,
+                also,
+                pivot,
+            } => std::iter::once(format)
+                .chain(also)
+                .find_map(|f| crate::datefmt::read(cell, *f, *pivot))
+                .map(Value::Date)
+                .ok_or(RejectReason::ValueNotDate),
+            Self::Text { .. } => unreachable!("handled above"),
+        }
+    }
+
+    /// A decimal of the plain form, with no option set.
+    #[must_use]
+    pub const fn decimal(point: char, grouping: Option<char>, scale: u8) -> Self {
+        Self::Decimal {
+            point,
+            grouping,
+            scale,
+            implied: false,
+            trailing_sign: false,
+            percent: false,
+        }
+    }
+
+    /// A date in one form.
+    #[must_use]
+    pub const fn date(format: DateFormat) -> Self {
+        Self::Date {
+            format,
+            also: Vec::new(),
+            pivot: None,
+        }
+    }
+
+    /// The type as fingerprints before 2026-12-27 wrote it (no new option
+    /// set); with options, that text and the options after it, so a layout
+    /// saved before reads under the same fingerprint.
+    #[must_use]
+    pub fn fingerprint_text(&self) -> String {
+        match self {
             Self::Decimal {
                 point,
                 grouping,
                 scale,
-            } => decimal(cell, point, grouping, scale)
-                .map(|unscaled| Value::Decimal { unscaled, scale })
-                .ok_or(RejectReason::ValueNotDecimal),
-            Self::Date { format } => date(cell, format)
-                .map(Value::Date)
-                .ok_or(RejectReason::ValueNotDate),
-            Self::Text { .. } => unreachable!("handled above"),
+                implied,
+                trailing_sign,
+                percent,
+            } => {
+                let base = format!(
+                    "Decimal {{ point: {point:?}, grouping: {grouping:?}, scale: {scale} }}"
+                );
+                if *implied || *trailing_sign || *percent {
+                    format!("{base} +{implied},{trailing_sign},{percent}")
+                } else {
+                    base
+                }
+            }
+            Self::Date {
+                format,
+                also,
+                pivot,
+            } => {
+                let base = format!("Date {{ format: {format:?} }}");
+                if also.is_empty() && pivot.is_none() {
+                    base
+                } else {
+                    format!("{base} +{also:?},{pivot:?}")
+                }
+            }
+            other => format!("{other:?}"),
         }
     }
 
@@ -117,7 +241,19 @@ impl ColumnType {
         match (self, v) {
             (_, Value::Null) => String::new(),
             (_, Value::Integer(i)) => i.to_string(),
-            (Self::Decimal { point, .. }, Value::Decimal { unscaled, scale }) => {
+            (
+                Self::Decimal {
+                    point,
+                    implied,
+                    trailing_sign,
+                    percent,
+                    ..
+                },
+                Value::Decimal { unscaled, scale },
+            ) => {
+                if *implied || *trailing_sign || *percent {
+                    return crate::numbers::render(self, *unscaled);
+                }
                 let s = *scale as u32;
                 let p = 10i128.pow(s);
                 let sign = if *unscaled < 0 { "-" } else { "" };
@@ -130,17 +266,23 @@ impl ColumnType {
                     _ => format!("{sign}{int}{point}{frac:0w$}", w = s as usize),
                 }
             }
-            (Self::Date { format }, Value::Date(d)) => {
-                let (y, m, dd) = civil(*d);
-                match format {
-                    DateFormat::Dmy => format!("{dd:02}/{m:02}/{y:04}"),
-                    DateFormat::Iso => format!("{y:04}-{m:02}-{dd:02}"),
-                    DateFormat::Compact => format!("{y:04}{m:02}{dd:02}"),
-                }
-            }
+            (Self::Date { format, .. }, Value::Date(d)) => crate::datefmt::render(*d, *format),
             (_, Value::Text(t)) => t.clone(),
             (_, other) => format!("{other:?}"),
         }
+    }
+}
+
+/// A value as the platform shows it: an integer or decimal with `.`, a
+/// date `yyyy-mm-dd`, text as it is, null empty.
+#[must_use]
+pub fn display(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::Integer(i) => i.to_string(),
+        Value::Decimal { .. } => ColumnType::decimal('.', None, 0).render(v),
+        Value::Date(d) => crate::datefmt::render(*d, DateFormat::Iso),
+        Value::Text(t) => t.clone(),
     }
 }
 
@@ -156,7 +298,7 @@ fn integer(s: &str) -> Option<i64> {
 /// A decimal's unscaled value at `scale`: optional sign, an integer part
 /// (grouped by threes when `grouping` is given and present), optionally the
 /// point and at most `scale` digits (more only when they are zeros).
-fn decimal(s: &str, point: char, grouping: Option<char>, scale: u8) -> Option<i128> {
+pub(crate) fn decimal(s: &str, point: char, grouping: Option<char>, scale: u8) -> Option<i128> {
     let (negative, body) = match s.strip_prefix('-') {
         Some(b) => (true, b),
         None => (false, s.strip_prefix('+').unwrap_or(s)),
@@ -204,29 +346,9 @@ fn ungroup(int: &str, grouping: Option<char>) -> Option<String> {
 }
 
 /// Days since 1970-01-01 of a real date written in `format` (years
-/// 1000–9999).
+/// 1000–9999; a two-digit year's form reads none without a pivot).
 pub fn date(s: &str, format: DateFormat) -> Option<i32> {
-    let b = s.as_bytes();
-    let num = |r: std::ops::Range<usize>| -> Option<i32> {
-        let p = b.get(r)?;
-        p.iter()
-            .all(u8::is_ascii_digit)
-            .then(|| p.iter().fold(0, |a, c| a * 10 + i32::from(c - b'0')))
-    };
-    let (y, m, d) = match format {
-        DateFormat::Dmy if b.len() == 10 && b[2] == b'/' && b[5] == b'/' => {
-            (num(6..10)?, num(3..5)?, num(0..2)?)
-        }
-        DateFormat::Iso if b.len() == 10 && b[4] == b'-' && b[7] == b'-' => {
-            (num(0..4)?, num(5..7)?, num(8..10)?)
-        }
-        DateFormat::Compact if b.len() == 8 => (num(0..4)?, num(4..6)?, num(6..8)?),
-        _ => return None,
-    };
-    if y < 1000 {
-        return None;
-    }
-    days(y, m, d)
+    crate::datefmt::read(s, format, None)
 }
 
 /// The least share of a column's non-empty sample values a type must
@@ -257,10 +379,8 @@ pub fn kind(values: &[&str]) -> Item<ColumnType> {
     let share = |ty: &ColumnType| {
         vals.iter().filter(|v| ty.parse(v).is_ok()).count() as f64 / vals.len() as f64
     };
-    let mut candidates: Vec<ColumnType> = DateFormat::ALL
-        .into_iter()
-        .map(|format| ColumnType::Date { format })
-        .collect();
+    let mut candidates: Vec<ColumnType> =
+        DateFormat::ALL.into_iter().map(ColumnType::date).collect();
     candidates.push(ColumnType::Integer);
     // The decimal's marks and scale from the values that look like numbers
     // (a bad value does not choose them).
@@ -281,11 +401,11 @@ pub fn kind(values: &[&str]) -> Item<ColumnType> {
             .map(str::len)
             .max()
             .unwrap_or(0);
-        candidates.push(ColumnType::Decimal {
+        candidates.push(ColumnType::decimal(
             point,
             grouping,
-            scale: scale.min(DECIMAL_PRECISION as usize) as u8,
-        });
+            scale.min(DECIMAL_PRECISION as usize) as u8,
+        ));
     }
     let mut best: Option<(ColumnType, f64)> = None;
     for ty in candidates {

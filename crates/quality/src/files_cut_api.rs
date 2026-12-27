@@ -5,7 +5,7 @@
 //!
 //! | Route | Does |
 //! |---|---|
-//! | `GET /quality/datasets/{dataset}/cuts/{cut}/files` | `[{name, correction, read, loaded, rejected, blank, reasons: [{column, reason, rows}]}]` |
+//! | `GET /quality/datasets/{dataset}/cuts/{cut}/files` | `[{name, correction, read, loaded, rejected, blank, reasons: [{column, reason, rows}], metadata, checks}]` |
 //!
 //! Asks `quality:ViewPipelines` on `pipeline/<dataset>`, as the cuts' own
 //! list does.
@@ -31,7 +31,7 @@ pub fn routes(pool: PgPool) -> Router {
 }
 
 #[derive(Debug, OpenApi)]
-#[openapi(paths(files), components(schemas(CutFile, RejectReason)))]
+#[openapi(paths(files), components(schemas(CutFile, RejectReason, FileCheck)))]
 pub struct CutFilesDoc;
 
 /// A file a cut read.
@@ -53,6 +53,24 @@ pub struct CutFile {
     /// source's page.
     #[schema(value_type = Option<Object>)]
     pub held: Option<Value>,
+    /// A fixed-width file's header and trailer fields, as shown.
+    pub metadata: std::collections::BTreeMap<String, String>,
+    /// Its control totals against the header (`{name, kind, field,
+    /// expected, found, ok}`): one that disagrees is a finding, its rows
+    /// loaded all the same.
+    pub checks: Vec<FileCheck>,
+}
+
+/// A control total of a file.
+#[derive(Debug, Clone, Serialize, serde::Deserialize, ToSchema)]
+pub struct FileCheck {
+    pub name: String,
+    /// `count`, `sum`, `distinct`, `sequence`.
+    pub kind: String,
+    pub field: Option<String>,
+    pub expected: Option<String>,
+    pub found: String,
+    pub ok: bool,
 }
 
 /// Rejected rows of a column (none: the whole row) for a reason.
@@ -93,6 +111,14 @@ fn of_tally(name: String, correction: bool, converted: bool, t: &Value) -> CutFi
         blank: n("blank"),
         reasons,
         held: None,
+        metadata: t
+            .get("metadata")
+            .and_then(|m| serde_json::from_value(m.clone()).ok())
+            .unwrap_or_default(),
+        checks: t
+            .get("checks")
+            .and_then(|m| serde_json::from_value(m.clone()).ok())
+            .unwrap_or_default(),
     }
 }
 
@@ -166,6 +192,12 @@ mod tests {
         assert_eq!((f.read, f.loaded, f.rejected), (22, 20, 2));
         assert_eq!(f.reasons.len(), 2);
         assert_eq!(f.reasons[1].column.as_deref(), Some("valor"));
+        let t = json!({ "metadata": { "registros": "3" }, "checks": [
+            { "name": "registros", "kind": "count", "field": "registros",
+              "expected": "3", "found": "2", "ok": false } ]});
+        let f = of_tally("p.txt".into(), false, true, &t);
+        assert_eq!(f.metadata.get("registros").map(String::as_str), Some("3"));
+        assert!(!f.checks[0].ok);
         assert!(of_tally("b".into(), true, false, &json!(null))
             .reasons
             .is_empty());

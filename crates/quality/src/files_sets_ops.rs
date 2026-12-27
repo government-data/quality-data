@@ -72,6 +72,11 @@ async fn changed_check(
 /// The file's own format, read now: a text file detected afresh, a
 /// workbook's sheet of the set's name detected again.
 fn format_of(newest: &Layout, sample: &Sample) -> Result<Layout, Refused> {
+    // A fixed-width plano's positions are a person's: its change is a new
+    // version written in the layout's editor.
+    if newest.fixed_width() {
+        return Err(Refused::CannotAccept("fixed_width_edit"));
+    }
     match sample {
         Sample::Text(head) => {
             quality_files::detect(head).map_err(|_| Refused::CannotAccept("file_unreadable"))
@@ -275,10 +280,11 @@ pub fn mapped_by(
         .collect()
 }
 
-const SET_TABLES: [&str; 4] = [
+const SET_TABLES: [&str; 5] = [
     "source_file_layouts",
     "source_file_layout_versions",
     "file_checks",
+    "layout_changes",
     "file_conversions",
 ];
 
@@ -308,7 +314,7 @@ pub async fn rename(
     .bind(part)
     .execute(&mut *tx)
     .await?;
-    for table in &SET_TABLES[..3] {
+    for table in &SET_TABLES[..4] {
         sqlx::query(&format!(
             "UPDATE quality.{table} SET series = $4, part = $5
               WHERE source = $1 AND series = $2 AND part = $3"

@@ -4,6 +4,8 @@ import type { Overview, OverviewFile, OverviewSet } from "./setsApi";
 
 const file = (name: string, sets: string[] = []): OverviewFile => ({
   folder: "files",
+  metadata: {},
+  controls: [],
   name,
   size: 1,
   state: "current",

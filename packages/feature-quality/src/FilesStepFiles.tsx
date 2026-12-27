@@ -8,6 +8,7 @@ import { locationApi } from "./filesLocation";
 import { startSet } from "./FilesStepSets";
 import { askTab } from "./filesTabs";
 import { t } from "./i18n";
+import { MetadataAndChecks } from "./LayoutPreview";
 import type { Rights } from "./SourceFilesPage";
 import { setsApi, type Overview, type OverviewFile } from "./setsApi";
 
@@ -63,6 +64,25 @@ const FilePills: Component<{ f: OverviewFile }> = (props) => (
   </Show>
 );
 
+/** A file's header metadata and control totals, as its newest conversion read them. */
+const HeaderRead: Component<{ f: OverviewFile }> = (props) => {
+  const failed = () => props.f.controls.filter((c) => !c.ok).length;
+  return (
+    <Show when={Object.keys(props.f.metadata).length > 0 || props.f.controls.length > 0}>
+      <details class="qd-inline">
+        <summary>
+          <small class="qd-pill" classList={{ "qd-pill--error": failed() > 0 }}>
+            {failed() > 0
+              ? t("quality:files.layout.checksFailed", { count: failed() })
+              : t("quality:files.layout.metadata")}
+          </small>
+        </summary>
+        <MetadataAndChecks metadata={props.f.metadata} checks={props.f.controls} />
+      </details>
+    </Show>
+  );
+};
+
 /** A folder of the tree, opened to show the files it holds directly. */
 const FolderRow: Component<{
   folder: Folder;
@@ -95,7 +115,7 @@ const FolderRow: Component<{
               <small class="qd-hint">
                 {sizeOf(f.size)} · {formatDateTime(f.landed_at)}
               </small>{" "}
-              <FilePills f={f} />{" "}
+              <FilePills f={f} /> <HeaderRead f={f} />{" "}
               <Show when={props.manages && f.state === "current" && f.sets.length === 0}>
                 <button
                   type="button"

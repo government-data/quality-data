@@ -39,6 +39,9 @@ pub struct DeriveInput<'a> {
 /// [`quality::job_inputs::silver_columns`] finds it.
 const SILVER_COLUMNS: &str = quality::job_inputs::SILVER_COLUMNS;
 
+/// The statement counting a load's rows not wholly derived.
+const NOT_DERIVED: &str = "not_derived";
+
 /// The placeholder bronze's snapshot fills.
 const BRONZE_PIN: &str = "bronze_snapshot";
 
@@ -90,6 +93,14 @@ pub fn derive(job: &Job<'_>, input: &DeriveInput<'_>) -> Result<Bundle, CompileE
         provenance,
     )?;
     steps.insert("silver".into(), insert);
+    // Rows whose derived fields could not all be derived (decision 0114,
+    // amendment of 2026-12-27, ruling 7), counted for the cut.
+    if !input.mapping.derived.is_empty() {
+        steps.watch_count(
+            NOT_DERIVED,
+            trino::not_derived_count(&input.silver, &cut, input.load)?,
+        );
+    }
     steps.job_read(
         SILVER_COLUMNS.into(),
         trino::table_columns(&input.silver)?,

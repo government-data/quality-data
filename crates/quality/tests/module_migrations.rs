@@ -54,6 +54,8 @@ async fn the_module_schema_is_created_once() {
             "quality::0029_retired_layers_buckets",
             "quality::0030_retired_buckets_namespace",
             "quality::0031_process_forgets",
+            "quality::0032_layout_changes",
+            "quality::0033_declared_layouts",
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -156,6 +158,8 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0029_retired_layers_buckets",
             "quality::0030_retired_buckets_namespace",
             "quality::0031_process_forgets",
+            "quality::0032_layout_changes",
+            "quality::0033_declared_layouts",
         ]
     );
 }
