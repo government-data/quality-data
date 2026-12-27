@@ -243,7 +243,6 @@
       "fingerprint": "Falló al leer la fuente antes de extraer",
       "convert": "Falló al convertir los archivos"
     },
-    "engineSaid": "El motor dijo: {{message}}",
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; correr primero el corte de ese dataset",
       "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tiene corte de este día ni uno programado para ese día; correr primero el corte de {{dataset}} y luego este",
@@ -293,8 +292,12 @@
       "location_unreachable": "no se pudo listar el bucket de la fuente; se puede correr de nuevo",
       "location_tls": "el certificado del almacén de la fuente no es de confianza; escribir su CA en la fuente",
       "location_invalid": "la ubicación de la fuente está incompleta",
-      "location_unavailable": "la plataforma no pudo leer el bucket de la fuente ahora; se puede correr de nuevo"
-    }
+      "location_unavailable": "la plataforma no pudo leer el bucket de la fuente ahora; se puede correr de nuevo",
+      "derive_column_missing": "la tabla silver del dataset no tiene una columna que el mapeo escribe (un campo nuevo o derivado aún sin preparar); correr el corte de nuevo: su preparación agrega la columna"
+    },
+    "todo": "Qué hacer",
+    "engineTitle": "El motor dijo",
+    "failure": "Por qué falló"
   },
   "schedules": {
     "title": "Programaciones",
@@ -1840,7 +1843,6 @@
     "trinoName": "Nombre en Trino",
     "badName": "La serie y la parte: minúsculas, números y guion bajo, empezando por una letra.",
     "saveLayout": "Guardar formato",
-    "cutFile": "{{name}}: {{loaded}}, {{rejected}}",
     "correction": "corrección",
     "wholeRow": "fila completa",
     "rejects": {
@@ -1861,7 +1863,6 @@
     "byServiceAccount": "por una cuenta de servicio de {{who}}",
     "byListing": "encontrado al listar el bucket",
     "byUnknown": "por una cuenta que ya no está",
-    "cutFileNotConverted": "{{name}}: no se llegó a convertir",
     "why": {
       "source_column_gone": "el archivo {{file}} ya no trae la columna {{columns}} que lee el mapeo; en la página de la fuente, «Descartar el archivo» y entregar uno con esa columna, o «Aceptar el cambio» y quitar su campo del mapeo",
       "layout_mismatch": "el archivo {{file}} no está escrito como dice el formato de su conjunto (cambió el separador, la comilla, la codificación o la fila de encabezado); en la página de la fuente, «Aceptar el cambio» si así vendrán los archivos, o «Descartar el archivo» y entregarlo corregido",
@@ -2026,7 +2027,8 @@
       "split": "Dividir por",
       "map": "Equivalencias",
       "constant": "Constante"
-    }
+    },
+    "notConverted": "no se llegó a convertir"
   },
   "buckets": {
     "missing": {

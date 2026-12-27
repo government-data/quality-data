@@ -3468,3 +3468,160 @@ a.qd-rule-add:hover span {
   border-radius: 6px;
   padding: var(--space-2) var(--space-3);
 }
+
+/* A cut in the runs dialog: its date, state and records on one line, then
+   why it failed and the files it read (2026-12-27). */
+.qd-cut-item {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.qd-cut-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A failed cut's reason: head line, cause, what to do, the engine's words. */
+.qd-failure {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--status-critical) 45%, var(--color-border));
+  border-left: 3px solid var(--status-critical);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--status-critical) 6%, var(--color-surface));
+  color: var(--color-text);
+  font-size: 0.875rem;
+  min-width: 0;
+}
+
+.qd-failure__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.qd-failure__step {
+  color: var(--status-critical);
+  font-weight: 600;
+}
+
+.qd-failure__class,
+.qd-cut-file code {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.qd-failure__cause,
+.qd-failure__todo,
+.qd-cut-file__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.qd-failure__engine {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  min-width: 0;
+}
+
+.qd-failure__engine-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.qd-failure__engine pre {
+  margin: 0;
+  padding: var(--space-2);
+  max-height: 12rem;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* The files a cut read, one card each. */
+.qd-cut-files {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qd-cut-file {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-size: 0.875rem;
+  min-width: 0;
+}
+
+.qd-cut-file__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.qd-cut-file__head .qd-pill {
+  margin-left: 0;
+}
+
+.qd-cut-file__reasons,
+.qd-cut-file__checks ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.qd-cut-file__reasons li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.qd-cut-file__count {
+  min-width: 2ch;
+  font-weight: 600;
+}
+
+.qd-cut-file__checks {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.qd-cut-file__checks .qd-pill {
+  justify-self: start;
+  margin-left: 0;
+}
+
+.qd-cut-file__more summary {
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 0.8125rem;
+}

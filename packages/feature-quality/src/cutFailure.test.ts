@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failureText, failureWords, fileFailure, heldFiles } from "./cutFailure";
+import { failureText, failureWords, fileFailure, heldFiles, splitReason } from "./cutFailure";
 
 describe("a files cut's failure", () => {
   it("reads the file, the code and the columns a convert step names", () => {
@@ -134,5 +134,38 @@ describe("a cut refused for a referenced dataset", () => {
   it("keeps the general words when the dataset is not known", () => {
     const w = failureWords({ failed_at: "evaluate", error: "reference_cut_missing" });
     expect(w.why?.key).toBe("quality:cuts.why.reference_cut_missing");
+  });
+});
+
+describe("a reason cut in cause and what to do", () => {
+  it("cuts at the first «; »", () => {
+    expect(splitReason("la fuente se estaba listando; correrlo de nuevo")).toEqual({
+      cause: "la fuente se estaba listando",
+      todo: "Correrlo de nuevo",
+    });
+  });
+
+  it("cuts at a sentence's end when there is no «; »", () => {
+    expect(splitReason("el lago rechazó la escritura. Revisar los relojes")).toEqual({
+      cause: "el lago rechazó la escritura",
+      todo: "Revisar los relojes",
+    });
+  });
+
+  it("keeps a reason with neither whole", () => {
+    expect(splitReason("el mapeo no dice de qué tabla leer")).toEqual({
+      cause: "el mapeo no dice de qué tabla leer",
+    });
+    expect(splitReason("")).toEqual({ cause: "" });
+  });
+
+  it("says a derive's missing column apart from a dropped source column", () => {
+    const w = failureWords({
+      failed_at: "derive",
+      error: "column_not_found",
+      detail: "Insert column name does not exist in target table: x",
+    });
+    expect(w.why?.key).toBe("quality:cuts.why.derive_column_missing");
+    expect(w.detail).toContain("target table");
   });
 });

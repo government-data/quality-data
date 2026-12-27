@@ -243,7 +243,6 @@
       "fingerprint": "Failed reading the source before extracting",
       "convert": "Failed converting the files"
     },
-    "engineSaid": "The engine said: {{message}}",
     "why": {
       "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
       "reference_cut_missing_of": "{{dataset}}, which its rules read, has no cut of this day and none scheduled for it; run it first, then this one",
@@ -293,8 +292,12 @@
       "location_unreachable": "the source's bucket could not be listed; it can be run again",
       "location_tls": "the source's store certificate is not trusted; enter its CA in the source",
       "location_invalid": "the source's location is incomplete",
-      "location_unavailable": "the platform could not read the source's bucket now; it can be run again"
-    }
+      "location_unavailable": "the platform could not read the source's bucket now; it can be run again",
+      "derive_column_missing": "the dataset's silver table lacks a column the mapping writes (a new or derived field not prepared yet); run the cut again: its preparation adds the column"
+    },
+    "todo": "What to do",
+    "engineTitle": "The engine said",
+    "failure": "Why it failed"
   },
   "schedules": {
     "title": "Schedules",
@@ -1840,7 +1843,6 @@
     "trinoName": "Name in Trino",
     "badName": "Series and part: lowercase letters, digits and underscore, starting with a letter.",
     "saveLayout": "Save layout",
-    "cutFile": "{{name}}: {{loaded}}, {{rejected}}",
     "correction": "correction",
     "wholeRow": "whole row",
     "rejects": {
@@ -1861,7 +1863,6 @@
     "byServiceAccount": "by a service account of {{who}}",
     "byListing": "found by listing the bucket",
     "byUnknown": "by an account that is gone",
-    "cutFileNotConverted": "{{name}}: not converted",
     "why": {
       "source_column_gone": "the file {{file}} no longer has the column {{columns}} the mapping reads; on the source's page, «Discard the file» and deliver one with that column, or «Accept the change» and take its field out of the mapping",
       "layout_mismatch": "the file {{file}} is not written as its set's format says (separator, quote, encoding or header row changed); on the source's page, «Accept the change» if files will come so, or «Discard the file» and deliver it fixed",
@@ -2026,7 +2027,8 @@
       "split": "Split by",
       "map": "Value map",
       "constant": "Constant"
-    }
+    },
+    "notConverted": "not converted"
   },
   "buckets": {
     "missing": {
