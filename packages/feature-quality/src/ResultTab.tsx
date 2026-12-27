@@ -312,6 +312,8 @@ const Refused: Component<{ reason: TestRefusal; dataset?: string }> = (props) =>
  */
 export const ResultTab: Component<{
   test: TestState;
+  /** Why the file cannot be tested at all, said instead of how to test. */
+  untestable?: "global" | "no_rules";
   /** The dataset tested: with no cut yet, one can be extracted from here. */
   dataset?: string;
   /** A rule chosen: the editor goes to its line. */
@@ -322,6 +324,13 @@ export const ResultTab: Component<{
   reveal?: TestReveal;
 }> = (props) => (
   <Switch>
+    <Match when={props.untestable && props.test.phase !== "waiting" && props.untestable}>
+      {(why) => (
+        <p class="qd-hint" role="status">
+          {t(`quality:editor.test.untestable.${why()}`)}
+        </p>
+      )}
+    </Match>
     <Match when={props.test.phase === "idle"}>
       <p class="qd-hint">{t("quality:editor.test.idle")}</p>
     </Match>

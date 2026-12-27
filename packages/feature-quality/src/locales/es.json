@@ -549,14 +549,20 @@
       "expired": "El resultado de esta prueba ya no se conserva (los resultados se conservan un día). Probar de nuevo.",
       "failed": "La prueba no terminó.",
       "refused": {
-        "lint": "Corregir los errores para probar.",
+        "lint": "Corregir los errores para probar:",
         "columns": "Uno de los campos elegidos para mostrar no está en el mapeo del dataset. Quitarlo de los campos y probar de nuevo.",
         "mapping": "El mapeo de este dataset no se puede leer: corregirlo para probar sus reglas.",
         "no_cut": "Este dataset aún no tiene datos extraídos. Ejecutar una extracción para poder probar reglas.",
         "not_found": "Este dataset aún no está en main: aprobar su borrador para probar sus reglas.",
         "forbidden": "Sin permiso para probar las reglas de este dataset.",
         "gone": "Esta prueba ya no está disponible. Probar de nuevo.",
-        "other": "No se pudo iniciar la prueba. Intentar de nuevo."
+        "other": "No se pudo iniciar la prueba. Intentar de nuevo.",
+        "no_rules": "Este archivo no tiene reglas que probar.",
+        "global": "Las reglas globales no tienen reglas que probar: sus medidas se calculan al evaluar un corte, y las reglas de cada campo se prueban desde su propio archivo."
+      },
+      "untestable": {
+        "global": "Este archivo tiene las reglas globales de la tabla (listas, campos derivados, medidas, referencias y reglas con nombre), ninguna regla que correr: sus medidas se calculan al evaluar un corte. Para probar reglas, abrir el archivo de un campo (por ejemplo «Campo.yaml») y pulsar «Probar».",
+        "no_rules": "Este archivo aún no tiene reglas que probar. Agregar una regla para probarla aquí."
       },
       "extract": "Extraer ahora",
       "read_one": "{{records}} registro en el corte del {{cut}}",

@@ -6,13 +6,13 @@ import { ReadPanel, type Fix, type Tab } from "./ReadPanel";
 import type { FindingOut } from "./api";
 import { ColumnSplitter, createColumnShare } from "./ColumnSplitter";
 import { ConsoleButton, ConsoleDock, docked } from "./Console";
-import { createRuleTest, ruleAt } from "./ruleTest";
+import { createRuleTest, ruleAt, untestable } from "./ruleTest";
 import { scopes } from "./reveal";
 import { chooseColumns, columnsOf } from "./testColumns";
 import type { createTidy } from "./tidy";
 import { createPanelHeight, Splitter } from "./Splitter";
 import { extendsNotes } from "./extending";
-import { YamlEditor } from "./YamlEditor";
+import { YamlEditor, type Testing } from "./YamlEditor";
 import { proposedAlert, withAlert } from "./newRule";
 
 /** A rule with no alert (`QR021`): the one its check proposes, written in. */
@@ -41,6 +41,10 @@ function goToRule(text: string, id: string, onGo: (line: number) => void) {
   const at = ruleLine(text, id) ?? ruleLine(text, id.split(".")[0]);
   if (at) onGo(at);
 }
+
+/** _Test_, off with its reason for a file that cannot be tested. */
+const testing = (cannot: "global" | "no_rules" | undefined, offered: Testing): Testing =>
+  cannot ? { ...offered, can: false, why: t(`quality:editor.test.untestable.${cannot}`) } : offered;
 
 /** The panel's height for a test's records, unless it was made taller. */
 const RESULT_PX = 420;
@@ -77,6 +81,8 @@ export const Workspace: Component<{
   // Back on a file tested before: its result first.
   const [tab, setTab] = createSignal<Tab>(tester.known ? "result" : "problems");
   const rule = () => ruleAt(props.text, cursor());
+  // The global rules, or a file with no rule: nothing a test runs.
+  const cannot = () => untestable(props.file, props.checker.check()?.rules.length);
   const runTest = () => {
     setTab("result");
     void tester.run(props.text, rule(), columnsOf(props.dataset));
@@ -112,11 +118,11 @@ export const Workspace: Component<{
           onTidy={props.tidy.run}
           canTidy={props.tidy.can()}
           tidyNote={props.tidy.stuck() ? t("quality:editor.tidyStuck") : undefined}
-          testing={{
+          testing={testing(cannot(), {
             run: runTest,
             can: !props.checker.blocked() && !tester.running(),
             rule: rule(),
-          }}
+          })}
           tools={<ConsoleButton />}
           onChange={props.onChange}
           onCursor={setCursor}

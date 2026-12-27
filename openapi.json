@@ -3647,7 +3647,7 @@
             "description": "`no_cut`: the dataset has no cut extracted or evaluated yet"
           },
           "422": {
-            "description": "`lint`: the errors that keep it from running, as `findings`; `columns`: a field the mapping does not have"
+            "description": "`lint`: the errors that keep it from running under the file's name, as `findings`; `no_rules`: no rule to run (`global`: the table's global rules); `columns`: a field the mapping does not have"
           },
           "503": {
             "description": ""
@@ -13394,6 +13394,13 @@
           },
           "dataset": {
             "type": "string"
+          },
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file the text is, as the editor checks it: `reglas_globales.yaml`\nor a field's own (decision 0044). Without it, a field's file is\nassumed (the global rules then do not lint)."
           },
           "rule": {
             "type": [

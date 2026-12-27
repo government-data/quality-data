@@ -287,10 +287,16 @@ export const rulesApi = {
    */
   format: (yaml: string) =>
     done(api.POST("/quality/rules/format", { body: { yaml }, headers: csrf() })),
-  /** Tests a rules file as typed on the dataset's latest cut (decision 0043); `rule` only it. */
-  test: (dataset: string, yaml: string, rule?: string, columns: string[] = []) =>
+  /**
+   * Tests a rules file as typed on the dataset's latest cut (decision 0043);
+   * `rule` only it. `file` is its name: it is linted as the editor lints it.
+   */
+  test: (dataset: string, yaml: string, rule?: string, columns: string[] = [], file?: string) =>
     done(
-      api.POST("/quality/rules/test", { body: { dataset, yaml, rule, columns }, headers: csrf() }),
+      api.POST("/quality/rules/test", {
+        body: { dataset, yaml, rule, columns, file },
+        headers: csrf(),
+      }),
     ),
   /** A test's state and, when done, its counts and records. */
   readTest: (job: string) =>

@@ -7,7 +7,7 @@ import { LintIcon } from "./LintIcon";
 import { t } from "./i18n";
 import type { Columns } from "./ColumnsPicker";
 import { ResultTab, type TestReveal } from "./ResultTab";
-import type { TestState } from "./ruleTest";
+import { untestable, type TestState } from "./ruleTest";
 
 /** A finding's quick fix: what it writes, and doing it. */
 export interface Fix {
@@ -119,6 +119,36 @@ const RulesRead: Component<{ rules: RuleView[] }> = (props) => (
   </Show>
 );
 
+/**
+ * _Result_: the last test, or why the file cannot be tested (the global
+ * rules, a file with no rule); refused for lint, the errors that keep it
+ * from running, a click to their line.
+ */
+const ResultPane: Component<{
+  test: TestState;
+  check?: CheckOut;
+  code?: { file: string };
+  dataset?: string;
+  onRule: (rule: string) => void;
+  columns?: Columns;
+  reveal?: TestReveal;
+  onGo: (line: number) => void;
+}> = (props) => (
+  <>
+    <ResultTab
+      test={props.test}
+      untestable={untestable(props.code?.file ?? "", props.check?.rules.length)}
+      dataset={props.dataset}
+      onRule={props.onRule}
+      columns={props.columns}
+      reveal={props.reveal}
+    />
+    <Show when={props.test.phase === "refused" && props.test.findings}>
+      {(found) => <Findings findings={found()} empty="" onGo={props.onGo} />}
+    </Show>
+  </>
+);
+
 export type Tab = "problems" | "style" | "read" | "code" | "result";
 
 /**
@@ -203,13 +233,7 @@ export const ReadPanel: Component<{
       <div class="qd-panel__body" role="tabpanel">
         {/* Kept while hidden: the rule, filter and page chosen stay. */}
         <div hidden={tab() !== "result"}>
-          <ResultTab
-            test={props.test}
-            dataset={props.dataset}
-            onRule={props.onRule}
-            columns={props.columns}
-            reveal={props.reveal}
-          />
+          <ResultPane {...props} />
         </div>
         <Show when={tab() !== "result" && props.check}>
           {(c) => (

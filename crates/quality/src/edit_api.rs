@@ -91,6 +91,8 @@ pub(crate) struct Checked {
     pub adds: bool,
     /// The mapping's fields.
     pub fields: Vec<String>,
+    /// The rules the text compiles to (none in the global rules, 0045).
+    pub rules: usize,
 }
 
 pub(crate) async fn check(
@@ -109,7 +111,9 @@ pub(crate) async fn check(
     };
     // The draft's global rules, if it is there; `main`'s otherwise (0045).
     let globals = rules_api::draft_globals(catalog, dataset, branch, &files.rules).await;
-    let errors = rules_api::view(yaml, &mapping.schema(), Some(file), globals.as_deref())
+    let viewed = rules_api::view(yaml, &mapping.schema(), Some(file), globals.as_deref());
+    let rules = viewed.rules.len();
+    let errors = viewed
         .findings
         .into_iter()
         .filter(|f| f.severity == "error")
@@ -121,6 +125,7 @@ pub(crate) async fn check(
         errors,
         adds,
         fields: mapping.fields.keys().cloned().collect(),
+        rules,
     })
 }
 
