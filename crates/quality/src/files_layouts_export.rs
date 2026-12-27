@@ -20,6 +20,15 @@ use crate::source_api::MANAGE;
 
 type Part = (String, String, Option<String>, serde_json::Value);
 
+/// A saved layout as it is written now: read and written again, so one
+/// saved under earlier names (`latin1`, `dmy`…) exports the standard ones.
+fn current(layout: &serde_json::Value) -> serde_json::Value {
+    serde_json::from_value::<quality_files::Layout>(layout.clone())
+        .ok()
+        .and_then(|l| serde_json::to_value(l).ok())
+        .unwrap_or_else(|| layout.clone())
+}
+
 /// Each series' file, by path.
 pub fn files(source: &str, saved: &[crate::files_layouts::Saved]) -> Vec<(String, String)> {
     let mut by_series: BTreeMap<&str, Vec<Part>> = BTreeMap::new();
@@ -28,7 +37,7 @@ pub fn files(source: &str, saved: &[crate::files_layouts::Saved]) -> Vec<(String
             s.part.clone(),
             s.folder.clone(),
             s.pattern.clone(),
-            s.layout.clone(),
+            current(&s.layout),
         ));
     }
     by_series
@@ -111,7 +120,7 @@ mod tests {
 
     #[test]
     fn an_export_is_a_release_file_per_series_that_reads_back() {
-        let yaml = "parts:\n  hoja_a:\n    folder: entregas\n    layout:\n      format: {format: sheet, sheet: A, first_row: 1}\n      encoding: utf8\n      header: true\n      columns: [{name: x, type: {kind: text}}]\n";
+        let yaml = "parts:\n  hoja_a:\n    folder: entregas\n    layout:\n      format: {format: sheet, sheet: A, first_row: 1}\n      encoding: latin1\n      header: true\n      columns: [{name: x, type: {kind: text}}]\n";
         let read = declare(
             &LayoutIn {
                 source: "entregas".into(),
@@ -122,12 +131,14 @@ mod tests {
             "2026-12-27T00:00:00Z",
         )
         .unwrap();
+        let mut old = serde_json::to_value(&read[0].layout).unwrap();
+        old["encoding"]["value"] = "latin1".into();
         let saved = crate::files_layouts::Saved {
             series: "libro".into(),
             part: read[0].part.clone(),
             folder: "entregas".into(),
             pattern: None,
-            layout: serde_json::to_value(&read[0].layout).unwrap(),
+            layout: old,
             fingerprint: String::new(),
             columns: vec!["x".into()],
             detected_from: None,
@@ -138,6 +149,8 @@ mod tests {
         let out = files("entregas", &[saved]);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].0, "catalog/sources/entregas/layouts/libro.yaml");
+        // Saved under the earlier name, written by the standard one.
+        assert!(out[0].1.contains("encoding: ISO-8859-1"), "{}", out[0].1);
         let back = declare(
             &LayoutIn {
                 source: "entregas".into(),
