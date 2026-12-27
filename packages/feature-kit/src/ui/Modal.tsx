@@ -24,8 +24,9 @@ export const Modal: Component<{
   title: string;
   onClose: () => void;
   locked?: boolean;
-  /** `wide`: almost the whole screen, for content that needs room (a flow's documentation). */
-  size?: "wide";
+  /** `wide`: almost the whole screen, for content that needs room (a flow's
+   *  documentation); `narrow`: a short question (a confirmation). */
+  size?: "wide" | "narrow";
   role?: "dialog" | "alertdialog";
   /** The id of the element that says what the dialog asks. */
   describedBy?: string;
@@ -83,7 +84,10 @@ export const Modal: Component<{
             ref={box}
             tabIndex={-1}
             class="fk-modal"
-            classList={{ "fk-modal--wide": props.size === "wide" }}
+            classList={{
+              "fk-modal--wide": props.size === "wide",
+              "fk-modal--narrow": props.size === "narrow",
+            }}
             role={props.role ?? "dialog"}
             aria-modal="true"
             aria-labelledby={titleId}

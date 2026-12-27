@@ -8,6 +8,9 @@ import type { Rights } from "./SourceFilesPage";
 import { lakeMarks, type Overview } from "./setsApi";
 import { formatDateTime } from "@knime-orchestador/i18n";
 
+/** What marking a bucket for layers implies, a line each (as Settings → Lake says). */
+const LAYERS_DETAILS = ["key", "versions", "lifecycle", "unmark", "ready"];
+
 /** Where the files are, in words. */
 function whereText(o: Overview): string {
   if (o.location === "landing") return t("quality:flow.location.landing");
@@ -87,7 +90,7 @@ export const FilesStepLocation: Component<{
         )}
       </Show>
       <Show when={bar()}>{(b) => <PreparingBar bar={b()} bucket={props.o.bucket ?? ""} />}</Show>
-      <Show when={failed()}>
+      <Show when={!asking() && failed()}>
         {(why) => (
           <p class="qd-error">
             {t("quality:flow.location.refused", { why: why() })}{" "}
@@ -101,10 +104,16 @@ export const FilesStepLocation: Component<{
         open={asking()}
         title={t("quality:flow.location.confirmTitle", { bucket: props.o.bucket ?? "" })}
         message={t("quality:flow.location.confirm", { bucket: props.o.bucket ?? "" })}
+        details={LAYERS_DETAILS.map((k) => t(`quality:flow.location.confirmDetails.${k}`))}
         confirmLabel={t("quality:flow.location.mark")}
         pendingLabel={t("quality:flow.location.marking")}
+        tone="normal"
         pending={busy()}
-        onCancel={() => setAsking(false)}
+        error={failed() && t("quality:flow.location.refused", { why: failed() })}
+        onCancel={() => {
+          setAsking(false);
+          setFailed(undefined);
+        }}
         onConfirm={() => void mark()}
       />
     </>

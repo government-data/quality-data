@@ -72,6 +72,10 @@
   max-height: 92vh;
 }
 
+.fk-modal--narrow {
+  max-width: 34rem;
+}
+
 /* Wide content handles its own scrolling. */
 .fk-modal--wide .fk-modal__body {
   flex: 1;
@@ -103,7 +107,6 @@
 
 .fk-confirm {
   margin: 0;
-  max-width: 34rem;
 }
 
 .fk-confirm__message {

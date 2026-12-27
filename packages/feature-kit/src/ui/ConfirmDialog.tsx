@@ -74,6 +74,7 @@ export const ConfirmDialog: Component<
       open={props.open}
       title={props.title}
       role="alertdialog"
+      size="narrow"
       describedBy={`${id}-msg`}
       locked={props.pending}
       initialFocus={() => {
