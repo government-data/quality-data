@@ -2426,24 +2426,24 @@
   "sourceDashboard": {
     "menu": "Source quality dashboard",
     "title": "Quality dashboard of {{source}}",
-    "intro": "When on, Analytics shows «{{title}}»: the quality of every dataset mapped from this source (compliance by dimension and rule, findings and trend across cuts, records, drift, outliers and band moves). Each person sees only the datasets they may read; each table's menu offers «Dashboard» once it is ready.",
+    "intro": "With tables checked, Analytics shows «{{title}}»: the quality of this source's checked tables (compliance by dimension and rule, findings and trend across cuts, records, drift, outliers and band moves). Each table is checked in its properties (Origin tab, «Quality dashboard»); «Turn on» checks them all. Each person sees only the datasets they may read; each checked table's menu offers «Dashboard» once it is ready.",
     "check": "Source quality dashboard",
     "readOnly": "Only whoever manages the source may change it.",
     "open": "Open the dashboard",
-    "savedOn": "Source quality dashboard turned on.",
-    "savedOff": "Source quality dashboard turned off: Analytics removes it.",
-    "switchOn": "Turn on",
+    "savedOn": "Every table of the source checked: Analytics makes the dashboard.",
+    "savedOff": "Tables unchecked: Analytics removes the dashboard.",
+    "switchOn": "Turn on (every table)",
     "switchOff": "Turn off",
     "switchingOff": "Turning off…",
     "offTitle": "Turn off the quality dashboard of {{source}}?",
-    "offMessage": "Analytics removes «{{title}}» on its next pass (about a minute).",
+    "offMessage": "Every table is unchecked and Analytics removes «{{title}}» on its next pass (about a minute).",
     "offDetails": {
       "links": "Links and bookmarks to the dashboard stop opening; the tables' menu no longer offers «Dashboard».",
       "data": "No data is deleted: cuts, rules and results stay as they are.",
       "again": "It can be turned on again at any time."
     },
     "state": {
-      "off": "Off",
+      "off": "No table checked",
       "no_datasets": "No mapped tables",
       "creating": "Being made",
       "ready": "Ready",
@@ -2451,12 +2451,18 @@
       "removing": "Being removed"
     },
     "why": {
-      "off": "Turn it on to see the source's quality in one dashboard.",
-      "no_datasets": "On, but no table of this source is mapped: Analytics makes it with the first dataset.",
+      "off": "The dashboard is made when a table is checked: in its properties, or all of them with «Turn on».",
+      "no_datasets": "The checked tables are no longer mapped from this source: Analytics makes no dashboard.",
       "creating": "Analytics makes it on its next pass (about a minute).",
       "ready": "Ready in Analytics.",
       "failed": "Analytics could not make it on its last pass, or does not answer. Check the Analytics module; it is tried again every minute.",
       "removing": "Analytics removes it on its next pass."
+    },
+    "switchAll": "Check every table",
+    "noTables": "No table is mapped from this source: there are no tables to check.",
+    "share": {
+      "some": "Tables checked: {{chosen}} of {{count}}",
+      "all": "Tables checked: all ({{count}})"
     }
   },
   "code": {
@@ -2522,5 +2528,32 @@
     "listedBack_other": "{{n}} back",
     "listedUnchanged_one": "{{n}} unchanged",
     "listedUnchanged_other": "{{n}} unchanged"
+  },
+  "tableDashboard": {
+    "check": "Quality dashboard",
+    "include": "Show in «{{title}}»",
+    "open": "Open dashboard",
+    "uncheck": "Uncheck and remove",
+    "saving": "Saving…",
+    "savedOn": "Table checked: Analytics adds it to the source's dashboard.",
+    "savedOff": "Table unchecked: Analytics takes it out of the source's dashboard.",
+    "lastTitle": "Remove the quality dashboard of {{source}}?",
+    "lastMessage": "It is the only table checked: unchecking it, Analytics removes «{{title}}» on its next pass (about a minute).",
+    "state": {
+      "off": "Not checked",
+      "no_datasets": "No mapped tables",
+      "creating": "Being added",
+      "ready": "In the dashboard",
+      "failed": "Failed",
+      "removing": "Being taken out"
+    },
+    "why": {
+      "off": "Check it to make the source's dashboard with this table, or to add it to it.",
+      "no_datasets": "This table is no longer mapped from the source.",
+      "creating": "Analytics adds it on its next pass (about a minute).",
+      "ready": "Analytics shows it in the source's dashboard.",
+      "failed": "Analytics could not add it on its last pass, or does not answer. Check the Analytics module; it is tried again every minute.",
+      "removing": "Analytics takes it out of the dashboard on its next pass."
+    }
   }
 }

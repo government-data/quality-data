@@ -571,6 +571,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/datasets/{dataset}/source-dashboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a table is checked in its source's quality dashboard. */
+        get: operations["quality_dataset_source_dashboard"];
+        /**
+         * Checks or unchecks a table in its source's quality dashboard, on
+         *     `main`: the first table checked makes the dashboard, the last one
+         *     unchecked removes it.
+         */
+        put: operations["quality_save_dataset_source_dashboard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/datasets/{dataset}/split": {
         parameters: {
             query?: never;
@@ -1259,7 +1281,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The sources with their dashboard on that the caller may see: by
+         * The sources with a table checked that the caller may see: by
          *     `quality:ViewSources` on the source, or `quality:ViewResults` on one of
          *     its datasets; each with its state and the datasets whose results the
          *     caller may view.
@@ -1459,7 +1481,10 @@ export interface paths {
         };
         /** Whether a source's quality dashboard is on. */
         get: operations["quality_source_dashboard"];
-        /** Turns a source's quality dashboard on or off, on `main`. */
+        /**
+         * Checks every table mapped from the source (its dashboard made with all
+         *     of them), or none (its dashboard removed), on `main`.
+         */
         put: operations["quality_save_source_dashboard"];
         post?: never;
         delete?: never;
@@ -2426,6 +2451,29 @@ export interface components {
             opened: boolean;
             /** @description The source's own database (its `database` field). */
             own: boolean;
+        };
+        /** @description A table's check, as its page reads it. */
+        DatasetDashboardView: {
+            dataset: string;
+            /** @description The caller may change it (`quality:ManageSources` on the source). */
+            manages: boolean;
+            /**
+             * Format: int32
+             * @description The other tables of the source checked.
+             */
+            others: number;
+            /** @description The table is checked: its source's dashboard shows it. */
+            shown: boolean;
+            /** @description The source it is mapped from. */
+            source: string;
+            /** @description The source's dashboard's own state. */
+            source_state: components["schemas"]["State"];
+            /** @description Its place in the dashboard: off, being put in, shown (ready), failed or being taken out. */
+            state: components["schemas"]["State"];
+            /** @description Its source's dashboard's title. */
+            title: string;
+            /** @description The caller may open it on this table (`quality:ViewResults` on the dataset). */
+            views: boolean;
         };
         /**
          * @description A source's table: the source by name, its schema if the mapping names
@@ -4385,11 +4433,13 @@ export interface components {
         };
         /** @description The check, as the source's page reads it. */
         SourceDashboardView: {
-            /** @description The datasets mapped from the source, which it shows. */
+            /** @description The tables checked (datasets mapped from the source), which it shows. */
+            chosen: string[];
+            /** @description The datasets mapped from the source, checked or not. */
             datasets: string[];
             /** @description The caller may change it. */
             manages: boolean;
-            /** @description On: the analytics module keeps «Calidad · <fuente>». */
+            /** @description A table is checked: the analytics module keeps «Calidad · <fuente>». */
             shown: boolean;
             source: string;
             /** @description Where it stands: off, no dataset mapped, being made, ready, failed or being removed. */
@@ -4425,7 +4475,7 @@ export interface components {
             secrets_set_at: string;
         };
         /**
-         * @description Where a source's dashboard stands, as its page shows it.
+         * @description Where a source's dashboard (or one table's place in it) stands.
          * @enum {string}
          */
         State: "off" | "no_datasets" | "creating" | "ready" | "failed" | "removing";
@@ -6497,6 +6547,89 @@ export interface operations {
                 content?: never;
             };
             /** @description No catalog to read them */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_dataset_source_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DatasetDashboardView"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_found`, or `not_mapped`: mapped from no source */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_save_dataset_source_dashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dataset: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceDashboardBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDashboardSaved"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9337,6 +9470,13 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_datasets`: no table is mapped from the source */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

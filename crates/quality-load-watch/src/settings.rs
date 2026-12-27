@@ -266,7 +266,7 @@ struct Document {
     #[serde(default)]
     monitoring: Option<Section>,
     #[serde(default, rename = "dashboard")]
-    _dashboard: Option<bool>,
+    _dashboard: Option<serde::de::IgnoredAny>,
 }
 
 /// Why a section is refused, by field.

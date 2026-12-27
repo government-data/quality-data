@@ -541,6 +541,7 @@ async fn a_source_s_dashboard_check_and_its_watch_keep_each_other() {
         .await;
     assert_eq!(status, StatusCode::OK, "{out}");
     assert_eq!(out["shown"], false);
+    assert_eq!(out["chosen"], json!([]));
     assert_eq!(out["manages"], true);
     assert_eq!(out["title"], "Calidad · entregas");
     let (status, out) = f
@@ -551,10 +552,6 @@ async fn a_source_s_dashboard_check_and_its_watch_keep_each_other() {
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{out}");
-    assert_eq!(
-        f.docs.0.lock().unwrap().as_deref(),
-        Some("dashboard: true\n")
-    );
     assert!(f
         .trail
         .0
@@ -574,7 +571,7 @@ async fn a_source_s_dashboard_check_and_its_watch_keep_each_other() {
     assert_eq!(status, StatusCode::OK, "{out}");
     let doc = f.docs.0.lock().unwrap().clone().unwrap();
     assert!(
-        doc.contains("dashboard: true\n") && doc.contains("monitoring:\n"),
+        doc.contains("dashboard: [\"movs\"]\n") && doc.contains("monitoring:\n"),
         "{doc}"
     );
     let (_, page) = f
@@ -623,11 +620,11 @@ async fn a_source_s_dashboard_check_and_its_watch_keep_each_other() {
     let (status, _) = f
         .call(
             "PUT",
-            "/quality/sources/entregas/dashboard",
+            "/quality/datasets/movs/source-dashboard",
             Some(json!({"shown": false})),
         )
         .await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::OK, "the last table unchecked");
     let doc = f.docs.0.lock().unwrap().clone().unwrap();
     assert!(
         !doc.contains("dashboard") && doc.starts_with("monitoring:\n"),
@@ -642,6 +639,63 @@ async fn a_source_s_dashboard_check_and_its_watch_keep_each_other() {
 }
 
 #[tokio::test]
+async fn a_table_is_checked_from_its_page_and_the_source_checks_all_or_none() {
+    let f = fixture().await;
+    // The table's own check: unchecked by default, checked from its page.
+    let (status, t) = f
+        .call("GET", "/quality/datasets/movs/source-dashboard", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{t}");
+    assert_eq!(t["source"], "entregas");
+    assert_eq!(t["shown"], false);
+    // (Its state follows BI's word, shared by the tests in this process.)
+    assert_eq!(t["others"], 0);
+    let (status, out) = f
+        .call(
+            "PUT",
+            "/quality/datasets/movs/source-dashboard",
+            Some(json!({"shown": true})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(
+        f.docs.0.lock().unwrap().as_deref(),
+        Some("dashboard: [\"movs\"]\n")
+    );
+    let (_, t) = f
+        .call("GET", "/quality/datasets/movs/source-dashboard", None)
+        .await;
+    assert_eq!(t["shown"], true, "{t}");
+    let (status, _) = f
+        .call("GET", "/quality/datasets/nadie/source-dashboard", None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "mapped from no source");
+    // The source's switch: every table, or none.
+    let (status, out) = f
+        .call(
+            "PUT",
+            "/quality/sources/entregas/dashboard",
+            Some(json!({"shown": false})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(f.docs.0.lock().unwrap().as_deref(), Some(""));
+    let (status, out) = f
+        .call(
+            "PUT",
+            "/quality/sources/entregas/dashboard",
+            Some(json!({"shown": true})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(
+        f.docs.0.lock().unwrap().as_deref(),
+        Some("dashboard: [\"movs\"]\n")
+    );
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn a_source_s_dashboard_reads_as_bi_says() {
     let f = fixture().await;
     let (status, _) = f
@@ -666,6 +720,7 @@ async fn a_source_s_dashboard_reads_as_bi_says() {
         .await;
     assert_eq!(v["state"], "creating", "{v}");
     assert_eq!(v["datasets"], json!(["movs"]));
+    assert_eq!(v["chosen"], json!(["movs"]));
     let tell = |auth: &'static str, body: Value| {
         let internal = internal.clone();
         async move {
@@ -703,13 +758,50 @@ async fn a_source_s_dashboard_reads_as_bi_says() {
         .call("GET", "/quality/sources/entregas/dashboard", None)
         .await;
     assert_eq!(v["state"], "ready", "{v}");
+    let (_, l) = f.call("GET", "/quality/source-dashboards", None).await;
+    assert_eq!(
+        l,
+        json!({"sources": [{"source": "entregas", "state": "ready", "datasets": ["movs"]}]}),
+        "a BI that does not name its tables: held stands for all"
+    );
+    // BI naming what its dashboard shows: a table not in it yet is being put in.
+    assert_eq!(
+        tell(
+            "Bearer token-bi",
+            json!({"held": ["entregas"], "datasets": {"entregas": ["otra"]}})
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (_, t) = f
+        .call("GET", "/quality/datasets/movs/source-dashboard", None)
+        .await;
+    assert_eq!(t["state"], "creating", "{t}");
+    assert_eq!(t["source_state"], "ready", "{t}");
+    let (_, l) = f.call("GET", "/quality/source-dashboards", None).await;
+    assert_eq!(
+        l,
+        json!({"sources": [{"source": "entregas", "state": "ready", "datasets": []}]}),
+        "not offered until BI shows it"
+    );
+    assert_eq!(
+        tell(
+            "Bearer token-bi",
+            json!({"held": ["entregas"], "datasets": {"entregas": ["movs"]}})
+        )
+        .await,
+        StatusCode::NO_CONTENT
+    );
+    let (_, t) = f
+        .call("GET", "/quality/datasets/movs/source-dashboard", None)
+        .await;
+    assert_eq!(t["state"], "ready", "{t}");
     let (status, l) = f.call("GET", "/quality/source-dashboards", None).await;
     assert_eq!(status, StatusCode::OK, "{l}");
     assert_eq!(
         l,
-        json!({"sources": [{"source": "core", "state": "no_datasets", "datasets": []},
-                           {"source": "entregas", "state": "ready", "datasets": ["movs"]}]}),
-        "the fake documents answer every source alike"
+        json!({"sources": [{"source": "entregas", "state": "ready", "datasets": ["movs"]}]}),
+        "the fake documents answer every source alike; `core` maps no table checked"
     );
     let (status, _) = f
         .call(

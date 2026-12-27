@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { sourceDashboard } from "./biLink";
-import { boardFor, settling, type SourceDashboardItem } from "./sourceDashboardApi";
+import {
+  boardFor,
+  checkedShare,
+  lastChecked,
+  settling,
+  type SourceDashboardItem,
+} from "./sourceDashboardApi";
 
 const list: SourceDashboardItem[] = [
   { source: "sqlserver", state: "ready", datasets: ["asesores", "clientes"] },
@@ -41,5 +47,19 @@ describe("a source's dashboard", () => {
     expect(settling("removing")).toBe(true);
     expect(settling("ready")).toBe(false);
     expect(settling("off")).toBe(false);
+  });
+
+  it("says how many of a source's tables are checked", () => {
+    expect(checkedShare({ chosen: [], datasets: ["a", "b"] })).toBe("none");
+    expect(checkedShare({ chosen: ["a"], datasets: ["a", "b"] })).toBe("some");
+    expect(checkedShare({ chosen: ["a", "b"], datasets: ["a", "b"] })).toBe("all");
+    expect(checkedShare({ chosen: [], datasets: [] }), "nothing mapped").toBe("none");
+    expect(checkedShare(undefined)).toBe("none");
+  });
+
+  it("asks before the last table checked is unchecked: the dashboard goes with it", () => {
+    expect(lastChecked({ shown: true, others: 0 })).toBe(true);
+    expect(lastChecked({ shown: true, others: 2 })).toBe(false);
+    expect(lastChecked({ shown: false, others: 0 })).toBe(false);
   });
 });

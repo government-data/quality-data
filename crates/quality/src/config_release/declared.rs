@@ -5,7 +5,7 @@
 //! finds the declaration prefilled. A declaration never changes a source
 //! that exists. Pure: the store keeps them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -28,9 +28,10 @@ pub struct Declared {
     /// `monitoring:` section written again in one order.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub monitoring: Option<String>,
-    /// Its quality dashboard's check (decision 0116), when the file says.
+    /// The tables its quality dashboard shows (decision 0116, checked per
+    /// table), when the file says: none is no dashboard.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub dashboard: Option<bool>,
+    pub dashboard: Option<BTreeSet<String>>,
 }
 
 impl Declared {
@@ -41,9 +42,9 @@ impl Declared {
             return None;
         }
         let doc = self.monitoring.clone().unwrap_or_default();
-        Some(crate::source_dashboard::with_shown(
+        Some(crate::source_dashboard::with_chosen(
             &doc,
-            self.dashboard.unwrap_or(false),
+            &self.dashboard.clone().unwrap_or_default(),
         ))
     }
 }
@@ -63,9 +64,18 @@ struct File {
     /// Its loads' watch (decision 0115).
     #[serde(default)]
     monitoring: Option<serde_json::Value>,
-    /// Its quality dashboard (decision 0116): `true` or `false`.
+    /// Its quality dashboard (decision 0116): the tables it shows,
+    /// `[dataset, …]`; `false` or `[]` is none.
     #[serde(default)]
-    dashboard: Option<bool>,
+    dashboard: Option<DashboardIn>,
+}
+
+/// The `dashboard:` line as a release writes it.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum DashboardIn {
+    Tables(Vec<String>),
+    Flag(bool),
 }
 
 #[derive(Deserialize)]
@@ -177,12 +187,27 @@ pub fn declare(s: &SourceIn) -> Result<Declared, String> {
             return Err(at(wrong.join("; ")));
         }
     }
+    let dashboard = match file.dashboard {
+        None => None,
+        Some(DashboardIn::Flag(false)) => Some(BTreeSet::new()),
+        Some(DashboardIn::Flag(true)) => {
+            return Err(at(
+                "dashboard: name the tables it shows, `dashboard: [dataset, …]`".into(),
+            ))
+        }
+        Some(DashboardIn::Tables(names)) => {
+            if let Some(bad) = names.iter().find(|n| !crate::job_grants::is_name(n)) {
+                return Err(at(format!("dashboard: {bad:?} is not a dataset's name")));
+            }
+            Some(names.into_iter().collect())
+        }
+    };
     Ok(Declared {
         name: source.name,
         driver: source.driver,
         fields: source.fields,
         monitoring,
-        dashboard: file.dashboard,
+        dashboard,
     })
 }
 
@@ -239,14 +264,25 @@ mod tests {
 
     #[test]
     fn a_source_declares_its_dashboard() {
-        let d = declared("driver: files\ndashboard: true\n").unwrap();
-        assert_eq!(d.dashboard, Some(true));
-        assert_eq!(d.document().as_deref(), Some("dashboard: true\n"));
-        let d =
-            declared("driver: files\ndashboard: true\nmonitoring:\n  sensitivity: 4\n").unwrap();
+        let d = declared("driver: files\ndashboard: [ventas, compras]\n").unwrap();
+        assert_eq!(
+            d.dashboard,
+            Some(["compras".to_string(), "ventas".to_string()].into())
+        );
+        assert_eq!(
+            d.document().as_deref(),
+            Some("dashboard: [\"compras\", \"ventas\"]\n")
+        );
+        let d = declared("driver: files\ndashboard:\n  - ventas\nmonitoring:\n  sensitivity: 4\n")
+            .unwrap();
         let doc = d.document().unwrap();
-        assert!(doc.starts_with("monitoring:\n") && doc.ends_with("dashboard: true\n"));
+        assert!(doc.starts_with("monitoring:\n") && doc.ends_with("dashboard: [\"ventas\"]\n"));
         assert!(crate::source_dashboard::shown(Some(&doc)));
+        let off = declared("driver: files\ndashboard: false\n").unwrap();
+        assert_eq!(off.document().as_deref(), Some(""));
+        let e = declared("driver: files\ndashboard: true\n").unwrap_err();
+        assert!(e.contains("name the tables"), "{e}");
+        assert!(declared("driver: files\ndashboard: [Mal-Nombre]\n").is_err());
         assert!(declared("driver: files\ndashboard: si\n").is_err());
     }
 }
