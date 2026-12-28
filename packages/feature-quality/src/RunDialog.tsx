@@ -23,7 +23,7 @@ import { AddSchedule, ScheduleItem } from "./ScheduleLeaves";
 import { CopyButton } from "./RuleCode";
 import { RUN_PIPELINE } from "./ruleTest";
 import { runCut } from "./runCut";
-import { CUTS_REFRESH_MS, cutsUnderWay, setShown, shown, type RunTab } from "./runDialogState";
+import { cutsRefreshMs, setShown, shown, type RunTab } from "./runDialogState";
 import { cutState } from "./schedules";
 import { Tabs } from "./Tabs";
 
@@ -81,10 +81,20 @@ const Cuts: Component<{ dataset: string }> = (props) => {
     storage: reconciledBy("cut"),
   });
   const [me] = createResource(who);
-  // While a cut is under way the list is read again, so a wait, a step or an end shows without reopening.
+  // The list is read again while open: every 10 s while a cut is under way (a wait, a step or
+  // an end shows without reopening), every 30 s otherwise (a cut started elsewhere shows), not
+  // while the page is hidden, and at once when it is shown again.
+  const [hidden, setHidden] = createSignal(document.hidden);
+  const onVisibility = () => {
+    setHidden(document.hidden);
+    if (!document.hidden) void refetch();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  onCleanup(() => document.removeEventListener("visibilitychange", onVisibility));
   createEffect(() => {
-    if (!cutsUnderWay(cuts.latest)) return;
-    const timer = setTimeout(() => void refetch(), CUTS_REFRESH_MS);
+    const ms = cutsRefreshMs(cuts.latest, hidden());
+    if (ms === undefined || cuts.loading) return;
+    const timer = setTimeout(() => void refetch(), ms);
     onCleanup(() => clearTimeout(timer));
   });
   return (
