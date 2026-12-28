@@ -11,6 +11,7 @@
 //! - [`dashboard`]: the dataset's own dashboard, written to gold by a job.
 //! - [`owners`]: the «Tablero de {{owners}}» control.
 //! - [`check`]: a save's files linted as an approval lints them.
+//! - [`basic`]: every mapped field's basic rules, as the form proposes them.
 //! - [`key_check`]: how unique a chosen key is, counted in the engine.
 //! - [`api`]: the routes.
 //!
@@ -18,6 +19,7 @@
 //! (`quality-map-writer`) writes; nothing here knows the files' layout.
 
 pub mod api;
+pub mod basic;
 pub mod check;
 pub mod choices;
 pub mod dashboard;
