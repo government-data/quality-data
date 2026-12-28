@@ -531,6 +531,24 @@ async fn a_waiting_cut_says_what_it_waits_for_and_until_when() {
     let said: chrono::DateTime<chrono::Utc> = wait["until"].as_str().unwrap().parse().unwrap();
     assert!((said - until).num_seconds().abs() <= 1);
 
+    // Its wait moves on to another reference, noted later than it fired:
+    // still one row, the open cut's.
+    sqlx::query("UPDATE quality.cuts SET fired_at = now() - interval '10 minutes'")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE quality.cut_waits SET subject = 'groups', since = now()")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(
+        cuts.as_array().unwrap().len(),
+        1,
+        "no waiting fire beside it"
+    );
+    assert_eq!(cuts[0]["wait"]["subject"], "groups");
+
     // Its chain started: no longer waiting.
     let job: Uuid = sqlx::query_scalar("SELECT extract_job FROM quality.cuts WHERE id = $1")
         .bind(out["cut_id"].as_str().unwrap().parse::<Uuid>().unwrap())

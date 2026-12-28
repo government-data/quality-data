@@ -418,13 +418,16 @@ type WaitRow = (
 /// A schedule's fires of `dataset` not answered yet because the cut waits
 /// (425: no cut of theirs opened since they began to wait), listed as
 /// cuts in state `waiting` (nil id, due and fired when it began to wait).
+/// Not while that day's cut is open: its own wait is the one noted (a wait
+/// that changed subject starts again, after the cut fired).
 async fn waiting_fires(pool: &PgPool, dataset: &str) -> Result<Vec<CutOut>, sqlx::Error> {
     let rows: Vec<WaitRow> = sqlx::query_as(
         "SELECT w.cut, w.reason, w.subject, w.since, w.until FROM quality.cut_waits w
               WHERE w.dataset = $1 AND w.noted_at > now() - make_interval(mins => $2)
                 AND NOT EXISTS (SELECT 1 FROM quality.cuts c
                                  WHERE c.dataset = w.dataset AND c.cut = w.cut
-                                   AND c.fired_at >= w.since - interval '1 minute')
+                                   AND (c.fired_at >= w.since - interval '1 minute'
+                                        OR c.state IN ('extracting', 'evaluating')))
               ORDER BY w.cut DESC",
     )
     .bind(dataset)
