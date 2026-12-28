@@ -119,7 +119,7 @@ const Columns: Component<{
   propose: (key: string[], negatives: string[]) => void;
 }> = (props) => (
   <div class="qd-map-fields">
-    <table class="table qd-table qd-map-table">
+    <table class="table table--grid qd-table qd-map-table">
       <Head />
       <tbody>
         <For each={props.s.columns}>
