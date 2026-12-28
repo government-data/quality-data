@@ -138,6 +138,7 @@ async fn fixture_with(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_engines OWNER TO app",
         "ALTER TABLE quality.source_deletions OWNER TO app",
         "ALTER TABLE quality.cut_waits OWNER TO app",
         "ALTER TABLE quality.chain_starts OWNER TO app",

@@ -8,6 +8,7 @@ import { loadsPagePath } from "./loadsApi";
 import { LoadFailed, notify } from "./Notify";
 import { MapDialog } from "./MapDialog";
 import { SourcesNavIcon } from "./NavIcon";
+import { SameEngineMark, SameEngineNote } from "./SameEngine";
 import { SourceDelete } from "./SourceDelete";
 import { SourceForm } from "./SourceForm";
 import { SourceDashboardControl } from "./SourceDashboardControl";
@@ -62,6 +63,10 @@ export const SourcesPage: Component = () => {
             sources={sources()}
             manages={manages()}
             onEdit={(s) => setForm({ editing: s })}
+            onOpen={(name) => {
+              const s = sources().find((v) => v.name === name);
+              if (s) setForm({ editing: s });
+            }}
             onDelete={setDeleting}
             onTables={(s) => setBrowsing(s.name)}
           />
@@ -107,6 +112,8 @@ const SourcesTable: Component<{
   sources: SourceView[];
   manages: boolean;
   onEdit: (s: SourceView) => void;
+  /** Opens another source's form, by name (a warning's link to it). */
+  onOpen: (name: string) => void;
   onDelete: (s: SourceView) => void;
   onTables: (s: SourceView) => void;
 }> = (props) => (
@@ -130,49 +137,65 @@ const SourcesTable: Component<{
         <tbody>
           <For each={props.sources}>
             {(s) => (
-              <tr>
-                <td class="qd-mono">{s.name}</td>
-                <td>
-                  <span class="qd-driver">
-                    <SourcesNavIcon size={14} />
-                    {s.driver}
-                  </span>
-                </td>
-                <td class="qd-mono">{[s.fields.host, s.fields.port].filter(Boolean).join(":")}</td>
-                <td>
-                  <Status
-                    tone="good"
-                    label={t("quality:sources.secretsSet", { count: s.secrets.length })}
-                  />
-                </td>
-                <td>
-                  {s.previous
-                    ? t("quality:sources.previousKept")
-                    : t("quality:sources.previousNone")}
-                </td>
-                <td>
-                  <SourceDashboardControl source={s.name} compact />
-                </td>
-                <td class="qd-row-actions">
-                  <A class="fk-btn fk-btn--sm" href={loadsPagePath(s.name)}>
-                    {t("quality:loads.action")}
-                  </A>
-                  <button class="fk-btn fk-btn--sm" onClick={() => props.onTables(s)}>
-                    {t("quality:sources.tables.action")}
-                  </button>
-                  <Show when={props.manages}>
-                    <button class="fk-btn fk-btn--sm" onClick={() => props.onEdit(s)}>
-                      {t("quality:common.edit")}
+              <>
+                <tr>
+                  <td class="qd-mono">
+                    {s.name} <SameEngineMark source={s} />
+                  </td>
+                  <td>
+                    <span class="qd-driver">
+                      <SourcesNavIcon size={14} />
+                      {s.driver}
+                    </span>
+                  </td>
+                  <td class="qd-mono">
+                    {[s.fields.host, s.fields.port].filter(Boolean).join(":")}
+                  </td>
+                  <td>
+                    <Status
+                      tone="good"
+                      label={t("quality:sources.secretsSet", { count: s.secrets.length })}
+                    />
+                  </td>
+                  <td>
+                    {s.previous
+                      ? t("quality:sources.previousKept")
+                      : t("quality:sources.previousNone")}
+                  </td>
+                  <td>
+                    <SourceDashboardControl source={s.name} compact />
+                  </td>
+                  <td class="qd-row-actions">
+                    <A class="fk-btn fk-btn--sm" href={loadsPagePath(s.name)}>
+                      {t("quality:loads.action")}
+                    </A>
+                    <button class="fk-btn fk-btn--sm" onClick={() => props.onTables(s)}>
+                      {t("quality:sources.tables.action")}
                     </button>
-                    <button
-                      class="fk-btn fk-btn--sm fk-btn--danger"
-                      onClick={() => props.onDelete(s)}
-                    >
-                      {t("quality:common.delete")}
-                    </button>
-                  </Show>
-                </td>
-              </tr>
+                    <Show when={props.manages}>
+                      <button class="fk-btn fk-btn--sm" onClick={() => props.onEdit(s)}>
+                        {t("quality:common.edit")}
+                      </button>
+                      <button
+                        class="fk-btn fk-btn--sm fk-btn--danger"
+                        onClick={() => props.onDelete(s)}
+                      >
+                        {t("quality:common.delete")}
+                      </button>
+                    </Show>
+                  </td>
+                </tr>
+                <Show when={(s.same_engine_as ?? []).length > 0}>
+                  <tr class="qd-same-engine-row">
+                    <td colSpan={7}>
+                      <SameEngineNote
+                        source={s}
+                        onOpen={props.manages ? props.onOpen : undefined}
+                      />
+                    </td>
+                  </tr>
+                </Show>
+              </>
             )}
           </For>
         </tbody>

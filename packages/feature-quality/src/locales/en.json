@@ -157,6 +157,10 @@
     "stillDeleting": "A files source by that name was deleted and the server is still removing its lake objects; try again in a few minutes.",
     "hostTaken": "Server {{server}} is already linked in source “{{source}}”. Add its databases from that source.",
     "openTaken": "Open “{{source}}”",
+    "sameEngine": "Source “{{source}}” reaches the same engine as {{others}} ({{engine}}). Check whether both should exist.",
+    "sameEngineDatabases": "Source “{{source}}” reaches the same engine as {{others}} ({{engine}}). Add its databases from “{{first}}”.",
+    "sameEngineShort": "Same engine as {{others}}",
+    "quotedName": "“{{name}}”",
     "location": {
       "landing": "Uploaded to the platform",
       "lake": "A data bucket of the lake",

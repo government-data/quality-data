@@ -106,6 +106,19 @@ pub fn source_databases(source: &str) -> Result<Statement, Error> {
     )))
 }
 
+/// Which engine a source's catalog reaches (`quality::source_engine`):
+/// the kind's `native` query in the engine's dialect through the catalog's
+/// `system.query`, its two columns cast to the `varchar` the runner
+/// expects. One row.
+pub fn source_engine(source: &str, native: &str) -> Result<Statement, Error> {
+    Ok(plain(format!(
+        "SELECT CAST(engine_id AS varchar) AS engine_id, CAST(label AS varchar) AS label \
+         FROM TABLE({}.\"system\".\"query\"(query => {}))",
+        quoted(&format!("src_{source}"))?,
+        quote_text(native)?
+    )))
+}
+
 /// The source's catalog `src_<source>`: where it is, and no secret. The
 /// user and password come with each statement as extra credentials.
 pub fn create_catalog(

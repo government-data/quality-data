@@ -3691,7 +3691,6 @@ a.qd-rule-add:hover span {
   background: var(--color-muted-soft);
   border-radius: 0.25rem;
 }
-
 /* Rows where a text box or select sits beside its buttons: every control
    one height (--control-height), centred, like the kit's .fk-controls. */
 .qd-run:has(> :is(input, select)) > :is(input, select, .fk-btn),
@@ -3703,4 +3702,20 @@ a.qd-rule-add:hover span {
 .qd-run:has(> :is(input, select)) > .fk-btn,
 .qd-derived__line > .fk-btn {
   justify-content: center;
+}
+.qd-same-engine-mark {
+  margin-left: 0.25rem;
+  font-family: var(--font-sans, inherit);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.qd-same-engine-row td {
+  height: auto;
+  padding-top: 0;
+}
+.qd-same-engine p:last-child {
+  margin-bottom: 0;
+}
+.qd-same-engine .fk-btn + .fk-btn {
+  margin-left: 0.25rem;
 }

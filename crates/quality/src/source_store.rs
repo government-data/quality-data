@@ -54,6 +54,14 @@ pub struct SourceView {
     pub secrets_set_at: String,
     /// Whether a previous version is kept.
     pub previous: bool,
+    /// The engine's own name, as its last listing read it (`@@SERVERNAME`
+    /// on SQL Server): none before, or for a files source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    /// The other sources, of those the caller may view, that reach the
+    /// same engine through another address or port: a warning, never a
+    /// refusal.
+    pub same_engine_as: Vec<String>,
 }
 
 /// A source a configuration release declares and no one has saved yet
@@ -249,6 +257,14 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             Put::SecretsChanged
         }
     };
+    // Its engine is asked again by the next listing once its server or
+    // database may have changed.
+    if held
+        .as_ref()
+        .is_some_and(|r| r.driver != merged.driver || r.fields.0 != merged.fields)
+    {
+        crate::source_engine_store::forget(&mut *tx, &merged.name).await?;
+    }
     tx.commit().await?;
     Ok(put)
 }
@@ -263,6 +279,8 @@ fn view(r: Row, sealer: &dyn Sealer) -> Result<SourceView, StoreError> {
             .secrets_set_at
             .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         previous: r.previous_secrets.is_some(),
+        engine: None,
+        same_engine_as: Vec::new(),
     })
 }
 
@@ -273,7 +291,17 @@ pub async fn list(pool: &PgPool, sealer: &dyn Sealer) -> Result<Vec<SourceView>,
     ))
     .fetch_all(pool)
     .await?;
-    rows.into_iter().map(|r| view(r, sealer)).collect()
+    let mut engines = crate::source_engine_store::engines(pool).await?;
+    rows.into_iter()
+        .map(|r| {
+            let mut v = view(r, sealer)?;
+            if let Some(e) = engines.remove(&v.name) {
+                v.engine = Some(e.label);
+                v.same_engine_as = e.others;
+            }
+            Ok(v)
+        })
+        .collect()
 }
 
 /// Whether the source `name` exists.

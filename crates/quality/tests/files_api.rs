@@ -123,6 +123,7 @@ async fn fixture() -> Fixture {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_engines OWNER TO app",
         "ALTER TABLE quality.source_files OWNER TO app",
         "ALTER TABLE quality.source_file_layouts OWNER TO app",
         "ALTER TABLE quality.jobs OWNER TO app",

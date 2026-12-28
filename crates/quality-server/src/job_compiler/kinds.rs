@@ -16,6 +16,12 @@ pub(super) fn lists_databases(driver: &str) -> bool {
     kind(driver).is_some_and(SourceKind::lists_databases)
 }
 
+/// The query that tells which engine a source of this driver reaches, if
+/// its kind has one.
+pub(super) fn engine_identity(driver: &str) -> Option<&'static str> {
+    kind(driver).and_then(SourceKind::engine_identity)
+}
+
 /// The engine a `fingerprint` job reads the source with; refused for a
 /// kind that has none.
 pub(super) fn fingerprint_engine(
