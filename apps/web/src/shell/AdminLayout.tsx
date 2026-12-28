@@ -77,13 +77,37 @@ function SidebarPanels(props: { panels: SidebarPanel[] }) {
     <For each={props.panels}>
       {(panel) => (
         <Show when={!panel.visible || panel.visible()}>
-          <section class="sidebar__panel" aria-label={panel.label}>
+          <section
+            class="sidebar__panel"
+            aria-label={panel.label}
+            // A hidden overflow still scrolls from code (`scrollIntoView` of
+            // a wide row): put its left edge back.
+            onScroll={(e) => {
+              if (e.currentTarget.scrollLeft) e.currentTarget.scrollLeft = 0;
+            }}
+          >
             <Dynamic component={panel.component} />
           </section>
         </Show>
       )}
     </For>
   );
+}
+
+/**
+ * The language saved in the account wins over the browser's: if it is
+ * another, it is applied (without reloading: the texts follow). Once per
+ * page: choosing another rebuilds the app, before the account has saved it.
+ * In the core's frame the shell's choice wins (it applied the account's and
+ * keeps it in this origin's storage, which main.tsx follows): the account's,
+ * read while the shell is still saving a new one, would put the old
+ * language back.
+ */
+function applyAccountLocale(locale: string | null | undefined) {
+  if (!accountLocaleApplied && window.self === window.top && isLang(locale) && locale !== lang()) {
+    setLang(locale);
+  }
+  accountLocaleApplied = true;
 }
 
 /**
@@ -109,13 +133,7 @@ export function AdminLayout(props: ParentProps) {
     saveCollapsed(next);
   };
   const session = useSession();
-  // The language saved in the account wins over the browser's: if it is
-  // another, it is applied (without reloading: the texts follow). Once per page:
-  // choosing another rebuilds the app, before the account has saved it.
-  if (!accountLocaleApplied && isLang(session.locale) && session.locale !== lang()) {
-    setLang(session.locale);
-  }
-  accountLocaleApplied = true;
+  applyAccountLocale(session.locale);
   const nav = collectNav(features, session.role);
   const overlays = collectOverlays(features, session.role);
   const panels = collectPanels(features, session.role);
