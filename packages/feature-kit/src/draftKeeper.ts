@@ -23,7 +23,7 @@ export interface KeptDraft {
 
 /** How the keeper reaches the core (a test passes its own). */
 export interface DraftTransport {
-  /** The draft, none (404), or the status of a refusal. */
+  /** The draft, none (204; 404 from a core before 2026-12-27), or the status of a refusal. */
   get(key: string): Promise<KeptDraft | undefined | number>;
   /** The answer's status. */
   put(key: string, values: Record<string, unknown>): Promise<number>;
@@ -71,7 +71,8 @@ export function coreDraftTransport(base = "/api/drafts/"): DraftTransport {
   return {
     async get(key) {
       const r = await call("GET", key);
-      if (r.status === 404) return undefined;
+      // No draft: 204 with no body (an older core said 404).
+      if (r.status === 204 || r.status === 404) return undefined;
       if (!r.ok) return r.status;
       return (await r.json()) as KeptDraft;
     },

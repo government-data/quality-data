@@ -19,26 +19,31 @@ pub const RECENT_HOURS: i32 = 48;
 pub const WAIT_MINUTES: i32 = 10;
 
 /// Notes what `dataset`'s cut of `cut` waits for (a reason's code and what
-/// it names); kept from the first time while the reason is the same.
+/// it names) and until when it may wait (`until`: past it the cut goes on
+/// anyway); kept from the first time while the reason is the same.
 pub async fn note_wait(
     pool: &PgPool,
     dataset: &str,
     cut: NaiveDate,
     reason: &str,
     subject: Option<&str>,
+    until: Option<DateTime<Utc>>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO quality.cut_waits (dataset, cut, reason, subject) VALUES ($1, $2, $3, $4)
+        "INSERT INTO quality.cut_waits (dataset, cut, reason, subject, until)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (dataset, cut) DO UPDATE
             SET since = CASE WHEN quality.cut_waits.reason = EXCLUDED.reason
                               AND quality.cut_waits.subject IS NOT DISTINCT FROM EXCLUDED.subject
                              THEN quality.cut_waits.since ELSE now() END,
-                reason = EXCLUDED.reason, subject = EXCLUDED.subject, noted_at = now()",
+                reason = EXCLUDED.reason, subject = EXCLUDED.subject, noted_at = now(),
+                until = COALESCE(EXCLUDED.until, quality.cut_waits.until)",
     )
     .bind(dataset)
     .bind(cut)
     .bind(reason)
     .bind(subject)
+    .bind(until)
     .execute(pool)
     .await?;
     Ok(())

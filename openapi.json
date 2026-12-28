@@ -7744,6 +7744,50 @@
           "state": {
             "type": "string",
             "description": "`extracting`, `evaluating`, `done` or `failed`."
+          },
+          "wait": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CutWait",
+                "description": "What it waits for before its chain starts, while it waits (the same\nwait its notification names)."
+              }
+            ]
+          }
+        }
+      },
+      "CutWait": {
+        "type": "object",
+        "description": "What a cut waits for before its chain starts (decision 0109's cut\norder, and the other \"not yet\" of a cut): a cut a person opened, or a\nschedule's fire not answered yet (then the cut is listed as `waiting`).",
+        "required": [
+          "reason",
+          "since"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "`waits_for_reference` (another dataset's cut of the day, `subject`),\n`waits_for_listing` (its source's listing, `subject` the catalog),\n`waits_for_gold` (gold's install; `subject` a bucket just marked),\n`waits_for_data_bucket`, `waits_for_file` or `lake_moving`."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Since when it waits for this."
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Until when it may wait: past it the cut goes on anyway. None for a\nwait noted before this was kept."
           }
         }
       },

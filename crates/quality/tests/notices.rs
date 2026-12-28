@@ -132,6 +132,7 @@ async fn a_cut_goes_running_step_by_step_then_done() {
         "2026-12-24".parse().unwrap(),
         "waits_for_reference",
         Some("branches"),
+        None,
     )
     .await
     .unwrap();

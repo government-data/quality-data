@@ -221,7 +221,8 @@
       "evaluating": "Evaluando",
       "extracting": "Extrayendo",
       "failed": "Falló",
-      "other": "Desconocido"
+      "other": "Desconocido",
+      "waiting": "Esperando"
     },
     "runNow": "Ejecutar ahora",
     "rerun": "Si el corte de hoy ya existe",
@@ -299,7 +300,18 @@
     "engineTitle": "El motor dijo",
     "failure": "Por qué falló",
     "reference": "Referencia",
-    "referenceCopy": "Copiar la referencia de la solicitud que abrió este corte"
+    "referenceCopy": "Copiar la referencia de la solicitud que abrió este corte",
+    "wait": {
+      "waits_for_gold": "Esperando a que el lago quede listo (instalación de gold)",
+      "waits_for_listing": "Esperando el listado de la fuente",
+      "waits_for_reference": "Esperando el corte de otra tabla que leen sus reglas",
+      "waits_for_reference_of": "Esperando el corte de hoy de {{subject}}",
+      "waits_for_data_bucket": "Esperando a que el bucket de la fuente se marque como bucket de datos",
+      "waits_for_file": "Esperando un archivo nuevo",
+      "lake_moving": "Esperando: el lago pausó sus escrituras un momento"
+    },
+    "waitSince": "Desde {{since}}.",
+    "waitUntil": "Desde {{since}}; espera hasta {{until}}, luego el corte sigue igual."
   },
   "schedules": {
     "title": "Programaciones",

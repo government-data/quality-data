@@ -310,9 +310,33 @@ async fn waits_for(
 /// before): the minute's install, done in a couple of minutes.
 const BUCKET_WAIT_MINUTES: i32 = 15;
 
+/// How long after its extraction was queued a cut a person opened may wait
+/// for `why`: gold's install for a bucket just marked (`of` names it) only
+/// [`BUCKET_WAIT_MINUTES`], anything else
+/// [`crate::cut_order::LONGEST_WAIT_HOURS`].
+fn wait_limit(why: &str, of: Option<&str>) -> chrono::Duration {
+    if why == "waits_for_gold" && of.is_some() {
+        chrono::Duration::minutes(i64::from(BUCKET_WAIT_MINUTES))
+    } else {
+        chrono::Duration::hours(crate::cut_order::LONGEST_WAIT_HOURS)
+    }
+}
+
 /// What a cut waits for: the reason's code (as its notification names it,
 /// [`crate::notices::cut`]) and what it names (a catalog, a dataset).
 struct Waits(&'static str, Option<String>);
+
+/// An opened cut's row: its extraction job, dataset, day, whether it may
+/// still wait, is young, is fresh, and when its extraction was queued.
+type OpenedCut = (
+    Uuid,
+    String,
+    String,
+    bool,
+    bool,
+    bool,
+    chrono::DateTime<chrono::Utc>,
+);
 
 /// The cuts a person opened, whose extraction is still queued (within
 /// its hour, past what it may wait for): each starts its chain (keyed by its extraction job), once, when
@@ -322,11 +346,12 @@ async fn opened_cuts(
     chains: &dyn Chains,
     catalog: &dyn Catalog,
 ) -> Result<u32, sqlx::Error> {
-    let cuts: Vec<(Uuid, String, String, bool, bool, bool)> = sqlx::query_as(
+    let cuts: Vec<OpenedCut> = sqlx::query_as(
         "SELECT j.id, c.dataset, c.cut::text,
                 j.created_at > now() - make_interval(hours => $2),
                 j.created_at > now() - make_interval(secs => $3),
-                j.created_at > now() - make_interval(mins => $4) FROM quality.cuts c
+                j.created_at > now() - make_interval(mins => $4), j.created_at
+           FROM quality.cuts c
            JOIN quality.jobs j ON j.id = c.extract_job
           WHERE c.schedule_id IS NULL AND c.state = 'extracting'
             AND j.kind = 'extract' AND j.state = 'queued'
@@ -341,7 +366,7 @@ async fn opened_cuts(
     .fetch_all(pool)
     .await?;
     let mut started = 0;
-    for (job, dataset, cut, may_wait, young, fresh) in cuts {
+    for (job, dataset, cut, may_wait, young, fresh, queued_at) in cuts {
         let (mapping, domains, snapshot) = match catalog.snapshot(&dataset).await {
             Ok(Some(s)) => match Mapping::parse(&s.mapping) {
                 Ok(m) => (m, crate::job_inputs::checks_domains(&s), s),
@@ -365,8 +390,16 @@ async fn opened_cuts(
             {
                 tracing::debug!(job = %job, dataset, why, of, "its cut waits");
                 if let Ok(day) = cut.parse() {
-                    crate::notices::read::note_wait(pool, &dataset, day, why, of.as_deref())
-                        .await?;
+                    let until = queued_at + wait_limit(why, of.as_deref());
+                    crate::notices::read::note_wait(
+                        pool,
+                        &dataset,
+                        day,
+                        why,
+                        of.as_deref(),
+                        Some(until),
+                    )
+                    .await?;
                 }
                 continue;
             }
