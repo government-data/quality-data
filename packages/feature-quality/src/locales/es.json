@@ -246,7 +246,7 @@
     },
     "why": {
       "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; correr primero el corte de ese dataset",
-      "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tiene corte de este día ni uno programado para ese día; correr primero el corte de {{dataset}} y luego este",
+      "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tuvo corte de este día dentro de la espera (6 h a lo sumo); correr primero el corte de {{dataset}} y luego este de nuevo",
       "table_metadata_broken": "no se pueden leer los metadatos de la tabla {{table}} del lago: los escribió una máquina del lago con el reloj atrasado. Revisar los relojes de las máquinas (línea «clock» de qd doctor); si la tabla está vacía, la plataforma la crea de nuevo sola",
       "lake_clock_behind": "el lago rechazó la escritura: el reloj de una máquina del lago va atrasado respecto al del motor. Revisar los relojes de las máquinas (línea «clock» de qd doctor); el trabajo se repite cuando estén al día",
       "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); correrlo de nuevo en unos minutos",

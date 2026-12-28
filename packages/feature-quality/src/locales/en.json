@@ -246,7 +246,7 @@
     },
     "why": {
       "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
-      "reference_cut_missing_of": "{{dataset}}, which its rules read, has no cut of this day and none scheduled for it; run it first, then this one",
+      "reference_cut_missing_of": "{{dataset}}, which its rules read, had no cut of this day within the wait (6 h at most); run it first, then this one again",
       "table_metadata_broken": "the lake table {{table}}'s metadata cannot be read: a lake machine whose clock was behind wrote it. Check the machines' clocks (qd doctor's clock line); an empty table is made again by the platform itself",
       "lake_clock_behind": "the lake refused the write: a lake machine's clock is behind the engine's. Check the machines' clocks (qd doctor's clock line); the work runs again once they agree",
       "gold_not_installed": "the platform's lake is not ready yet (gold's install pending); run it again in a few minutes",

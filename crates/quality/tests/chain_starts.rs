@@ -481,6 +481,45 @@ async fn a_cut_that_waited_too_long_starts_anyway() {
     assert!(chains.0.lock().unwrap().iter().any(|(j, _)| *j == job));
 }
 
+/// A cut a person opened whose referenced dataset has no cut of that day,
+/// and none scheduled, waits for one to be opened (the order the rules
+/// declare is kept, 2026-12-28), and starts once it has its silver; with
+/// none by the longest wait it starts anyway and its evaluate says why.
+#[tokio::test]
+async fn a_cut_waits_for_a_reference_no_one_opened_yet() {
+    let (_db, app) = app().await;
+    let job = open(&app, "loans", None).await;
+    let chains = Started::default();
+    let started = |chains: &Started| chains.0.lock().unwrap().iter().any(|(j, _)| *j == job);
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert!(!started(&chains), "groups has no cut that day: it waits");
+    let (reason, subject): (String, Option<String>) =
+        sqlx::query_as("SELECT reason, subject FROM quality.cut_waits WHERE dataset = 'loans'")
+            .fetch_one(&app)
+            .await
+            .unwrap();
+    assert_eq!(
+        (reason.as_str(), subject.as_deref()),
+        ("waits_for_reference", Some("groups"))
+    );
+
+    // A person opens groups' cut: still waiting until its silver.
+    open(&app, "groups", None).await;
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert!(!started(&chains), "groups' cut has no silver yet");
+
+    // Past the longest wait it starts anyway.
+    sqlx::query(
+        "UPDATE quality.jobs SET created_at = now() - interval '6 hours 30 minutes' WHERE id = $1",
+    )
+    .bind(job)
+    .execute(&app)
+    .await
+    .unwrap();
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert!(started(&chains));
+}
+
 /// A dataset's dashboard switch (decision 0111, point 5) converges: saves
 /// in a row make one job until it reads the mapping, the job reads the
 /// switch when compiled, a save after that read queues another, and the

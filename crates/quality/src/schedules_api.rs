@@ -234,7 +234,7 @@ async fn fire_waits(
     }
     let date = cut_date(fire_at, timezone)
         .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
-    if let Some(other) = api.waits_for(dataset, date, fire_at).await? {
+    if let Some(other) = api.waits_for(dataset, date).await? {
         tracing::debug!(schedule = %id, dataset, other, "its fire waits for another cut");
         return Err((
             StatusCode::TOO_EARLY,
@@ -468,7 +468,6 @@ impl Api {
         &self,
         dataset: &str,
         cut: chrono::NaiveDate,
-        at: chrono::DateTime<chrono::Utc>,
     ) -> Result<Option<String>, Refusal> {
         let Some(catalog) = self.services.catalog.as_deref() else {
             return Ok(None);
@@ -476,7 +475,7 @@ impl Api {
         let Some(snapshot) = catalog.snapshot(dataset).await.map_err(internal)? else {
             return Ok(None);
         };
-        crate::cut_order::waits_for(&self.pool, catalog, dataset, &snapshot, cut, at)
+        crate::cut_order::waits_for(&self.pool, catalog, dataset, &snapshot, cut)
             .await
             .map_err(internal)
     }

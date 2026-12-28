@@ -689,7 +689,7 @@
         "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; correr de nuevo el corte de ese dataset y luego este",
         "reference_cut_failed_of": "el corte de este día de {{dataset}}, que sus reglas consultan, falló; correr de nuevo el corte de {{dataset}} y luego este",
         "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; correr primero el corte de ese dataset",
-        "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tiene corte de este día ni uno programado para ese día; correr primero el corte de {{dataset}} y luego este",
+        "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tuvo corte de este día dentro de la espera (6 h a lo sumo); correr primero el corte de {{dataset}} y luego este de nuevo",
         "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; correr este corte de nuevo cuando aquel termine",
         "reference_cut_running_of": "el corte de este día de {{dataset}}, que sus reglas consultan, no había terminado; correr este corte de nuevo cuando termine el de {{dataset}}",
         "sample": "la muestra pedida no se admite",

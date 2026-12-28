@@ -299,7 +299,7 @@ async fn waits_for(
         return Ok(None);
     };
     Ok(
-        crate::cut_order::waits_for(pool, catalog, dataset, snapshot, day, chrono::Utc::now())
+        crate::cut_order::waits_for(pool, catalog, dataset, snapshot, day)
             .await?
             .map(|other| Waits("waits_for_reference", Some(other))),
     )
