@@ -22,3 +22,18 @@ export function runFromAddress(value: unknown): string | undefined {
   const v = Array.isArray(value) ? value[0] : value;
   return typeof v === "string" && /^[a-z][a-z0-9_]{0,62}$/.test(v) ? v : undefined;
 }
+
+/** How often an open cuts list is read again while a cut is under way (ms). */
+export const CUTS_REFRESH_MS = 10_000;
+
+/**
+ * Whether an open cuts list should be read again: a cut still extracting,
+ * evaluating or waiting moves on its own (a wait noted after the dialog
+ * opened, the step it reached, its end), so the list follows it until
+ * every cut is done or failed.
+ */
+export function cutsUnderWay(
+  cuts: readonly { state: string; wait?: unknown }[] | undefined,
+): boolean {
+  return (cuts ?? []).some((c) => c.wait != null || (c.state !== "done" && c.state !== "failed"));
+}

@@ -1,4 +1,15 @@
-import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import {
+  type Accessor,
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  onCleanup,
+  type Setter,
+  Show,
+  type Component,
+} from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
 import { Modal, Status } from "@knime-orchestador/feature-kit/ui";
 import { formatDateTime, formatNumber } from "@knime-orchestador/i18n";
 import { cutsApi, may } from "./api";
@@ -12,7 +23,7 @@ import { AddSchedule, ScheduleItem } from "./ScheduleLeaves";
 import { CopyButton } from "./RuleCode";
 import { RUN_PIPELINE } from "./ruleTest";
 import { runCut } from "./runCut";
-import { setShown, shown, type RunTab } from "./runDialogState";
+import { CUTS_REFRESH_MS, cutsUnderWay, setShown, shown, type RunTab } from "./runDialogState";
 import { cutState } from "./schedules";
 import { Tabs } from "./Tabs";
 
@@ -46,10 +57,36 @@ const RunNow: Component<{ dataset: string; onRun: () => void }> = (props) => {
   );
 };
 
+/**
+ * A resource's storage that reconciles each new answer into the last one by
+ * `key`, so rows whose item did not change keep their place and children.
+ */
+function reconciledBy(key: string) {
+  return <T,>(init: T | undefined): [Accessor<T | undefined>, Setter<T | undefined>] => {
+    const [box, setBox] = createStore<{ value: T | undefined }>({ value: init });
+    const set = (v: unknown) => {
+      const next =
+        typeof v === "function" ? (v as (p: T | undefined) => T | undefined)(box.value) : v;
+      setBox("value", reconcile(next as T | undefined, { key }));
+      return box.value;
+    };
+    return [() => box.value, set as Setter<T | undefined>];
+  };
+}
+
 /** A dataset's cuts, newest first: _Run now_, then each date, its state and its records. */
 const Cuts: Component<{ dataset: string }> = (props) => {
-  const [cuts, { refetch }] = createResource(() => props.dataset, cutsApi.list);
+  // Kept in a store reconciled by date: a refresh keeps each cut's row (and its files) in place.
+  const [cuts, { refetch }] = createResource(() => props.dataset, cutsApi.list, {
+    storage: reconciledBy("cut"),
+  });
   const [me] = createResource(who);
+  // While a cut is under way the list is read again, so a wait, a step or an end shows without reopening.
+  createEffect(() => {
+    if (!cutsUnderWay(cuts.latest)) return;
+    const timer = setTimeout(() => void refetch(), CUTS_REFRESH_MS);
+    onCleanup(() => clearTimeout(timer));
+  });
   return (
     <>
       <Show when={may(me(), RUN_PIPELINE)}>
