@@ -151,6 +151,7 @@ async fn an_extracts_runner_gets_its_sources_credentials_recorded_first() {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_engines OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();

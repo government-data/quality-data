@@ -150,6 +150,7 @@ async fn fixture(mappings: Vec<DatasetMapping>) -> Fixture {
         "GRANT ALL ON ALL SEQUENCES IN SCHEMA quality TO app".into(),
         "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA quality TO app".into(),
         "ALTER TABLE quality.sources OWNER TO app".into(),
+        "ALTER TABLE quality.source_engines OWNER TO app".into(),
         "ALTER TABLE quality.source_catalogs OWNER TO app".into(),
         "ALTER TABLE quality.jobs OWNER TO app".into(),
         "INSERT INTO quality.sources (name, driver, fields, secrets) \

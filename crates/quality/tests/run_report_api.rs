@@ -146,6 +146,7 @@ async fn fixture() -> (testkit::TestDb, sqlx::PgPool, Router, Bundle) {
         "ALTER TABLE quality.rule_results OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_engines OWNER TO app",
         "ALTER TABLE quality.source_deletions OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
