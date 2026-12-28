@@ -18,8 +18,8 @@ export const campaignsApi = {
   remove: (id: string) =>
     done(api.DELETE("/quality/campaigns/{id}", { ...path(id), headers: csrf() })),
   approval: (id: string) => done(api.GET("/quality/campaigns/{id}/approval", path(id))),
-  /** The advisors' directory to choose the advisors from: offices and codes, never e-mails. */
-  directory: () => done(api.GET("/quality/campaign-advisors")),
+  /** The owners' directory to choose the owners from: groups and codes, never e-mails. */
+  directory: () => done(api.GET("/quality/campaign-owners")),
   approve: (id: string) =>
     done(api.POST("/quality/campaigns/{id}/approve", { ...path(id), headers: csrf() })),
   /** An approved campaign withdrawn, with why: it notifies no more. */

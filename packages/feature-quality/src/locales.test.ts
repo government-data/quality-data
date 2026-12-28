@@ -52,4 +52,15 @@ describe("the quality texts", () => {
     }
     expect(missing).toEqual([]);
   });
+
+  it("name every verdict and every reason of a zero load, which the loads' page builds", () => {
+    const built = [
+      ...["off", "learning", "normal", "empty", "anomaly", "level_shift"].map(
+        (v) => `loads.verdict.${v}`,
+      ),
+      ...["yes", "no", "table", "source", "newFiles", "rows"].map((w) => `loads.zero.${w}`),
+    ];
+    for (const [lang, all] of Object.entries(langs))
+      expect(built.filter((k) => !all.has(k)).map((k) => `${lang} ${k}`)).toEqual([]);
+  });
 });

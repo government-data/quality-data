@@ -166,4 +166,27 @@ async fn a_failed_cut_names_the_step_it_failed_at_and_why() {
     asked(&app, "prepare", None, 0, Some(("done", None))).await;
     assert!(apply(&app, &finished).await.unwrap());
     assert_eq!(failed_at(&app).await, ("failed".into(), None, None));
+
+    // A `domains` step refused for a referenced dataset's missing cut
+    // (2026-12-25: shown as "failed at extract: engine"): the cut failed
+    // at evaluate, with that class.
+    sqlx::query(reopen).execute(&app).await.unwrap();
+    asked(&app, "derive", cut, 0, Some(("done", None))).await;
+    sqlx::query(
+        "INSERT INTO quality.bundle_refusals (run, kind, dataset, cut, class, refused_at)
+         VALUES ('r-domains', 'domains', 'loans', DATE '2026-10-31', 'reference_cut_missing',
+                 now() + interval '1 second')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    assert!(apply(&app, &finished).await.unwrap());
+    assert_eq!(
+        failed_at(&app).await,
+        (
+            "failed".into(),
+            Some("evaluate".into()),
+            Some("reference_cut_missing".into())
+        )
+    );
 }

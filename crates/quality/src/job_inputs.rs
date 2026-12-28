@@ -94,17 +94,64 @@ pub struct AcrossFacts {
     pub key_columns: Vec<String>,
     /// A `cdc` load: rows mark deletions.
     pub deletions: bool,
+    /// A files dataset's cut (decision 0114, amended 2026-12-21): its
+    /// loaded files, each read by `_file` from its load, whatever dates
+    /// their rows carry; `pieces` then empty and no day kept.
+    pub files: Option<Vec<quality_files::FileRead>>,
 }
 
-/// `mapping`'s cut read across its loads, when its load is incremental
-/// or keyed (decision 0109).
-pub(crate) async fn across_of(
+/// A files dataset's incremental or `upsert` cut read across its loads by
+/// file: every loaded file, each name's newest content; with the
+/// mapping's key, each key's rows from the file landed last.
+async fn files_across(
     pool: &PgPool,
     mapping: &Mapping,
     dataset: &str,
     cut: NaiveDate,
 ) -> Result<Option<AcrossFacts>, FactsError> {
     let failed = |e: sqlx::Error| FactsError::Failed(e.to_string());
+    let Some(from) = mapping.from.as_ref() else {
+        return Ok(None);
+    };
+    if !crate::files_convert::strategy(mapping).across()
+        || !crate::files_api::is_files_source(pool, &from.value.source)
+            .await
+            .map_err(failed)?
+    {
+        return Ok(None);
+    }
+    let reads = crate::files_convert::reads(pool, dataset, cut)
+        .await
+        .map_err(failed)?;
+    let key: Option<Vec<(String, String)>> = mapping
+        .key
+        .iter()
+        .map(|k| Some((k.clone(), mapping.fields.get(k)?.value.column.clone())))
+        .collect();
+    let (key_fields, key_columns) = key.unwrap_or_default().into_iter().unzip();
+    Ok(Some(AcrossFacts {
+        field: String::new(),
+        column: String::new(),
+        pieces: Vec::new(),
+        key_fields,
+        key_columns,
+        deletions: false,
+        files: Some(reads),
+    }))
+}
+
+/// `mapping`'s cut read across its loads, when its load is incremental
+/// or keyed (decision 0109); a files dataset's by file.
+pub async fn across_of(
+    pool: &PgPool,
+    mapping: &Mapping,
+    dataset: &str,
+    cut: NaiveDate,
+) -> Result<Option<AcrossFacts>, FactsError> {
+    let failed = |e: sqlx::Error| FactsError::Failed(e.to_string());
+    if let Some(files) = files_across(pool, mapping, dataset, cut).await? {
+        return Ok(Some(files));
+    }
     if let Some(keyed) = mapping.keyed() {
         let loaded = crate::load_keyed::loaded(pool, dataset, cut)
             .await
@@ -142,6 +189,7 @@ pub(crate) async fn across_of(
             key_fields: keyed.key.iter().map(|(f, _)| (*f).to_owned()).collect(),
             key_columns: keyed.key.iter().map(|(_, c)| (*c).to_owned()).collect(),
             deletions: keyed.strategy == crate::mapping::LoadStrategy::Cdc,
+            files: None,
         }));
     }
     let Some(inc) = mapping.incremental() else {
@@ -157,6 +205,7 @@ pub(crate) async fn across_of(
         key_fields: Vec::new(),
         key_columns: Vec::new(),
         deletions: false,
+        files: None,
     }))
 }
 
@@ -229,8 +278,9 @@ pub async fn progress_facts(
         .await
         .map_err(FactsError::Failed)?
         .ok_or(FactsError::Refused("no_mapping"))?;
-    let mapping =
-        Mapping::parse(&snapshot.mapping).map_err(|_| FactsError::Refused("mapping_invalid"))?;
+    // With its link to the owners' dashboard (decision 0112, ruling 10).
+    let mapping = crate::owners_dashboard::mapping_of(&snapshot)
+        .map_err(|_| FactsError::Refused("mapping_invalid"))?;
     let files = snapshot
         .rules
         .iter()
@@ -303,8 +353,9 @@ async fn facts_of(
     dataset: &str,
     cut: NaiveDate,
 ) -> Result<EvaluateFacts, FactsError> {
-    let mapping =
-        Mapping::parse(&snapshot.mapping).map_err(|_| FactsError::Refused("mapping_invalid"))?;
+    // With its link to the owners' dashboard (decision 0112, ruling 10).
+    let mapping = crate::owners_dashboard::mapping_of(&snapshot)
+        .map_err(|_| FactsError::Refused("mapping_invalid"))?;
     let files = snapshot
         .rules
         .iter()
@@ -320,10 +371,20 @@ async fn facts_of(
     let load = cut_load(pool, dataset, cut).await?;
     let mut pins = Vec::new();
     for (name, (ns, table, other)) in referenced {
-        reference_ready(pool, &other, cut).await?;
-        let load = cut_load(pool, &other, cut)
-            .await?
-            .ok_or(FactsError::Refused("reference_cut_missing"))?;
+        let ready = match reference_ready(pool, &other, cut).await {
+            Ok(()) => cut_load(pool, &other, cut)
+                .await?
+                .ok_or(FactsError::Refused("reference_cut_missing")),
+            Err(e) => Err(e),
+        };
+        let load = match ready {
+            Ok(load) => load,
+            Err(FactsError::Refused(class)) => {
+                crate::reference_refusals::note(pool, dataset, cut, class, &other).await;
+                return Err(FactsError::Refused(class));
+            }
+            Err(e) => return Err(e),
+        };
         let across = reference_across(pool, &snapshot.others, &other, cut).await?;
         pins.push(ReferenceFacts {
             name,
@@ -398,7 +459,7 @@ pub(crate) const ACCEPTED_LOAD: &str = "coalesce((
      ORDER BY r.received_at DESC, b.run DESC LIMIT 1), c.extract_job::text)";
 
 /// The cut's row: `None` if it has none, else its accepted load (if any).
-pub(crate) async fn cut_load(
+pub async fn cut_load(
     pool: &PgPool,
     dataset: &str,
     cut: NaiveDate,
@@ -608,13 +669,45 @@ pub async fn bronze_columns(
     Ok(report.as_ref().map(bronze_of_report).unwrap_or_default())
 }
 
+/// The statement of a `derive` that reads silver's columns back.
+pub const SILVER_COLUMNS: &str = "silver_columns";
+
+/// Silver's columns and types as `dataset`'s latest done derive read them
+/// back (its [`SILVER_COLUMNS`] statement): none before its first derive,
+/// or from a derive older than that statement. Silver keeps a column a
+/// field no longer writes, which only this names.
+pub async fn silver_columns(
+    pool: &PgPool,
+    dataset: &str,
+) -> Result<Vec<(String, String)>, FactsError> {
+    let report: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT r.report FROM quality.job_bundles b
+           JOIN quality.job_reports r ON r.run = b.run
+          WHERE b.kind = 'derive' AND r.state = 'done' AND b.dataset = $1
+          ORDER BY r.received_at DESC, b.run DESC LIMIT 1",
+    )
+    .bind(dataset)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| FactsError::Failed(e.to_string()))?;
+    Ok(report
+        .as_ref()
+        .map(|r| columns_of_report(r, SILVER_COLUMNS))
+        .unwrap_or_default())
+}
+
 /// The `bronze_columns` rows of an extract's report: `[name, type]` each.
 pub fn bronze_of_report(report: &serde_json::Value) -> Vec<(String, String)> {
+    columns_of_report(report, "bronze_columns")
+}
+
+/// The rows of a report's statement `id`: `[name, type]` each.
+fn columns_of_report(report: &serde_json::Value, id: &str) -> Vec<(String, String)> {
     report["statements"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|s| s["id"] == "bronze_columns")
+        .filter(|s| s["id"] == id)
         .flat_map(|s| s["rows"].as_array().cloned().unwrap_or_default())
         .filter_map(|row| {
             Some((

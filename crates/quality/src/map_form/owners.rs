@@ -1,0 +1,90 @@
+//! The «Tablero de {{owners}}» control (decisions 0111 and 0112): offered
+//! only when the installation has an owners' directory and the sample
+//! found a column whose values are the directory's keys (the proposal's
+//! `owners_dashboard`): a table that does not read the directory gets no
+//! control. The fields that may be linked are the table's text codes. The link itself is written by
+//! `crate::owners_dashboard::with_link`.
+
+use axum::http::StatusCode;
+use quality_columns::{ColumnClass, SilverType};
+use quality_proposal::{KeyMatch, OwnersDirectory, TableProposal};
+
+use super::dto::ProposedOwnersOut;
+use super::Refused;
+use crate::draft_api::DraftCatalog;
+use crate::mapping::Mapping;
+
+/// The owners' directory among `main`'s mappings: its dataset and key.
+pub async fn directory(catalog: &dyn DraftCatalog) -> Result<Option<(String, String)>, Refused> {
+    let all = catalog.mappings().await.map_err(|e| {
+        tracing::error!("map form: catalog: {e}");
+        Refused::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            crate::refusal::catalog_code(&e),
+        )
+    })?;
+    let parsed: Vec<(String, Mapping)> = all
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|m| Mapping::parse(&m.yaml).ok().map(|p| (m.dataset, p)))
+        .collect();
+    Ok(crate::owners_dashboard::directory(
+        parsed.iter().map(|(d, m)| (d.as_str(), m)),
+    ))
+}
+
+/// The directory as the proposal reads it (`dataset`, the reference's
+/// name a link would add): per column of `profile` counted against the
+/// directory's keys, the share of its non-empty sampled values that are
+/// one. None when the map counted none (no directory when it was queued,
+/// or a profile kept before).
+pub fn matches(profile: &crate::proposal::TableProfile, dataset: &str) -> Option<OwnersDirectory> {
+    let matches: Vec<KeyMatch> = profile
+        .columns
+        .iter()
+        .filter_map(|c| {
+            let keys = c.owner_keys?;
+            let filled = profile.sampled.saturating_sub(c.empty);
+            (filled > 0).then(|| KeyMatch {
+                column: c.name.clone(),
+                // Counts of a sample: far below f64's exact range.
+                #[allow(clippy::cast_precision_loss)]
+                share: keys as f64 / filled as f64,
+            })
+        })
+        .collect();
+    (!matches.is_empty()).then(|| OwnersDirectory {
+        reference: dataset.to_owned(),
+        matches,
+    })
+}
+
+/// The classes a field linked to the owners' directory may have: codes.
+const LINKABLE: [ColumnClass; 3] = [
+    ColumnClass::OwnerCode,
+    ColumnClass::GroupingCode,
+    ColumnClass::Document,
+];
+
+/// The control for `p`, given the directory (`None`: no control, nor
+/// when the sample found no column joining the directory).
+pub fn control(p: &TableProposal, directory: Option<&str>) -> Option<ProposedOwnersOut> {
+    let directory = directory?;
+    let proposed = p.owners_dashboard.as_ref()?;
+    let mut candidates: Vec<&quality_proposal::ColumnProposal> = p
+        .columns
+        .iter()
+        .filter(|c| c.silver == SilverType::Text && LINKABLE.contains(&c.class))
+        .collect();
+    // Owner codes first: the likeliest link.
+    candidates.sort_by_key(|c| c.class != ColumnClass::OwnerCode);
+    Some(ProposedOwnersOut {
+        directory: directory.to_string(),
+        proposed: Some(proposed.field.clone()),
+        candidates: candidates.into_iter().map(|c| c.field.clone()).collect(),
+    })
+}
+
+#[cfg(test)]
+#[path = "owners_tests.rs"]
+mod tests;

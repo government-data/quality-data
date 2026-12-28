@@ -13,7 +13,7 @@ export type CampaignOut = components["schemas"]["CampaignOut"];
 export type CampaignView = components["schemas"]["CampaignView"];
 export type ApprovalOut = components["schemas"]["ApprovalOut"];
 
-export const ADVISOR_KINDS = ["all", "office", "list"] as const;
+export const OWNER_KINDS = ["all", "group", "list"] as const;
 export const GOAL_KINDS = ["close_percent", "score_at_least"] as const;
 export const EVERY = ["weekly", "daily", "once"] as const;
 export const DIMENSIONS = [
@@ -33,10 +33,10 @@ export interface CampaignForm {
   datasets: string[];
   /** The dimensions of the rules it follows; none: every one (decision 0105). */
   dimensions: string[];
-  advisorKind: (typeof ADVISOR_KINDS)[number];
-  office: string;
-  /** Advisor codes, as typed. */
-  advisors: string;
+  ownerKind: (typeof OWNER_KINDS)[number];
+  group: string;
+  /** Owner codes, as typed. */
+  owners: string;
   startsOn: string;
   endsOn: string;
   goalKind: (typeof GOAL_KINDS)[number];
@@ -53,7 +53,7 @@ export interface CampaignForm {
 
 /** Why the form cannot be sent: the field at fault. */
 export type Problem =
-  "name" | "datasets" | "advisors" | "dates" | "goal" | "weeks" | "time" | "reminder";
+  "name" | "datasets" | "owners" | "dates" | "goal" | "weeks" | "time" | "reminder";
 
 /** A new campaign: weekly on Monday at 08:00, nothing else on. */
 export function emptyForm(): CampaignForm {
@@ -62,9 +62,9 @@ export function emptyForm(): CampaignForm {
     nameEn: "",
     datasets: [],
     dimensions: [],
-    advisorKind: "all",
-    office: "",
-    advisors: "",
+    ownerKind: "all",
+    group: "",
+    owners: "",
     startsOn: "",
     endsOn: "",
     goalKind: "close_percent",
@@ -99,9 +99,9 @@ export function formOf(c: Campaign): CampaignForm {
     nameEn: c.name_en ?? "",
     datasets: [...c.datasets],
     dimensions: [...(c.rules.dimensions ?? [])],
-    advisorKind: c.advisors.kind,
-    office: c.advisors.kind === "office" ? c.advisors.office : "",
-    advisors: c.advisors.kind === "list" ? c.advisors.advisors.join("\n") : "",
+    ownerKind: c.owners.kind,
+    group: c.owners.kind === "group" ? c.owners.group : "",
+    owners: c.owners.kind === "list" ? c.owners.codes.join("\n") : "",
     startsOn: c.starts_on,
     endsOn: c.ends_on,
     goalKind: c.goal.kind,
@@ -130,13 +130,13 @@ const rulesOf = (f: CampaignForm): Campaign["rules"] => ({
   dimensions: f.dimensions,
 });
 
-function advisorsOf(f: CampaignForm): Campaign["advisors"] | undefined {
-  if (f.advisorKind === "all") return { kind: "all" };
-  if (f.advisorKind === "office") {
-    return f.office.trim() ? { kind: "office", office: f.office.trim() } : undefined;
+function ownersOf(f: CampaignForm): Campaign["owners"] | undefined {
+  if (f.ownerKind === "all") return { kind: "all" };
+  if (f.ownerKind === "group") {
+    return f.group.trim() ? { kind: "group", group: f.group.trim() } : undefined;
   }
-  const codes = listOf(f.advisors);
-  return codes.length ? { kind: "list", advisors: codes } : undefined;
+  const codes = listOf(f.owners);
+  return codes.length ? { kind: "list", codes } : undefined;
 }
 
 /** Days from `a` to `b` (`YYYY-MM-DD`). */
@@ -147,8 +147,8 @@ export function bodyOf(f: CampaignForm): { body: Campaign } | { problem: Problem
   if (!f.name.trim()) return { problem: "name" };
   if (!f.datasets.length) return { problem: "datasets" };
   const rules = rulesOf(f);
-  const advisors = advisorsOf(f);
-  if (!advisors) return { problem: "advisors" };
+  const owners = ownersOf(f);
+  if (!owners) return { problem: "owners" };
   const days = span(f.startsOn, f.endsOn);
   if (!(days >= 0 && days <= 366)) return { problem: "dates" };
   const target = Number(f.target.trim().replace(",", "."));
@@ -166,7 +166,7 @@ export function bodyOf(f: CampaignForm): { body: Campaign } | { problem: Problem
       name_en: f.nameEn.trim() || null,
       datasets: f.datasets,
       rules,
-      advisors,
+      owners,
       starts_on: f.startsOn,
       ends_on: f.endsOn,
       goal: { kind: f.goalKind, target },
@@ -191,18 +191,18 @@ export function refusalOf(body: unknown): string | undefined {
 
 export type CampaignTab = "summary" | "scope" | "when" | "deliveries";
 
-export interface DirectoryAdvisor {
+export interface DirectoryOwner {
   code: string;
-  office?: string | null;
+  group?: string | null;
   active: boolean;
 }
 
-/** Those of `all` whose code or office holds `query` (any case). */
-export function matching(all: DirectoryAdvisor[], query: string): DirectoryAdvisor[] {
+/** Those of `all` whose code or group holds `query` (any case). */
+export function matching(all: DirectoryOwner[], query: string): DirectoryOwner[] {
   const q = query.trim().toLowerCase();
   if (!q) return all;
   return all.filter(
-    (a) => a.code.toLowerCase().includes(q) || (a.office ?? "").toLowerCase().includes(q),
+    (a) => a.code.toLowerCase().includes(q) || (a.group ?? "").toLowerCase().includes(q),
   );
 }
 

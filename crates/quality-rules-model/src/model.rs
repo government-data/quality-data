@@ -47,8 +47,25 @@ pub struct RulesFile {
     /// The quality dimensions measured per field and cut (decision 0095):
     /// only in the table's global rules.
     pub measures: Option<At<Measures>>,
+    /// The table's link to the owners' dashboard (decision 0112, ruling
+    /// 10): which of its `references` is the owners' directory and which
+    /// field of the table holds the owner code. Only in the table's global
+    /// rules.
+    pub owners_dashboard: Option<At<OwnersDashboard>>,
     #[serde(default)]
     pub rules: Vec<Rule>,
+}
+
+/// A table linked to the owners' directory (decision 0112, ruling 10):
+/// each owner sees their records with errors, gets the campaigns and is in
+/// the owners' dashboard.
+#[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OwnersDashboard {
+    /// A name of the file's `references`: the owners' directory by its key.
+    pub reference: At<String>,
+    /// The table's field whose values are the directory's key (text).
+    pub field: At<String>,
 }
 
 /// A value as written: kept as text (codes keep their leading zeros) and

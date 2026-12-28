@@ -1,4 +1,4 @@
-//! `quality-server quality rules lint | explain | tidy` (decision 0019): the rule
+//! `quality-server quality rules lint | explain | tidy | format` (decision 0019): the rule
 //! language on local files, for people and for CI. Each rules file is
 //! checked against the mapping of the dataset it names, given with
 //! `--mapping` (decision 0090, ruling 63): its fields and types are the
@@ -12,10 +12,12 @@
 //! quality-server quality rules lint    FILE... --mapping FILE... [--type FIELD=email]... [--lang es|en]
 //! quality-server quality rules explain FILE... --mapping FILE... [--lang es|en]
 //! quality-server quality rules tidy    FILE... [--check] [--lang es|en]
+//! quality-server quality rules format  FILE... [--check] [--lang es|en]
 //! ```
 //!
-//! `tidy` (decision 0041) needs no mapping: it rewrites each file tidied,
-//! or with `--check` names those that would change and fails.
+//! `tidy` (decision 0041) and `format` (decision 0117, as the platform
+//! writes a file) need no mapping: each rewrites the files, or with
+//! `--check` names those that would change and fails.
 //!
 //! Messages follow the system's language (`LC_ALL`, `LC_MESSAGES`,
 //! `LANG`), English by default; `--lang` chooses another.
@@ -25,7 +27,7 @@ use std::path::Path;
 
 use quality::mapping::{Mapping, MappingError};
 use quality_rules::check::{FieldType, Schema};
-use quality_rules::lint::{lint_globals, lint_with, tidy, Finding, Report, Severity};
+use quality_rules::lint::{format, lint_globals, lint_with, tidy, Finding, Report, Severity};
 use quality_rules::model::{with_globals, GLOBAL_FILE};
 use quality_rules::sql::{Table, Tables};
 use quality_rules::tree::parse_expr;
@@ -46,7 +48,10 @@ struct Options {
 pub(crate) fn run() -> Result<(), Failure> {
     let o = options(std::env::args().skip(2).collect())?;
     if o.command == "tidy" {
-        return tidy_files(&o);
+        return tidy_files(&o, tidy, "tidy");
+    }
+    if o.command == "format" {
+        return tidy_files(&o, format, "format");
     }
     let mappings = load(&o)?;
     let mut blocking = false;
@@ -69,26 +74,40 @@ pub(crate) fn run() -> Result<(), Failure> {
     Ok(())
 }
 
-/// Each file tidied in place; with `--check`, only named if it would change.
-fn tidy_files(o: &Options) -> Result<(), Failure> {
+/// Each file tidied (or formatted) in place; with `--check`, only named if
+/// it would change.
+fn tidy_files(o: &Options, rewrite: fn(&str) -> String, command: &str) -> Result<(), Failure> {
     let mut untidy = false;
+    let keys = if command == "format" {
+        [
+            "quality.cli.unformatted",
+            "quality.cli.formatted",
+            "quality.cli.unformattedFiles",
+        ]
+    } else {
+        [
+            "quality.cli.untidy",
+            "quality.cli.tidied",
+            "quality.cli.untidyFiles",
+        ]
+    };
     for path in &o.files {
         let yaml = std::fs::read_to_string(path)?;
-        let tidied = tidy(&yaml);
+        let tidied = rewrite(&yaml);
         if tidied == yaml {
             continue;
         }
         let file = [("file", path.clone())];
         if o.check {
             untidy = true;
-            eprintln!("{}", text_in(o.language, "quality.cli.untidy", &file));
+            eprintln!("{}", text_in(o.language, keys[0], &file));
         } else {
             std::fs::write(path, &tidied)?;
-            println!("{}", text_in(o.language, "quality.cli.tidied", &file));
+            println!("{}", text_in(o.language, keys[1], &file));
         }
     }
     if untidy {
-        return Err(text_in(o.language, "quality.cli.untidyFiles", &[]).into());
+        return Err(text_in(o.language, keys[2], &[]).into());
     }
     Ok(())
 }
@@ -146,15 +165,25 @@ pub(crate) fn mapping_error(language: Language, path: &str, e: &MappingError) ->
             format!("{path}:{}:{}: {}", at.line, at.column, t(key, &values))
         }
         MappingError::ActiveValues { field, at }
-        | MappingError::AdvisorDimension { field, at }
-        | MappingError::AdvisorKey { field, at } => {
+        | MappingError::OwnerDimension { field, at }
+        | MappingError::OwnerKey { field, at } => {
             let key = match e {
                 MappingError::ActiveValues { .. } => "activeValues",
-                MappingError::AdvisorDimension { .. } => "advisorDimension",
-                _ => "advisorKey",
+                MappingError::OwnerDimension { .. } => "ownerDimension",
+                _ => "ownerKey",
             };
             let values = [("field", field.clone())];
             format!("{path}:{}:{}: {}", at.line, at.column, t(key, &values))
+        }
+        MappingError::Owners { field } => {
+            format!("{path}: {}", t("owners", &[("field", field.clone())]))
+        }
+        MappingError::Bucket { bucket } => {
+            format!("{path}: {}", t("bucket", &[("bucket", bucket.clone())]))
+        }
+        MappingError::Derived { field, code, at } => {
+            let values = [("field", field.clone())];
+            format!("{path}:{}:{}: {}", at.line, at.column, t(code, &values))
         }
     }
 }
@@ -289,7 +318,7 @@ fn options_in(args: Vec<String>, system: Language) -> Result<Options, Failure> {
     }
     let command = it
         .next()
-        .filter(|c| ["lint", "explain", "tidy"].contains(&c.as_str()))
+        .filter(|c| ["lint", "explain", "tidy", "format"].contains(&c.as_str()))
         .ok_or_else(usage)?;
     let mut o = Options {
         command,
@@ -310,7 +339,7 @@ fn options_in(args: Vec<String>, system: Language) -> Result<Options, Failure> {
                 }
             }
             "--mapping" => o.mappings.push(value()?),
-            "--check" if o.command == "tidy" => o.check = true,
+            "--check" if o.command == "tidy" || o.command == "format" => o.check = true,
             "--lang" => o.language = Language::parse(&value()?).ok_or_else(usage)?,
             flag if flag.starts_with("--") => return Err(usage()),
             _ => o.files.push(arg),

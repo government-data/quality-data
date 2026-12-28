@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4f62dead031ad134557aa76f83d8360896f6f1e3b297f2e7e5762823f5e75910 # shrinks to rows = [Detail { cuenta: 1000000, nombre: "Aa", saldo: 0, fecha: 0 }], off = 1
+cc e86460f9348b59142b6348ace829e43be15db87966fcbd799393912cfc484b98 # shrinks to raw = []
+cc 28c6431f06e9e236fd4fdee74a0873edb133a1677e3cd391fd5894c6845753ad # shrinks to rows = [Detail { cuenta: 1000000, nombre: "Aa", saldo: 0, fecha: 0 }], cut = 0
+cc 7839a81310fe407bbf6f91fec95c8f751fc35b55437f32d574ab3c13d82debae # shrinks to rows = [Detail { cuenta: 1000000, nombre: "Aa", saldo: 0, fecha: 0 }, Detail { cuenta: 1000000, nombre: "Añ", saldo: 0, fecha: 0 }], at = 0

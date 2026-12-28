@@ -8,17 +8,21 @@
 //! of [`crate::chain_starts`]; a schedule's fire, by not answering it yet
 //! (425): the orchestrator keeps the fire due and asks again. A cut waits
 //! for a referenced dataset whose cut of that day is open without its
-//! silver, or not open yet while one of its schedules fired that day; never
-//! for one whose rules read it back (they would wait for each other), and
-//! never past [`LONGEST_WAIT_HOURS`]: then it runs, and its evaluate says
-//! why if the other's silver is still not there.
+//! silver, or not open yet (the user's ruling of 2026-12-06, "si hay una
+//! dependencia fija se debe respetar el orden": whether a schedule of the
+//! other fires for that day or a person has still to run it, 2026-12-28;
+//! before, a cut whose reference had no cut and no schedule that day was
+//! refused `reference_cut_missing` at once). Never for one whose rules read
+//! it back (they would wait for each other), nor for one whose cut of the
+//! day failed (it does not move on its own), and never past
+//! [`LONGEST_WAIT_HOURS`]: then it runs, and its evaluate says why if the
+//! other's silver is still not there.
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sqlx::PgPool;
 
 use crate::catalog::{Catalog, CatalogSnapshot};
 use crate::mapping::Mapping;
-use crate::schedule::{cut_date, Target};
 
 /// The longest a cut waits for what its rules read.
 pub const LONGEST_WAIT_HOURS: i64 = 6;
@@ -55,14 +59,13 @@ pub fn referenced(snapshot: &CatalogSnapshot) -> Vec<String> {
     out
 }
 
-/// The dataset `dataset`'s cut of `cut` waits for, if any (seen at `at`).
+/// The dataset `dataset`'s cut of `cut` waits for, if any.
 pub async fn waits_for(
     pool: &PgPool,
     catalog: &dyn Catalog,
     dataset: &str,
     snapshot: &CatalogSnapshot,
     cut: NaiveDate,
-    at: DateTime<Utc>,
 ) -> Result<Option<String>, sqlx::Error> {
     for other in referenced(snapshot) {
         if other == dataset {
@@ -84,7 +87,7 @@ pub async fn waits_for(
         if back {
             continue;
         }
-        if pending(pool, &other, cut, at).await? {
+        if pending(pool, &other, cut).await? {
             return Ok(Some(other));
         }
     }
@@ -92,14 +95,10 @@ pub async fn waits_for(
 }
 
 /// Whether `dataset`'s cut of `cut` is still to have its silver: open and
-/// not derived, or not open while one of its schedules fired that day at
-/// or before `at`.
-async fn pending(
-    pool: &PgPool,
-    dataset: &str,
-    cut: NaiveDate,
-    at: DateTime<Utc>,
-) -> Result<bool, sqlx::Error> {
+/// not derived, or not open yet (a schedule or a person is to open it).
+/// One done, derived or failed: nothing to wait for (a failed one makes
+/// the evaluate refuse `reference_cut_failed`).
+async fn pending(pool: &PgPool, dataset: &str, cut: NaiveDate) -> Result<bool, sqlx::Error> {
     let state: Option<(String, bool)> = sqlx::query_as(
         "SELECT c.state, EXISTS (
                 SELECT 1 FROM quality.job_bundles b
@@ -112,76 +111,16 @@ async fn pending(
     .bind(cut)
     .fetch_optional(pool)
     .await?;
-    if let Some((state, derived)) = state {
-        return Ok(!derived && state != "done" && state != "failed");
-    }
-    for s in crate::schedule_store::list(pool).await? {
-        let Target::Cut { dataset: d, .. } = &s.spec.target else {
-            continue;
-        };
-        if d != dataset || !s.spec.enabled {
-            continue;
-        }
-        if fired_on(&s.spec, cut, at) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// Whether the schedule fired at or before `at` for a cut of `cut`.
-fn fired_on(spec: &crate::schedule_store::ScheduleSpec, cut: NaiveDate, at: DateTime<Utc>) -> bool {
-    let when = spec.when();
-    let mut t = at - Duration::days(2);
-    // At most every minute of two days.
-    for _ in 0..3000 {
-        match when.next(t) {
-            Ok(Some(next)) if next <= at => {
-                if cut_date(next, &spec.timezone).ok() == Some(cut) {
-                    return true;
-                }
-                t = next;
-            }
-            _ => return false,
-        }
-    }
-    false
+    Ok(match state {
+        Some((state, derived)) => !derived && state != "done" && state != "failed",
+        None => true,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schedule::Rerun;
-    use crate::schedule_store::ScheduleSpec;
     use chrono::TimeZone;
-
-    fn monday_at(hour: &str) -> ScheduleSpec {
-        ScheduleSpec {
-            cron: format!("0 {hour} * * 1"),
-            trigger: None,
-            timezone: "America/Bogota".into(),
-            enabled: true,
-            target: Target::Cut {
-                dataset: "tx".into(),
-                rerun: Rerun::Block,
-            },
-        }
-    }
-
-    #[test]
-    fn a_schedule_fired_that_day_before_the_ask_counts() {
-        // Monday 2026-12-07, 05:00 in Bogotá is 10:00 UTC.
-        let cut: NaiveDate = "2026-12-07".parse().unwrap();
-        let at = Utc.with_ymd_and_hms(2026, 12, 7, 10, 0, 0).unwrap();
-        assert!(fired_on(&monday_at("5"), cut, at), "same minute");
-        assert!(!fired_on(&monday_at("6"), cut, at), "fires later that day");
-        let tuesday = Utc.with_ymd_and_hms(2026, 12, 8, 10, 0, 0).unwrap();
-        assert!(!fired_on(
-            &monday_at("5"),
-            "2026-12-08".parse().unwrap(),
-            tuesday
-        ));
-    }
 
     #[test]
     fn a_cut_waits_six_hours_at_most() {

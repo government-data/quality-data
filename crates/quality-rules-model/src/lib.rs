@@ -54,6 +54,31 @@ pub fn parse(yaml: &str) -> Result<RulesFile, ParseError> {
     Ok(file)
 }
 
+/// Whether `yaml`, written as rules file `file`, leaves nothing to keep: a
+/// rules file other than the table's global rules (a field's own file,
+/// decision 0044) whose rules list is empty and that declares nothing
+/// else. Such a file is removed rather
+/// than written as `rules: []`. Text that does not parse is kept (the
+/// checks refuse it on their own).
+pub fn holds_nothing(file: &str, yaml: &str) -> bool {
+    if file == GLOBAL_FILE {
+        return false;
+    }
+    let Ok(f) = parse(yaml) else {
+        return false;
+    };
+    f.rules.is_empty()
+        && f.populations.is_empty()
+        && f.lists.is_empty()
+        && f.placeholders == Placeholders::default()
+        && f.derived.is_empty()
+        && f.references.is_empty()
+        && f.tables.is_empty()
+        && f.named.is_empty()
+        && f.measures.is_none()
+        && f.owners_dashboard.is_none()
+}
+
 /// The JSON Schema of a rules file, for editors (completion and errors).
 pub fn json_schema() -> schemars::Schema {
     let mut schema = schemars::schema_for!(RulesFile);

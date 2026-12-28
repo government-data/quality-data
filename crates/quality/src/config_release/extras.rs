@@ -51,14 +51,50 @@ fn valid_stem(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-'))
 }
 
+/// A campaign file as decision 0112 names it: an `advisors:` key (the
+/// files before it, read for one version: ruling 1) becomes `owners:`,
+/// its `office` kind `group`, its list's `advisors` `codes`.
+fn renamed_owners(mut raw: serde_json::Value) -> serde_json::Value {
+    let Some(map) = raw.as_object_mut() else {
+        return raw;
+    };
+    if map.contains_key("owners") {
+        return raw;
+    }
+    let Some(mut scope) = map.remove("advisors") else {
+        return raw;
+    };
+    tracing::warn!("a campaign says `advisors:`, renamed `owners:` (decision 0112)");
+    if let Some(s) = scope.as_object_mut() {
+        match s.get("kind").and_then(|k| k.as_str()) {
+            Some("office") => {
+                s.insert("kind".into(), "group".into());
+                if let Some(o) = s.remove("office") {
+                    s.insert("group".into(), o);
+                }
+            }
+            Some("list") => {
+                if let Some(l) = s.remove("advisors") {
+                    s.insert("codes".into(), l);
+                }
+            }
+            _ => {}
+        }
+    }
+    map.insert("owners".into(), scope);
+    raw
+}
+
 /// The campaign in `c`, checked.
 pub fn parsed_campaign(c: &CampaignIn) -> Result<Campaign, String> {
     let at = |why: String| format!("catalog/campaigns/{}.yaml: {why}", c.name);
     if !valid_stem(&c.name) {
         return Err(at("not a file's name".into()));
     }
-    let parsed: Campaign =
+    let raw: serde_json::Value =
         serde_saphyr::from_str(&c.yaml).map_err(|_| at("not a campaign".into()))?;
+    let parsed: Campaign =
+        serde_json::from_value(renamed_owners(raw)).map_err(|_| at("not a campaign".into()))?;
     parsed
         .checked()
         .map_err(|i| at(format!("{}: not valid", i.0)))

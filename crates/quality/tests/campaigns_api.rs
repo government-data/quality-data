@@ -99,14 +99,14 @@ async fn a_steward_sees_what_approving_does_then_approves_it_once() {
     assert_eq!(status, StatusCode::OK, "{preview}");
     // 5001 has an account; 5002 has none; 5003 has no e-mail; 5004 is
     // inactive.
-    assert_eq!(preview["advisors"], 4);
+    assert_eq!(preview["owners"], 4);
     assert_eq!(preview["reachable"], 2);
     assert_eq!(preview["to_invite"], 1);
     // R1 (`auto`); R2 is `campaign: false`.
     assert_eq!(preview["rules"], 1);
     assert_eq!(
         preview["not_notified"],
-        json!([{"advisor": "5003", "reason": "no_email"}, {"advisor": "5004", "reason": "inactive"}])
+        json!([{"owner": "5003", "reason": "no_email"}, {"owner": "5004", "reason": "inactive"}])
     );
 
     let approve = format!("{path}/approve");
@@ -175,21 +175,21 @@ async fn a_campaign_following_no_rule_is_not_approved() {
 }
 
 #[tokio::test]
-async fn whoever_edits_rules_chooses_advisors_from_the_directory_without_their_emails() {
+async fn whoever_edits_rules_chooses_owners_from_the_directory_without_their_emails() {
     let f = Fixture::new().await;
     f.directory().await;
-    let (status, body) = f.get(EDITOR, "/quality/campaign-advisors").await;
+    let (status, body) = f.get(EDITOR, "/quality/campaign-owners").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     // 5004 is inactive.
-    assert_eq!(body["offices"], json!([{"office": "101", "advisors": 3}]));
-    assert_eq!(body["advisors"].as_array().unwrap().len(), 4);
+    assert_eq!(body["groups"], json!([{"group": "101", "owners": 3}]));
+    assert_eq!(body["owners"].as_array().unwrap().len(), 4);
     assert_eq!(
-        body["advisors"][3],
-        json!({"code": "5004", "office": "101", "active": false})
+        body["owners"][3],
+        json!({"code": "5004", "group": "101", "active": false})
     );
     assert!(!body.to_string().contains('@'), "never an e-mail");
     assert_eq!(
-        f.get(NOBODY, "/quality/campaign-advisors").await.0,
+        f.get(NOBODY, "/quality/campaign-owners").await.0,
         StatusCode::FORBIDDEN
     );
 }

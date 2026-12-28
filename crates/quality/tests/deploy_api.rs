@@ -24,6 +24,8 @@ const BAD: &str = "dataset: loans\nrules:\n  - id: L-01\n    field: Nope\n    ch
 #[derive(Default)]
 struct Memory {
     saved: Mutex<Vec<(String, String, String)>>,
+    /// The files removed instead of written, as (branch, file).
+    removed: Mutex<Vec<(String, String)>>,
 }
 
 #[async_trait::async_trait]
@@ -49,6 +51,11 @@ impl DraftCatalog for Memory {
     }
     async fn save_file(&self, edit: &FileEdit<'_>, create: bool) -> Result<FileSaved, String> {
         assert!(!create, "main is never made");
+        if edit.removes {
+            let mut removed = self.removed.lock().unwrap();
+            removed.push((edit.branch.into(), edit.file.into()));
+            return Ok(FileSaved::Saved("c2".into()));
+        }
         let mut saved = self.saved.lock().unwrap();
         saved.push((edit.branch.into(), edit.file.into(), edit.body.into()));
         Ok(FileSaved::Saved("c2".into()))
@@ -177,4 +184,22 @@ async fn a_deploy_over_a_changed_file_a_bad_one_or_by_an_editor_is_refused() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert!(memory.saved.lock().unwrap().is_empty(), "nothing deployed");
     assert!(log.0.lock().unwrap().is_empty(), "nothing audited");
+}
+
+#[tokio::test]
+async fn a_columns_file_deployed_with_no_rule_left_is_removed_not_written() {
+    let (memory, log) = (Arc::<Memory>::default(), Arc::default());
+    let (status, out) = deploy(
+        &memory,
+        &log,
+        true,
+        json!({ "yaml": "dataset: loans\nrules: []\n", "expected": GOOD }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert!(memory.saved.lock().unwrap().is_empty());
+    assert_eq!(
+        memory.removed.lock().unwrap().as_slice(),
+        [("main".to_string(), "Id.yaml".to_string())]
+    );
 }

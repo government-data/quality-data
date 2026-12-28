@@ -5,8 +5,7 @@ use super::*;
 
 const PEOPLE: &str = "dataset: people\nsource: people\nfrom: { source: crm, table: dbo.people }\n\
 key: [Id]\nfields:\n  Id: { column: id, type: text }\n  Kind: { column: kind, type: text }\n";
-const ADVISORS: &str =
-    "dataset: advisors\nsource: advisors\nfrom: { source: hr, table: dbo.advisors }\n\
+const OWNERS: &str = "dataset: owners\nsource: owners\nfrom: { source: hr, table: dbo.owners }\n\
 key: [Code]\nfields:\n  Code: { column: code, type: text }\n";
 const KIND: &str = r#"dataset: people
 rules:
@@ -32,6 +31,8 @@ fn submission(datasets: Vec<DatasetIn>) -> Submission {
         datasets,
         sources: Vec::new(),
         extras: Default::default(),
+        documents: Vec::new(),
+        layouts: Vec::new(),
     }
 }
 
@@ -59,7 +60,7 @@ fn people() -> DatasetIn {
 
 #[test]
 fn a_whole_release_compiles_with_its_global_rules() {
-    let s = submission(vec![people(), dataset("advisors", ADVISORS, &[])]);
+    let s = submission(vec![people(), dataset("owners", OWNERS, &[])]);
     check_shape(&s, "0.3.0").unwrap();
     check_compiles(&s, &[]).unwrap();
     assert_eq!(sources(&s), ["crm", "hr"]);
@@ -75,7 +76,7 @@ fn a_rule_that_does_not_check_is_named_with_its_file_and_reason() {
 
 #[test]
 fn a_mapping_of_another_dataset_or_unreadable_is_refused() {
-    let s = submission(vec![dataset("people", ADVISORS, &[])]);
+    let s = submission(vec![dataset("people", OWNERS, &[])]);
     assert_eq!(
         check_compiles(&s, &[]).unwrap_err().reason,
         "people/mapping: other_dataset"
@@ -85,7 +86,7 @@ fn a_mapping_of_another_dataset_or_unreadable_is_refused() {
         check_compiles(&s, &[]).unwrap_err().reason,
         "people/mapping: unreadable"
     );
-    let wrong = KIND.replace("dataset: people", "dataset: advisors");
+    let wrong = KIND.replace("dataset: people", "dataset: owners");
     let s = submission(vec![dataset("people", PEOPLE, &[("Kind.yaml", &wrong)])]);
     assert_eq!(
         check_compiles(&s, &[]).unwrap_err().reason,
@@ -173,7 +174,7 @@ const CAMPAIGN: &str = r#"name: Campaña inicial
 name_en: Initial campaign
 datasets: [people]
 rules: { kind: marked, dimensions: [] }
-advisors: { kind: all }
+owners: { kind: all }
 starts_on: 2026-12-07
 ends_on: 2027-06-06
 goal: { kind: close_percent, target: 50 }
@@ -217,7 +218,7 @@ fn a_release_carries_a_campaign_and_a_schedule_of_its_datasets() {
 #[test]
 fn a_campaign_or_schedule_of_another_dataset_or_broken_is_refused() {
     let now = chrono::Utc::now();
-    let other = extras::check(&extras_of(CAMPAIGN, WEEKLY), &["advisors"], now).unwrap_err();
+    let other = extras::check(&extras_of(CAMPAIGN, WEEKLY), &["owners"], now).unwrap_err();
     assert!(
         other.contains("dataset people: not in the catalog"),
         "{other}"
@@ -248,4 +249,100 @@ fn a_submission_reads_its_campaigns_and_schedules_beside_its_datasets() {
     let s: Submission = serde_json::from_value(body).unwrap();
     assert_eq!(s.extras.campaigns[0].name, "c1");
     assert_eq!(s.extras.schedules[0].name, "s1");
+}
+
+#[test]
+fn a_campaign_saying_advisors_is_read_as_owners_for_one_version() {
+    let old = CAMPAIGN.replace(
+        "owners: { kind: all }",
+        "advisors: { kind: office, office: \"12\" }",
+    );
+    let c = extras::campaign(&extras_of(&old, WEEKLY).campaigns[0], &["people"]).unwrap();
+    assert_eq!(
+        c.owners,
+        crate::campaigns::OwnerScope::Group { group: "12".into() }
+    );
+    let list = CAMPAIGN.replace(
+        "owners: { kind: all }",
+        "advisors: { kind: list, advisors: [\"A1\", \"A2\"] }",
+    );
+    let c = extras::campaign(&extras_of(&list, WEEKLY).campaigns[0], &["people"]).unwrap();
+    assert_eq!(
+        c.owners,
+        crate::campaigns::OwnerScope::List {
+            codes: vec!["A1".into(), "A2".into()]
+        }
+    );
+}
+
+const DIRECTORY: &str = "dataset: owners\nsource: owners\nfrom: { source: hr, table: dbo.owners }\n\
+key: [Code]\nowners:\n  labels:\n    es: { owner: asesor }\nfields:\n  Code: { column: code, type: text }\n  \
+Mail: { column: mail, type: text, roles: [owner_email] }\n";
+const OWNED: &str = "dataset: people\nsource: people\nfrom: { source: crm, table: dbo.people }\n\
+key: [Id]\nfields:\n  Id: { column: id, type: text }\n  Kind: { column: kind, type: text }\n  \
+Owner: { column: owner, type: text, roles: [dimension, owner] }\n";
+
+#[test]
+fn one_owners_directory_and_an_owner_only_beside_it() {
+    let s = submission(vec![
+        dataset("people", OWNED, &[]),
+        dataset("owners", DIRECTORY, &[]),
+    ]);
+    check_compiles(&s, &[]).unwrap();
+    let s = submission(vec![dataset("people", OWNED, &[])]);
+    assert_eq!(
+        check_compiles(&s, &[]).unwrap_err().reason,
+        "people/mapping: owner_without_directory"
+    );
+    let second = DIRECTORY.replace("dataset: owners", "dataset: people");
+    let s = submission(vec![
+        dataset("owners", DIRECTORY, &[]),
+        dataset("people", &second, &[]),
+    ]);
+    assert_eq!(
+        check_compiles(&s, &[]).unwrap_err().reason,
+        "people/mapping: owners_directory_twice"
+    );
+}
+
+#[test]
+fn a_table_links_the_owners_dashboard_in_its_global_rules() {
+    let plain = OWNED.replace(", roles: [dimension, owner]", "");
+    let globals = "dataset: people\n\nreferences:\n  owners: { dataset: owners, key: Code }\n\n\
+        owners_dashboard:\n  reference: owners\n  field: Owner\n";
+    let s = submission(vec![
+        dataset("people", &plain, &[("reglas_globales.yaml", globals)]),
+        dataset("owners", DIRECTORY, &[]),
+    ]);
+    check_compiles(&s, &[]).unwrap();
+    let s = submission(vec![dataset(
+        "people",
+        &plain,
+        &[("reglas_globales.yaml", globals)],
+    )]);
+    let reason = check_compiles(&s, &[]).unwrap_err().reason;
+    // The reference reads no mapping, or the link has no directory.
+    assert!(
+        reason == "people/reglas_globales.yaml: owner_without_directory"
+            || reason.starts_with("people: uncompiled"),
+        "{reason}"
+    );
+    let other_key = globals.replace("key: Code", "key: Mail");
+    let s = submission(vec![
+        dataset("people", &plain, &[("reglas_globales.yaml", &other_key)]),
+        dataset("owners", DIRECTORY, &[]),
+    ]);
+    assert_eq!(
+        check_compiles(&s, &[]).unwrap_err().reason,
+        "people/reglas_globales.yaml: owners_dashboard_key"
+    );
+    // The old role and the link at once.
+    let s = submission(vec![
+        dataset("people", OWNED, &[("reglas_globales.yaml", globals)]),
+        dataset("owners", DIRECTORY, &[]),
+    ]);
+    assert_eq!(
+        check_compiles(&s, &[]).unwrap_err().reason,
+        "people/reglas_globales.yaml: owner_role_and_dashboard"
+    );
 }

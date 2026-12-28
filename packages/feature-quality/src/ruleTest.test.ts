@@ -113,7 +113,7 @@ describe("createRuleTest", () => {
       ),
     );
     await tester.run("yaml", "L-01");
-    expect(start).toHaveBeenCalledWith("loans", "yaml", "L-01", []);
+    expect(start).toHaveBeenCalledWith("loans", "yaml", "L-01", [], "loans.yaml");
     expect(tester.test()).toMatchObject({
       phase: "waiting",
       rule: "L-01",

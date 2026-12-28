@@ -1,8 +1,8 @@
 //! A campaign's e-mails (decision 0098, rulings 5 to 7) on an ephemeral
 //! PostgreSQL, with a fake mailer: on approval its start is queued, one
-//! delivery per targeted advisor; each reachable advisor gets one e-mail
+//! delivery per targeted owner; each reachable owner gets one e-mail
 //! with their own numbers and the dashboard's link, a pending account a
-//! fresh activation link; a refused address is a bounce; the advisors
+//! fresh activation link; a refused address is a bounce; the owners
 //! without an e-mail or inactive are "not notified"; each outcome audited;
 //! nothing is sent twice. Synthetic rows only.
 
@@ -42,7 +42,7 @@ impl SendAudit for Outcomes {
 }
 
 #[tokio::test]
-async fn an_approved_campaign_mails_each_advisor_once_and_records_the_outcome() {
+async fn an_approved_campaign_mails_each_owner_once_and_records_the_outcome() {
     let f = Fixture::new().await;
     f.directory().await;
     let today = Utc::now().date_naive();
@@ -61,9 +61,9 @@ async fn an_approved_campaign_mails_each_advisor_once_and_records_the_outcome() 
         .await;
     assert_eq!(status, StatusCode::OK);
     sqlx::query(
-        "INSERT INTO quality.campaign_progress (campaign, dataset, advisor, cut, run, clients, \
-         icd, open_at_start, closed, open, overdue) \
-         VALUES ($1, 'clients', '5002', '2026-11-30', 'r1', 10, 0.9, 8, 2, 6, 1)",
+        "INSERT INTO quality.campaign_progress (campaign, dataset, owner, advisor, cut, run, \
+         clients, icd, open_at_start, closed, open, overdue) \
+         VALUES ($1, 'clients', '5002', '5002', '2026-11-30', 'r1', 10, 0.9, 8, 2, 6, 1)",
     )
     .bind(Uuid::parse_str(&id).unwrap())
     .execute(&f.pool)
@@ -79,6 +79,7 @@ async fn an_approved_campaign_mails_each_advisor_once_and_records_the_outcome() 
         audit: outcomes.clone(),
         link_base: "https://qd.example.com".into(),
         per_minute: 6_000,
+        labels: quality::owner_labels::Labels::default(),
     };
     assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 1);
     let sent = outbox.0.lock().unwrap().clone();
@@ -93,8 +94,8 @@ async fn an_approved_campaign_mails_each_advisor_once_and_records_the_outcome() 
     assert!(mail
         .button
         .1
-        .starts_with("https://qd.example.com/activate?next=/bi/superset/dashboard/qd-advisor-es/"));
-    assert!(format!("{mail:?}").contains("Activar mi cuenta"));
+        .starts_with("https://qd.example.com/activate?next=/bi/superset/dashboard/qd-owners-es/"));
+    assert!(format!("{mail:?}").contains("Activar la cuenta"));
 
     let (_, view) = f.get(STEWARD, &format!("/quality/campaigns/{id}")).await;
     assert_eq!(
@@ -120,7 +121,7 @@ async fn an_approved_campaign_mails_each_advisor_once_and_records_the_outcome() 
 }
 
 /// An evaluate's read-back rows (decision 0098, point 8) become each
-/// advisor's numbers at the dataset's latest cut, an older cut leaving the
+/// owner's numbers at the dataset's latest cut, an older cut leaving the
 /// newer ones; a campaign that notifies after each cut queues that cut
 /// once, for later, so its other datasets come in too.
 #[tokio::test]
@@ -144,10 +145,10 @@ async fn an_evaluated_cut_keeps_the_progress_and_queues_its_notification_once() 
     )
     .await;
 
-    let row = |advisor: &str, closed: i64| {
+    let row = |owner: &str, closed: i64| {
         vec![
             json!(id),
-            json!(advisor),
+            json!(owner),
             json!(10),
             json!(0.95),
             json!(4),
@@ -179,7 +180,7 @@ async fn an_evaluated_cut_keeps_the_progress_and_queues_its_notification_once() 
         "older"
     );
     let kept: Vec<(String, i64)> =
-        sqlx::query_as("SELECT advisor, closed FROM quality.campaign_progress ORDER BY advisor")
+        sqlx::query_as("SELECT owner, closed FROM quality.campaign_progress ORDER BY owner")
             .fetch_all(&f.pool)
             .await
             .unwrap();
@@ -211,12 +212,12 @@ async fn an_evaluated_cut_keeps_the_progress_and_queues_its_notification_once() 
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    assert_eq!(waiting, 2, "the two reachable advisors, in half an hour");
+    assert_eq!(waiting, 2, "the two reachable owners, in half an hour");
 }
 
-/// A person linked to a targeted advisor (an administrator's override, or
+/// A person linked to a targeted owner (an administrator's override, or
 /// a match by e-mail) gets the campaign at their account's address, and
-/// nobody is invited for that advisor: only advisors nobody is linked to
+/// nobody is invited for that owner: only owners nobody is linked to
 /// are invited, at their directory e-mail (rulings 1, 6 and 7).
 #[tokio::test]
 async fn a_linked_person_gets_the_mail_at_their_account_and_nobody_is_invited() {
@@ -228,12 +229,12 @@ async fn a_linked_person_gets_the_mail_at_their_account_and_nobody_is_invited() 
         ("person@example.com".to_string(), LINKED.to_string()),
         ("p5003@example.com".to_string(), MATCHED.to_string()),
     ]);
-    for (account, advisor, source) in [(LINKED, "5002", "admin"), (MATCHED, "5003", "email")] {
+    for (account, owner, source) in [(LINKED, "5002", "admin"), (MATCHED, "5003", "email")] {
         sqlx::query(
-            "INSERT INTO quality.person_advisors (account, advisor, source) VALUES ($1, $2, $3)",
+            "INSERT INTO quality.person_owners (account, owner, source) VALUES ($1, $2, $3)",
         )
         .bind(account)
-        .bind(advisor)
+        .bind(owner)
         .bind(source)
         .execute(&f.pool)
         .await
@@ -256,7 +257,7 @@ async fn a_linked_person_gets_the_mail_at_their_account_and_nobody_is_invited() 
     assert_eq!(preview["to_invite"], 0);
     assert_eq!(
         preview["not_notified"],
-        json!([{"advisor": "5004", "reason": "inactive"}])
+        json!([{"owner": "5004", "reason": "inactive"}])
     );
     let (status, _) = f
         .post(
@@ -279,6 +280,7 @@ async fn a_linked_person_gets_the_mail_at_their_account_and_nobody_is_invited() 
         audit: Arc::new(Outcomes::default()),
         link_base: "https://qd.example.com".into(),
         per_minute: 6_000,
+        labels: quality::owner_labels::Labels::default(),
     };
     assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 2, "5001 bounced");
     let mut to: Vec<String> = outbox
@@ -293,7 +295,7 @@ async fn a_linked_person_gets_the_mail_at_their_account_and_nobody_is_invited() 
     assert!(outbox.0.lock().unwrap().iter().all(|d| d
         .button
         .1
-        .starts_with("https://qd.example.com/bi/superset/dashboard/qd-advisor-es/")));
+        .starts_with("https://qd.example.com/bi/superset/dashboard/qd-owners-es/")));
 }
 
 /// A withdrawn campaign (approved, then withdrawn by a steward) sends none
@@ -373,6 +375,7 @@ async fn a_withdrawn_campaign_sends_nothing_more() {
         audit: Arc::new(Outcomes::default()),
         link_base: "https://qd.example.com".into(),
         per_minute: 6_000,
+        labels: quality::owner_labels::Labels::default(),
     };
     assert_eq!(notifier.tick(now).await.unwrap(), 0);
     let tomorrow = now + chrono::Duration::days(1);
@@ -444,6 +447,7 @@ async fn a_start_after_the_cuts_waits_for_its_numbers() {
         audit: Arc::new(Outcomes::default()),
         link_base: "https://qd.example.com".into(),
         per_minute: 6_000,
+        labels: quality::owner_labels::Labels::default(),
     };
     assert_eq!(notifier.tick(Utc::now()).await.unwrap(), 0, "it waits");
     assert!(outbox.0.lock().unwrap().is_empty());
@@ -514,12 +518,12 @@ async fn a_start_after_the_cuts_waits_for_its_numbers() {
     );
 }
 
-/// An advisor's code delegated to another person (the ruling of
-/// 2026-12-07): the delegate gets a copy of the advisor's e-mail, saying
+/// An owner's code delegated to another person (the ruling of
+/// 2026-12-07): the delegate gets a copy of the owner's e-mail, saying
 /// whose numbers they are, audited under the delegate; a revoked
 /// delegation sends none.
 #[tokio::test]
-async fn a_delegate_gets_a_copy_of_the_advisors_mail() {
+async fn a_delegate_gets_a_copy_of_the_owners_mail() {
     const DELEGATE: &str = "00000000-0000-0000-0000-0000000000d1";
     let f = Fixture::new().await;
     f.directory().await;
@@ -529,13 +533,13 @@ async fn a_delegate_gets_a_copy_of_the_advisors_mail() {
         .unwrap()
         .push(("delegate@example.com".into(), DELEGATE.into()));
     let today = Utc::now().date_naive();
-    for (advisor, revoked) in [("5002", false), ("5003", true)] {
+    for (owner, revoked) in [("5002", false), ("5003", true)] {
         sqlx::query(
-            "INSERT INTO quality.advisor_delegations (advisor, delegate, until, reason, \
+            "INSERT INTO quality.owner_delegations (owner, delegate, until, reason, \
              created_by, revoked_by, revoked_at) VALUES ($1, $2, $3, 'vacaciones', 'admin', \
              $4, CASE WHEN $4 IS NULL THEN NULL ELSE now() END)",
         )
-        .bind(advisor)
+        .bind(owner)
         .bind(DELEGATE)
         .bind(today)
         .bind(revoked.then_some("admin"))
@@ -565,6 +569,7 @@ async fn a_delegate_gets_a_copy_of_the_advisors_mail() {
         audit: outcomes.clone(),
         link_base: "https://qd.example.com".into(),
         per_minute: 6_000,
+        labels: quality::owner_labels::Labels::default(),
     };
     notifier.tick(Utc::now()).await.unwrap();
     let sent = outbox.0.lock().unwrap().clone();
@@ -572,7 +577,7 @@ async fn a_delegate_gets_a_copy_of_the_advisors_mail() {
     assert_eq!(to, ["a5002@example.com", "delegate@example.com"]);
     let copy = &sent[1];
     assert!(
-        copy.paragraphs[1].contains("el asesor 5002 le delegó"),
+        copy.paragraphs[1].contains("el responsable 5002 delegó a esta cuenta"),
         "{copy:?}"
     );
     assert!(copy

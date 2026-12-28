@@ -3,9 +3,32 @@
   "title": "Government Data dataset mapping",
   "type": "object",
   "properties": {
+    "bucket": {
+      "description": "The bucket its layers live in (decision 0114, layers per bucket): a\ndata bucket marked for layers; absent = the platform's `qd-lake`.\nChosen when first mapped, never changed after.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "dashboard": {
+      "description": "Whether the dataset gets a dashboard of its own in BI, `Quality ·\n<Tabla>` (decision 0111, point 5); absent = true.",
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "default": null
+    },
     "dataset": {
       "description": "The dataset, as its rules name it.",
       "type": "string"
+    },
+    "derived": {
+      "description": "Field → an expression over the fields (decision 0114, amendment of\n2026-12-27, ruling 7): a silver column of its own.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Derived"
+      }
     },
     "description": {
       "description": "What the dataset holds, for whoever reads its rules.",
@@ -40,6 +63,17 @@
         "type": "string"
       }
     },
+    "owners": {
+      "description": "Present on the owners' directory (decision 0112): the dataset whose\nkey is the owner code, with the entity's words for owners, groups\nand records. One per installation.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Owners"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "source": {
       "description": "The source's extract the dataset reads (its bronze table).",
       "type": "string"
@@ -67,6 +101,32 @@
         }
       ]
     },
+    "Derived": {
+      "description": "A derived field.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "description": "What the field holds.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expr": {
+          "description": "The expression over the mapped fields (`Saldo * Tasa / 100`,\n`upper(trim(Nombre)) || ' ' || Apellido`).",
+          "type": "string"
+        },
+        "type": {
+          "description": "Its type in silver.",
+          "$ref": "#/$defs/Kind"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "expr",
+        "type"
+      ]
+    },
     "FieldMapping": {
       "type": "object",
       "properties": {
@@ -91,6 +151,11 @@
         },
         "expires": {
           "description": "Its value loses validity over time (contact, income): timeliness\ncounts in its ICD (decision 0057).",
+          "type": "boolean",
+          "default": false
+        },
+        "negatives": {
+          "description": "An amount that \"Allows negatives\" (decision 0111, ruling 5): the\nmap form proposes no non-negative validation for it.",
           "type": "boolean",
           "default": false
         },
@@ -134,7 +199,7 @@
           "const": "entity"
         },
         {
-          "description": "A group: a field results are grouped by (office, advisor, channel).",
+          "description": "A group: a field results are grouped by (group, owner, channel).",
           "type": "string",
           "const": "dimension"
         },
@@ -164,22 +229,22 @@
           "const": "active"
         },
         {
-          "description": "The client's advisor (decision 0098): a dimension field whose\ngroups are advisor codes, the key of the advisors' dataset. One\nfield, text, also a dimension.",
+          "description": "The record's owner (decisions 0098 and 0112), as old mappings say\nit: read for one version as the table's `owners_dashboard` in its\nglobal rules, which replaces it (decision 0112, ruling 10). A\ndimension field whose groups are owner codes. One field, text, also\na dimension. `advisor` is its older name (ruling 1).",
           "type": "string",
-          "const": "advisor"
+          "const": "owner"
         },
         {
-          "description": "On the advisors' dataset (decision 0098): the advisor's office. One\nfield, text; the dataset's key is the advisor code.",
+          "description": "On the owners' directory (decision 0112): the owner's group. One\nfield, text; the dataset's key is the owner code. Was\n`advisor_office`.",
           "type": "string",
-          "const": "advisor_office"
+          "const": "owner_group"
         },
         {
-          "description": "On the advisors' dataset (decision 0098): the advisor's e-mail,\nwhich links a person to their advisor code. One field, text.",
+          "description": "On the owners' directory (decision 0112): the owner's e-mail, which\nlinks a person to their owner code. One field, text. Was\n`advisor_email`.",
           "type": "string",
-          "const": "advisor_email"
+          "const": "owner_email"
         },
         {
-          "description": "Who a record is, for whoever corrects it (the ruling of 2026-12-08\non decision 0098): the kind of the holder's identity document. One\nfield. Shown, with the other two, only in the advisors' records to\ncorrect, to those who read the advisor's rows.",
+          "description": "Who a record is, for whoever corrects it (the ruling of 2026-12-08\non decision 0098): the kind of the holder's identity document. One\nfield. Shown, with the other two, only in the owners' records to\ncorrect, to those who read the owner's rows.",
           "type": "string",
           "const": "document_type"
         },
@@ -294,6 +359,36 @@
         }
       ]
     },
+    "OwnerLabels": {
+      "description": "The words of each language.",
+      "type": "object",
+      "properties": {
+        "en": {
+          "$ref": "#/$defs/Words",
+          "default": {}
+        },
+        "es": {
+          "$ref": "#/$defs/Words",
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
+    "Owners": {
+      "description": "The owners' directory section of a mapping (decision 0112).",
+      "type": "object",
+      "properties": {
+        "labels": {
+          "description": "The entity's words, per language; a word left out keeps its default\n(responsable / grupo / registro, owner / group / record).",
+          "$ref": "#/$defs/OwnerLabels",
+          "default": {
+            "en": {},
+            "es": {}
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "Priority": {
       "description": "A field's priority: its weight in a record's ICD (decision 0057).",
       "oneOf": [
@@ -407,6 +502,49 @@
         "field",
         "days"
       ]
+    },
+    "Words": {
+      "description": "The six words: an owner, owners, a group, groups, a record, records.",
+      "type": "object",
+      "properties": {
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "groups": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "owners": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "record": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "records": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

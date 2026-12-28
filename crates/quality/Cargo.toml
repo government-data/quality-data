@@ -19,6 +19,8 @@ workspace = true
 # The semantic patterns' syntax (src/proposal.rs), without an engine.
 regex-syntax.workspace = true
 contracts.workspace = true
+# The request a person's cut was opened by (`X-Request-Id`), kept on it.
+http-kit.workspace = true
 # The findings key, 32 random bytes from the system (decision 0090, gap B).
 rand.workspace = true
 # Schedules (src/schedule.rs): cron in the schedule's timezone.
@@ -38,6 +40,15 @@ serde_json.workspace = true
 sqlx.workspace = true
 uuid = { workspace = true, features = ["serde"] }
 quality-rules.workspace = true
+# The map form's layers (decision 0111).
+quality-columns.workspace = true
+quality-dimensions.workspace = true
+quality-proposal.workspace = true
+quality-map-writer.workspace = true
+quality-files.workspace = true
+quality-files-parquet.workspace = true
+quality-load-watch.workspace = true
+futures-util.workspace = true
 # The rule editor's messages in the request's language (src/rules_text.rs).
 texts.workspace = true
 schemars.workspace = true
@@ -45,12 +56,15 @@ serde.workspace = true
 serde-saphyr.workspace = true
 # Silver's digest, of its derivation (src/layers.rs, decision 0090).
 sha2.workspace = true
+# A landed file's name in Unicode NFC (src/files.rs, decision 0114).
+unicode-normalization.workspace = true
 # The queue's gauges in the API's metrics (decision 0071).
 prometheus-client.workspace = true
 # The campaigns' e-mails paced (decision 0098, ruling 6).
-tokio.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util"] }
 
 [dev-dependencies]
+proptest.workspace = true
 # A stand-in key for the bundle's tests (src/bundle.rs).
 base64.workspace = true
 # The module's migrations applied on an ephemeral PostgreSQL (testkit).

@@ -45,6 +45,8 @@ networks:
 
 volumes:
   dolt-data: {}
+  # Files being landed and converted (decision 0114): never kept.
+  spool: {}
 
 secrets:
   sealing-key:
@@ -111,11 +113,14 @@ services:
       CORE_URL: ${QD_CORE_URL:?}
       QD_METRICS_ADDR: 0.0.0.0:9464
       QD_METRICS_TLS_DIR: /run/qd-node
+      # Files being landed and converted (decision 0114).
+      QUALITY_SPOOL_DIR: /var/spool/quality
     # The master's name and the issuer's host resolve to the host, where
     # the core's Traefik passes them on 443 by SNI.
     extra_hosts: ["${QD_CORE_NAME:?}:host-gateway", "${QD_OIDC_HOST:?}:host-gateway"]
     volumes:
       - ${QD_MACHINE_DIR:?}:/run/qd-node:ro
+      - spool:/var/spool/quality
     depends_on:
       dolt:
         condition: service_healthy

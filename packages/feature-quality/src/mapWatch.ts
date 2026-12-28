@@ -1,10 +1,12 @@
 import { createSignal } from "solid-js";
-import { toast } from "@knime-orchestador/feature-kit/ui";
+import { dismiss, toast } from "@knime-orchestador/feature-kit/ui";
 import { formatNumber } from "@knime-orchestador/i18n";
 import { sourcesApi } from "./api";
 import { mappingsChanged } from "./explorerCache";
+import { loadOpenMaps } from "./mapOpen";
 import { t } from "./i18n";
-import { stage, type MapRunning, type MapStage } from "./mapStage";
+import { failureReason, stage, type MapRunning, type MapStage } from "./mapStage";
+import { openNewTable } from "./mapForm/host";
 
 /** How often a map in course is asked about. */
 const EVERY_MS = 5000;
@@ -39,14 +41,26 @@ const settle = (key: string) =>
 
 /**
  * Follows a map (decision 0053) while the app is open: its table shows as
- * loading in the explorer, the dataset shows once it is on `main`, and when
- * its first cut is evaluated, or anything failed, a toast says so and stays
- * until closed.
+ * loading in the explorer; once its sample is profiled a toast offers the
+ * form (decision 0111), published from there; the dataset shows once it is
+ * on `main`, and when its first cut is evaluated, or anything failed, a
+ * toast says so and stays until closed. `shown`: the toast that said what
+ * was under way ("Perfilando…", "publicado…"), closed when this settles.
+ * The source's open maps (the explorer's marks) are asked again at each
+ * change of stage.
  */
-export function watchMap(job: string, dataset: string, source: string, table: string) {
+export function watchMap(
+  job: string,
+  dataset: string,
+  source: string,
+  table: string,
+  shown?: number,
+) {
   const key = tableKey(source, table);
   mark(key, dataset, "queued");
+  void loadOpenMaps(source);
   let mapped = false;
+  let was: MapStage["at"] = "queued";
   const tick = async () => {
     let now: MapStage;
     try {
@@ -55,17 +69,36 @@ export function watchMap(job: string, dataset: string, source: string, table: st
       setTimeout(() => void tick(), EVERY_MS * 3);
       return;
     }
+    if (now.at !== was) {
+      was = now.at;
+      void loadOpenMaps(source);
+    }
     if (now.at !== "queued" && now.at !== "mapping" && !mapped) {
       mapped = true;
       mappingsChanged();
     }
-    if (now.at === "ready" || now.at === "failed") settle(key);
-    if (now.at === "ready") {
+    if (now.at === "ready" || now.at === "failed" || now.at === "sampled") {
+      settle(key);
+      if (shown !== undefined) dismiss(shown);
+    }
+    if (now.at === "sampled") {
+      const open = () => openNewTable({ job, dataset, source, table });
+      const label = t("quality:mapForm.review");
+      toast("success", t("quality:mapForm.sampled", { dataset }), undefined, null, {
+        label,
+        run: open,
+      });
+    } else if (now.at === "ready") {
       const records = formatNumber(now.records);
-      toast("success", t("quality:sources.map.ready", { dataset, records }), undefined, null);
+      toast(
+        "success",
+        t("quality:sources.map.ready", { dataset, records, count: now.records }),
+        undefined,
+        null,
+      );
     } else if (now.at === "failed") {
       const title = t(`quality:sources.map.failed.${now.step}`, { dataset });
-      toast("error", title, now.error || undefined, null);
+      toast("error", title, failureReason(now), null);
     } else {
       mark(key, dataset, now.at);
       setTimeout(() => void tick(), EVERY_MS);

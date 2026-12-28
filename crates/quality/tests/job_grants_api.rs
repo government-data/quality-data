@@ -26,7 +26,7 @@ impl MachineTokens for Tokens {
     }
 }
 
-/// `clients` reads source `core` and references `advisors`; `advisors`
+/// `clients` reads source `core` and references `owners`; `owners`
 /// has no source; `broken`'s mapping does not parse.
 struct Main {
     fails: bool,
@@ -38,7 +38,7 @@ impl Catalog for Main {
         let rules = match dataset {
             "clients" => vec![RulesSource {
                 file: "clients.yaml".into(),
-                yaml: "dataset: clients\nreferences:\n  advisors: { dataset: advisors, key: Code }\n\
+                yaml: "dataset: clients\nreferences:\n  owners: { dataset: owners, key: Code }\n\
                        rules:\n  - id: R-01\n    field: Kind\n    check: required\n    severity: major\n"
                     .into(),
             }],
@@ -67,8 +67,8 @@ impl Catalog for Main {
                  fields:\n  Kind: { column: kind, type: text }\n",
             ),
             m(
-                "advisors",
-                "dataset: advisors\nsource: advisors\nfields:\n  Code: { column: code, type: text }\n",
+                "owners",
+                "dataset: owners\nsource: owners\nfields:\n  Code: { column: code, type: text }\n",
             ),
             m("broken", "dataset: [\n"),
         ])
@@ -118,18 +118,16 @@ async fn the_rules_merge_gets_the_grants_filled_from_main() {
     assert_eq!(status, StatusCode::OK);
     let s = subjects(&body);
     for want in [
-        "job_rules_clients advisors_silver",
+        "job_rules_clients lake_qd_lake.owners_silver",
         "job_extract_clients src_core.*",
         "job_source_core src_core.*",
-        "job_rules_advisors advisors_silver",
-        "job_maint_gold quality_gold",
+        "job_rules_owners lake_qd_lake.owners_silver",
+        "job_maint_gold lake_maint_qd_lake.quality_gold",
     ] {
         assert!(s.iter().any(|x| x == want), "{want} not in {s:?}");
     }
     assert!(s.iter().all(|x| !x.contains("broken")), "{s:?}");
-    assert!(s
-        .iter()
-        .all(|x| !x.starts_with("job_extract_advisors src_")));
+    assert!(s.iter().all(|x| !x.starts_with("job_extract_owners src_")));
 }
 
 #[tokio::test]
@@ -195,38 +193,36 @@ async fn the_people_s_grants_come_beside_the_job_users() {
     assert_eq!(
         person,
         [
-            // No client dataset with an advisor here: no advisor's record.
-            &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
-            "tables": quality::advisor_grants::RECORDS_GOLD, "privileges": ["SELECT"],
+            // No client dataset with an owner here: no owner's record.
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "gold_qd_lake.quality_gold",
+            "tables": quality::owner_grants::RECORDS_GOLD, "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": [] } }),
-            &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "gold_qd_lake.quality_gold",
             "tables": quality::people_grants::PEOPLE_GOLD.iter()
                 .filter(|t| !quality::job_grants::GOLD_WITHOUT_DATASET.contains(t))
                 .collect::<Vec<_>>(), "privileges": ["SELECT"],
             "rows": { "column": "dataset", "in": ["clients"] } }),
-            // The offices' view has no `dataset`: unfiltered (SECURITY
+            // The groups' view has no `dataset`: unfiltered (SECURITY
             // INVOKER, its rows those of the filtered tables under it).
-            &serde_json::json!({ "subject": "person-acct-1", "namespace": "quality_gold",
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "gold_qd_lake.quality_gold",
             "tables": quality::job_grants::GOLD_WITHOUT_DATASET, "privileges": ["SELECT"] }),
             // Decision 0089's amendment: its silver, as they also see its
             // personal data (this IAM allows every action alike).
-            &serde_json::json!({ "subject": "person-acct-1", "namespace": "clients_silver",
+            &serde_json::json!({ "subject": "person-acct-1", "namespace": "gold_qd_lake.clients_silver",
             "tables": ["*"], "privileges": ["SELECT"] })
         ]
     );
     assert!(subjects(&body)
         .iter()
-        .any(|s| s == "job_maint_gold quality_gold"));
+        .any(|s| s == "job_maint_gold lake_maint_qd_lake.quality_gold"));
     let (status, body) = ask_with_people(true).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["error"], "iam_unavailable");
 }
 
-/// Ruling 84: an open console run's user reads its asker's datasets only.
-#[tokio::test]
-async fn an_open_console_run_gets_its_askers_datasets() {
+/// A migrated database whose `app` role owns what the grants' reads touch.
+async fn console_db() -> (testkit::TestDb, sqlx::PgPool) {
     use contracts::ModuleRegistry;
-    use quality::job_grants_api::routes_with_consoles;
     use quality::module::QualityModule;
     use quality_store::module_migrations::PgModuleMigrator;
 
@@ -246,6 +242,12 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_deletions OWNER TO app",
+        "ALTER TABLE quality.dataset_deletions OWNER TO app",
+        "ALTER TABLE quality.job_bundles OWNER TO app",
+        "ALTER TABLE quality.job_reports OWNER TO app",
+        "ALTER TABLE quality.dataset_buckets OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -254,6 +256,18 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .connect_with(options)
         .await
         .unwrap();
+    (db, app)
+}
+
+/// Ruling 84: an open console run's user reads its asker's datasets only;
+/// of one whose personal data its asker may not see (a run asked before
+/// that was recorded counts so), every source column masked (the ruling of
+/// 2026-12-20).
+#[tokio::test]
+async fn an_open_console_run_gets_its_askers_datasets() {
+    use quality::job_grants_api::routes_with_consoles;
+
+    let (_db, app) = console_db().await;
     for (id, state) in [
         ("0b9c6a1e-0000-4000-8000-000000000091", "queued"),
         ("0b9c6a1e-0000-4000-8000-000000000092", "done"),
@@ -268,6 +282,14 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .await
         .unwrap();
     }
+    sqlx::query(
+        "INSERT INTO quality.jobs (id, kind, state, parameters)
+         VALUES ('0b9c6a1e-0000-4000-8000-000000000093'::uuid, 'query', 'running',
+                 '{\"sql\": \"SELECT 1\", \"datasets\": [\"clients\"], \"personal\": [\"clients\"]}')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
     let router = routes_with_consoles(Arc::new(Main { fails: false }), Arc::new(Tokens), None, app);
     let req = Request::get(URI).header("authorization", "Bearer rules-merge");
     let res = router
@@ -279,12 +301,20 @@ async fn an_open_console_run_gets_its_askers_datasets() {
         .await
         .unwrap();
     let out: Value = serde_json::from_slice(&bytes).unwrap();
-    let console: Vec<&Value> = out["grants"]
+    let all: Vec<&Value> = out["grants"]
         .as_array()
         .unwrap()
         .iter()
         .filter(|g| g["subject"].as_str().unwrap().starts_with("job_console_"))
         .collect();
+    let (seeing, console): (Vec<&Value>, Vec<&Value>) = all
+        .into_iter()
+        .partition(|g| g["subject"] == "job_console_r0b9c6a1e000040008000000000000093");
+    // The asker who sees its personal data: nothing masked.
+    // Its datasets on qd-lake's lake catalog, and gold's views on every
+    // bucket's gold too (none but qd-lake here).
+    assert_eq!(seeing.len(), 6);
+    assert!(seeing.iter().all(|g| g.get("masked").is_none()));
     assert!(console
         .iter()
         .all(|g| g["subject"] == "job_console_r0b9c6a1e000040008000000000000091"));
@@ -295,17 +325,88 @@ async fn an_open_console_run_gets_its_askers_datasets() {
     assert_eq!(
         namespaces,
         [
-            "clients_bronze",
-            "clients_silver",
-            "quality_gold",
-            "quality_gold"
+            "lake_qd_lake.clients_bronze",
+            "lake_qd_lake.clients_silver",
+            "lake_qd_lake.quality_gold",
+            "gold_qd_lake.quality_gold",
+            "lake_qd_lake.quality_gold",
+            "gold_qd_lake.quality_gold"
         ]
     );
-    assert_eq!(console[2]["rows"]["in"], serde_json::json!(["clients"]));
-    // Gold's views with no `dataset` column: unfiltered, apart.
+    // No extract or derive has read the columns back: the mapping's.
     assert_eq!(
-        console[3]["tables"],
-        serde_json::json!(quality::job_grants::GOLD_WITHOUT_DATASET)
+        console[0]["masked"],
+        serde_json::json!([{"column": "kind"}])
     );
-    assert!(console[3].get("rows").is_none());
+    assert_eq!(
+        console[1]["masked"],
+        serde_json::json!([
+            {"column": "Kind", "type": "varchar"},
+            {"column": "_entity_key", "type": "varchar"}
+        ])
+    );
+    assert!(console[2].get("masked").is_none());
+    assert_eq!(console[2]["rows"]["in"], serde_json::json!(["clients"]));
+    // The same filter on gold's copy (the views read in any bucket's gold).
+    assert_eq!(console[3]["rows"], console[2]["rows"]);
+    // Gold's views with no `dataset` column: unfiltered, apart.
+    for g in [console[4], console[5]] {
+        assert_eq!(
+            g["tables"],
+            serde_json::json!(quality::job_grants::GOLD_WITHOUT_DATASET)
+        );
+        assert!(g.get("rows").is_none());
+    }
+}
+
+/// A source no dataset reads yet (one just written, a files source before
+/// its first part is mapped) is listed by its own user on its own catalog;
+/// one a dataset reads gets that grant once, from the dataset; a database
+/// opened in the explorer, its own.
+#[tokio::test]
+async fn a_source_no_dataset_reads_yet_is_listed_by_its_own_user() {
+    use quality::job_grants_api::routes_with_consoles;
+
+    let (_db, app) = console_db().await;
+    for sql in [
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('core', 'postgres', ''),
+             ('entregas', 'files', '')",
+        "INSERT INTO quality.source_catalogs (key, source, database)
+             VALUES ('core__otra', 'core', 'otra')",
+    ] {
+        sqlx::query(sql).execute(&app).await.unwrap();
+    }
+    let router = routes_with_consoles(Arc::new(Main { fails: false }), Arc::new(Tokens), None, app);
+    let req = Request::get(URI).header("authorization", "Bearer rules-merge");
+    let res = router
+        .oneshot(req.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(res.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let out: Value = serde_json::from_slice(&bytes).unwrap();
+    let mut sources: Vec<String> = out["grants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["subject"].as_str().unwrap().starts_with("job_source_"))
+        .map(|g| {
+            format!(
+                "{} {}",
+                g["subject"].as_str().unwrap(),
+                g["namespace"].as_str().unwrap()
+            )
+        })
+        .collect();
+    sources.sort();
+    assert_eq!(
+        sources,
+        [
+            "job_source_core src_core.*",
+            "job_source_core__otra src_core__otra.*",
+            "job_source_entregas src_entregas.*",
+        ]
+    );
 }

@@ -11,37 +11,8 @@ use crate::loads::LOAD;
 use crate::read::TablePath;
 use crate::{quoted, Error, Statement};
 
-/// A source's connector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Connector {
-    SqlServer,
-    Oracle,
-    Postgresql,
-    Mysql,
-}
-
-impl Connector {
-    /// The connector of a source's driver (decision 0036's catalog), if
-    /// Trino reads it.
-    pub fn of_driver(driver: &str) -> Option<Self> {
-        match driver {
-            "sqlserver" => Some(Self::SqlServer),
-            "oracle" => Some(Self::Oracle),
-            "postgres" => Some(Self::Postgresql),
-            "mysql" => Some(Self::Mysql),
-            _ => None,
-        }
-    }
-
-    fn name(self) -> &'static str {
-        match self {
-            Self::SqlServer => "sqlserver",
-            Self::Oracle => "oracle",
-            Self::Postgresql => "postgresql",
-            Self::Mysql => "mysql",
-        }
-    }
-}
+/// A source's connector: its kind's (decision 0114).
+pub use quality::source_kind::Connector;
 
 /// How a column's value reaches bronze (point 9.6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

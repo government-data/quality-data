@@ -145,6 +145,7 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             merged.secrets.entry(key.clone()).or_insert(value.clone());
         }
     }
+    merged.drop_unused_secrets();
     let driver = merged.validate().map_err(StoreError::Invalid)?;
     // A driver's secrets only: a field the new driver does not have goes.
     merged
@@ -278,16 +279,40 @@ pub async fn delete_held(
         .bind(name)
         .execute(&mut *tx)
         .await?;
+    forget_loads(&mut tx, name).await?;
     tx.commit().await?;
     Ok(done.rows_affected() > 0)
 }
 
 pub async fn delete(pool: &PgPool, name: &str) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
     let done = sqlx::query("DELETE FROM quality.sources WHERE name = $1")
         .bind(name)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
+    forget_loads(&mut tx, name).await?;
+    tx.commit().await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// What the loads' watch kept of a source (decision 0115): its loads,
+/// loads out of range and baselines, gone with it (the bell's notices
+/// follow at the next round).
+pub const LOAD_ROWS: [&str; 4] = [
+    "DELETE FROM quality.load_anomalies WHERE source = $1",
+    "DELETE FROM quality.load_observations WHERE source = $1",
+    "DELETE FROM quality.load_baselines WHERE source = $1",
+    "DELETE FROM quality.load_measure_baselines WHERE source = $1",
+];
+
+async fn forget_loads(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    source: &str,
+) -> Result<(), sqlx::Error> {
+    for sql in LOAD_ROWS {
+        sqlx::query(sql).bind(source).execute(&mut **tx).await?;
+    }
+    Ok(())
 }
 
 /// The source `name` with both versions of its secrets, for a job.

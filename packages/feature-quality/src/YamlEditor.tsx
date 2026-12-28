@@ -95,6 +95,8 @@ export interface Testing {
   can: boolean;
   /** The rule at the cursor, if any. */
   rule?: string;
+  /** Why it cannot be tested at all, said on the button. */
+  why?: string;
 }
 
 /** The editor's bar: _Tidy_ when offered, _Find_, and _Test_ when offered. */
@@ -141,11 +143,14 @@ const EditorTools: Component<{
           type="button"
           class="fk-btn fk-btn--primary"
           disabled={!test().can}
-          title={`${
-            test().rule
-              ? t("quality:editor.test.runRule", { rule: test().rule })
-              : t("quality:editor.test.runFile")
-          }. ${t("quality:editor.test.hint")}`}
+          title={
+            test().why ??
+            `${
+              test().rule
+                ? t("quality:editor.test.runRule", { rule: test().rule })
+                : t("quality:editor.test.runFile")
+            }. ${t("quality:editor.test.hint")}`
+          }
           onClick={() => test().run()}
         >
           {t("quality:editor.test.run")}

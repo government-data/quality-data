@@ -11,13 +11,15 @@ mod directory;
 mod domains;
 mod entity_key;
 mod evaluate;
-mod evaluate_advisors;
 mod evaluate_charts;
+mod evaluate_owners;
 mod evaluate_rows;
 mod extract;
+mod files;
 mod fingerprint;
 mod gold;
 mod install;
+mod key_check;
 mod maintain;
 mod map;
 mod needs;
@@ -29,7 +31,7 @@ mod tables;
 mod test_rule;
 
 pub use campaign_progress::{campaign_progress, forget_campaign, CampaignProgressInput};
-pub use catalog::{catalog, CatalogInput};
+pub use catalog::{catalog, catalog_files, CatalogInput};
 pub use console::console;
 pub use derive::{derive, DeriveInput};
 pub use directory::{directory, DirectoryInput};
@@ -39,12 +41,16 @@ pub use evaluate::{
     evaluate, AtSnapshots, EvaluateInput, ReferencePin, INDEX_RULES, INDEX_SUMMARY,
 };
 pub use extract::{extract, ExtractInput};
+pub use files::{extract_files, rejects_table, FilesExtractInput};
 pub use fingerprint::{
     fingerprint, Engine, FingerprintInput, Probe, ADVANCE_SLOT, FINGERPRINTS, MAX_FINGERPRINT_DAYS,
     SOURCE_VERSION,
 };
-pub use gold::{retract, slas, RetractInput, SlasInput};
-pub use install::{gold_layout, install, FINDINGS_KEY};
+pub use gold::{dataset_dashboard, retract, slas, RetractInput, SlasInput};
+pub use install::{gold_layout, install, layers_layout, LayersBucket, FINDINGS_KEY};
+pub use key_check::{
+    key_check_silver, key_check_source, KeyCheckSilverInput, KeyCheckSourceInput, KEY_READ,
+};
 pub use maintain::{maintain, maintain_gold, MaintainInput};
 pub use map::{map, MapInput, PROFILE};
 pub use prepare::{prepare, PrepareInput, MAINT_CATALOG};
@@ -129,6 +135,9 @@ pub struct Window<'a> {
     pub key_columns: &'a [String],
     /// A `cdc` load: rows mark deletions.
     pub deletions: bool,
+    /// A files dataset's cut: its loaded files, read by `_file` (decision
+    /// 0114, amended 2026-12-21); `pieces` then unused.
+    pub files: Option<&'a [quality_rules_trino::FilePiece]>,
 }
 
 impl<'a> Window<'a> {
@@ -139,6 +148,7 @@ impl<'a> Window<'a> {
             pieces: self.pieces,
             key: self.key_fields,
             deletions: self.deletions,
+            files: self.files,
         }
     }
 
@@ -149,6 +159,7 @@ impl<'a> Window<'a> {
             pieces: self.pieces,
             key: self.key_columns,
             deletions: self.deletions,
+            files: self.files,
         }
     }
 }

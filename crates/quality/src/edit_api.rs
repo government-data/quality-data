@@ -68,6 +68,9 @@ pub struct SavedOut {
     pub id: String,
     pub branch: String,
     pub commit: String,
+    /// The file as it was written: formatted (decision 0117); `null` when
+    /// several files were (_Split by field_).
+    pub yaml: Option<String>,
 }
 
 /// A rules file's name: letters, digits, `_` and `-`, then `.yaml`.
@@ -88,6 +91,8 @@ pub(crate) struct Checked {
     pub adds: bool,
     /// The mapping's fields.
     pub fields: Vec<String>,
+    /// The rules the text compiles to (none in the global rules, 0045).
+    pub rules: usize,
 }
 
 pub(crate) async fn check(
@@ -106,7 +111,9 @@ pub(crate) async fn check(
     };
     // The draft's global rules, if it is there; `main`'s otherwise (0045).
     let globals = rules_api::draft_globals(catalog, dataset, branch, &files.rules).await;
-    let errors = rules_api::view(yaml, &mapping.schema(), Some(file), globals.as_deref())
+    let viewed = rules_api::view(yaml, &mapping.schema(), Some(file), globals.as_deref());
+    let rules = viewed.rules.len();
+    let errors = viewed
         .findings
         .into_iter()
         .filter(|f| f.severity == "error")
@@ -118,6 +125,7 @@ pub(crate) async fn check(
         errors,
         adds,
         fields: mapping.fields.keys().cloned().collect(),
+        rules,
     })
 }
 
@@ -152,7 +160,7 @@ async fn draft_column(
 }
 
 /// Saves `yaml` as `file` on draft `id` of `dataset`, audited.
-async fn save_on(
+pub(crate) async fn save_on(
     catalog: &dyn DraftCatalog,
     caller: &Caller,
     at: (&str, &str, &str),
@@ -169,6 +177,9 @@ async fn save_on(
         Err(Refused(code, error)) => return refuse(code, error),
     };
     let on = (!create).then_some(branch.as_str());
+    // Written formatted, then checked (decision 0117).
+    let formatted = crate::rules_format::formatted(yaml);
+    let yaml = formatted.as_str();
     let adds = match check(catalog, dataset, (file, on), yaml).await {
         Ok(checked) if checked.errors.is_empty() => checked.adds,
         Ok(checked) => {
@@ -200,6 +211,7 @@ async fn save_on(
         body: yaml,
         author: &author,
         adds,
+        removes: quality_rules::model::holds_nothing(file, yaml),
     };
     let commit = match catalog.save_file(&edit, create).await {
         Ok(FileSaved::Saved(commit)) => commit,
@@ -236,6 +248,7 @@ async fn save_on(
         id: id.to_string(),
         branch,
         commit,
+        yaml: Some(formatted),
     };
     (status, Json(out)).into_response()
 }

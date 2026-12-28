@@ -3,7 +3,7 @@
 
 use quality::bundle_api::CompileRefused;
 use quality::load_keyed::{KeyedRead, KeyedRefused};
-use quality::mapping::{Corrections, Incremental, Keyed, LoadStrategy};
+use quality::mapping::{Corrections, Incremental, Keyed};
 use quality_rules_trino::Cut;
 
 use super::{database, TrinoJobs};
@@ -17,18 +17,6 @@ fn parsed(cut: &str, run: &str) -> Result<(chrono::NaiveDate, uuid::Uuid), Compi
         cut.parse().map_err(|_| CompileRefused("job_incomplete"))?,
         uuid::Uuid::parse_str(run).map_err(|_| CompileRefused("job_incomplete"))?,
     ))
-}
-
-/// A `cdc` source's change log by its driver.
-pub(super) fn change_log<'a>(
-    driver: Option<&str>,
-    slot: &'a str,
-) -> Result<quality_rules_trino::ChangeLog<'a>, CompileRefused> {
-    match driver {
-        Some("sqlserver") => Ok(quality_rules_trino::ChangeLog::ChangeTracking),
-        Some("postgres") => Ok(quality_rules_trino::ChangeLog::LogicalDecoding { slot }),
-        _ => Err(CompileRefused("cdc_not_supported")),
-    }
 }
 
 impl TrinoJobs {
@@ -83,9 +71,10 @@ impl TrinoJobs {
     }
 
     /// A keyed load's read: the whole table, or what changed since its
-    /// last accepted load, the rows its field moved (`upsert`, with the
-    /// days before the cut to read by it) or the changes its source's log
-    /// kept (`cdc`). Recorded for its readers and the next load.
+    /// last accepted load: the rows its field moved (`upsert` by date,
+    /// with the days before the cut to read by it), the rows its version
+    /// column moved past the last load's bound (`upsert` by version) or the
+    /// changes its source's log kept (`cdc`). Recorded for its readers and the next load.
     pub(super) async fn keyed_read(
         &self,
         dataset: &str,
@@ -93,23 +82,15 @@ impl TrinoJobs {
         keyed: &Keyed<'_>,
     ) -> Result<(KeyedRead, Option<u32>), CompileRefused> {
         let (cut, run) = parsed(cut, run)?;
-        let previous = quality::load_keyed::loaded(&self.pool, dataset, cut)
+        // `cdc` and an `upsert` by version read up to the version the
+        // cut's `fingerprint` job read of the source.
+        let read = quality::load_keyed::planned_read(&self.pool, dataset, cut, keyed)
             .await
-            .map_err(database)?;
-        let version = if keyed.strategy == LoadStrategy::Cdc {
-            quality::load_keyed::source_version(&self.pool, dataset, cut)
-                .await
-                .map_err(database)?
-        } else {
-            None
-        };
-        let read =
-            quality::load_keyed::next_read(cut, keyed, &previous, version).map_err(
-                |e| match e {
-                    KeyedRefused::NoVersion => CompileRefused("source_version_missing"),
-                    KeyedRefused::NotTracked => CompileRefused("changes_not_tracked"),
-                },
-            )?;
+            .map_err(database)?
+            .map_err(|e| match e {
+                KeyedRefused::NoVersion => CompileRefused("source_version_missing"),
+                KeyedRefused::NotTracked => CompileRefused("changes_not_tracked"),
+            })?;
         quality::load_keyed::record(&self.pool, run, (dataset, cut), read)
             .await
             .map_err(database)?;
@@ -121,4 +102,18 @@ impl TrinoJobs {
         };
         Ok((read, since))
     }
+}
+
+/// An incremental load with no window is a files source's only (every new
+/// file whole, decision 0114): a table has no days to read by.
+pub(super) fn windowless_incremental(
+    mapping: &quality::mapping::Mapping,
+    driver: Option<&str>,
+) -> Result<(), CompileRefused> {
+    let windowless = mapping.strategy() == quality::mapping::LoadStrategy::Incremental
+        && mapping.incremental().is_none();
+    if windowless && driver != Some("files") {
+        return Err(CompileRefused("incremental_needs_window"));
+    }
+    Ok(())
 }

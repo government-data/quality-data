@@ -40,15 +40,15 @@ impl Catalog for Loans {
     }
 }
 
-/// Has `loans`, read from a source, whose rules read `offices`.
+/// Has `loans`, read from a source, whose rules read `groups`.
 struct Referring;
 #[async_trait::async_trait]
 impl Catalog for Referring {
     async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
-        if dataset == "offices" {
+        if dataset == "groups" {
             return Ok(Some(CatalogSnapshot {
                 commit: "c1".into(),
-                mapping: "dataset: offices\nsource: offices\nfields:\n  Code: { column: code, type: text }\n".into(),
+                mapping: "dataset: groups\nsource: groups\nfields:\n  Code: { column: code, type: text }\n".into(),
                 others: Vec::new(),
                 rules: Vec::new(),
             }));
@@ -58,15 +58,33 @@ impl Catalog for Referring {
         };
         s.rules = vec![RulesSource {
             file: "r.yaml".into(),
-            yaml: "dataset: loans\nreferences:\n  o: { dataset: offices, key: Code }\nrules: []\n"
+            yaml: "dataset: loans\nreferences:\n  o: { dataset: groups, key: Code }\nrules: []\n"
                 .into(),
         }];
         s.others = vec![DatasetMapping {
-            dataset: "offices".into(),
+            dataset: "groups".into(),
             yaml:
-                "dataset: offices\nsource: offices\nfields:\n  Code: { column: code, type: text }\n"
+                "dataset: groups\nsource: groups\nfields:\n  Code: { column: code, type: text }\n"
                     .into(),
         }];
+        Ok(Some(s))
+    }
+    async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// Has `loans` in the layers bucket `datos-a`.
+struct Bucketed;
+#[async_trait::async_trait]
+impl Catalog for Bucketed {
+    async fn snapshot(&self, dataset: &str) -> Result<Option<CatalogSnapshot>, String> {
+        let Some(mut s) = Loans.snapshot(dataset).await? else {
+            return Ok(None);
+        };
+        s.mapping = s
+            .mapping
+            .replace("key: [Id]\n", "key: [Id]\nbucket: datos-a\n");
         Ok(Some(s))
     }
     async fn mappings(&self) -> Result<Vec<DatasetMapping>, String> {
@@ -79,7 +97,12 @@ impl Catalog for Referring {
 struct Started(Mutex<Vec<(Uuid, Vec<Value>)>>);
 #[async_trait::async_trait]
 impl Chains for Started {
-    async fn start(&self, job: Uuid, steps: &[Step]) -> Result<String, String> {
+    async fn start(
+        &self,
+        job: Uuid,
+        steps: &[Step],
+        _task: Option<&quality::chain_starts::ChainTask>,
+    ) -> Result<String, String> {
         let steps = steps
             .iter()
             .map(|s| serde_json::to_value(s).unwrap())
@@ -107,11 +130,14 @@ async fn app() -> (testkit::TestDb, PgPool) {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.cut_waits OWNER TO app",
         "ALTER TABLE quality.chain_starts OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_deletions OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
+        "ALTER TABLE quality.dataset_buckets OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -239,6 +265,60 @@ async fn a_listing_makes_its_sources_catalog_first_and_a_drop_is_its_own() {
     assert!(dropped[0].get("setup").is_none());
 }
 
+/// Two listings of one source never run at once: each remakes the
+/// source's catalog first, which dropped it under the other's statements.
+/// The later waits until the earlier is done; another source's does not.
+#[tokio::test]
+async fn a_sources_listings_go_one_at_a_time() {
+    let (_db, app) = app().await;
+    for name in ["core", "other"] {
+        sqlx::query(&format!(
+            "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('{name}', \
+             'postgres', '{{\"host\": \"db\", \"database\": \"{name}\"}}', 'sealed')"
+        ))
+        .execute(&app)
+        .await
+        .unwrap();
+    }
+    let mut tx = app.begin().await.unwrap();
+    let first = quality::source_tables::queue(&mut tx, "core")
+        .await
+        .unwrap();
+    let second = quality::source_tables::queue(&mut tx, "core")
+        .await
+        .unwrap();
+    let other = quality::source_tables::queue(&mut tx, "other")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    let chains = Started::default();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 2);
+    let handed =
+        |c: &Started| -> Vec<Uuid> { c.0.lock().unwrap().iter().map(|(j, _)| *j).collect() };
+    let started = handed(&chains);
+    assert!(
+        started.contains(&first) && started.contains(&other),
+        "{started:?}"
+    );
+    assert!(!started.contains(&second));
+    // Asked again while the first runs: still waits.
+    sqlx::query("UPDATE quality.jobs SET state = 'running' WHERE id = $1")
+        .bind(first)
+        .execute(&app)
+        .await
+        .unwrap();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 0);
+    // The first done: the second goes.
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(first)
+        .execute(&app)
+        .await
+        .unwrap();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 1);
+    assert!(handed(&chains).contains(&second));
+}
+
 /// A cut opened right after its source changed reads the source as saved:
 /// its chain makes the source's catalog first (a setup the orchestrator
 /// skips while the catalog is the one it last made).
@@ -294,7 +374,7 @@ async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
     .await
     .unwrap();
     let job = open(&app, "loans", None).await;
-    let offices = open(&app, "offices", None).await;
+    let groups = open(&app, "groups", None).await;
     let chains = Started::default();
     let started = |chains: &Started| {
         chains
@@ -319,12 +399,12 @@ async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
         .await
         .unwrap();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
-    assert_eq!(started(&chains), 0, "offices' cut has no silver yet");
+    assert_eq!(started(&chains), 0, "groups' cut has no silver yet");
 
     let derive = Uuid::new_v4().to_string();
     sqlx::query(
         "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
-         VALUES ($1, 'derive', 'offices', DATE '2026-10-16', 'd', 'b', 'runner')",
+         VALUES ($1, 'derive', 'groups', DATE '2026-10-16', 'd', 'b', 'runner')",
     )
     .bind(&derive)
     .execute(&app)
@@ -336,15 +416,57 @@ async fn a_cut_a_person_opened_waits_for_gold_its_listing_and_its_references() {
         .await
         .unwrap();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
-    assert_eq!(started(&chains), 1, "offices' silver is there");
-    let _ = offices;
+    assert_eq!(started(&chains), 1, "groups' silver is there");
+    let _ = groups;
+}
+
+/// A cut opened right after its mapping's bucket was marked for layers
+/// waits for gold's install that makes the bucket's catalogs, instead of
+/// failing `bucket_not_layers` at its prepare; past its wait it starts.
+#[tokio::test]
+async fn a_cut_in_a_new_layers_bucket_waits_for_its_install() {
+    let (_db, app) = app().await;
+    let job = open(&app, "loans", None).await;
+    let chains = Started::default();
+    let started = |chains: &Started| chains.0.lock().unwrap().iter().any(|(j, _)| *j == job);
+    hand_over(&app, &chains, Some(&Bucketed)).await.unwrap();
+    assert!(!started(&chains), "no install made datos-a's catalogs yet");
+
+    sqlx::query(
+        "INSERT INTO quality.jobs (kind, parameters, state) VALUES ('install', \
+         '{\"buckets\": [{\"bucket\": \"datos-a\", \"revision\": 1}], \"catalogs\": \"c\"}', 'done')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    hand_over(&app, &chains, Some(&Bucketed)).await.unwrap();
+    assert!(started(&chains), "the install made datos-a's catalogs");
+}
+
+#[tokio::test]
+async fn a_cut_in_a_bucket_no_install_makes_starts_after_its_wait() {
+    let (_db, app) = app().await;
+    let job = open(&app, "loans", None).await;
+    let chains = Started::default();
+    hand_over(&app, &chains, Some(&Bucketed)).await.unwrap();
+    assert!(chains.0.lock().unwrap().iter().all(|(j, _)| *j != job));
+    sqlx::query("UPDATE quality.jobs SET created_at = now() - interval '16 minutes' WHERE id = $1")
+        .bind(job)
+        .execute(&app)
+        .await
+        .unwrap();
+    hand_over(&app, &chains, Some(&Bucketed)).await.unwrap();
+    assert!(
+        chains.0.lock().unwrap().iter().any(|(j, _)| *j == job),
+        "its prepare says bucket_not_layers"
+    );
 }
 
 #[tokio::test]
 async fn a_cut_that_waited_too_long_starts_anyway() {
     let (_db, app) = app().await;
     let job = open(&app, "loans", None).await;
-    open(&app, "offices", None).await;
+    open(&app, "groups", None).await;
     let chains = Started::default();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
     assert!(chains.0.lock().unwrap().iter().all(|(j, _)| *j != job));
@@ -357,4 +479,186 @@ async fn a_cut_that_waited_too_long_starts_anyway() {
     .unwrap();
     hand_over(&app, &chains, Some(&Referring)).await.unwrap();
     assert!(chains.0.lock().unwrap().iter().any(|(j, _)| *j == job));
+}
+
+/// A cut a person opened whose referenced dataset has no cut of that day,
+/// and none scheduled, waits for one to be opened (the order the rules
+/// declare is kept, 2026-12-28), and starts once it has its silver; with
+/// none by the longest wait it starts anyway and its evaluate says why.
+#[tokio::test]
+async fn a_cut_waits_for_a_reference_no_one_opened_yet() {
+    let (_db, app) = app().await;
+    let job = open(&app, "loans", None).await;
+    let chains = Started::default();
+    let started = |chains: &Started| chains.0.lock().unwrap().iter().any(|(j, _)| *j == job);
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert!(!started(&chains), "groups has no cut that day: it waits");
+    let (reason, subject): (String, Option<String>) =
+        sqlx::query_as("SELECT reason, subject FROM quality.cut_waits WHERE dataset = 'loans'")
+            .fetch_one(&app)
+            .await
+            .unwrap();
+    assert_eq!(
+        (reason.as_str(), subject.as_deref()),
+        ("waits_for_reference", Some("groups"))
+    );
+
+    // A person opens groups' cut: still waiting until its silver.
+    open(&app, "groups", None).await;
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert!(!started(&chains), "groups' cut has no silver yet");
+
+    // Past the longest wait it starts anyway.
+    sqlx::query(
+        "UPDATE quality.jobs SET created_at = now() - interval '6 hours 30 minutes' WHERE id = $1",
+    )
+    .bind(job)
+    .execute(&app)
+    .await
+    .unwrap();
+    hand_over(&app, &chains, Some(&Referring)).await.unwrap();
+    assert!(started(&chains));
+}
+
+/// A dataset's dashboard switch (decision 0111, point 5) converges: saves
+/// in a row make one job until it reads the mapping, the job reads the
+/// switch when compiled, a save after that read queues another, and the
+/// orchestrator gets one per dataset at a time, the older first.
+#[tokio::test]
+async fn dataset_dashboard_jobs_go_one_per_dataset_and_read_the_mapping_when_compiled() {
+    use quality::map_form::dashboard::{after_evaluate, read_for, sync};
+    let (_db, app) = app().await;
+    let first = sync(&app, "loans").await.unwrap().expect("queued");
+    assert_eq!(
+        sync(&app, "loans").await.unwrap(),
+        None,
+        "one until it reads"
+    );
+
+    let chains = Started::default();
+    assert_eq!(hand_over(&app, &chains, Some(&Loans)).await.unwrap(), 1);
+    // Read when compiled: the mapping has no switch, so on.
+    let read = read_for(&app, &Loans, &first.to_string(), "loans")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(read.shown);
+    assert_eq!(read.title, "Quality · loans");
+
+    // A save after the read: another job, held while the first runs.
+    let second = sync(&app, "loans").await.unwrap().expect("queued again");
+    let other = sync(&app, "cards").await.unwrap().expect("another dataset");
+    assert_eq!(
+        hand_over(&app, &chains, Some(&Loans)).await.unwrap(),
+        1,
+        "only the other dataset's"
+    );
+    assert_eq!(chains.0.lock().unwrap().last().unwrap().0, other);
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(first)
+        .execute(&app)
+        .await
+        .unwrap();
+    assert_eq!(hand_over(&app, &chains, Some(&Loans)).await.unwrap(), 1);
+    assert_eq!(chains.0.lock().unwrap().last().unwrap().0, second);
+
+    // After an evaluation: nothing while the newest job will write the
+    // mapping's value; again once it failed.
+    let count = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM quality.jobs WHERE kind = 'dataset_dashboard' AND dataset = 'loans'",
+        )
+        .fetch_one(&app)
+        .await
+        .unwrap()
+    };
+    after_evaluate(&app, &Loans, "loans").await.unwrap();
+    assert_eq!(count().await, 2, "the newest has not read yet");
+    read_for(&app, &Loans, &second.to_string(), "loans")
+        .await
+        .unwrap();
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(second)
+        .execute(&app)
+        .await
+        .unwrap();
+    after_evaluate(&app, &Loans, "loans").await.unwrap();
+    assert_eq!(count().await, 2, "it wrote what the mapping says");
+    sqlx::query("UPDATE quality.jobs SET state = 'failed' WHERE id = $1")
+        .bind(second)
+        .execute(&app)
+        .await
+        .unwrap();
+    after_evaluate(&app, &Loans, "loans").await.unwrap();
+    assert_eq!(count().await, 3, "it failed: written again");
+}
+
+/// A map (or a records page) reads its source's last listing when its
+/// bundle compiles: asked while a listing of that source is queued or
+/// running, it waits for it (2026-12-24: a map asked right after a files
+/// layout was saved failed `table_not_listed`); another source's listing
+/// does not hold it.
+#[tokio::test]
+async fn a_map_waits_for_its_sources_listing() {
+    let (_db, app) = app().await;
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES ('core', \
+         'postgres', '{\"host\": \"db\", \"database\": \"core\"}', 'sealed')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    let mut tx = app.begin().await.unwrap();
+    let listing = quality::source_tables::queue(&mut tx, "core")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let queue = |kind: &'static str, dataset: Option<&'static str>, source: &'static str| {
+        let app = app.clone();
+        async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO quality.jobs (kind, dataset, parameters) VALUES ($1, $2, $3) RETURNING id",
+            )
+            .bind(kind)
+            .bind(dataset)
+            .bind(json!({ "source": source, "table": "public.loans" }))
+            .fetch_one(&app)
+            .await
+            .unwrap()
+        }
+    };
+    let map = queue("map", Some("loans"), "core").await;
+    let records = queue("records", None, "core").await;
+    let elsewhere = queue("map", Some("other_loans"), "other").await;
+
+    let chains = Started::default();
+    let handed =
+        |c: &Started| -> Vec<Uuid> { c.0.lock().unwrap().iter().map(|(j, _)| *j).collect() };
+    hand_over(&app, &chains, None).await.unwrap();
+    let started = handed(&chains);
+    assert!(
+        started.contains(&listing) && started.contains(&elsewhere),
+        "{started:?}"
+    );
+    assert!(
+        !started.contains(&map) && !started.contains(&records),
+        "{started:?}"
+    );
+    // Running: still waits.
+    sqlx::query("UPDATE quality.jobs SET state = 'running' WHERE id = $1")
+        .bind(listing)
+        .execute(&app)
+        .await
+        .unwrap();
+    hand_over(&app, &chains, None).await.unwrap();
+    assert!(!handed(&chains).contains(&map));
+    // Listed: both go.
+    sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
+        .bind(listing)
+        .execute(&app)
+        .await
+        .unwrap();
+    assert_eq!(hand_over(&app, &chains, None).await.unwrap(), 2);
+    let started = handed(&chains);
+    assert!(started.contains(&map) && started.contains(&records));
 }

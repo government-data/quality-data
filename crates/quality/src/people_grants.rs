@@ -14,11 +14,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use contracts::Grantees;
 
-use crate::advisor_grants::{
-    advisors_only, personal_datasets, reading_all, records_grant, Advisors, Scopes,
-};
 use crate::job_grants::{gold_by_dataset, is_name, Grant, Privilege};
 use crate::layers::namespaces;
+use crate::owner_grants::{
+    owners_only, personal_datasets, reading_all, records_grant, Owners, Scopes,
+};
 use crate::rule_test::PERSONAL;
 
 /// The action that gives a dataset's results.
@@ -48,11 +48,12 @@ pub const PEOPLE_GOLD: &[&str] = &[
     "chart_failures_by_dimension",
     "chart_failures_by_field",
     "chart_lowest_icd",
-    "chart_advisor_score",
-    "chart_advisor_fields",
-    "chart_advisor_timeline",
-    "chart_advisor_offices",
+    "chart_owner_score",
+    "chart_owner_fields",
+    "chart_owner_timeline",
+    "chart_owner_groups",
     "chart_campaign_progress",
+    "owner_labels",
     "chart_icd_distribution",
     "chart_bands_by_segment",
     "chart_band_transitions",
@@ -85,12 +86,15 @@ pub const PEOPLE_GOLD: &[&str] = &[
     "v_chart_failures_by_dimension",
     "v_chart_failures_by_field",
     "v_chart_lowest_icd",
-    "v_chart_advisor_score",
-    "v_chart_advisor_fields",
-    "v_chart_advisor_timeline",
-    "v_chart_advisor_offices",
+    "v_chart_owner_score",
+    "v_chart_owner_fields",
+    "v_chart_owner_timeline",
+    "v_chart_owner_groups",
     "v_chart_campaign_progress",
-    "v_advisor_office",
+    "v_owner_group",
+    "v_owner_labels",
+    "dataset_dashboards",
+    "v_dataset_dashboards",
     "v_chart_icd_distribution",
     "v_chart_bands_by_segment",
     "v_chart_band_transitions",
@@ -123,13 +127,13 @@ fn resource(dataset: &str) -> String {
 /// `{subject, namespace: <dataset>_silver, tables: [*], privileges:
 /// [SELECT]}`. Silver's schema is the dataset's, so it needs no row
 /// filter. A dataset whose name the merge would refuse gets no grant.
-/// The advisors' rows follow [`crate::advisor_grants`], their records to
-/// correct [`crate::advisor_grants::records_grant`].
+/// The owners' rows follow [`crate::owner_grants`], their records to
+/// correct [`crate::owner_grants::records_grant`].
 pub async fn people_grants(
     grantees: &dyn Grantees,
     datasets: &[String],
     silver: &[String],
-    advisors: &Advisors,
+    owners: &Owners,
 ) -> Result<Vec<Grant>, String> {
     let named: Vec<&String> = datasets.iter().filter(|d| is_name(d)).collect();
     let resources: Vec<String> = named.iter().map(|d| resource(d)).collect();
@@ -176,16 +180,16 @@ pub async fn people_grants(
             records.retain(|d| values.contains(d));
         }
         out.push(records_grant(
-            &subject, &g.account, &scopes, advisors, records,
+            &subject, &g.account, &scopes, owners, records,
         ));
         if scopes.reads_all(&g.account) {
-            out.extend(reading_all(&subject, PEOPLE_GOLD, &values, advisors));
+            out.extend(reading_all(&subject, PEOPLE_GOLD, &values, owners));
         } else {
             out.extend(gold_by_dataset(&subject, PEOPLE_GOLD, values));
         }
         out.extend(silvers);
     }
-    out.extend(advisors_only(&scopes, &viewers, advisors, &personal));
+    out.extend(owners_only(&scopes, &viewers, owners, &personal));
     Ok(out)
 }
 
@@ -198,6 +202,7 @@ fn silver_grant(subject: &str, dataset: &str) -> Grant {
         tables: vec!["*".into()],
         privileges: vec![Privilege::Select],
         rows: None,
+        masked: Vec::new(),
     }
 }
 
@@ -207,8 +212,8 @@ mod tests {
     use contracts::Grantee;
 
     use super::*;
-    use crate::advisor_grants::RECORDS_GOLD;
     use crate::job_grants::{GOLD, GOLD_WITHOUT_DATASET};
+    use crate::owner_grants::RECORDS_GOLD;
 
     /// Ana may view `ventas` and `pagos` and see every dataset's personal
     /// data; Bea may view every dataset and see none; Cy may see `ventas`'
@@ -233,9 +238,9 @@ mod tests {
             Ok(match action {
                 VIEW => vec![of("a1", &["/ventas", "/pagos"]), of("b2", &[])],
                 PERSONAL => vec![of("a1", &[]), of("c3", &["/ventas"])],
-                crate::advisor_grants::VIEW_ALL
-                | crate::advisor_grants::VIEW_OWN
-                | crate::advisor_grants::VIEW_OFFICE => vec![],
+                crate::owner_grants::VIEW_ALL
+                | crate::owner_grants::VIEW_OWN
+                | crate::owner_grants::VIEW_GROUP => vec![],
                 other => panic!("asked {other}"),
             })
         }
@@ -252,7 +257,7 @@ mod tests {
             &Three,
             &datasets,
             &names(&["ventas", "compras"]),
-            &Advisors::default(),
+            &Owners::default(),
         )
         .await
         .unwrap();
@@ -297,7 +302,7 @@ mod tests {
                 "tables": filtered, "privileges": ["SELECT"],
                 "rows": { "column": "dataset", "in": ["ventas", "pagos"] } })
         );
-        // The offices' view has no `dataset`: its own grant, no filter (its
+        // The groups' view has no `dataset`: its own grant, no filter (its
         // rows come through the reader's filter on the tables under it).
         assert_eq!(
             serde_json::to_value(&grants[1]).unwrap(),
@@ -313,7 +318,7 @@ mod tests {
             &Three,
             &datasets,
             &names(&["ventas", "compras"]),
-            &Advisors::default(),
+            &Owners::default(),
         )
         .await
         .unwrap();
@@ -344,7 +349,7 @@ mod tests {
         #[async_trait]
         impl Grantees for ViewOnly {
             async fn allowed(&self, action: &str, r: &[String]) -> Result<Vec<Grantee>, String> {
-                if action.contains("Advisor") {
+                if action.contains("Own") {
                     return Ok(vec![]);
                 }
                 assert_eq!(action, VIEW);
@@ -354,7 +359,7 @@ mod tests {
                 }])
             }
         }
-        let grants = people_grants(&ViewOnly, &names(&["ventas"]), &[], &Advisors::default())
+        let grants = people_grants(&ViewOnly, &names(&["ventas"]), &[], &Owners::default())
             .await
             .unwrap();
         assert_eq!(grants.len(), 3);

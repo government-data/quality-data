@@ -5,29 +5,40 @@
 //!   * `serve` (the default when no argument is given) — migrate the
 //!     module's database and serve (see [`serve`]).
 //!   * `openapi` — print the module's OpenAPI document.
-//!   * `quality rules lint | explain | tidy` — the rule language on local
+//!   * `quality rules lint | explain | tidy | format` — the rule language on local
 //!     files, against their mappings (see [`quality`]).
 //!   * `quality catalog import` — a dataset's mapping and rules into the
 //!     catalog (see [`quality_catalog`]).
 
 mod access;
-mod advisors;
 mod background;
+#[cfg(test)]
+mod catalog_dolt_tests;
 mod catalog_wiring;
 mod config;
 mod config_release_wiring;
 mod configuration_api;
 mod configuration_decide;
+mod converter_wiring;
 mod core;
 mod database;
 mod events_wiring;
+mod file_events_api;
+#[cfg(test)]
+mod files_lab;
 mod grants_wiring;
 mod job_compiler;
+mod lake_files_wiring;
 mod lake_wiring;
+mod language;
+mod layers_wiring;
+mod locations_wiring;
 mod metrics_port;
 mod metrics_wiring;
 mod modules;
+mod notices_wiring;
 mod orchestrator_wiring;
+mod owners;
 mod people;
 mod platform_sync;
 mod quality;

@@ -1,14 +1,14 @@
-//! A rule's examples run on the engine, not in a second evaluator (decision
-//! 0033, point 7): each compiled rule with examples becomes one DuckDB
-//! query over its example records; the caller runs it on an in-memory
-//! DuckDB and [`check_examples`] compares what it gave with what each
-//! example declares.
+//! A rule's examples (decision 0033, point 7): which rules have examples
+//! to run, and what keeps them from running (a field the dataset lacks, a
+//! value that does not fit its field's type). Lint builds no query: the
+//! examples run on the engine through a rule's test; the DuckDB queries
+//! the tests run are `duckdb_examples`' (feature `duckdb-examples`).
 
 use std::collections::BTreeMap;
 
 use quality_rules_compile::{Compiled, FieldType, Schema};
-use quality_rules_model::{Position, Records, RulesFile, Text};
-use quality_rules_sql::{quote_ident, quote_text, Engine, Tables};
+use quality_rules_model::{Records, RulesFile, Text};
+use quality_rules_sql::{Engine, Tables};
 
 use super::{Code, Finding};
 
@@ -21,7 +21,8 @@ pub enum Expected {
 }
 
 impl Expected {
-    fn result(self) -> Option<bool> {
+    /// The rule's result it declares: fails `true`, passes `false`, skips none.
+    pub fn result(self) -> Option<bool> {
         match self {
             Self::Fails => Some(true),
             Self::Passes => Some(false),
@@ -29,7 +30,8 @@ impl Expected {
         }
     }
 
-    fn key(self) -> &'static str {
+    /// Its text's key.
+    pub fn key(self) -> &'static str {
         match self {
             Self::Fails => "quality.lint.example.fails",
             Self::Passes => "quality.lint.example.passes",
@@ -38,26 +40,27 @@ impl Expected {
     }
 }
 
-/// One rule's examples as a query: one row per example, in order, with the
-/// rule's result. Bind the cut `cut_params` times.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExampleQuery {
-    pub rule: String,
-    pub at: Position,
-    pub sql: String,
-    pub cut_params: usize,
-    /// Per row: what it declares, and its place among those of its kind.
-    pub expected: Vec<(Expected, usize)>,
+pub(crate) type Record = BTreeMap<String, Option<Text>>;
+
+/// One rule's examples that can run: its rows in order, each with what it
+/// declares and its place among those of its kind. Lint itself needs only
+/// the rule; where they are and their rows are for the DuckDB queries the
+/// tests build (feature `duckdb-examples`).
+pub(crate) struct RuleExamples<'a> {
+    pub(crate) rule: &'a Compiled,
+    #[cfg(feature = "duckdb-examples")]
+    pub(crate) at: quality_rules_model::Position,
+    #[cfg(feature = "duckdb-examples")]
+    pub(crate) rows: Vec<(&'a Record, Expected, usize)>,
 }
 
-type Record = BTreeMap<String, Option<Text>>;
-
-pub(crate) fn queries(
-    file: &RulesFile,
+/// The rules' examples that can run, and why the others cannot.
+pub(crate) fn checked<'a>(
+    file: &'a RulesFile,
     schema: &Schema,
-    compiled: &[Compiled],
-) -> (Vec<ExampleQuery>, Vec<Finding>) {
-    let mut queries = Vec::new();
+    compiled: &'a [Compiled],
+) -> (Vec<RuleExamples<'a>>, Vec<Finding>) {
+    let mut out = Vec::new();
     let mut findings = Vec::new();
     for c in compiled {
         let Some(rule) = super::rule_of(file, &c.id) else {
@@ -95,17 +98,14 @@ pub(crate) fn queries(
         if rows.is_empty() {
             continue;
         }
-        match query(c, schema, &rows) {
-            Ok((sql, cut_params)) => {
-                let expected = rows.iter().map(|(_, kind, i)| (*kind, *i)).collect();
-                queries.push(ExampleQuery {
-                    rule: c.id.clone(),
-                    at,
-                    sql,
-                    cut_params,
-                    expected,
-                });
-            }
+        match runnable(c, schema, &rows) {
+            Ok(()) => out.push(RuleExamples {
+                rule: c,
+                #[cfg(feature = "duckdb-examples")]
+                at,
+                #[cfg(feature = "duckdb-examples")]
+                rows,
+            }),
             Err(value) => findings.push(
                 Finding::new(Code::BadValue, Some(&c.id), Some(at))
                     .with("parameter", "examples")
@@ -113,7 +113,7 @@ pub(crate) fn queries(
             ),
         }
     }
-    (queries, findings)
+    (out, findings)
 }
 
 /// A rule over several fields runs only the examples that name its field.
@@ -125,56 +125,37 @@ fn applicable<'a>(records: &'a Records, c: &Compiled) -> Vec<&'a Record> {
         .collect()
 }
 
-/// `SELECT <result> FROM (VALUES …) AS t("__row", <every field>)`; a value
-/// that does not fit its field's type is the error.
-fn query(
+/// The rule writes as the engine's SQL with no reference resolved, and
+/// every value fits its field's type; else what does not.
+fn runnable(
     c: &Compiled,
     schema: &Schema,
     rows: &[(&Record, Expected, usize)],
-) -> Result<(String, usize), String> {
-    let rule =
-        quality_rules_sql::rule(c, Engine::DuckDb, &Tables::new()).map_err(|e| format!("{e:?}"))?;
-    let names: Vec<String> = schema
-        .fields
-        .keys()
-        .map(|n| quote_ident(n).map_err(|e| format!("{e:?}")))
-        .collect::<Result<_, _>>()?;
-    let mut values = Vec::new();
-    for (i, (record, ..)) in rows.iter().enumerate() {
-        let cells: Vec<String> = schema
-            .fields
-            .iter()
-            .map(|(name, t)| cell(*t, record.get(name).cloned().flatten()))
-            .collect::<Result<_, _>>()?;
-        values.push(format!("({i}, {})", cells.join(", ")));
+) -> Result<(), String> {
+    quality_rules_sql::rule(c, Engine::Trino, &Tables::new()).map_err(|e| format!("{e:?}"))?;
+    for (record, ..) in rows {
+        for (name, t) in &schema.fields {
+            if let Some(Some(v)) = record.get(name) {
+                literal(*t, v)?;
+            }
+        }
     }
-    let sql = format!(
-        "SELECT {} FROM (VALUES {}) AS t(\"__row\", {}) ORDER BY \"__row\"",
-        rule.text,
-        values.join(", "),
-        names.join(", ")
-    );
-    Ok((sql, rule.cut_params))
+    Ok(())
 }
 
-fn cell(t: FieldType, v: Option<Text>) -> Result<String, String> {
-    let ty = match t {
-        FieldType::Text | FieldType::Email => "VARCHAR",
-        FieldType::Number => "DOUBLE",
-        FieldType::Date => "DATE",
-        FieldType::Boolean => "BOOLEAN",
-    };
-    let literal = match v {
-        None => "NULL".to_string(),
-        Some(Text(s)) => match t {
-            FieldType::Text | FieldType::Email => quote_text(&s).map_err(|_| s.clone())?,
-            FieldType::Number if s.trim().parse::<f64>().is_ok() => s.trim().to_string(),
-            FieldType::Date if is_date(s.trim()) => format!("DATE '{}'", s.trim()),
-            FieldType::Boolean if s.trim().parse::<bool>().is_ok() => s.trim().to_string(),
-            _ => return Err(s),
-        },
-    };
-    Ok(format!("CAST({literal} AS {ty})"))
+/// A value as a SQL literal of its field's type, or the value that does
+/// not fit it.
+pub(crate) fn literal(t: FieldType, v: &Text) -> Result<String, String> {
+    let s = &v.0;
+    match t {
+        FieldType::Text | FieldType::Email => {
+            quality_rules_sql::quote_text(s).map_err(|_| s.clone())
+        }
+        FieldType::Number if s.trim().parse::<f64>().is_ok() => Ok(s.trim().to_string()),
+        FieldType::Date if is_date(s.trim()) => Ok(format!("DATE '{}'", s.trim())),
+        FieldType::Boolean if s.trim().parse::<bool>().is_ok() => Ok(s.trim().to_string()),
+        _ => Err(s.clone()),
+    }
 }
 
 fn is_date(d: &str) -> bool {
@@ -187,25 +168,4 @@ fn is_date(d: &str) -> bool {
                 c.is_ascii_digit()
             }
         })
-}
-
-/// What the query gave against what each example declares.
-pub fn check_examples(query: &ExampleQuery, results: &[Option<bool>]) -> Vec<Finding> {
-    let got_key = |r: Option<bool>| match r {
-        Some(true) => Expected::Fails.key(),
-        Some(false) => Expected::Passes.key(),
-        None => Expected::Skips.key(),
-    };
-    query
-        .expected
-        .iter()
-        .zip(results.iter().copied().chain(std::iter::repeat(None)))
-        .filter(|((kind, _), got)| kind.result() != *got)
-        .map(|((kind, index), got)| {
-            Finding::new(Code::Example, Some(&query.rule), Some(query.at))
-                .with("expected_key", kind.key())
-                .with("index", index.to_string())
-                .with("got_key", got_key(got))
-        })
-        .collect()
 }

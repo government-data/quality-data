@@ -9,7 +9,19 @@
   },
   "denied": {
     "title": "Acceso denegado",
-    "body": "No tienes permiso para ver esta página.",
+    "body": "Sin permiso para ver esta página.",
     "back": "Volver al inicio"
+  },
+  "draft": {
+    "title": "Recuperar lo que se estaba editando",
+    "savedAt": "Guardado el {{when}}, antes de que se cerrara la sesión.",
+    "recover": "Recuperar",
+    "discard": "Descartar"
+  },
+  "confirm": {
+    "working": "En curso…",
+    "failed": "No se pudo completar la acción.",
+    "typeBefore": "Escribir ",
+    "typeAfter": " para confirmar"
   }
 }

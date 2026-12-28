@@ -1,7 +1,5 @@
 import "./quality.css";
-import { createResource, createSignal, For, Show, type Component, type JSX } from "solid-js";
-import { LoadDialog } from "./LoadDialog";
-import { loadText } from "./loadText";
+import { createResource, For, Show, type Component } from "solid-js";
 import { A, useSearchParams } from "@solidjs/router";
 import {
   lakeApi,
@@ -11,24 +9,24 @@ import {
   sourcesApi,
   type DatasetOut,
   type ListingView,
-  type SourceView,
 } from "./api";
-import { qualityDashboard } from "./biLink";
 import {
   columnsOf,
   databaseOf,
   findTable,
-  fullName,
   readersIn,
   lakeTables,
   sourceSchemas,
   withDatasets,
   type TableNode,
 } from "./explorer";
-import { allSchedules, biOpens, ruled, rulesOf, who } from "./explorerCache";
-import { describeCron } from "./schedules";
+import { biOpens, mappings, ruled, rulesOf, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
+import { DeleteHost } from "./DeleteDialog";
+import { DatasetProperties } from "./DatasetProperties";
+import { boardLink, sourceDashboards, sourceDashboardsChanged } from "./sourceDashboardApi";
+import { AddRuleLink } from "./AddRule";
 
 const same = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
 
@@ -76,19 +74,28 @@ const DatasetColumnsTable: Component<{
                 <td class="qd-mono qd-hint">{c.dataType || "—"}</td>
                 <td class="qd-mono">{c.fields.join(", ") || "—"}</td>
                 <td>
-                  <Show when={c.gap}>
-                    <small class="qd-mark qd-mark--gap">{t("quality:explorer.mark.gap")}</small>
-                  </Show>
-                  <For each={c.rules}>
-                    {(r, i) => (
-                      <>
-                        {i() > 0 && ", "}
-                        <A class="qd-link qd-mono" href={open(r.file, r.id)}>
-                          {r.id}
-                        </A>
-                      </>
-                    )}
-                  </For>
+                  <div class="qd-rules-cell">
+                    <span class="qd-rules-cell__list">
+                      <Show when={c.gap}>
+                        <small class="qd-mark qd-mark--gap">{t("quality:explorer.mark.gap")}</small>
+                      </Show>
+                      <For each={c.rules}>
+                        {(r, i) => (
+                          <>
+                            {i() > 0 && ", "}
+                            <A class="qd-link qd-mono" href={open(r.file, r.id)}>
+                              {r.id}
+                            </A>
+                          </>
+                        )}
+                      </For>
+                    </span>
+                    <span class="qd-rules-cell__add">
+                      <For each={c.fields}>
+                        {(field) => <AddRuleLink dataset={props.dataset.name} field={field} />}
+                      </For>
+                    </span>
+                  </div>
                 </td>
               </tr>
             )}
@@ -98,182 +105,6 @@ const DatasetColumnsTable: Component<{
     </div>
   );
 };
-
-/** A dotted name with a line break allowed after each dot, so a long one wraps between its parts. */
-const Dotted: Component<{ name: string }> = (props) => (
-  <span class="qd-mono">
-    <For each={props.name.split(".")}>
-      {(part, i) => (
-        <>
-          {i() > 0 && (
-            <>
-              .<wbr />
-            </>
-          )}
-          {part}
-        </>
-      )}
-    </For>
-  </span>
-);
-
-/** One line of a properties card: its name and value. */
-const Prop: Component<{ name: string; children: JSX.Element }> = (props) => (
-  <div class="qd-prop">
-    <dt>{props.name}</dt>
-    <dd>{props.children}</dd>
-  </div>
-);
-
-/** A dataset's load, changed here by whoever may manage it (decision 0109). */
-const LoadProp: Component<{
-  dataset: DatasetOut;
-  source?: SourceView;
-  manages?: boolean;
-  onChanged?: () => void;
-}> = (props) => {
-  const [editing, setEditing] = createSignal(false);
-  return (
-    <Prop name={t("quality:explorer.props.load")}>
-      {loadText(props.dataset.load)}
-      <Show when={props.dataset.load.version}>
-        {(column) => <small class="qd-hint"> · {column()}</small>}
-      </Show>
-      <Show when={props.dataset.load.reload}>
-        {(every) => (
-          <small class="qd-hint">
-            {" · "}
-            {t(`quality:explorer.props.reload.${every()}`)}
-          </small>
-        )}
-      </Show>
-      <Show when={props.manages}>
-        {" "}
-        <button type="button" class="fk-btn fk-btn--sm" onClick={() => setEditing(true)}>
-          {t("quality:loadDialog.change")}
-        </button>
-      </Show>
-      <Show when={editing()}>
-        <LoadDialog
-          dataset={props.dataset}
-          driver={props.source?.driver}
-          onClose={() => setEditing(false)}
-          onSaved={() => props.onChanged?.()}
-        />
-      </Show>
-    </Prop>
-  );
-};
-
-/** A dataset's tables in the lake: its bronze and, once derived, its silver. */
-const LakeTables: Component<{ dataset: DatasetOut }> = (props) => (
-  <section>
-    <h3>{t("quality:explorer.props.lake")}</h3>
-    <dl>
-      <Prop name="bronze">
-        <Dotted
-          name={`${props.dataset.name}_bronze.${props.dataset.bronze ?? props.dataset.name}`}
-        />
-      </Prop>
-      <Show when={props.dataset.silver}>
-        {(silver) => (
-          <Prop name="silver">
-            <Dotted name={`${props.dataset.name}_silver.${silver()}`} />
-          </Prop>
-        )}
-      </Show>
-    </dl>
-  </section>
-);
-
-/**
- * A dataset's properties (decision 0108): where it comes from (its source,
- * the server its administrator wrote, the table by its full name and its
- * columns), its ETL (when it is cut, the window it reads, its last run) and
- * its tables in the lake.
- */
-const DatasetProperties: Component<{
-  dataset: DatasetOut;
-  table: TableNode;
-  source?: SourceView;
-  /** Whoever may manage the dataset changes its load here. */
-  manages?: boolean;
-  onChanged?: () => void;
-}> = (props) => {
-  const [schedules] = createResource(allSchedules);
-  const cuts = () =>
-    (schedules() ?? []).filter((s) => s.dataset === props.dataset.name && s.fires === "cut");
-  const from = () => props.dataset.from;
-  const database = () =>
-    from()?.database ?? (props.source ? databaseOf(props.source.fields) : undefined);
-  return (
-    <div class="qd-props">
-      <section>
-        <h3>{t("quality:explorer.props.origin")}</h3>
-        <dl>
-          <Prop name={t("quality:explorer.props.source")}>
-            <span class="qd-mono">{from()?.source ?? "—"}</span>
-            <Show when={props.source}>{(s) => <small class="qd-hint"> {s().driver}</small>}</Show>
-          </Prop>
-          <Prop name={t("quality:explorer.props.server")}>
-            <span class="qd-mono">{props.source?.fields.host || "—"}</span>
-          </Prop>
-          <Prop name={t("quality:explorer.props.table")}>
-            <Dotted
-              name={fullName(
-                // As the mapping names it (the listing has Trino's lower case).
-                {
-                  schema: from()?.schema ?? props.table.schema,
-                  name: from()?.table ?? props.table.name,
-                },
-                database(),
-              )}
-            />
-          </Prop>
-          <Prop name={t("quality:explorer.props.columns")}>{columnCount(props.table)}</Prop>
-        </dl>
-      </section>
-      <section>
-        <h3>{t("quality:explorer.props.etl")}</h3>
-        <dl>
-          <Prop name={t("quality:explorer.props.schedule")}>
-            <Show when={cuts().length} fallback="—">
-              <For each={cuts()}>
-                {(c, i) => (
-                  <>
-                    {i() > 0 && ", "}
-                    {describeCron(c.cron)} <small class="qd-hint">({c.timezone})</small>
-                  </>
-                )}
-              </For>
-            </Show>
-          </Prop>
-          <Prop name={t("quality:explorer.props.window")}>
-            {props.dataset.window_days
-              ? t("quality:explorer.props.days", { days: props.dataset.window_days })
-              : t("quality:explorer.props.wholeTable")}
-          </Prop>
-          <LoadProp
-            dataset={props.dataset}
-            source={props.source}
-            manages={props.manages}
-            onChanged={props.onChanged}
-          />
-          <Prop name={t("quality:explorer.props.lastRun")}>
-            {props.dataset.last_cut ?? t("quality:explorer.props.noRun")}
-            <Show when={props.dataset.last_cut && props.dataset.last_server}>
-              {(server) => <small class="qd-hint"> · {server()}</small>}
-            </Show>
-          </Prop>
-        </dl>
-      </section>
-      <LakeTables dataset={props.dataset} />
-    </div>
-  );
-};
-
-/** How many columns the table has; unknown when its source was not read. */
-const columnCount = (table: TableNode) => (table.unknown ? "—" : table.columns.length);
 
 /** Why the table, or its columns' types, are not shown: not listed, or the source not to be read. */
 const Unread: Component<{ found: boolean; hidden: boolean; source?: string }> = (props) => (
@@ -321,13 +152,27 @@ async function load(at: { source?: string; database?: string; schema: string; ta
   return { table: findTable(schemas, at.schema, at.table), datasets, source, hidden };
 }
 
+/** The table the page reads, read again when a mapping changes here (the map form). */
+const asked = (search: {
+  source?: string;
+  database?: string;
+  schema?: string;
+  table?: string;
+}) => ({
+  source: search.source,
+  database: search.database,
+  schema: search.schema ?? "",
+  table: search.table ?? "",
+  mappings: mappings(),
+});
+
 /**
  * A table's properties (decisions 0043 and 0108), chosen in the explorer
  * without a file: where it is, the datasets that read it with where each
  * comes from, its ETL and its lake tables, and its columns with their
  * types, fields, marks and the rules that read them; a column asked for
- * (`?column=`) marked. Each dataset links to its dashboard in BI (decision
- * 0103) for whoever may view results and open BI.
+ * (`?column=`) marked. Each dataset links to its source's dashboard in BI
+ * (decision 0116) when it is on and ready, for whoever may open it.
  */
 export const TablePage: Component = () => {
   const [search] = useSearchParams<{
@@ -337,25 +182,20 @@ export const TablePage: Component = () => {
     table?: string;
     column?: string;
   }>();
-  const [found, { refetch }] = createResource(
-    () => ({
-      source: search.source,
-      database: search.database,
-      schema: search.schema ?? "",
-      table: search.table ?? "",
-    }),
-    load,
-  );
+  const [found, { refetch }] = createResource(() => asked(search), load);
   const [me] = createResource(who);
   const [bi] = createResource(biOpens);
-  // The BI module's id, for whoever may see results and open BI.
-  const dashboards = () => (may(me(), "quality:ViewResults") ? bi() : undefined);
+  // Each dataset's source's dashboard (decision 0116), once ready and for whoever may open it.
+  const [boards] = createResource(sourceDashboardsChanged, () =>
+    sourceDashboards().catch(() => []),
+  );
   const reading = () => {
     const f = found();
     return f?.table ? f.datasets.filter((d) => f.table!.datasets.includes(d.name)) : [];
   };
   return (
     <section class="feature qd-page">
+      <DeleteHost />
       <header class="qd-head">
         <div>
           <h1 class="qd-mono">
@@ -382,24 +222,18 @@ export const TablePage: Component = () => {
               <For each={reading()}>
                 {(dataset) => (
                   <>
-                    <h2>
-                      {t("quality:explorer.dataset", { name: dataset.name })}
-                      <Show when={dashboards()}>
-                        {(app) => (
-                          <>
-                            {" "}
-                            <A class="qd-link" href={qualityDashboard(dataset.name, app())}>
-                              <small>{t("quality:explorer.dashboard")}</small>
-                            </A>
-                          </>
-                        )}
-                      </Show>
-                    </h2>
                     <DatasetProperties
                       dataset={dataset}
                       table={table()}
                       source={found()?.source}
                       manages={may(me(), "quality:ManageDatasets")}
+                      edits={may(me(), "quality:EditRules")}
+                      approves={
+                        may(me(), "quality:ApproveRules") && may(me(), "quality:ManageDatasets")
+                      }
+                      bi={bi()}
+                      board={boardLink(boards(), bi(), dataset)}
+                      datasets={found()?.datasets}
                       onChanged={() => void refetch()}
                     />
                     <DatasetColumnsTable table={table()} dataset={dataset} column={search.column} />

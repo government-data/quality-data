@@ -3,14 +3,20 @@
 //! `quality-jobs`. Kinds not compiled yet are refused as
 //! `kind_not_compiled`.
 
+mod across;
 mod campaigns;
 mod catalog;
 mod columns;
 mod derive;
 mod directory;
 mod domains;
+mod files;
+mod key_check;
+mod kinds;
+mod layers;
 mod loads;
 mod maintain;
+mod retract;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -22,14 +28,17 @@ use quality::job_inputs::{
     as_in_bronze, backfill_facts, bronze_columns, dataset_slas, evaluate_facts, next_run_seq,
     source_columns, FactsError,
 };
+use quality::layers_bucket::{relocate_bundle, Catalogs, Placement};
 use quality::manifest::ManifestStore;
 use quality::mapping::Mapping;
 use quality_jobs::{
     AtSnapshots, CompileError, EvaluateInput, ExtractInput, Job, MapInput, PrepareInput,
-    RecordsInput, ReferencePin, RetractInput, SlasInput, TestRuleInput,
+    RecordsInput, ReferencePin, SlasInput, TestRuleInput,
 };
 use quality_rules_trino::{Sla, TablePath};
 use quality_store::PgPool;
+
+pub(crate) use across::{pieces_of, window_of};
 
 /// The window method's most distinct values when `QD_EXACT_SORT_LIMIT` is
 /// not set (decision 0090, point 8.3: to be measured per tier).
@@ -63,47 +72,6 @@ fn database(e: impl std::fmt::Display) -> CompileRefused {
     CompileRefused("internal")
 }
 
-/// An incremental cut's pieces as Trino reads them (decision 0109).
-pub(crate) fn pieces_of(
-    a: Option<&quality::job_inputs::AcrossFacts>,
-) -> Result<Option<Vec<quality_rules_trino::Piece>>, CompileRefused> {
-    let Some(a) = a else {
-        return Ok(None);
-    };
-    let date = |d: chrono::NaiveDate| {
-        quality_rules_trino::Cut::parse(&d.format("%Y-%m-%d").to_string())
-            .map_err(|_| CompileRefused("internal"))
-    };
-    a.pieces
-        .iter()
-        .map(|p| {
-            Ok(quality_rules_trino::Piece {
-                cut: date(p.cut)?,
-                load: p.load.clone(),
-                first: date(p.first)?,
-                until: date(p.until)?,
-            })
-        })
-        .collect::<Result<Vec<_>, _>>()
-        .map(Some)
-}
-
-/// The window an incremental cut is read across, over its `pieces`.
-pub(crate) fn window_of<'a>(
-    a: Option<&'a quality::job_inputs::AcrossFacts>,
-    pieces: Option<&'a [quality_rules_trino::Piece]>,
-) -> Option<quality_jobs::Window<'a>> {
-    let a = a?;
-    Some(quality_jobs::Window {
-        field: &a.field,
-        column: &a.column,
-        pieces: pieces?,
-        key_fields: &a.key_fields,
-        key_columns: &a.key_columns,
-        deletions: a.deletions,
-    })
-}
-
 /// How many key ranges an extract reads at once (`QD_EXTRACT_RANGES`,
 /// point 9): 1, one scan, unless set; T20 saw no speed-up on one node.
 fn extract_ranges() -> u32 {
@@ -135,7 +103,36 @@ fn refused(e: CompileError) -> CompileRefused {
 
 #[async_trait::async_trait]
 impl JobCompiler for TrinoJobs {
+    /// The job compiled against `qd-lake`'s catalogs, then moved to its
+    /// datasets' buckets (decision 0114, layers per bucket): its own
+    /// dataset's and each reference's. A `prepare` first records where its
+    /// dataset lives (its mapping's `bucket`), refused when that differs.
     async fn compile(&self, run: &str, job: &JobRequest) -> Result<Bundle, CompileRefused> {
+        if job.kind == "prepare" {
+            if let Some(dataset) = job.dataset.as_deref() {
+                self.record_bucket(dataset).await?;
+            }
+        }
+        let mut bundle = self.compile_here(run, job).await?;
+        if !layers::stays_in_place(&job.kind, job.dataset.is_some()) {
+            // Every bucketed dataset by name, its own included: its own
+            // `<d>_bronze` / `<d>_silver` move by name as a reference's do.
+            let others = quality::dataset_buckets::catalogs(&self.pool)
+                .await
+                .map_err(database)?;
+            let own = job
+                .dataset
+                .as_deref()
+                .and_then(|d| others.get(d).cloned())
+                .unwrap_or_else(Catalogs::platform);
+            relocate_bundle(&mut bundle, &Placement { own, others });
+        }
+        Ok(bundle)
+    }
+}
+
+impl TrinoJobs {
+    async fn compile_here(&self, run: &str, job: &JobRequest) -> Result<Bundle, CompileRefused> {
         let cut = job.cut.map(|c| c.format("%Y-%m-%d").to_string());
         let mut j = Job {
             run,
@@ -154,12 +151,7 @@ impl JobCompiler for TrinoJobs {
             return Err(CompileRefused("gold_not_installed"));
         }
         match job.kind.as_str() {
-            "retract" => {
-                if j.cut.is_some() {
-                    j.run_seq = Some(next_run_seq(&self.pool).await.map_err(database)?);
-                }
-                quality_jobs::retract(&j, &RetractInput).map_err(refused)
-            }
+            "retract" => self.retract(j).await,
             "slas" => {
                 let dataset = j.dataset.ok_or(CompileRefused("job_incomplete"))?;
                 // Its queues chart rows win over the cut's earlier writes.
@@ -179,26 +171,42 @@ impl JobCompiler for TrinoJobs {
                 quality_jobs::slas(&j, &SlasInput { slas }).map_err(refused)
             }
             quality::campaigns::progress::JOB_KIND => self.campaign_progress(j, job).await,
+            quality::map_form::dashboard::JOB_KIND => {
+                let catalog = self.catalog.as_deref();
+                let w =
+                    quality::map_form::dashboard::compiled(&self.pool, catalog, j.run, j.dataset)
+                        .await
+                        .map_err(CompileRefused)?;
+                quality_jobs::dataset_dashboard(&j, w.shown, &w.title).map_err(refused)
+            }
             "evaluate" => self.evaluate(j, job).await,
             "backfill" => self.backfill(j, job).await,
             "prepare" => self.prepare(j).await,
             "maintain" => self.maintain(j).await,
-            "extract" => self.extract(j).await,
+            "extract" => self.extract_any(j).await,
             quality::bundle::FINGERPRINT => self.fingerprint(j).await,
             "derive" => self.derive(j, job).await,
             quality::bundle::DOMAINS => self.domains(j, job).await,
             quality::bundle::DIRECTORY => self.directory(j, job).await,
             "tables" => self.tables(j, job).await,
             "catalog" => self.catalog(j, job).await,
-            quality::bundle::INSTALL => quality_jobs::install(&j).map_err(refused),
-            "records" => self.records(j, job).await,
+            quality::bundle::INSTALL => self.install(j).await,
+            // A map form's key check rides either (decision 0111).
+            "records" | "test_rule" => match self.key_check(&j).await? {
+                Some(check) => self.compile_key_check(j, job, check).await,
+                None if job.kind == "records" => self.records(j, job).await,
+                None => self.test_rule(j).await,
+            },
             "map" => self.map(j, job).await,
-            "test_rule" => self.test_rule(j).await,
             "entity_key" => {
                 let datasets = quality::entity_lookup_api::datasets_of(&self.pool, j.run)
                     .await
                     .map_err(facts)?;
-                quality_jobs::entity_key(&j, &datasets).map_err(refused)
+                // Each dataset's entities are in its bucket's gold.
+                let buckets = quality::dataset_buckets::catalogs(&self.pool)
+                    .await
+                    .map_err(database)?;
+                quality_jobs::entity_key(&j, &datasets, &buckets).map_err(refused)
             }
             "query" => {
                 let c = quality::console_run::job_of(&self.pool, j.run)
@@ -253,7 +261,8 @@ impl TrinoJobs {
             .map_err(database)?
             .ok_or(CompileRefused("no_source"))?;
         let system = quality::source_tables::system_schemas(&driver);
-        let databases = DISCOVER_DATABASES && driver == "sqlserver" && target.database.is_none();
+        let databases =
+            DISCOVER_DATABASES && kinds::lists_databases(&driver) && target.database.is_none();
         quality_jobs::tables(&j, source, system, databases).map_err(refused)
     }
 
@@ -274,6 +283,7 @@ impl TrinoJobs {
             schema,
             table,
             columns: &r.columns,
+            binary: &r.binary,
             order: r.ask.order.as_deref().map(|o| (o, r.ask.descending)),
             page: r.ask.page,
         };
@@ -312,7 +322,7 @@ impl TrinoJobs {
                 name: &r.name,
                 silver: lake(r.namespace.clone(), r.table.clone()),
                 load: r.load.as_deref(),
-                across: window_of(r.across.as_ref(), p.as_deref()),
+                across: window_of(r.across.as_ref(), p.as_ref()),
             })
             .collect();
         let pieces = pieces_of(f.across.as_ref())?;
@@ -322,7 +332,7 @@ impl TrinoJobs {
             references: &references,
             silver: lake(ns, table),
             load: f.load.as_deref(),
-            across: window_of(f.across.as_ref(), pieces.as_deref()),
+            across: window_of(f.across.as_ref(), pieces.as_ref()),
             key: &f.mapping.key,
             columns: &f.columns,
             each: f.each,
@@ -349,6 +359,7 @@ impl TrinoJobs {
             columns: &columns,
             sample: m.sample,
             patterns: &patterns,
+            owner_keys: &m.owner_keys,
         };
         quality_jobs::map(&j, &input).map_err(refused)
     }
@@ -424,6 +435,7 @@ impl TrinoJobs {
             .unwrap_or_default();
         let source_columns = columns::spelled(&mapping, &columns);
         let driver = self.driver(&from.value.source).await?;
+        loads::windowless_incremental(&mapping, driver.as_deref())?;
         let version = mapping.keyed().and_then(|k| k.version);
         let (mut changes, mut counted) = (None, None);
         if let Some(quality::load_keyed::KeyedRead::Changes { from: v0, to: v1 }) = changed {
@@ -442,7 +454,7 @@ impl TrinoJobs {
                 None => {
                     changes = Some(quality_rules_trino::Changes {
                         table: &source,
-                        log: loads::change_log(driver.as_deref(), &slot)?,
+                        log: kinds::change_log(driver.as_deref(), &slot)?,
                         key: &key_columns,
                         columns: &source_columns,
                         from: v0,
@@ -500,11 +512,7 @@ impl TrinoJobs {
             let input = quality_jobs::FingerprintInput { source, probe };
             return quality_jobs::fingerprint(&j, &input).map_err(refused);
         }
-        let engine = match self.driver(&from.value.source).await?.as_deref() {
-            Some("sqlserver") => quality_jobs::Engine::SqlServer,
-            Some("postgres") => quality_jobs::Engine::Postgres,
-            _ => return Err(CompileRefused("fingerprint_not_supported")),
-        };
+        let engine = kinds::fingerprint_engine(self.driver(&from.value.source).await?.as_deref())?;
         let listed = source_columns(&self.pool, &mapping).await.map_err(facts)?;
         let columns = columns::mapped(&mapping, listed);
         let source = self.source_table(&from.value).await?;
@@ -755,7 +763,7 @@ impl TrinoJobs {
                 name: &r.name,
                 silver: lake(r.namespace.clone(), r.table.clone()),
                 load: r.load.as_deref(),
-                across: window_of(r.across.as_ref(), p.as_deref()),
+                across: window_of(r.across.as_ref(), p.as_ref()),
             })
             .collect();
         let pieces = pieces_of(facts.across.as_ref())?;
@@ -776,7 +784,7 @@ impl TrinoJobs {
             silver,
             bronze: lake(bronze_ns, bronze_table),
             load: facts.load.as_deref(),
-            across: window_of(facts.across.as_ref(), pieces.as_deref()),
+            across: window_of(facts.across.as_ref(), pieces.as_ref()),
             previous: previous.as_deref(),
             bronze_types: &bronze_types,
             rules_commit: &facts.commit,

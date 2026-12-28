@@ -139,7 +139,7 @@ pub enum Function {
     RegexpLike,
     /// A list declared by the dataset: `in_list(x, 'name')`.
     InList,
-    /// A reference's column: `in_reference(x, 'advisors.CodigoAsesor')`.
+    /// A reference's column: `in_reference(x, 'owners.CodigoAsesor')`.
     InReference,
     /// Days from a date to the cut.
     DaysSince,

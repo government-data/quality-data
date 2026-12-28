@@ -99,11 +99,16 @@ fn added(
     yaml: Option<String>,
     body: &FieldsBody,
 ) -> Result<(String, Vec<String>, bool), Refusal> {
+    // Bytes (a `rowversion`) are no field: no silver type reads them.
     let columns: Vec<(&str, &str)> = body
         .columns
         .iter()
+        .filter(|c| !crate::map_run::is_binary(&c.kind))
         .map(|c| (c.column.as_str(), c.kind.as_str()))
         .collect();
+    if columns.is_empty() {
+        return Err(refusal(StatusCode::UNPROCESSABLE_ENTITY, "columns"));
+    }
     let refused = |(why, column): (NotAdded, String)| match why {
         NotAdded::Taken => (
             StatusCode::CONFLICT,
@@ -190,7 +195,8 @@ async fn add(
     // starts them (decision 0106); a catalog that cannot leaves it to the
     // first save of the file.
     if starts {
-        let skeleton = crate::rules_skeleton::global_skeleton(&dataset);
+        let skeleton =
+            crate::rules_format::formatted(&crate::rules_skeleton::global_skeleton(&dataset));
         let file = crate::draft_catalog::FileEdit {
             branch: "main",
             dataset: &dataset,
@@ -198,6 +204,7 @@ async fn add(
             body: &skeleton,
             author: &author,
             adds: true,
+            removes: false,
         };
         if let Err(e) = catalog.save_file(&file, false).await {
             tracing::warn!("fields: global rules not started: {e}");

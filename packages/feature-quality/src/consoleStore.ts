@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 import { consoleApi, type ConsoleOut } from "./api";
-import { engine, firstStatement, setEngine } from "./consoleSql";
+import { engine, firstStatement, setCatalogs, setEngine } from "./consoleSql";
 import { masked, reveal, scopes, type Reason, type Revealing } from "./reveal";
 import { revealApi } from "./revealApi";
 
@@ -39,13 +39,14 @@ let next = 1;
 
 /**
  * Asks once which engine the console's statements run on (decision 0090,
- * ruling 118); a draft not started yet becomes its first statement. If the
+ * ruling 118) and the buckets' catalogs they may read; a draft not started yet becomes its first statement. If the
  * API does not answer, statements still run, only unformatted.
  */
 export async function knowEngine() {
   if (engine() !== undefined) return;
   try {
     const out = await consoleApi.engine();
+    setCatalogs(out.catalogs ?? []);
     setEngine(out.engine);
     if (!draft().trim()) setDraft(firstStatement() ?? "");
   } catch {

@@ -10,7 +10,8 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::firing::queue_job;
-use crate::source::{driver, Engine};
+use crate::source::Engine;
+use crate::source_kind::kind;
 
 /// The job's kind.
 pub const KIND: &str = "tables";
@@ -24,6 +25,11 @@ const MAX_NAME: usize = 128;
 pub struct SourceTable {
     pub schema: String,
     pub name: String,
+    /// The lake's bucket it is in, a lake listing's table only (core
+    /// decision 0112's amendment of 2026-12-23: every bucket named, `qd-lake`
+    /// too); none for a source's table or a listing kept before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bucket: Option<String>,
     /// In the source's order.
     pub columns: Vec<SourceColumn>,
 }
@@ -72,22 +78,16 @@ impl TableListing {
 }
 
 /// The schemas a driver's own catalog lives in, left out of a listing
-/// (decision 0042, point 4; verified by `tools/verify/source_tables.py`).
+/// (its kind's [`crate::source_kind::SourceKind::system_schemas`]); none for a driver there
+/// is no kind of.
 pub fn system_schemas(driver: &str) -> &'static [&'static str] {
-    match driver {
-        "postgres" => &["information_schema", "pg_catalog", "pg_toast"],
-        "mysql" => &["information_schema", "mysql", "performance_schema", "sys"],
-        // The system schemas as first verified (decision 0048).
-        "sqlserver" => &["information_schema", "sys"],
-        "oracle" => &["information_schema"],
-        _ => &[],
-    }
+    kind(driver).map_or(&[], |k| k.system_schemas())
 }
 
 /// Whether a source of this driver can be listed: an engine of this
 /// installation (Trino) reads it.
 pub fn listable(driver_name: &str) -> bool {
-    driver(driver_name).is_some_and(|d| d.engine == Engine::Trino)
+    kind(driver_name).is_some_and(|k| k.driver().engine == Engine::Trino)
 }
 
 /// Queues the listing of `source`.
@@ -112,6 +112,11 @@ pub(crate) fn listing_from_rows(source: &str, rows: &[Vec<serde_json::Value>]) -
                 .to_string()
         };
         let (schema, name) = (text(0), text(1));
+        // A files part's rejects' table is the platform's, never mapped
+        // (decision 0114, point 8).
+        if name.ends_with(crate::files::REJECTS_TABLE) {
+            continue;
+        }
         let column = SourceColumn {
             name: text(2),
             data_type: text(3),
@@ -128,6 +133,7 @@ pub(crate) fn listing_from_rows(source: &str, rows: &[Vec<serde_json::Value>]) -
             _ => tables.push(SourceTable {
                 schema,
                 name,
+                bucket: None,
                 columns: vec![column],
             }),
         }
@@ -357,6 +363,7 @@ mod tests {
         SourceTable {
             schema: schema.into(),
             name: name.into(),
+            bucket: None,
             columns: vec![SourceColumn {
                 name: "id".into(),
                 data_type: "INTEGER".into(),

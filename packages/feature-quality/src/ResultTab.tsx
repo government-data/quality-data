@@ -238,7 +238,11 @@ const Found: Component<{
       {(report) => (
         <>
           <p class="qd-hint">
-            {t("quality:editor.test.read", { records: report().records, cut: report().cut })}
+            {t("quality:editor.test.read", {
+              records: report().records,
+              count: report().records,
+              cut: report().cut,
+            })}
             <Show when={!out().masked || (!props.test.masked.revealable && hasValues(report()))}>
               {" · "}
               {out().masked ? t("quality:editor.test.masked") : t("quality:editor.test.seen")}
@@ -286,14 +290,16 @@ const Refused: Component<{ reason: TestRefusal; dataset?: string }> = (props) =>
       <p>{t(`quality:editor.test.refused.${props.reason}`)}</p>
       <Show when={offersExtraction(props.reason, me()) && props.dataset}>
         {(dataset) => (
-          <button
-            type="button"
-            class="fk-btn fk-btn--sm fk-btn--primary"
-            disabled={busy()}
-            onClick={() => void extract(dataset())}
-          >
-            {t("quality:editor.test.extract")}
-          </button>
+          <div class="qd-end">
+            <button
+              type="button"
+              class="fk-btn fk-btn--sm fk-btn--primary"
+              disabled={busy()}
+              onClick={() => void extract(dataset())}
+            >
+              {t("quality:editor.test.extract")}
+            </button>
+          </div>
         )}
       </Show>
     </div>
@@ -306,6 +312,8 @@ const Refused: Component<{ reason: TestRefusal; dataset?: string }> = (props) =>
  */
 export const ResultTab: Component<{
   test: TestState;
+  /** Why the file cannot be tested at all, said instead of how to test. */
+  untestable?: "global" | "no_rules";
   /** The dataset tested: with no cut yet, one can be extracted from here. */
   dataset?: string;
   /** A rule chosen: the editor goes to its line. */
@@ -316,6 +324,13 @@ export const ResultTab: Component<{
   reveal?: TestReveal;
 }> = (props) => (
   <Switch>
+    <Match when={props.untestable && props.test.phase !== "waiting" && props.untestable}>
+      {(why) => (
+        <p class="qd-hint" role="status">
+          {t(`quality:editor.test.untestable.${why()}`)}
+        </p>
+      )}
+    </Match>
     <Match when={props.test.phase === "idle"}>
       <p class="qd-hint">{t("quality:editor.test.idle")}</p>
     </Match>

@@ -3,8 +3,9 @@
 //! statement is queued as a `query` job and audited as run; what is not
 //! one statement is refused before; its result is read only by whoever
 //! asked, masked, and revealed with a reason behind
-//! `quality:ViewPersonalData` on every dataset (allowed on all, denied on
-//! none: decision 0064), each reveal audited with its reason and shape
+//! `quality:ViewPersonalData` on every dataset its run could read (decision
+//! 0064, scoped to the run: Trino masks the others; on every dataset, allowed
+//! on all and denied on none, when the run names none), each reveal audited with its reason and shape
 //! (decision 0069); a worker gets the lake for it and its result of rows
 //! too many is refused. Synthetic values only.
 
@@ -38,8 +39,9 @@ impl Sealer for Plain {
     }
 }
 
-/// May query the lake if `query`; sees personal data on `pipeline/*` if
-/// `personal`, except on `pipeline/credits` if `credits_denied`.
+/// May query the lake and view every dataset's results if `query`; sees
+/// personal data on `pipeline/*` if `personal`, except on
+/// `pipeline/credits` if `credits_denied`.
 struct Querier {
     query: bool,
     personal: bool,
@@ -49,6 +51,7 @@ impl Access for Querier {
     fn can(&self, action: &str, resource: &str) -> bool {
         match (action, resource.strip_prefix("pipeline/")) {
             ("quality:QueryData", _) => resource == "*" && self.query,
+            ("quality:ViewResults", Some(_)) => self.query,
             ("quality:ViewPersonalData", Some(d)) => {
                 self.personal && !(self.credits_denied && d == "credits")
             }
@@ -122,6 +125,7 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.console_results OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.dataset_buckets OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -207,6 +211,53 @@ impl Fixture {
     }
 }
 
+/// The run records the datasets its asker may view and, of them, those
+/// whose personal data the asker sees: Trino masks every other's source
+/// columns (the ruling of 2026-12-20).
+#[tokio::test]
+async fn a_run_records_the_datasets_whose_personal_data_its_asker_sees() {
+    let f = fixture().await;
+    for d in ["credits", "loans"] {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, state, due_at)
+             VALUES ($1, DATE '2026-11-01', 'done', now())",
+        )
+        .bind(d)
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    }
+    for (personal, credits_denied, seen) in [
+        (true, true, json!(["loans"])),
+        (true, false, json!(["credits", "loans"])),
+        (false, false, json!([])),
+    ] {
+        let may = Querier {
+            query: true,
+            personal,
+            credits_denied,
+        };
+        let (status, out) = f
+            .call(
+                ANA,
+                may,
+                "POST",
+                "/quality/console",
+                json!({ "sql": "SELECT 1" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{out}");
+        let parameters: Value =
+            sqlx::query_scalar("SELECT parameters FROM quality.jobs WHERE id = $1::uuid")
+                .bind(out["job"].as_str().unwrap())
+                .fetch_one(&f.db.pool)
+                .await
+                .unwrap();
+        assert_eq!(parameters["datasets"], json!(["credits", "loans"]));
+        assert_eq!(parameters["personal"], seen);
+    }
+}
+
 #[tokio::test]
 async fn a_statement_is_queued_audited_and_what_is_not_one_is_refused() {
     let f = fixture().await;
@@ -270,10 +321,17 @@ async fn the_console_says_its_engine_to_whoever_may_run_a_statement() {
     let (status, out) = f
         .call(ANA, may(true), "GET", "/quality/console", Value::Null)
         .await;
-    assert_eq!(
-        (status, out),
-        (StatusCode::OK, json!({ "engine": "trino" }))
-    );
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(out["engine"], "trino");
+    // Every layers bucket's catalog is listed, qd-lake's named after it
+    // and first (core decision 0112, 2026-12-23).
+    let first = &out["catalogs"][0];
+    assert_eq!(first["bucket"], "qd-lake");
+    assert_eq!(first["catalog"], "lake_qd_lake");
+    assert!(first["schemas"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("quality_gold")));
     let (status, _) = f
         .call(ANA, may(false), "GET", "/quality/console", Value::Null)
         .await;
@@ -349,6 +407,96 @@ async fn a_result_is_read_masked_by_everyone_and_audits_nothing() {
         .call(ANA, querier(true), "POST", &format!("{uri}/reveal"), reason)
         .await;
     assert_eq!(out["result"]["error"], class, "whole on a reveal");
+}
+
+/// A run that could read only datasets whose personal data its asker sees
+/// is revealed to that asker, though not allowed on every dataset; one that
+/// could read another is not (the persona with personal data on its own
+/// datasets only).
+#[tokio::test]
+async fn a_reveal_needs_the_permission_on_the_datasets_the_run_could_read() {
+    let f = fixture().await;
+    for d in ["credits", "loans"] {
+        sqlx::query(
+            "INSERT INTO quality.cuts (dataset, cut, state, due_at)
+             VALUES ($1, DATE '2026-11-01', 'done', now())",
+        )
+        .bind(d)
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    }
+    // Allowed on `pipeline/*` but denied on credits.
+    let not_credits = || Querier {
+        query: true,
+        personal: true,
+        credits_denied: true,
+    };
+    let reason = json!({ "purpose": "audit" });
+    let result = json!({ "columns": ["n"], "rows": [["12345"]], "more": false, "error": null });
+
+    // Could read both: not revealable, refused.
+    let (_, out) = f
+        .ask("SELECT count(*) AS n FROM lake.loans_silver.loans")
+        .await;
+    let both = out["job"].as_str().unwrap().to_string();
+    f.ran(&both, result.clone()).await;
+    let uri = format!("/quality/console/{both}");
+    let (_, out) = f.call(ANA, not_credits(), "GET", &uri, Value::Null).await;
+    assert_eq!(out["revealable"], false, "{out}");
+    let (status, _) = f
+        .call(
+            ANA,
+            not_credits(),
+            "POST",
+            &format!("{uri}/reveal"),
+            reason.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Could read loans only: revealable and revealed whole.
+    let (_, out) = f
+        .ask("SELECT count(*) AS n FROM lake.loans_silver.loans")
+        .await;
+    let loans = out["job"].as_str().unwrap().to_string();
+    sqlx::query(
+        "UPDATE quality.jobs SET parameters = jsonb_set(parameters, '{datasets}', '[\"loans\"]')
+          WHERE id = $1::uuid",
+    )
+    .bind(&loans)
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    f.ran(&loans, result).await;
+    let uri = format!("/quality/console/{loans}");
+    let (_, out) = f.call(ANA, not_credits(), "GET", &uri, Value::Null).await;
+    assert_eq!(
+        (&out["masked"], &out["revealable"]),
+        (&json!(true), &json!(true))
+    );
+    let (status, out) = f
+        .call(
+            ANA,
+            not_credits(),
+            "POST",
+            &format!("{uri}/reveal"),
+            reason.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{out}");
+    assert_eq!(out["result"]["rows"][0], json!(["12345"]));
+    // Without personal data at all: still refused.
+    let (status, _) = f
+        .call(
+            ANA,
+            querier(false),
+            "POST",
+            &format!("{uri}/reveal"),
+            reason,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

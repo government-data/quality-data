@@ -326,27 +326,27 @@ mod tests {
 
     #[test]
     fn slas_hold_together_only_on_dimensions_with_days_in_bounds_once_each() {
-        let dims = vec!["Office".to_string()];
+        let dims = vec!["Group".to_string()];
         let ok = [
-            sla("Office", None, 30),
-            sla("Office", Some("North"), 1),
-            sla("Office", Some(""), MAX_DAYS),
+            sla("Group", None, 30),
+            sla("Group", Some("North"), 1),
+            sla("Group", Some(""), MAX_DAYS),
         ];
         assert_eq!(check(&ok, &dims), Ok(()));
         assert_eq!(check(&[sla("Amount", None, 30)], &dims), Err("dimension"));
-        assert_eq!(check(&[sla("Office", None, 0)], &dims), Err("days"));
+        assert_eq!(check(&[sla("Group", None, 0)], &dims), Err("days"));
         assert_eq!(
-            check(&[sla("Office", None, MAX_DAYS + 1)], &dims),
+            check(&[sla("Group", None, MAX_DAYS + 1)], &dims),
             Err("days")
         );
         let long = "x".repeat(MAX_GROUP + 1);
-        assert_eq!(check(&[sla("Office", Some(&long), 5)], &dims), Err("group"));
+        assert_eq!(check(&[sla("Group", Some(&long), 5)], &dims), Err("group"));
         let twice = [
-            sla("Office", Some("North"), 5),
-            sla("Office", Some("North"), 9),
+            sla("Group", Some("North"), 5),
+            sla("Group", Some("North"), 9),
         ];
         assert_eq!(check(&twice, &dims), Err("duplicate"));
-        let many = vec![sla("Office", None, 5); MAX_SLAS + 1];
+        let many = vec![sla("Group", None, 5); MAX_SLAS + 1];
         assert_eq!(check(&many, &dims), Err("too_many"));
     }
 }

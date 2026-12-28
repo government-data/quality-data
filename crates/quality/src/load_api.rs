@@ -19,20 +19,20 @@ use serde_json::json;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::draft_api::{DraftCatalog, FileSaved, MappingEdit, MANAGE};
-use crate::mapping::{Mapping, ReadFrom, MAX_OVERLAP_DAYS};
+use crate::mapping::{Kind, Mapping, ReadFrom, Window, MAX_OVERLAP_DAYS, MAX_WINDOW_DAYS};
 use crate::rules_api;
 use crate::source::valid_name;
 
 /// `PUT /quality/datasets/{dataset}/load`.
-pub fn routes(catalog: Arc<dyn DraftCatalog>) -> Router {
+pub fn routes(catalog: Arc<dyn DraftCatalog>, pool: Option<sqlx::PgPool>) -> Router {
     Router::new()
         .route("/quality/datasets/{dataset}/load", put(change))
-        .with_state(catalog)
+        .with_state((catalog, pool))
 }
 
 /// The route's OpenAPI path and schemas.
 #[derive(Debug, OpenApi)]
-#[openapi(paths(change), components(schemas(LoadBody, LoadOut)))]
+#[openapi(paths(change), components(schemas(LoadBody, LoadWindow, LoadOut)))]
 pub struct LoadDoc;
 
 /// How each cut loads the dataset: `snapshot`, `replace`, `incremental`,
@@ -52,6 +52,19 @@ pub struct LoadBody {
     pub corrections: Option<String>,
     /// All read again each `weekly` or `monthly` period.
     pub reload: Option<String>,
+    /// The date window each cut reads and evaluates (`from.window`,
+    /// decision 0100), which an `incremental` load needs: set when given,
+    /// else the mapping's own is kept.
+    pub window: Option<LoadWindow>,
+}
+
+/// A date window: a mapped date field and the days before each cut.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct LoadWindow {
+    /// A mapped field of type date (a source date or timestamp).
+    pub field: String,
+    /// 1 to 3660.
+    pub days: u32,
 }
 
 /// `main`'s commit with the new load.
@@ -119,14 +132,38 @@ fn load_line(body: &LoadBody) -> Result<Option<String>, &'static str> {
     Ok(Some(format!("{{ {} }}", parts.join(", "))))
 }
 
-/// The `from:` block of `from` with `load` in place of its own.
-fn from_block(from: &ReadFrom, load: Option<&str>) -> String {
+/// The window `body` asks for, checked against `mapping`: a mapped date
+/// field over 1 to 3660 days; `None` keeps the mapping's own.
+fn new_window(mapping: &Mapping, body: &LoadBody) -> Result<Option<Window>, &'static str> {
+    let Some(w) = &body.window else {
+        return Ok(None);
+    };
+    let field = w.field.trim();
+    let date = mapping
+        .fields
+        .get(field)
+        .is_some_and(|f| f.value.kind == Kind::Date);
+    if !date {
+        return Err("window_field");
+    }
+    if !(1..=MAX_WINDOW_DAYS).contains(&w.days) {
+        return Err("window_days");
+    }
+    Ok(Some(Window {
+        field: field.to_owned(),
+        days: w.days,
+    }))
+}
+
+/// The `from:` block of `from` with `load` in place of its own, and
+/// `window` in place of its own when given.
+fn from_block(from: &ReadFrom, window: Option<&Window>, load: Option<&str>) -> String {
     let mut out = vec![
         "from:".to_owned(),
         format!("  source: {}", scalar(&from.source)),
         format!("  table: {}", scalar(&from.table)),
     ];
-    if let Some(w) = &from.window {
+    if let Some(w) = window.or(from.window.as_ref()) {
         out.push(format!(
             "  window: {{ field: {}, days: {} }}",
             scalar(&w.field),
@@ -140,11 +177,24 @@ fn from_block(from: &ReadFrom, load: Option<&str>) -> String {
 }
 
 /// `yaml` with its `from.load` as `body` says, checked as a mapping:
-/// `Err` names the refusal (`strategy`, `load`, `no_source`, `mapping`).
+/// `Err` names the refusal (`strategy`, `load`, `needs_window`,
+/// `window_field`, `window_days`, `no_source`, `mapping`).
 pub fn with_load(yaml: &str, body: &LoadBody) -> Result<String, &'static str> {
+    with_load_of(yaml, body, false)
+}
+
+/// [`with_load`] for a files source when `files` (decision 0114, ruling 11
+/// of 2026-12-21): an `incremental` load reads every new file whole, so it
+/// needs no window (one given still filters what each cut evaluates).
+pub fn with_load_of(yaml: &str, body: &LoadBody, files: bool) -> Result<String, &'static str> {
     let mapping = Mapping::parse(yaml).map_err(|_| "mapping")?;
     let from = mapping.from.as_ref().ok_or("no_source")?;
-    let block = from_block(&from.value, load_line(body)?.as_deref());
+    let window = new_window(&mapping, body)?;
+    let windowed = window.is_some() || from.value.window.is_some();
+    if body.strategy == "incremental" && !windowed && !files {
+        return Err("needs_window");
+    }
+    let block = from_block(&from.value, window.as_ref(), load_line(body)?.as_deref());
     // The top-level `from:` and the lines indented under it.
     let lines: Vec<&str> = yaml.lines().collect();
     let start = lines
@@ -175,10 +225,10 @@ fn refuse(code: StatusCode, error: &str) -> Response {
     tag = "rules", params(("dataset" = String, Path)), request_body = LoadBody,
     responses((status = 200, body = LoadOut), (status = 401), (status = 403),
         (status = 404, description = "No such dataset"),
-        (status = 422, description = "`strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field, a window); `no_source`: the mapping reads no table; `mapping`: it does not read"),
+        (status = 422, description = "`strategy`: not one of the five; `load`: options the strategy does not take, or the mapping's checks refuse (a key, a date field); `needs_window`: `incremental` with no window given nor in the mapping; `window_field`: the window's field is not a mapped date; `window_days`: not 1 to 3660; `no_source`: the mapping reads no table; `mapping`: it does not read"),
         (status = 503)))]
 async fn change(
-    State(catalog): State<Arc<dyn DraftCatalog>>,
+    State((catalog, pool)): State<(Arc<dyn DraftCatalog>, Option<sqlx::PgPool>)>,
     Extension(caller): Extension<Caller>,
     Path(dataset): Path<String>,
     Json(body): Json<LoadBody>,
@@ -191,7 +241,13 @@ async fn change(
         Ok(None) => return refuse(StatusCode::NOT_FOUND, "not_found"),
         Err((code, error)) => return refuse(code, error),
     };
-    let text = match with_load(&yaml, &body) {
+    let files = match (&pool, Mapping::parse(&yaml).ok().and_then(|m| m.from)) {
+        (Some(pool), Some(from)) => crate::files_api::is_files_source(pool, &from.value.source)
+            .await
+            .unwrap_or(false),
+        _ => false,
+    };
+    let text = match with_load_of(&yaml, &body, files) {
         Ok(text) => text,
         Err(why) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, why),
     };
@@ -281,6 +337,48 @@ mod tests {
     }
 
     #[test]
+    fn an_incremental_load_takes_its_window() {
+        let unwindowed = MAPPING.replace("  window: { field: Day, days: 365 }\n", "");
+        let inc = LoadBody {
+            window: Some(LoadWindow {
+                field: "Day".into(),
+                days: 30,
+            }),
+            corrections: Some("fingerprint".into()),
+            ..body("incremental")
+        };
+        let text = with_load(&unwindowed, &inc).unwrap();
+        assert!(
+            text.contains(
+                "  table: DMTransaccional.dbo.Tx\n  window: { field: Day, days: 30 }\n  \
+                 load: { strategy: incremental, corrections: fingerprint }\n"
+            ),
+            "{text}"
+        );
+        let m = Mapping::parse(&text).unwrap();
+        let i = m.incremental().unwrap();
+        assert_eq!((i.field, i.column, i.days), ("Day", "fecha", 30));
+        // A window given replaces the mapping's; none keeps it.
+        let again = with_load(
+            &text,
+            &LoadBody {
+                window: Some(LoadWindow {
+                    field: "Day".into(),
+                    days: 90,
+                }),
+                ..body("incremental")
+            },
+        )
+        .unwrap();
+        assert!(
+            again.contains("window: { field: Day, days: 90 }"),
+            "{again}"
+        );
+        let kept = with_load(&again, &body("snapshot")).unwrap();
+        assert!(kept.contains("window: { field: Day, days: 90 }"), "{kept}");
+    }
+
+    #[test]
     fn what_the_mapping_refuses_is_not_saved() {
         assert_eq!(with_load(MAPPING, &body("nightly")), Err("strategy"));
         // An upsert needs a date field or a version.
@@ -294,6 +392,27 @@ mod tests {
         assert_eq!(with_load(&keyless, &body("cdc")), Err("load"));
         let no_from = "dataset: tx\nsource: tx\nfields:\n  Id: { column: id, type: number }\n";
         assert_eq!(with_load(no_from, &body("replace")), Err("no_source"));
+        // Incremental needs a window: given, or the mapping's own.
+        let unwindowed = MAPPING.replace("  window: { field: Day, days: 365 }\n", "");
+        assert_eq!(
+            with_load(&unwindowed, &body("incremental")),
+            Err("needs_window")
+        );
+        // A files source's reads every new file whole: no window needed.
+        let files = with_load_of(&unwindowed, &body("incremental"), true).unwrap();
+        assert!(files.contains("strategy: incremental"), "{files}");
+        assert!(Mapping::parse(&files).unwrap().incremental().is_none());
+        let w = |field: &str, days| LoadBody {
+            window: Some(LoadWindow {
+                field: field.into(),
+                days,
+            }),
+            ..body("incremental")
+        };
+        assert_eq!(with_load(&unwindowed, &w("Id", 30)), Err("window_field"));
+        assert_eq!(with_load(&unwindowed, &w("Nope", 30)), Err("window_field"));
+        assert_eq!(with_load(&unwindowed, &w("Day", 0)), Err("window_days"));
+        assert_eq!(with_load(&unwindowed, &w("Day", 3661)), Err("window_days"));
         assert_eq!(scalar("true"), "\"true\"");
         assert_eq!(scalar("a b"), "\"a b\"");
     }

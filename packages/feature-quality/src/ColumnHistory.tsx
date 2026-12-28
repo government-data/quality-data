@@ -136,10 +136,16 @@ const HistoryLists: Component<{ column: Column; onReview: (id: string) => void }
             <li>
               <span class="qd-mono">{short(d.id)}</span>{" "}
               <span title={d.author}>{authorName(d.author)}</span>{" "}
-              <small class="qd-hint">{doltDate(d.at)}</small>{" "}
-              <button type="button" class="fk-btn fk-btn--sm" onClick={() => props.onReview(d.id)}>
-                {t("quality:drafts.review")}
-              </button>
+              <small class="qd-hint">{doltDate(d.at)}</small>
+              <span class="qd-end">
+                <button
+                  type="button"
+                  class="fk-btn fk-btn--sm"
+                  onClick={() => props.onReview(d.id)}
+                >
+                  {t("quality:drafts.review")}
+                </button>
+              </span>
             </li>
           )}
         </For>

@@ -1,6 +1,8 @@
+import { formatNumber } from "@knime-orchestador/i18n";
 import "./quality.css";
 import { createEffect, createResource, createSignal, For, Show, type Component } from "solid-js";
-import { ConfirmDialog, Status } from "@knime-orchestador/feature-kit/ui";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { ConfirmDialog, DraftOffer, Status } from "@knime-orchestador/feature-kit/ui";
 import { rulesApi } from "./api";
 import { refused, Scope, When, type Set } from "./CampaignForm";
 import {
@@ -17,7 +19,7 @@ import {
 } from "./campaigns";
 import { campaignsApi } from "./campaignsApi";
 import { CampaignWithdraw } from "./CampaignWithdraw";
-import { t } from "./i18n";
+import { counted, t } from "./i18n";
 import { LoadFailed, notify, warn } from "./Notify";
 import { Tabs } from "./Tabs";
 
@@ -48,14 +50,14 @@ const scopeText = (c: Campaign) => {
   const rules = dims.length
     ? dims.map((d) => t(`quality:campaigns.dimension.${d}`)).join(", ")
     : t("quality:campaigns.allDimensions");
-  const a = c.advisors;
-  const advisors =
+  const a = c.owners;
+  const owners =
     a.kind === "all"
-      ? t("quality:campaigns.advisorKinds.all")
-      : a.kind === "office"
-        ? `${t("quality:campaigns.office")}: ${a.office}`
-        : t("quality:campaigns.listCount", { count: a.advisors.length });
-  return [`${t("quality:campaigns.rulesFollowed")}: ${rules}`, advisors];
+      ? t("quality:campaigns.ownerKinds.all")
+      : a.kind === "group"
+        ? `${t("quality:campaigns.group")}: ${a.group}`
+        : t("quality:campaigns.listCount", { count: a.codes.length });
+  return [`${t("quality:campaigns.rulesFollowed")}: ${rules}`, owners];
 };
 
 /** A state's chip tone: approved runs, withdrawn stopped, a draft waits. */
@@ -87,7 +89,7 @@ const Summary: Component<{ c: CampaignOut }> = (props) => (
   </div>
 );
 
-/** The notifications' counts and the advisors not notified, with why. */
+/** The notifications' counts and the owners not notified, with why. */
 const Deliveries: Component<{ v: CampaignView }> = (props) => (
   <div class="qd-campaign-summary">
     <p>
@@ -101,9 +103,9 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
     </p>
     <p class="qd-hint">
       {t("quality:campaigns.summary", {
-        sends: props.v.sends,
-        advisors: props.v.advisors,
-        invited: props.v.invited,
+        sends: counted("sends", props.v.sends),
+        inScope: counted("ownersInScope", props.v.owners),
+        invited: counted("invited", props.v.invited),
       })}
     </p>
     <Show when={props.v.not_notified.length}>
@@ -112,8 +114,7 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
         <For each={props.v.not_notified}>
           {(n) => (
             <li>
-              <span class="qd-mono">{n.advisor}</span> —{" "}
-              {t(`quality:campaigns.reasons.${n.reason}`)}
+              <span class="qd-mono">{n.owner}</span> — {t(`quality:campaigns.reasons.${n.reason}`)}
             </li>
           )}
         </For>
@@ -125,11 +126,13 @@ const Deliveries: Component<{ v: CampaignView }> = (props) => (
 /** What approving does, said before it is done. */
 const approvalText = (a: ApprovalOut) =>
   t("quality:campaigns.approvalText", {
-    rules: a.rules,
-    advisors: a.advisors,
-    reachable: a.reachable,
-    invite: a.to_invite,
-    missing: a.not_notified.length,
+    rules: counted("rules", a.rules),
+    reachable: counted("ownersOf", a.owners, {
+      n: formatNumber(a.reachable),
+      total: formatNumber(a.owners),
+    }),
+    invite: counted("newAccounts", a.to_invite),
+    missing: counted("notNotified", a.not_notified.length),
   });
 
 /** The draft's fields of the scope or the schedule tab; read only unless editable. */
@@ -323,10 +326,33 @@ const busyWhile = (setBusy: (b: boolean) => void) => async (run: () => Promise<v
 };
 
 /**
+ * A stored campaign's values into the form once read; what was typed and
+ * not saved survives the session's end (`useDraft`), counted from once a
+ * stored campaign is read, and only while it may be changed.
+ */
+function campaignForm(
+  id: string | undefined,
+  view: () => CampaignView | undefined,
+  f: () => Form,
+  setF: (f: Form) => void,
+) {
+  const [loaded, setLoaded] = createSignal(!id);
+  createEffect(() => {
+    const v = view();
+    if (v) setF(formOf(v.campaign));
+    if (v?.campaign.state === "draft") setLoaded(true);
+  });
+  return useDraft(buildDraftKey("/quality/campaigns", "campaign", id ?? "new"), f, {
+    ready: loaded,
+    restore: (v) => setF({ ...f(), ...v }),
+  });
+}
+
+/**
  * A campaign in the campaigns' dialog (decision 0098, rulings 5 to 7), by tabs:
  * a new one has its scope and schedule; a stored one also its summary and
  * its notifications. A draft is changed, deleted or approved here (a
- * steward approves after reading how many advisors it notifies and
+ * steward approves after reading how many owners it notifies and
  * accounts it invites); an approved one only reads, and whoever approves
  * may withdraw it, with a reason. The API checks again and audits it.
  */
@@ -351,10 +377,7 @@ export const CampaignEditor: Component<{
   const set: Set = (key, value) => setF((x) => ({ ...x, [key]: value }));
   const [datasets] = createResource(datasetNames);
   const [view, { refetch }] = createResource(() => props.id, campaignsApi.read);
-  createEffect(() => {
-    const v = view();
-    if (v) setF(formOf(v.campaign));
-  });
+  const kept = campaignForm(props.id, view, f, setF);
   const stored = () => view()?.campaign;
   const draft = () => !props.id || stored()?.state === "draft";
   const editable = () => props.editor && draft();
@@ -372,6 +395,7 @@ export const CampaignEditor: Component<{
         ? await campaignsApi.update(props.id, out.body)
         : await campaignsApi.create(out.body);
       notify(t("quality:campaigns.saved"));
+      await kept.done();
       if (props.id) void refetch();
       props.onChanged(saved.id);
     });
@@ -398,6 +422,7 @@ export const CampaignEditor: Component<{
         current={tab()}
         onChoose={(id) => setTab(id as CampaignTab)}
       />
+      <DraftOffer draft={kept} />
       <form
         class="qd-campaign-dialog"
         onSubmit={(e) => {
@@ -420,7 +445,7 @@ export const CampaignEditor: Component<{
           withdrawable={props.approver && stored()?.state === "approved"}
           busy={busy()}
           onDelete={() => setConfirm("delete")}
-          onClose={props.onClose}
+          onClose={() => void kept.done().then(props.onClose)}
           onApprove={ask}
           onWithdraw={() => setConfirm("withdraw")}
         />

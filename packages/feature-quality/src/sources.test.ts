@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { noCatalog, QualityError, type Driver } from "./api";
 import {
+  deletedText,
   deleteRefusal,
+  draftFields,
+  driverLabel,
+  fieldLabel,
   filterTables,
   missing,
   refusalText,
+  shownFields,
   sourceBody,
   tableRef,
   validName,
@@ -114,5 +119,63 @@ describe("filterTables", () => {
     ]);
     expect(filterTables(tables, "loans client").map(tableRef)).toEqual(["loans.client_guarantees"]);
     expect(filterTables(tables, "nothing")).toEqual([]);
+  });
+});
+
+describe("a deleted files source", () => {
+  it("says whether its lake objects are gone or still being removed", () => {
+    const lake = (state: string) => ({
+      lake: { source: "entregas", lake: state, objects_removed: 12 },
+    });
+    expect(deletedText("entregas", lake("done"))).toContain("12");
+    expect(deletedText("entregas", lake("pending"))).toContain("cada minuto");
+    expect(deletedText("pg", undefined)).toBe("Fuente pg eliminada.");
+  });
+
+  it("says a name typed wrong", () => {
+    expect(deleteRefusal(new QualityError(422, { error: "confirm" }))).toContain("nombre escrito");
+  });
+});
+
+describe("draftFields", () => {
+  it("keeps no credential of the driver in a draft", () => {
+    const kept = draftFields(postgres, {
+      host: "db.example",
+      port: "5433",
+      user: "reader",
+      password: "not-kept",
+      stray: "x",
+    });
+    expect(kept).toEqual({ host: "db.example", port: "5433" });
+    expect(draftFields(undefined, { host: "h" })).toEqual({});
+  });
+});
+
+describe("a files source in the form", () => {
+  const files: Driver = {
+    id: "files",
+    engine: "trino",
+    default_port: null,
+    fields: [
+      { key: "description", kind: "text", required: false },
+      { key: "retention_days", kind: "port", required: false },
+    ],
+  };
+
+  it("names the driver by what it is, the servers by product and engine", () => {
+    expect(driverLabel(files)).toBe("Archivos (CSV, TXT, Excel)");
+    expect(driverLabel(postgres)).toBe("PostgreSQL · Lectura con Trino");
+    expect(driverLabel({ ...postgres, id: "duck" })).toBe("duck · Lectura con Trino");
+  });
+
+  it("labels its fields and hides the retention nothing applies yet", () => {
+    expect(fieldLabel("description")).toBe("Descripción");
+    expect(shownFields(files).map((f) => f.key)).toEqual(["description"]);
+    expect(shownFields(postgres)).toEqual(postgres.fields);
+  });
+
+  it("still sends a stored retention back on save", () => {
+    const body = sourceBody(files, { description: "Entregas", retention_days: "90" });
+    expect(body.fields).toEqual({ description: "Entregas", retention_days: "90" });
   });
 });

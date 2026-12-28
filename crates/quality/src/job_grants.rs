@@ -41,6 +41,19 @@ pub struct Rows {
     pub values: Vec<String>,
 }
 
+/// A column whose values a grant hides (the user's ruling of 2026-12-20:
+/// personal data masked by the engine, whatever the statement): its name
+/// as the table has it, and its type as the engine reported it, when known.
+/// The engine's rules merge writes the mask (`engine-trino`: a text keeps
+/// its last four characters, as [`crate::rule_test::mask`] shows a value;
+/// any other or unknown type is hidden whole).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Masked {
+    pub column: String,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub ty: Option<String>,
+}
+
 /// One neutral grant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Grant {
@@ -51,6 +64,9 @@ pub struct Grant {
     pub privileges: Vec<Privilege>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rows: Option<Rows>,
+    /// The columns whose values it hides; none for most.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub masked: Vec<Masked>,
 }
 
 /// A dataset as its jobs see it.
@@ -64,7 +80,7 @@ pub struct DatasetJobs {
     /// Its bronze and silver table (the mapping's `source`), whose `$refs`
     /// its report user reads to pin the job (ruling 39).
     pub table: Option<String>,
-    /// It is the advisors' directory (decision 0098, ruling 8): its
+    /// It is the owners' directory (decision 0098, ruling 8): its
     /// `directory` step's user reads its table for the core.
     pub directory: bool,
 }
@@ -101,15 +117,16 @@ fn grant(subject: &str, namespace: &str, tables: &[&str], privileges: &[Privileg
         tables: tables.iter().map(|t| (*t).to_string()).collect(),
         privileges: privileges.to_vec(),
         rows: None,
+        masked: Vec::new(),
     }
 }
 
 /// Gold's views with no `dataset` column: `SECURITY INVOKER` views over
-/// gold's tables (`v_advisor_office` reads `v_chart_advisor_offices`), whose
+/// gold's tables (`v_owner_group` reads `v_chart_owner_groups`), whose
 /// rows the reader's own filters on those tables already give. A row filter
 /// on `dataset` would fail every read of them ("Column 'dataset' cannot be
 /// resolved"), so [`gold_by_dataset`] grants them unfiltered.
-pub const GOLD_WITHOUT_DATASET: &[&str] = &["v_advisor_office"];
+pub const GOLD_WITHOUT_DATASET: &[&str] = &["v_owner_group"];
 
 /// `subject`'s `SELECT` on gold's `tables`, by `datasets`: one grant with
 /// the row filter on `dataset` for the tables that have the column, and one
@@ -259,7 +276,7 @@ fn dataset_grants(
         name,
     ));
     domains_grants(out, name, &layers);
-    // The advisors' directory step's own user (decision 0098, ruling 8):
+    // The owners' directory step's own user (decision 0098, ruling 8):
     // its table in both layers (silver, or the bronze typed in its place).
     if let Some(t) = d.table.as_deref().filter(|t| d.directory && is_name(t)) {
         let directory = format!("job_directory_{name}");
@@ -296,18 +313,121 @@ fn domains_grants(out: &mut Vec<Grant>, name: &str, layers: &[String; 2]) {
 }
 
 /// A console statement's run as its grants see it (decision 0090, ruling
-/// 84): its user's target (`r` and the run's hex) and the datasets its
-/// asker may view.
+/// 84): its user's target (`r` and the run's hex), the datasets its asker
+/// may view and, of those, the ones whose personal data the asker may see
+/// (`quality:ViewPersonalData`, the ruling of 2026-12-20).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsoleRun {
     pub target: String,
     pub datasets: Vec<String>,
+    pub personal: Vec<String>,
+}
+
+/// A dataset's bronze and silver columns as far as quality knows them: what
+/// its latest extract and derive read back, and what its mapping writes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LayerColumns {
+    pub bronze: Vec<Masked>,
+    pub silver: Vec<Masked>,
+}
+
+impl LayerColumns {
+    /// A dataset's columns from its `mapping` and what its latest extract
+    /// (`bronze`) and derive (`silver`) read back, `[name, type]` each. A
+    /// column read back keeps the type the engine reported; one only the
+    /// mapping names is added, bronze's with no type (the source's, cast at
+    /// the extract), silver's with the type its field's kind makes, so a
+    /// column a `prepare` adds before the next derive is named already.
+    /// Silver's only when the dataset has silver.
+    pub fn of(
+        mapping: &crate::mapping::Mapping,
+        bronze: &[(String, String)],
+        silver: &[(String, String)],
+    ) -> Self {
+        use crate::mapping::Kind;
+        let read = |cols: &[(String, String)]| -> Vec<Masked> {
+            cols.iter()
+                .map(|(n, t)| Masked {
+                    column: n.clone(),
+                    ty: Some(t.clone()),
+                })
+                .collect()
+        };
+        let mut out = Self {
+            bronze: read(bronze),
+            silver: read(silver),
+        };
+        for f in mapping.fields.values() {
+            out.bronze.push(Masked {
+                column: f.value.column.clone(),
+                ty: None,
+            });
+        }
+        if crate::layers::silver(mapping).is_some() {
+            for (name, f) in &mapping.fields {
+                let ty = match f.value.kind {
+                    Kind::Text => "varchar",
+                    Kind::Number => "double",
+                    Kind::Date => "date",
+                    Kind::Boolean => "boolean",
+                };
+                out.silver.push(Masked {
+                    column: name.clone(),
+                    ty: Some(ty.into()),
+                });
+            }
+            out.silver.push(Masked {
+                column: crate::layers::ENTITY_KEY.into(),
+                ty: Some("varchar".into()),
+            });
+        }
+        out
+    }
+}
+
+/// The columns the platform writes, with no value of the source: the cut,
+/// the load, the derivation's digest, whether the key normalized, a change
+/// deleted, a file's provenance. Every other column of bronze and silver is the source's
+/// (decision 0064), `_entity_key` (the normalized key) included.
+pub const PLATFORM_COLUMNS: &[&str] = &[
+    "cut",
+    "_load",
+    crate::layers::DERIVED_BY,
+    crate::layers::KEY_NORMALIZED,
+    "_deleted",
+    // A file's provenance and its rejects' column and reason (decision
+    // 0114, points 5 and 8): never masked.
+    "_file",
+    "_sheet",
+    "_line",
+    "_offset",
+    "_column",
+    "_reason",
+];
+
+/// `columns` but the platform's, each named once (case ignored; the first
+/// kept).
+fn source_values(columns: &[Masked]) -> Vec<Masked> {
+    let mut seen = BTreeSet::new();
+    columns
+        .iter()
+        .filter(|c| !PLATFORM_COLUMNS.contains(&c.column.to_lowercase().as_str()))
+        .filter(|c| seen.insert(c.column.to_lowercase()))
+        .cloned()
+        .collect()
 }
 
 /// Each open console run's user, `job_console_<target>`: `SELECT` on the
 /// bronze and silver of its datasets, and on `gold_tables` for those
-/// datasets' rows only; never a source, never another dataset.
-pub fn console_grants(runs: &[ConsoleRun], gold_tables: &[&str]) -> Vec<Grant> {
+/// datasets' rows only; never a source, never another dataset. Of a dataset
+/// whose personal data the asker may not see, every column of the source in
+/// bronze and silver is masked (`columns` names them); a layer whose
+/// columns are not known is not granted at all.
+pub fn console_grants(
+    runs: &[ConsoleRun],
+    gold_tables: &[&str],
+    columns: &BTreeMap<String, LayerColumns>,
+) -> Vec<Grant> {
     let mut out = Vec::new();
     for run in runs.iter().filter(|r| is_name(&r.target)) {
         let user = format!("job_console_{}", run.target);
@@ -321,8 +441,23 @@ pub fn console_grants(runs: &[ConsoleRun], gold_tables: &[&str]) -> Vec<Grant> {
             continue;
         }
         for d in &datasets {
-            for ns in &namespaces(d) {
-                out.push(grant(&user, ns, &["*"], &[Select]));
+            let [bronze, silver] = namespaces(d);
+            if run.personal.contains(d) {
+                out.push(grant(&user, &bronze, &["*"], &[Select]));
+                out.push(grant(&user, &silver, &["*"], &[Select]));
+                continue;
+            }
+            let Some(known) = columns.get(d) else {
+                continue;
+            };
+            for (ns, cols) in [(bronze, &known.bronze), (silver, &known.silver)] {
+                let masked = source_values(cols);
+                if masked.is_empty() {
+                    continue;
+                }
+                let mut g = grant(&user, &ns, &["*"], &[Select]);
+                g.masked = masked;
+                out.push(g);
             }
         }
         out.extend(gold_by_dataset(&user, gold_tables, datasets));
@@ -367,6 +502,10 @@ pub fn lookup_grants(runs: &[ConsoleRun]) -> Vec<Grant> {
 }
 
 #[cfg(test)]
+#[path = "job_grants_masks_tests.rs"]
+mod masks_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -376,13 +515,15 @@ mod tests {
             ConsoleRun {
                 target: "r0b9c6a1e000040008000000000000091".into(),
                 datasets: vec!["loans".into(), "Bad-Name".into()],
+                personal: vec!["loans".into()],
             },
             ConsoleRun {
                 target: "rnone".into(),
                 datasets: vec![],
+                personal: vec![],
             },
         ];
-        let g = console_grants(&runs, &["run_summary"]);
+        let g = console_grants(&runs, &["run_summary"], &BTreeMap::new());
         let user = "job_console_r0b9c6a1e000040008000000000000091";
         assert!(g.iter().all(|g| g.subject == user));
         let namespaces: Vec<&str> = g.iter().map(|g| g.namespace.as_str()).collect();
@@ -402,8 +543,13 @@ mod tests {
         let runs = [ConsoleRun {
             target: "r1".into(),
             datasets: vec!["loans".into()],
+            personal: vec!["loans".into()],
         }];
-        let g = console_grants(&runs, &["run_summary", "v_advisor_office", "v_findings"]);
+        let g = console_grants(
+            &runs,
+            &["run_summary", "v_owner_group", "v_findings"],
+            &BTreeMap::new(),
+        );
         let gold: Vec<&Grant> = g.iter().filter(|g| g.namespace == GOLD).collect();
         assert_eq!(gold.len(), 2);
         assert_eq!(gold[0].tables, ["run_summary", "v_findings"]);
@@ -414,7 +560,7 @@ mod tests {
                 values: vec!["loans".into()]
             })
         );
-        assert_eq!(gold[1].tables, ["v_advisor_office"]);
+        assert_eq!(gold[1].tables, ["v_owner_group"]);
         assert_eq!(gold[1].rows, None);
         // Only those tables asked: no view without dataset, one grant.
         let only = gold_by_dataset("s", &["v_findings"], vec!["loans".into()]);
@@ -427,7 +573,7 @@ mod tests {
         let g = job_grants(&[DatasetJobs {
             dataset: "clients".into(),
             sources: vec![],
-            references: vec!["advisors".into()],
+            references: vec!["owners".into()],
             table: None,
             directory: false,
         }]);
@@ -442,7 +588,7 @@ mod tests {
             [
                 "clients_bronze",
                 "clients_silver",
-                "advisors_silver",
+                "owners_silver",
                 "quality_ref"
             ]
         );
@@ -453,6 +599,7 @@ mod tests {
         let g = lookup_grants(&[ConsoleRun {
             target: "r0b9c6a1e000040008000000000000101".into(),
             datasets: vec!["loans".into()],
+            personal: vec![],
         }]);
         let places: Vec<(&str, Vec<String>)> = g
             .iter()

@@ -22,6 +22,8 @@ pub struct RecordsInput<'a> {
     pub schema: &'a str,
     pub table: &'a str,
     pub columns: &'a [String],
+    /// Those of `columns` the source gives as bytes, shown as hexadecimal.
+    pub binary: &'a [String],
     /// The column to order by, and whether descending.
     pub order: Option<(&'a str, bool)>,
     pub page: u32,
@@ -43,7 +45,14 @@ pub fn records(job: &Job<'_>, input: &RecordsInput<'_>) -> Result<Bundle, Compil
     let mut steps = Steps::default();
     steps.job_read(
         PAGE_READ.into(),
-        trino::source_page(&table, input.columns, input.order, offset, max_rows)?,
+        trino::source_page(
+            &table,
+            input.columns,
+            input.binary,
+            input.order,
+            offset,
+            max_rows,
+        )?,
         Expect::Values {
             columns: input
                 .columns
@@ -79,6 +88,7 @@ mod tests {
             schema: "public",
             table: "loans",
             columns: &columns,
+            binary: &[],
             order: Some(("loan_id", true)),
             page: 2,
         };

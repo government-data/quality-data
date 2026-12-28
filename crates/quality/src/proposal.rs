@@ -1,11 +1,22 @@
-//! What a map job proposes for a table (decisions 0020 and 0038): from the
-//! table's metadata and its sample's aggregates (never a value), each
-//! column's silver and semantic type and its roles
-//! ([`crate::proposal_roles`]), the dataset's key, and rules by pattern. Pure: the worker measures, the application writes the draft.
+//! A map job's side of the form (decisions 0038 and 0111): the table's
+//! profile as the job measured it (counts, never a value), turned into the
+//! columns the form's layers read ([`facts`]), and the installation's
+//! patterns, which both the profile and the proposed format rules use.
+//! What is proposed lives in `quality-proposal`; how it is written, in
+//! `quality-map-writer`; this module only adapts the job's words to theirs.
 
+use quality_columns::{ColumnFacts, Sample};
+use quality_dimensions::{Catalog, Language};
+use quality_map_writer::{Change, DatasetFiles, PatternTexts, RuleContext, WriteError};
+use quality_proposal::{Options, TableProposal};
 use serde::{Deserialize, Serialize};
 
-use crate::proposal_roles::{expires, Roles};
+pub use quality_columns::{field_name, Looks};
+
+/// The language the rules a map writes carry their alerts in: the
+/// installation's, as its dashboards and e-mails (Spanish, ruling of
+/// 2026-12-01).
+pub const RULES_LANGUAGE: Language = Language::Es;
 
 /// What a value must look like to count as each kind, as the profile
 /// measures it and as the proposed format rules check it (anchored, 0033).
@@ -69,25 +80,22 @@ impl Patterns {
             .and_then(|p| serde_json::from_value(p.clone()).ok())
             .unwrap_or_default()
     }
+
+    /// As the writer takes them for the format rules it writes.
+    pub fn texts(&self) -> PatternTexts {
+        PatternTexts {
+            email: self.email.clone(),
+            mobile: self.mobile.clone(),
+            document: self.document.clone(),
+            date: self.date.clone(),
+            number: self.number.clone(),
+            flag: self.flag.clone(),
+        }
+    }
 }
 
-/// A share of the non-empty values at least this big is what a column is.
-const MOSTLY: f64 = 0.95;
-/// Longer than this, a text is free text.
-const FREE_TEXT: u32 = 60;
-
-/// How many of a column's non-empty sampled values look like each kind.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Looks {
-    pub email: u64,
-    pub mobile: u64,
-    pub document: u64,
-    pub date: u64,
-    pub number: u64,
-    pub flag: u64,
-}
-
-/// One column: its metadata and its sample's aggregates.
+/// One column: its metadata and its sample's aggregates, as a map job
+/// reports them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ColumnProfile {
     pub name: String,
@@ -101,6 +109,11 @@ pub struct ColumnProfile {
     pub min_length: Option<u32>,
     pub max_length: Option<u32>,
     pub looks: Looks,
+    /// Sampled values that are a key of the owners' directory (decision
+    /// 0112): counted when the map was queued with the directory's keys
+    /// (`owners_pattern`); none otherwise, and in profiles kept before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_keys: Option<u64>,
 }
 
 /// A table as a map job saw it.
@@ -115,190 +128,98 @@ pub struct TableProfile {
     pub columns: Vec<ColumnProfile>,
 }
 
-/// The texts the proposed rules carry, in the installation's language.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Alerts {
-    pub required: String,
-    pub unique: String,
-    pub email: String,
-    pub mobile: String,
-    pub document: String,
+/// The profile's columns as the form's layers read them.
+pub fn facts(profile: &TableProfile) -> Vec<ColumnFacts> {
+    profile
+        .columns
+        .iter()
+        .map(|c| ColumnFacts {
+            name: c.name.clone(),
+            declared_type: c.declared_type.clone(),
+            nullable: c.nullable,
+            primary_key: c.primary_key,
+            sample: Some(Sample {
+                rows: profile.sampled,
+                empty: c.empty,
+                distinct: c.distinct,
+                min_length: c.min_length,
+                max_length: c.max_length,
+                looks: c.looks.clone(),
+            }),
+        })
+        .collect()
 }
 
-/// A dataset's proposal: its mapping and its rules files, as YAML.
+/// A dataset's files, as a map publishes them: its mapping and its rules
+/// files by name, the global rules first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Proposal {
     pub mapping: String,
     pub rules: Vec<(String, String)>,
 }
 
-/// The silver and semantic types of a column.
-fn types(c: &ColumnProfile, sampled: u64) -> (&'static str, Option<&'static str>) {
-    let filled = sampled.saturating_sub(c.empty);
-    let mostly = |n: u64| filled > 0 && n as f64 / filled as f64 >= MOSTLY;
-    let declared = c.declared_type.to_ascii_uppercase();
-    let numeric = ["INT", "DECIMAL", "NUMERIC", "DOUBLE", "FLOAT", "REAL"]
-        .iter()
-        .any(|t| declared.contains(t));
-    if declared.contains("BOOL") {
-        return ("boolean", Some("flag"));
-    }
-    if declared.starts_with("DATE") || declared.starts_with("TIMESTAMP") {
-        return ("date", None);
-    }
-    if mostly(c.looks.email) {
-        return ("text", Some("email"));
-    }
-    if mostly(c.looks.mobile) {
-        return ("text", Some("mobile"));
-    }
-    if numeric && !c.primary_key {
-        return ("number", Some("amount"));
-    }
-    if mostly(c.looks.document) && c.distinct * 10 >= filled * 9 {
-        return ("text", Some("document"));
-    }
-    if c.distinct <= 2 && mostly(c.looks.flag) {
-        return ("text", Some("flag"));
-    }
-    if c.max_length.is_some_and(|l| l > FREE_TEXT) {
-        return ("text", Some("free_text"));
-    }
-    ("text", (c.distinct * 2 <= filled).then_some("code"))
-}
-
-/// A field's name from its column's: the column's own when it is a name
-/// (decision 0044: a field is named as its column), or else made one
-/// (`client id` → `ClientId`).
-pub(crate) fn field_name(column: &str) -> String {
-    let named = column
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && column
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_');
-    if named {
-        return column.to_string();
-    }
-    let name: String = column
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .filter(|p| !p.is_empty())
-        .map(|p| {
-            let mut chars = p.chars();
-            chars.next().map_or(String::new(), |f| {
-                f.to_ascii_uppercase().to_string() + chars.as_str()
-            })
-        })
-        .collect();
-    match name.chars().next() {
-        Some(c) if c.is_ascii_alphabetic() => name,
-        _ => format!("F{name}"),
+impl From<DatasetFiles> for Proposal {
+    fn from(files: DatasetFiles) -> Self {
+        let global = quality_rules::model::GLOBAL_FILE;
+        let mut rules: Vec<(String, String)> = files.rules.into_iter().collect();
+        rules.sort_by_key(|(file, _)| file != global);
+        Self {
+            mapping: files.mapping,
+            rules,
+        }
     }
 }
 
-/// A YAML string, double-quoted.
-fn quoted(text: &str) -> String {
-    serde_json::to_string(text).unwrap_or_default()
+/// What the form proposes for `profile`, with the choices so far.
+pub fn proposed(profile: &TableProfile, catalog: &Catalog, options: &Options) -> TableProposal {
+    quality_proposal::propose(&facts(profile), catalog, options)
 }
 
-/// The dataset `dataset`'s mapping and rules for `profile`.
+/// The new dataset `dataset`'s files for the `accepted` proposal of the
+/// table `profile` read, with `more` changes after it (descriptions, the
+/// dashboard switch).
+pub fn written(
+    dataset: &str,
+    profile: &TableProfile,
+    accepted: &TableProposal,
+    more: &[Change],
+    (catalog, patterns): (&Catalog, &Patterns),
+) -> Result<DatasetFiles, WriteError> {
+    let texts = patterns.texts();
+    let ctx = RuleContext {
+        catalog,
+        language: RULES_LANGUAGE,
+        patterns: &texts,
+    };
+    let bronze = table_name(&profile.table);
+    let start = DatasetFiles {
+        mapping: quality_map_writer::mapping_start(
+            dataset,
+            &bronze,
+            &profile.source,
+            &profile.table,
+        ),
+        rules: [(
+            quality_rules::model::GLOBAL_FILE.to_string(),
+            quality_map_writer::global_skeleton(dataset),
+        )]
+        .into(),
+    };
+    let mut changes = quality_map_writer::changes_for(accepted);
+    changes.extend_from_slice(more);
+    quality_map_writer::apply(dataset, &start, &changes, ctx)
+}
+
+/// The dataset `dataset`'s files for `profile` with every default taken
+/// as proposed.
 pub fn propose(
     dataset: &str,
     profile: &TableProfile,
     patterns: &Patterns,
-    alerts: &Alerts,
-) -> Proposal {
-    let mut fields = Vec::new();
-    let mut key = Vec::new();
-    let mut rules = Vec::new();
-    let mut proposed = Roles::default();
-    for c in &profile.columns {
-        let field = field_name(&c.name);
-        let (kind, semantic) = types(c, profile.sampled);
-        let roles = proposed.of(c, kind, semantic, profile.sampled);
-        let roles = if roles.is_empty() {
-            String::new()
-        } else {
-            format!(", roles: [{}]", roles.join(", "))
-        };
-        let semantic = semantic.map_or(String::new(), |s| format!(", semantic: {s}"));
-        let expiry = if expires(&c.name) {
-            ", expires: true"
-        } else {
-            ""
-        };
-        fields.push(format!(
-            "  {field}: {{ column: {}, type: {kind}{semantic}{roles}{expiry} }}",
-            quoted(&c.name)
-        ));
-        if c.primary_key {
-            key.push(field.clone());
-        }
-        let mut rule = |check: String, alert: &str| {
-            let text = format!(
-                "  - id: \"MAP-{:03}\"\n    field: {}\n{check}    severity: major\n    cause: capture\n    alert: {}\n",
-                rules.len() + 1,
-                quoted(&field),
-                quoted(alert)
-            );
-            rules.push((field.clone(), text));
-        };
-        if c.empty == 0 && !c.nullable {
-            rule("    check: \"required\"\n".into(), &alerts.required);
-        }
-        if c.primary_key {
-            rule("    check: \"unique\"\n".into(), &alerts.unique);
-        }
-        let format = match semantic.trim_start_matches(", semantic: ") {
-            "email" => Some((patterns.email.as_str(), &alerts.email)),
-            "mobile" => Some((patterns.mobile.as_str(), &alerts.mobile)),
-            "document" => Some((patterns.document.as_str(), &alerts.document)),
-            _ => None,
-        };
-        if let Some((pattern, alert)) = format {
-            rule(
-                format!("    check: \"format\"\n    pattern: {}\n", quoted(pattern)),
-                alert,
-            );
-        }
-    }
-    let key = if key.is_empty() {
-        String::new()
-    } else {
-        format!("key: [{}]\n", key.join(", "))
-    };
-    let mapping = format!(
-        "dataset: {dataset}\nsource: {}\nfrom: {{ source: {}, table: {} }}\n{key}fields:\n{}\n",
-        table_name(&profile.table),
-        profile.source,
-        quoted(&profile.table),
-        fields.join("\n")
-    );
-    // A field's rules in its own file, in the columns' order (decision 0044).
-    let mut files: Vec<(String, Vec<String>)> = Vec::new();
-    for (field, text) in rules {
-        match files.iter_mut().find(|(f, _)| *f == field) {
-            Some((_, texts)) => texts.push(text),
-            None => files.push((field, vec![text])),
-        }
-    }
-    // The global rules first, as every dataset starts them (decision 0106).
-    let files = std::iter::once((
-        quality_rules::model::GLOBAL_FILE.to_string(),
-        crate::rules_skeleton::global_skeleton(dataset),
-    ))
-    .chain(files.into_iter().map(|(field, texts)| {
-        (
-            format!("{field}.yaml"),
-            format!("dataset: {dataset}\nrules:\n{}", texts.join("\n")),
-        )
-    }))
-    .collect();
-    Proposal {
-        mapping,
-        rules: files,
-    }
+    catalog: &Catalog,
+) -> Result<Proposal, WriteError> {
+    let accepted = proposed(profile, catalog, &Options::default());
+    written(dataset, profile, &accepted, &[], (catalog, patterns)).map(Proposal::from)
 }
 
 /// The bronze table's name: the source table's last part, lowercase.

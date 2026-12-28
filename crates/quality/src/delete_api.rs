@@ -1,12 +1,9 @@
-//! Deleting a dataset or a table of the lake (decisions 0055 and 0061).
-//! `DELETE /quality/datasets/{dataset}` deletes a dataset whole: its bronze
-//! and silver tables from the lake with their files, its schedules, cuts
-//! and results, and its mapping and rules from `main` (one commit; the
-//! catalog's history keeps them). `DELETE /quality/lake/tables/{namespace}/{table}` deletes a
-//! table of the lake no dataset reads, and
-//! `DELETE /quality/lake/namespaces/{namespace}` all of a namespace's
-//! tables, the namespace with the last. Each asks the name typed again
-//! (`confirm`), is refused while a cut of the dataset runs, and is audited.
+//! Deleting a table of the lake (decisions 0055 and 0061).
+//! `DELETE /quality/lake/tables/{namespace}/{table}` deletes a table of the
+//! lake no dataset reads, and `DELETE /quality/lake/namespaces/{namespace}`
+//! all of a namespace's tables, the namespace with the last. Each asks the
+//! name typed again (`confirm`) and is audited. A dataset is deleted by
+//! [`crate::dataset_delete_api`] (decision 0113).
 
 use std::sync::Arc;
 
@@ -21,32 +18,31 @@ use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::catalog::Catalog;
-use crate::draft_catalog::DraftCatalog;
-use crate::lake::{self, TableCatalog};
+use crate::lake::TableCatalog;
 use crate::layers;
 use crate::mapping::Mapping;
 use crate::refusal::refuse;
 
-/// Who may delete: a dataset's manager; every dataset's, for a loose table.
+/// Who may delete a loose table: whoever manages every dataset.
 pub const MANAGE: &str = "quality:ManageDatasets";
 
 #[derive(Clone)]
 struct DeleteApi {
     pool: PgPool,
-    drafts: Arc<dyn DraftCatalog>,
     catalog: Option<Arc<dyn Catalog>>,
     lake: Option<Arc<dyn TableCatalog>>,
 }
 
-/// `DELETE /quality/datasets/{dataset}` and `…/lake/tables/{namespace}/{table}`.
+/// `DELETE /quality/lake/tables/{namespace}/{table}` and `…/namespaces/{namespace}`,
+/// with [`crate::bucket_leftovers`]' routes.
 pub fn routes(
     pool: PgPool,
-    drafts: Arc<dyn DraftCatalog>,
     catalog: Option<Arc<dyn Catalog>>,
     lake: Option<Arc<dyn TableCatalog>>,
 ) -> Router {
+    // A layers bucket's leftovers too (crate::bucket_leftovers).
+    let leftovers = crate::bucket_leftovers::routes(pool.clone(), catalog.clone(), lake.clone());
     Router::new()
-        .route("/quality/datasets/{dataset}", delete(delete_dataset))
         .route(
             "/quality/lake/tables/{namespace}/{table}",
             delete(delete_table),
@@ -57,18 +53,15 @@ pub fn routes(
         )
         .with_state(DeleteApi {
             pool,
-            drafts,
             catalog,
             lake,
         })
+        .merge(leftovers)
 }
 
 /// The routes' OpenAPI paths and schemas.
 #[derive(Debug, OpenApi)]
-#[openapi(
-    paths(delete_dataset, delete_table, delete_namespace),
-    components(schemas(Confirm))
-)]
+#[openapi(paths(delete_table, delete_namespace), components(schemas(Confirm)))]
 pub struct DeleteDoc;
 
 /// The name of what is deleted, typed again.
@@ -77,17 +70,37 @@ pub struct Confirm {
     pub confirm: String,
 }
 
+/// Whether `namespace` is quality's own (`quality_gold`, `quality_ref`,
+/// …): gold and the shared schemas every bucket's views and jobs read,
+/// never deleted from here (a layers bucket's gold goes with its
+/// leftovers, [`crate::bucket_leftovers`]).
+fn platform_namespace(namespace: &str) -> bool {
+    namespace.to_lowercase().starts_with("quality_")
+}
+
 /// Why a deletion stopped: its status and its word.
-type Refusal = (StatusCode, &'static str);
+pub(crate) type Refusal = (StatusCode, &'static str);
 
 /// The lake's table, deleted with its files; a lake there is none of is
 /// nothing to delete.
-async fn drop_from_lake(api: &DeleteApi, namespace: &str, table: &str) -> Result<bool, Refusal> {
-    let Some(lake) = &api.lake else {
+pub(crate) async fn drop_from_lake(
+    pool: &PgPool,
+    lake: Option<&dyn TableCatalog>,
+    namespace: &str,
+    table: &str,
+) -> Result<bool, Refusal> {
+    let Some(lake) = lake else {
         return Ok(false);
     };
+    // In its dataset's bucket (decision 0114, layers per bucket).
+    let warehouse = crate::dataset_buckets::warehouse_of(pool, namespace)
+        .await
+        .map_err(|e| {
+            tracing::error!("delete: the dataset's bucket: {e}");
+            (StatusCode::SERVICE_UNAVAILABLE, "unavailable")
+        })?;
     let dropped = lake
-        .drop_table(lake::WAREHOUSE, namespace, table)
+        .drop_table(&warehouse, namespace, table)
         .await
         .map_err(|e| {
             tracing::error!("delete: lake: {e}");
@@ -100,7 +113,7 @@ async fn drop_from_lake(api: &DeleteApi, namespace: &str, table: &str) -> Result
     )
     .bind(namespace)
     .bind(table)
-    .execute(&api.pool)
+    .execute(pool)
     .await;
     if let Err(e) = forgotten {
         tracing::error!("delete: lake listing: {e}");
@@ -120,92 +133,12 @@ async fn audit(caller: &Caller, resource: String) -> Result<(), Refusal> {
     })
 }
 
-/// Deletes a dataset whole.
-#[utoipa::path(delete, path = "/quality/datasets/{dataset}", operation_id = "quality_delete_dataset",
-    tag = "cuts", params(("dataset" = String, Path)), request_body = Confirm,
-    responses((status = 204, description = "Deleted"), (status = 401), (status = 403),
-        (status = 404, description = "No such dataset on `main`"),
-        (status = 409, description = "`running`: one of its cuts is extracting or evaluating"),
-        (status = 422, description = "`confirm`: not its name"), (status = 503)))]
-async fn delete_dataset(
-    State(api): State<DeleteApi>,
-    Extension(caller): Extension<Caller>,
-    Path(dataset): Path<String>,
-    Json(body): Json<Confirm>,
-) -> Response {
-    if !caller.can(MANAGE, &format!("dataset/{dataset}")) {
-        return refuse(StatusCode::FORBIDDEN, "forbidden");
-    }
-    if body.confirm != dataset {
-        return refuse(StatusCode::UNPROCESSABLE_ENTITY, "confirm");
-    }
-    let Some(catalog) = &api.catalog else {
-        return crate::refusal::no_catalog();
-    };
-    let mapping = match catalog.snapshot(&dataset).await {
-        Ok(Some(snap)) => snap.mapping,
-        Ok(None) => return refuse(StatusCode::NOT_FOUND, "not_found"),
-        Err(e) => {
-            tracing::error!("delete: catalog: {e}");
-            return refuse(StatusCode::SERVICE_UNAVAILABLE, "catalog_unavailable");
-        }
-    };
-    let running: Result<bool, _> = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM quality.cuts WHERE dataset = $1 AND state IN ('extracting', 'evaluating'))",
-    )
-    .bind(&dataset)
-    .fetch_one(&api.pool)
-    .await;
-    match running {
-        Ok(false) => {}
-        Ok(true) => return refuse(StatusCode::CONFLICT, "running"),
-        Err(e) => {
-            tracing::error!("delete: {e}");
-            return refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
-        }
-    }
-    // The lake first: what is left of a deletion stopped halfway is found
-    // and deleted again (decision 0055, point 5).
-    // Its bronze and silver tables (decision 0061).
-    if let Ok(table) = Mapping::parse(&mapping).map(|m| m.source.value) {
-        for namespace in layers::namespaces(&dataset) {
-            if let Err((code, why)) = drop_from_lake(&api, &namespace, &table).await {
-                return refuse(code, why);
-            }
-        }
-    }
-    let rows = async {
-        let mut tx = api.pool.begin().await?;
-        for sql in [
-            "DELETE FROM quality.run_summary WHERE dataset = $1",
-            "DELETE FROM quality.cuts WHERE dataset = $1",
-            "DELETE FROM quality.schedules WHERE dataset = $1",
-        ] {
-            sqlx::query(sql).bind(&dataset).execute(&mut *tx).await?;
-        }
-        tx.commit().await
-    };
-    if let Err(e) = rows.await {
-        tracing::error!("delete: {e}");
-        return refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
-    }
-    let author = format!("{0} <{0}@accounts.invalid>", caller.account);
-    if let Err(e) = api.drafts.remove_dataset(&dataset, &author).await {
-        tracing::error!("delete: catalog: {e}");
-        return crate::refusal::catalog_failed(&e);
-    }
-    match audit(&caller, format!("dataset/{dataset}")).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err((code, why)) => refuse(code, why),
-    }
-}
-
 /// Deletes a table of the lake no dataset reads.
 #[utoipa::path(delete, path = "/quality/lake/tables/{namespace}/{table}", operation_id = "quality_delete_lake_table",
     tag = "cuts", params(("namespace" = String, Path), ("table" = String, Path)), request_body = Confirm,
     responses((status = 204, description = "Deleted"), (status = 401), (status = 403),
         (status = 404, description = "No such table in the lake"),
-        (status = 409, description = "`in_use`: a dataset reads it; delete the dataset"),
+        (status = 409, description = "`in_use`: a dataset reads it; delete the dataset; `platform`: quality's own namespace"),
         (status = 422, description = "`confirm`: not `namespace.table`"), (status = 503)))]
 async fn delete_table(
     State(api): State<DeleteApi>,
@@ -213,8 +146,11 @@ async fn delete_table(
     Path((namespace, table)): Path<(String, String)>,
     Json(body): Json<Confirm>,
 ) -> Response {
-    if !caller.can(MANAGE, "dataset/*") {
+    if !caller.can_every(MANAGE, "dataset") {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    if platform_namespace(&namespace) {
+        return refuse(StatusCode::CONFLICT, "platform");
     }
     if body.confirm != format!("{namespace}.{table}") {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "confirm");
@@ -232,7 +168,7 @@ async fn delete_table(
     if read_by_dataset(&mappings, &namespace, &table) {
         return refuse(StatusCode::CONFLICT, "in_use");
     }
-    match drop_from_lake(&api, &namespace, &table).await {
+    match drop_from_lake(&api.pool, api.lake.as_deref(), &namespace, &table).await {
         Ok(true) => {}
         Ok(false) => return refuse(StatusCode::NOT_FOUND, "not_found"),
         Err((code, why)) => return refuse(code, why),
@@ -244,17 +180,32 @@ async fn delete_table(
 }
 
 /// Whether a dataset reads `namespace.table` (its bronze or its silver
-/// table).
+/// table), names compared as the lake keeps them (case ignored). A mapping
+/// that does not parse cannot say which table it reads: it counts as
+/// reading every table of its namespaces, so nothing it may read goes.
 fn read_by_dataset(
     mappings: &[crate::catalog::DatasetMapping],
     namespace: &str,
     table: &str,
 ) -> bool {
-    mappings.iter().any(|m| {
-        layers::namespaces(&m.dataset)
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let ours = |dataset: &str| {
+        layers::namespaces(dataset)
             .iter()
-            .any(|n| n == namespace)
-            && Mapping::parse(&m.yaml).is_ok_and(|x| x.source.value == table)
+            .any(|n| same(n, namespace))
+    };
+    mappings.iter().any(|m| match Mapping::parse(&m.yaml) {
+        Ok(x) => (ours(&m.dataset) || ours(&x.dataset.value)) && same(&x.source.value, table),
+        Err(_) => {
+            let reads = ours(&m.dataset);
+            if reads {
+                tracing::warn!(
+                    dataset = %m.dataset,
+                    "delete: the mapping does not parse: its tables are kept"
+                );
+            }
+            reads
+        }
     })
 }
 
@@ -264,7 +215,7 @@ fn read_by_dataset(
     tag = "cuts", params(("namespace" = String, Path)), request_body = Confirm,
     responses((status = 204, description = "Deleted"), (status = 401), (status = 403),
         (status = 404, description = "No table in that namespace"),
-        (status = 409, description = "`in_use`: a dataset reads one of its tables; delete the dataset"),
+        (status = 409, description = "`in_use`: a dataset reads one of its tables; delete the dataset; `platform`: quality's own namespace"),
         (status = 422, description = "`confirm`: not the namespace"), (status = 503)))]
 async fn delete_namespace(
     State(api): State<DeleteApi>,
@@ -272,8 +223,11 @@ async fn delete_namespace(
     Path(namespace): Path<String>,
     Json(body): Json<Confirm>,
 ) -> Response {
-    if !caller.can(MANAGE, "dataset/*") {
+    if !caller.can_every(MANAGE, "dataset") {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
+    }
+    if platform_namespace(&namespace) {
+        return refuse(StatusCode::CONFLICT, "platform");
     }
     if body.confirm != namespace {
         return refuse(StatusCode::UNPROCESSABLE_ENTITY, "confirm");
@@ -284,7 +238,14 @@ async fn delete_namespace(
     let Some(lake) = &api.lake else {
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "catalog_unavailable");
     };
-    let tables = match lake.tables(lake::WAREHOUSE, &namespace).await {
+    let warehouse = match crate::dataset_buckets::warehouse_of(&api.pool, &namespace).await {
+        Ok(w) => w,
+        Err(e) => {
+            tracing::error!("delete: the dataset's bucket: {e}");
+            return refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+        }
+    };
+    let tables = match lake.tables(&warehouse, &namespace).await {
         Ok(t) if t.is_empty() => return refuse(StatusCode::NOT_FOUND, "not_found"),
         Ok(t) => t,
         Err(e) => {
@@ -306,12 +267,53 @@ async fn delete_namespace(
         return refuse(StatusCode::CONFLICT, "in_use");
     }
     for table in &tables {
-        if let Err((code, why)) = drop_from_lake(&api, &namespace, table).await {
+        if let Err((code, why)) =
+            drop_from_lake(&api.pool, api.lake.as_deref(), &namespace, table).await
+        {
             return refuse(code, why);
         }
     }
     match audit(&caller, format!("lake/{namespace}")).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err((code, why)) => refuse(code, why),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::DatasetMapping;
+
+    fn mapping(dataset: &str, yaml: &str) -> DatasetMapping {
+        DatasetMapping {
+            dataset: dataset.into(),
+            yaml: yaml.into(),
+        }
+    }
+
+    const LOANS: &str =
+        "dataset: loans\nsource: Loans_2026\nkey: [Id]\nfields:\n  Id: { column: id, type: text }\n";
+
+    #[test]
+    fn quality_s_own_namespaces_are_never_deleted_here() {
+        assert!(platform_namespace("quality_gold"));
+        assert!(platform_namespace("Quality_Ref"));
+        assert!(!platform_namespace("clientes_bronze"));
+    }
+
+    #[test]
+    fn a_table_read_under_another_case_is_read() {
+        let m = [mapping("loans", LOANS)];
+        assert!(read_by_dataset(&m, "loans_bronze", "loans_2026"));
+        assert!(read_by_dataset(&m, "LOANS_silver", "LOANS_2026"));
+        assert!(!read_by_dataset(&m, "loans_bronze", "other"));
+        assert!(!read_by_dataset(&m, "cards_bronze", "loans_2026"));
+    }
+
+    #[test]
+    fn a_mapping_that_does_not_parse_may_read_its_namespaces() {
+        let m = [mapping("loans", "dataset: loans\nfields: [")];
+        assert!(read_by_dataset(&m, "loans_bronze", "anything"));
+        assert!(!read_by_dataset(&m, "cards_bronze", "anything"));
     }
 }

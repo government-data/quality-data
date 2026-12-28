@@ -36,6 +36,7 @@ export function cutState(state: string): { tone: Tone; label: string } {
     evaluating: "warning",
     extracting: "warning",
     failed: "critical",
+    waiting: "neutral",
   };
   const known = state in tones;
   return {

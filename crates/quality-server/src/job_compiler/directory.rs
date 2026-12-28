@@ -1,5 +1,5 @@
 //! A `directory` compiled for Trino (decision 0098, ruling 8): the
-//! advisors' directory read for the core by a step of its own, with the
+//! owners' directory read for the core by a step of its own, with the
 //! same facts an evaluate reads (the catalog's `main`, the cut's accepted
 //! load).
 
@@ -49,7 +49,7 @@ impl TrinoJobs {
             silver,
             bronze: lake(bronze_ns, bronze_table),
             load: f.load.as_deref(),
-            across: super::window_of(f.across.as_ref(), pieces.as_deref()),
+            across: super::window_of(f.across.as_ref(), pieces.as_ref()),
             bronze_types: &bronze_types,
         };
         quality_jobs::directory(&j, &input).map_err(refused)

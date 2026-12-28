@@ -121,7 +121,7 @@ async fn the_distribution_rows_take_one_method_and_the_outlier_groups() {
     use quality_rules_trino::{outlier_rows, percentile_guard, percentile_row};
     let Some(base) = url() else { return };
     let from = "(VALUES (10e0, 'A', 'X'), (11e0, 'A', 'X'), (12e0, 'A', 'Y'), (13e0, 'B', 'Y'), \
-                (CAST(NULL AS DOUBLE), 'B', 'Y')) t(\"Income\", \"Office\", \"Type\")";
+                (CAST(NULL AS DOUBLE), 'B', 'Y')) t(\"Income\", \"Group\", \"Type\")";
     for (method, want) in [(Method::Window, 1), (Method::Bracket, 0)] {
         let g = percentile_guard(from, "Income", 4, method).unwrap();
         assert_eq!(
@@ -150,7 +150,7 @@ async fn the_distribution_rows_take_one_method_and_the_outlier_groups() {
     let mapping = Mapping::parse(
         "dataset: d\nsource: d\nfields:\n  \
          Income: { column: i, type: number, roles: [outlier_amount] }\n  \
-         Office: { column: o, type: text, roles: [dimension] }\n  \
+         Group: { column: o, type: text, roles: [dimension] }\n  \
          Type: { column: t, type: text, roles: [dimension] }\n",
     )
     .unwrap();
@@ -159,8 +159,8 @@ async fn the_distribution_rows_take_one_method_and_the_outlier_groups() {
     assert_eq!(
         serde_json::Value::from(rows(&base, &sql).await),
         serde_json::json!([
-            ["Income", "Office", "A", null, 3, 0, 0],
-            ["Income", "Office", "B", null, 1, 0, 0],
+            ["Income", "Group", "A", null, 3, 0, 0],
+            ["Income", "Group", "B", null, 1, 0, 0],
             ["Income", "Type", "X", null, 2, 0, 0],
             ["Income", "Type", "Y", null, 2, 0, 0]
         ])

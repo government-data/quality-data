@@ -7,13 +7,14 @@
 
 import { type components } from "@knime-orchestador/api-client";
 import { sessionExpired } from "@knime-orchestador/feature-kit";
-import { api, csrf, done, noCatalog, QualityError } from "./apiCore";
+import { api, csrf, done, noCatalog, QualityError, requestIdOf } from "./apiCore";
 
 export { noCatalog, QualityError };
 
 export type Driver = components["schemas"]["DriverOut"];
 export type DriverField = components["schemas"]["DriverFieldOut"];
 export type SourceView = components["schemas"]["SourceView"];
+export type FilesSourceDeleted = components["schemas"]["FilesSourceDeleted"];
 export type SourceBody = components["schemas"]["SourceBody"];
 /** A source a configuration release declares, not saved yet (sdk decision 0025). */
 export type DeclaredSource = components["schemas"]["DeclaredView"];
@@ -33,8 +34,15 @@ export const sourcesApi = {
     done(api.GET("/quality/sources/{name}/databases", { params: { path: { name } } })),
   put: (name: string, body: SourceBody) =>
     done(api.PUT("/quality/sources/{name}", { params: { path: { name } }, body, headers: csrf() })),
-  remove: (name: string) =>
-    done(api.DELETE("/quality/sources/{name}", { params: { path: { name } }, headers: csrf() })),
+  /** A files source's name typed again (`confirm`, decision 0114) takes its files along. */
+  remove: (name: string, confirm?: string) =>
+    done(
+      api.DELETE("/quality/sources/{name}", {
+        params: { path: { name } },
+        body: confirm === undefined ? undefined : { confirm },
+        headers: csrf(),
+      }),
+    ),
   /** The listing of `database` of its server (decision 0108); none: its own. */
   tables: (name: string, database?: string) =>
     done(
@@ -83,7 +91,20 @@ export type RecordsPage = components["schemas"]["RecordsPage"];
 export const lakeApi = {
   tables: () => done(api.GET("/quality/lake/tables")),
   listTables: () => done(api.POST("/quality/lake/tables", { headers: csrf() })),
+  /** Every layers bucket's datasets and leftovers (administrators). */
+  leftovers: () => done(api.GET("/quality/lake/leftovers")),
+  /** Deletes a layers bucket's leftovers, its name typed again. */
+  deleteLeftovers: (bucket: string, confirm: string) =>
+    done(
+      api.DELETE("/quality/lake/leftovers/{bucket}", {
+        params: { path: { bucket } },
+        body: { confirm },
+        headers: csrf(),
+      }),
+    ),
 };
+
+export type BucketLeftovers = components["schemas"]["BucketLeftovers"];
 
 /** Who I am and what I may do: the actions on some resource. */
 export interface Me {
@@ -97,7 +118,7 @@ export interface Me {
 export async function me(): Promise<Me> {
   const res = await fetch("/api/access/me", { credentials: "include" });
   if (res.status === 401) sessionExpired();
-  if (!res.ok) throw new QualityError(res.status, undefined);
+  if (!res.ok) throw new QualityError(res.status, undefined, requestIdOf(res));
   return (await res.json()) as Me;
 }
 
@@ -113,13 +134,30 @@ export type ScheduleOut = components["schemas"]["ScheduleOut"];
 export type MapProgress = components["schemas"]["MapProgress"];
 export type ConsoleOut = components["schemas"]["ConsoleOut"];
 
-/** Deleting a dataset or a lake table, its name typed again (decision 0055). */
+export type DeletionOut = components["schemas"]["DeletionOut"];
+export type DeleteMode = components["schemas"]["DeleteMode"];
+
+/**
+ * Deleting a dataset, keeping its metadata or for good (decision 0113), or
+ * a lake table, its name typed again (decision 0055).
+ */
 export const deleteApi = {
-  dataset: (dataset: string, confirm: string) =>
+  dataset: (dataset: string, mode: DeleteMode, confirm: string) =>
     done(
       api.DELETE("/quality/datasets/{dataset}", {
         params: { path: { dataset } },
-        body: { confirm },
+        body: { mode, confirm },
+        headers: csrf(),
+      }),
+    ),
+  /** Its newest deletion: kept to map again, or being removed. */
+  deletion: (dataset: string) =>
+    done(api.GET("/quality/datasets/{dataset}/deletion", { params: { path: { dataset } } })),
+  /** What a deletion kept, written back. */
+  restore: (dataset: string) =>
+    done(
+      api.POST("/quality/datasets/{dataset}/restore", {
+        params: { path: { dataset } },
         headers: csrf(),
       }),
     ),
@@ -178,6 +216,7 @@ export type DraftOut = components["schemas"]["DraftOut"];
 export type DraftHistory = components["schemas"]["DraftHistory"];
 export type DraftCommit = components["schemas"]["DraftCommit"];
 export type FileChange = components["schemas"]["FileChange"];
+export type FormatOut = components["schemas"]["FormatOut"];
 export type MainChange = components["schemas"]["MainChange"];
 
 export const draftsApi = {
@@ -221,6 +260,7 @@ export type RulesOut = components["schemas"]["RulesOut"];
 export type RuleView = components["schemas"]["RuleView"];
 export type FindingOut = components["schemas"]["FindingOut"];
 export type CheckOut = components["schemas"]["CheckOut"];
+export type AlertsOut = components["schemas"]["AlertsOut"];
 export type TestOut = components["schemas"]["TestOut"];
 export type RuleTested = components["schemas"]["RuleTested"];
 export type TestedRecord = components["schemas"]["TestedRecord"];
@@ -241,14 +281,31 @@ export const rulesApi = {
   /** A rules file tidied (decision 0041): it reads the same. */
   tidy: (yaml: string) =>
     done(api.POST("/quality/rules/tidy", { body: { yaml }, headers: csrf() })),
-  /** Tests a rules file as typed on the dataset's latest cut (decision 0043); `rule` only it. */
-  test: (dataset: string, yaml: string, rule?: string, columns: string[] = []) =>
+  /**
+   * A rules file formatted as a save writes it (decision 0117): the text,
+   * whether it changes, each rule's code and what was left as written.
+   */
+  format: (yaml: string) =>
+    done(api.POST("/quality/rules/format", { body: { yaml }, headers: csrf() })),
+  /**
+   * Tests a rules file as typed on the dataset's latest cut (decision 0043);
+   * `rule` only it. `file` is its name: it is linted as the editor lints it.
+   */
+  test: (dataset: string, yaml: string, rule?: string, columns: string[] = [], file?: string) =>
     done(
-      api.POST("/quality/rules/test", { body: { dataset, yaml, rule, columns }, headers: csrf() }),
+      api.POST("/quality/rules/test", {
+        body: { dataset, yaml, rule, columns, file },
+        headers: csrf(),
+      }),
     ),
   /** A test's state and, when done, its counts and records. */
   readTest: (job: string) =>
     done(api.GET("/quality/rules/tests/{job}", { params: { path: { job } } })),
+  /**
+   * The alert proposed for a rule by its check (lint `QR021`), in the
+   * rules' language: the catalog of dimensions' (decision 0111).
+   */
+  alerts: () => done(api.GET("/quality/rules/alerts")),
   /** The JSON Schema of a rules file, for completion. */
   schema: () => done(api.GET("/quality/rules/schema")) as Promise<Record<string, unknown>>,
 };

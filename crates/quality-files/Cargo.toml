@@ -1,0 +1,32 @@
+[package]
+name = "quality-files"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# A file in the lake is a source like any other (decision 0114): the pure
+# core of reading one. Bytes (or a reader passed in) in; a layout, typed
+# rows, rejects, layout refusals and the files a cut reads out. No I/O of
+# its own, no tokio, no clock: the landing API, the converter engine and the
+# job compiler are the shell.
+[dependencies]
+# Excel (.xlsx, .xls) and OpenDocument (.ods) workbooks: pure Rust, MIT.
+calamine = { version = "0.40", default-features = false, features = ["dates"] }
+# The zip bomb guard reads a workbook's central directory before calamine opens it.
+zip = { version = "9", default-features = false }
+chrono.workspace = true
+chrono-tz.workspace = true
+# Windows-1252 and UTF-16 decoding (WHATWG's tables; already in the tree).
+encoding_rs.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true

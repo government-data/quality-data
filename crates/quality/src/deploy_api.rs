@@ -44,10 +44,12 @@ pub struct DeployBody {
     pub expected: Option<String>,
 }
 
-/// `main`'s commit after the deploy.
+/// `main`'s commit after the deploy, and the file as it was written
+/// (formatted, decision 0117).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DeployedOut {
     pub commit: String,
+    pub yaml: String,
 }
 
 /// Deploys a column's rules file to `main`.
@@ -72,7 +74,9 @@ async fn deploy(
     {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
-    let checked = match check(catalog.as_ref(), &dataset, (&file, None), &body.yaml).await {
+    // Written formatted, then checked (decision 0117).
+    let yaml = crate::rules_format::formatted(&body.yaml);
+    let checked = match check(catalog.as_ref(), &dataset, (&file, None), &yaml).await {
         Ok(checked) if checked.errors.is_empty() => checked,
         Ok(checked) => {
             let out = json!({ "error": "lint", "findings": checked.errors });
@@ -97,9 +101,10 @@ async fn deploy(
         branch: MAIN,
         dataset: &dataset,
         file: &file,
-        body: &body.yaml,
+        body: &yaml,
         author: &author,
         adds: checked.adds,
+        removes: quality_rules::model::holds_nothing(&file, &yaml),
     };
     let commit = match catalog.save_file(&edit, false).await {
         Ok(FileSaved::Saved(commit)) => commit,
@@ -123,5 +128,5 @@ async fn deploy(
         tracing::error!("deploy: audit: {e}");
         return refuse(StatusCode::SERVICE_UNAVAILABLE, "audit_unavailable");
     }
-    (StatusCode::OK, Json(DeployedOut { commit })).into_response()
+    (StatusCode::OK, Json(DeployedOut { commit, yaml })).into_response()
 }

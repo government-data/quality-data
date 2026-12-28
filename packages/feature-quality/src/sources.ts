@@ -9,11 +9,13 @@ import {
   noCatalog,
   QualityError,
   type Driver,
+  type FilesSourceDeleted,
   type ListingView,
   type Refusal,
   type SourceBody,
   type SourceTable,
 } from "./api";
+import { LOCATION_KEYS } from "./filesLocation";
 import { t } from "./i18n";
 
 /** What a mapping may call a source. */
@@ -36,6 +38,22 @@ export function sourceBody(driver: Driver, values: Record<string, string>): Sour
   return { driver: driver.id, fields, secrets };
 }
 
+/**
+ * The form's values a draft may keep (`useDraft`): every field of `driver`
+ * but its credentials (kind `secret`: user and password alike), and nothing
+ * of a field the driver does not have.
+ */
+export function draftFields(
+  driver: Driver | undefined,
+  values: Record<string, string>,
+): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const f of driver?.fields ?? []) {
+    if (f.kind !== "secret" && values[f.key] !== undefined) kept[f.key] = values[f.key]!;
+  }
+  return kept;
+}
+
 /** The required fields still empty; a secret already set does not count. */
 export function missing(driver: Driver, values: Record<string, string>, set: string[]): string[] {
   return driver.fields
@@ -56,14 +74,43 @@ export function fieldLabel(key: string): string {
     "options",
     "owner",
     "trust_server_certificate",
+    "description",
+    "retention_days",
+    ...LOCATION_KEYS,
   ];
   return known.includes(key) ? t(`quality:sources.field.${key}`) : key;
 }
 
 /** A field's hint in the person's language, if it has one. */
 export function fieldHint(key: string): string | undefined {
-  const known = ["owner", "trust_server_certificate"];
+  const known = ["owner", "trust_server_certificate", "description", "prefix", "endpoint", "ca"];
   return known.includes(key) ? t(`quality:sources.fieldHint.${key}`) : undefined;
+}
+
+/**
+ * Fields the API takes but the driver's list does not show: a files
+ * source's `retention_days` is taken and ignored (decision 0114, amended
+ * 2026-12-22: quality never deletes raw files by age; a bucket's lifecycle
+ * does), and its location, which has a form of its own (`FilesLocation`).
+ * A stored retention still goes back on save.
+ */
+const HIDDEN = ["retention_days", ...LOCATION_KEYS];
+
+/** The fields of `driver` the form shows. */
+export function shownFields(driver: Driver): Driver["fields"] {
+  return driver.fields.filter((f) => !HIDDEN.includes(f.key));
+}
+
+/**
+ * A driver as the engine select names it: the product and who reads it for
+ * a server ("SQL Server · Lectura con Trino"), what it is for the files
+ * landed in the platform; an unknown driver by its id and engine.
+ */
+export function driverLabel(driver: Driver): string {
+  if (driver.id === "files") return t("quality:sources.driverName.files");
+  const known = ["postgres", "mysql", "sqlserver", "oracle"];
+  const name = known.includes(driver.id) ? t(`quality:sources.driverName.${driver.id}`) : driver.id;
+  return `${name} · ${t(`quality:sources.engine.${driver.engine}`)}`;
 }
 
 /** A refusal of the API as a text. */
@@ -101,9 +148,33 @@ export function filterTables(tables: SourceTable[], query: string): SourceTable[
 export const onItsWay = (l: ListingView | undefined) =>
   l?.state === "listing" || l?.state === "retrying";
 
+/**
+ * Why a source was not saved: its reasons, or one line (a files source of
+ * that name still being deleted, decision 0114).
+ */
+export function saveRefusal(err: unknown): { refusals?: Refusal[]; text?: string } {
+  const body =
+    err instanceof QualityError ? (err.body as { errors?: Refusal[]; error?: string }) : undefined;
+  if (body?.errors) return { refusals: body.errors };
+  if (body?.error === "source_deleting") return { text: t("quality:sources.stillDeleting") };
+  return { text: t("quality:common.saveError") };
+}
+
+/**
+ * What a deleted source's notice says: a files source's lake objects
+ * removed, or still being removed by the server (decision 0114).
+ */
+export function deletedText(name: string, out: FilesSourceDeleted | undefined): string {
+  if (!out) return t("quality:sources.deleted", { name });
+  return out.lake.lake === "done"
+    ? t("quality:sources.filesDeleted", { name, count: out.lake.objects_removed })
+    : t("quality:sources.filesDeletedPending", { name, count: out.lake.objects_removed });
+}
+
 /** Why a deletion was refused, in the person's words. */
 export function deleteRefusal(err: unknown): string {
   if (!(err instanceof QualityError)) return t("quality:common.saveError");
+  if (err.status === 422) return t("quality:sources.confirmRefused");
   if (err.status === 409) {
     const datasets = (err.body as { datasets?: string[] } | undefined)?.datasets ?? [];
     return t("quality:sources.inUse", { datasets: datasets.join(", ") });

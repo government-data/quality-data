@@ -87,15 +87,17 @@ const DimensionFields: Component<{ d: Accessor<DimensionSlas>; edit: Edit; fallb
       <Index each={props.d().overrides}>
         {(o, j) => <OverrideRow o={o} set={(x) => setOverride(j, x)} />}
       </Index>
-      <button
-        type="button"
-        class="fk-btn"
-        onClick={() =>
-          props.edit((d) => ({ ...d, overrides: [...d.overrides, { group: "", days: "" }] }))
-        }
-      >
-        {t("quality:slas.addGroup")}
-      </button>
+      <div class="qd-end">
+        <button
+          type="button"
+          class="fk-btn"
+          onClick={() =>
+            props.edit((d) => ({ ...d, overrides: [...d.overrides, { group: "", days: "" }] }))
+          }
+        >
+          {t("quality:slas.addGroup")}
+        </button>
+      </div>
     </fieldset>
   );
 };
@@ -142,7 +144,9 @@ export const QueueSlas: Component<{ dataset: string }> = (props) => {
               void save();
             }}
           >
-            <p class="qd-hint">{t("quality:slas.note", { days: out().default_days })}</p>
+            <p class="qd-hint">
+              {t("quality:slas.note", { days: out().default_days, count: out().default_days })}
+            </p>
             <Show when={form().length} fallback={<p class="qd-hint">{t("quality:slas.none")}</p>}>
               <Index each={form()}>
                 {(d, i) => (

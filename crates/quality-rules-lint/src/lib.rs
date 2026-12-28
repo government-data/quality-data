@@ -4,20 +4,28 @@
 //! carries a code and the values of its message; the text is the caller's,
 //! from `texts` (`quality.lint.<code>`), in Spanish and English.
 //!
-//! The rules' own examples (point 8, decision 0033 point 7) become one
-//! query per rule, which the caller runs on an in-memory DuckDB and hands
-//! back to [`check_examples`].
+//! The rules' own examples (point 8, decision 0033 point 7) are checked
+//! (fields, values) and the rules that have them named; lint builds no
+//! query. The tests run them on an embedded DuckDB (feature
+//! `duckdb-examples`).
 
 mod blocks;
 mod checks;
 mod continued;
+#[cfg(feature = "duckdb-examples")]
+mod duckdb_examples;
 mod examples;
+mod exprs;
 mod fold;
+mod format;
 mod globals;
+mod indent;
 mod patterns;
 mod problems;
 mod quotes;
+mod re2j;
 mod rename;
+mod reorder;
 mod split;
 mod style;
 mod suggest;
@@ -26,7 +34,12 @@ mod tidy;
 use quality_rules_compile::{compile, compile_measures, Compiled, Schema};
 use quality_rules_model::{parse, Position, RulesFile};
 
-pub use examples::{check_examples, ExampleQuery, Expected};
+#[cfg(feature = "duckdb-examples")]
+pub use duckdb_examples::{check_examples, example_queries, ExampleQuery};
+pub use examples::Expected;
+pub use format::{
+    format, format_report, meaning, rules_code, unformatted, Formatted, Left, RuleCode,
+};
 pub use globals::Extended;
 pub use patterns::split_and_extract;
 pub use rename::{references, rename_fields, Renames};
@@ -99,6 +112,19 @@ pub enum Code {
     MeasuredTwice,
     /// `measures:` in a file other than the table's global rules.
     MeasuresOutsideGlobals,
+    /// `owners_dashboard:` in a file other than the table's global rules
+    /// (decision 0112, ruling 10).
+    OwnersDashboardOutsideGlobals,
+    /// `owners_dashboard.reference` names none of the file's references.
+    OwnersDashboardReference,
+    /// `owners_dashboard.field` is not a text field of the table.
+    OwnersDashboardField,
+    /// The owners' directory's reference has a `where`: the dashboard
+    /// links the whole directory, so it is not read there.
+    OwnersDashboardWhere,
+    /// What the formatter left as written (decision 0117): a file that
+    /// does not read, a rule written as a flow map.
+    NotFormatted,
 }
 
 impl Code {
@@ -120,6 +146,10 @@ impl Code {
             Self::RulesInGlobals => "QR014",
             Self::MeasuredTwice => "QR015",
             Self::MeasuresOutsideGlobals => "QR016",
+            Self::OwnersDashboardOutsideGlobals => "QR017",
+            Self::OwnersDashboardReference => "QR018",
+            Self::OwnersDashboardField => "QR019",
+            Self::OwnersDashboardWhere => "QR025",
             Self::DuplicateRule => "QR020",
             Self::NoAlert => "QR021",
             Self::RequiredAndPlaceholder => "QR022",
@@ -140,6 +170,7 @@ impl Code {
             Self::BlockOnMap => "QR209",
             Self::OtherFieldsFile => "QR210",
             Self::RepeatsNamed => "QR211",
+            Self::NotFormatted => "QR212",
         }
     }
 
@@ -169,12 +200,14 @@ impl Code {
             | Self::Continued
             | Self::BlockOnMap
             | Self::OtherFieldsFile
-            | Self::RepeatsNamed => Severity::Warning,
+            | Self::RepeatsNamed
+            | Self::OwnersDashboardWhere
+            | Self::NotFormatted => Severity::Warning,
             _ => Severity::Error,
         }
     }
 
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 41] = [
         Self::Syntax,
         Self::Expression,
         Self::UnknownField,
@@ -211,6 +244,11 @@ impl Code {
         Self::RepeatsNamed,
         Self::MeasuredTwice,
         Self::MeasuresOutsideGlobals,
+        Self::OwnersDashboardOutsideGlobals,
+        Self::OwnersDashboardReference,
+        Self::OwnersDashboardField,
+        Self::OwnersDashboardWhere,
+        Self::NotFormatted,
     ];
 }
 
@@ -244,13 +282,14 @@ impl Finding {
     }
 }
 
-/// What lint found, the rules that compiled, their examples to run, and
+/// What lint found, the rules that compiled, those with examples to run, and
 /// the rules that extend a named one (decision 0045).
 #[derive(Debug, Clone)]
 pub struct Report {
     pub findings: Vec<Finding>,
     pub compiled: Vec<Compiled>,
-    pub examples: Vec<ExampleQuery>,
+    /// The rules whose examples can run, by id.
+    pub examples: Vec<String>,
     pub extends: Vec<Extended>,
 }
 
@@ -276,19 +315,62 @@ pub fn lint_globals(yaml: &str, schema: &Schema) -> Report {
     let Ok(file) = parse(yaml) else {
         return report;
     };
-    report
-        .findings
-        .retain(|f| f.code != Code::MeasuresOutsideGlobals);
+    report.findings.retain(|f| {
+        f.code != Code::MeasuresOutsideGlobals && f.code != Code::OwnersDashboardOutsideGlobals
+    });
     let (_, problems) = compile_measures(&file, schema);
     report
         .findings
         .extend(problems::findings(&file, schema, problems));
+    report.findings.extend(owners_dashboard(&file, schema));
     report.findings.sort_by_key(|f| (f.at, f.code));
     report.findings.dedup();
     if let Some(finding) = globals::rules_in_globals(&file) {
         report.findings.insert(0, finding);
     }
     report
+}
+
+/// The owners' dashboard's link of the table's global rules (decision
+/// 0112, ruling 10): a reference of the file, read whole, and a text field
+/// of the table. That the reference is the owners' directory by its key is
+/// the catalog's to say: lint does not know the other datasets.
+fn owners_dashboard(file: &RulesFile, schema: &Schema) -> Vec<Finding> {
+    use quality_rules_compile::FieldType;
+    let Some(link) = &file.owners_dashboard else {
+        return Vec::new();
+    };
+    let link = &link.value;
+    let mut out = Vec::new();
+    match file.references.get(&link.reference.value) {
+        None => out.push(
+            Finding::new(
+                Code::OwnersDashboardReference,
+                None,
+                Some(link.reference.at),
+            )
+            .with("name", link.reference.value.clone()),
+        ),
+        Some(r) => {
+            if let Some(w) = &r.filter {
+                out.push(
+                    Finding::new(Code::OwnersDashboardWhere, None, Some(w.at))
+                        .with("name", link.reference.value.clone()),
+                );
+            }
+        }
+    }
+    let text = matches!(
+        schema.fields.get(&link.field.value),
+        Some(FieldType::Text | FieldType::Email)
+    );
+    if !text {
+        out.push(
+            Finding::new(Code::OwnersDashboardField, None, Some(link.field.at))
+                .with("field", link.field.value.clone()),
+        );
+    }
+    out
 }
 
 /// Lints a rules file against its dataset's fields, with the table's
@@ -304,7 +386,8 @@ pub fn lint_with(yaml: &str, schema: &Schema, global_rules: Option<&str>) -> Rep
                 Some((at, key)) => Finding::new(Code::Syntax, None, at).with("message_key", key),
                 None => Finding::new(Code::Syntax, None, e.at).with("message", e.message),
             };
-            let mut findings = vec![finding];
+            let left = Finding::new(Code::NotFormatted, None, finding.at);
+            let mut findings = vec![finding, left];
             findings.extend(style);
             return Report {
                 findings,
@@ -318,15 +401,22 @@ pub fn lint_with(yaml: &str, schema: &Schema, global_rules: Option<&str>) -> Rep
         .measures
         .as_ref()
         .map(|m| Finding::new(Code::MeasuresOutsideGlobals, None, Some(m.at)));
+    let owners_outside = file
+        .owners_dashboard
+        .as_ref()
+        .map(|o| Finding::new(Code::OwnersDashboardOutsideGlobals, None, Some(o.at)));
     let (file, merged, extends) = globals::merge(file, global_rules);
     let (compiled, problems) = compile(&file, schema);
     let mut findings = problems::findings(&file, schema, problems);
     findings.extend(merged);
     findings.extend(outside);
+    findings.extend(owners_outside);
     findings.extend(checks::file(&file, yaml, schema, &compiled));
-    let (queries, example_findings) = examples::queries(&file, schema, &compiled);
+    let (with_examples, example_findings) = examples::checked(&file, schema, &compiled);
+    let queries: Vec<String> = with_examples.iter().map(|e| e.rule.id.clone()).collect();
     findings.extend(example_findings);
     findings.extend(style::findings(yaml));
+    findings.extend(not_formatted(yaml));
     findings.sort_by_key(|f| (f.at, f.code));
     // The same finding at the same place once (a field named twice in one
     // expression is one finding).
@@ -337,6 +427,22 @@ pub fn lint_with(yaml: &str, schema: &Schema, global_rules: Option<&str>) -> Rep
         examples: queries,
         extends,
     }
+}
+
+/// The rules the formatter leaves as written (decision 0117).
+fn not_formatted(yaml: &str) -> Vec<Finding> {
+    let lines: Vec<&str> = yaml.lines().collect();
+    format::flow_rules(&lines, true)
+        .into_iter()
+        .filter_map(|left| match left {
+            format::Left::Rule { line } => Some(Finding::new(
+                Code::NotFormatted,
+                None,
+                style::at(line - 1, 0),
+            )),
+            format::Left::Unreadable => None,
+        })
+        .collect()
 }
 
 /// The first value lost to a comment (`QR206`), to a quote left open

@@ -20,7 +20,7 @@ const RULES: &str = "dataset: loans\nrules:\n  \
 const MISSING: &str = "dataset: loans\nreferences:\n  \
                        o: { dataset: nowhere, key: Code }\nrules: []\n";
 const REFERENCES: &str = "dataset: loans\nreferences:\n  \
-                          o: { dataset: offices, key: Code }\nrules: []\n";
+                          o: { dataset: groups, key: Code }\nrules: []\n";
 
 /// `loans` with `rules`; `broken` with rules on a field it lacks.
 struct Files(&'static str);
@@ -45,8 +45,8 @@ impl Catalog for Files {
             }],
             others: if self.0 == REFERENCES {
                 vec![DatasetMapping {
-                    dataset: "offices".into(),
-                    yaml: MAPPING.replace("loans", "offices"),
+                    dataset: "groups".into(),
+                    yaml: MAPPING.replace("loans", "groups"),
                 }]
             } else {
                 Vec::new()
@@ -80,12 +80,14 @@ async fn app_db() -> (testkit::TestDb, sqlx::PgPool) {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.reference_refusals OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
         "ALTER TABLE quality.load_ranges OWNER TO app",
         "ALTER TABLE quality.load_versions OWNER TO app",
         "ALTER TABLE quality.source_versions OWNER TO app",
+        "ALTER TABLE quality.sources OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -138,11 +140,19 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
     assert_eq!(
         refs.unwrap_err(),
         FactsError::Refused("reference_cut_missing"),
-        "offices has no such cut yet"
+        "groups has no such cut yet"
     );
+    let kept: (String, String) = sqlx::query_as(
+        "SELECT class, reference FROM quality.reference_refusals
+          WHERE dataset = 'loans' AND cut = DATE '2026-10-31'",
+    )
+    .fetch_one(&app)
+    .await
+    .unwrap();
+    assert_eq!(kept, ("reference_cut_missing".into(), "groups".into()));
     sqlx::query(
         "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
-         VALUES ('offices', DATE '2026-10-31', '0b9c6a1e-0000-4000-8000-000000000004', now())",
+         VALUES ('groups', DATE '2026-10-31', '0b9c6a1e-0000-4000-8000-000000000004', now())",
     )
     .execute(&app)
     .await
@@ -151,10 +161,10 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
     assert_eq!(
         not_yet.unwrap_err(),
         FactsError::Refused("reference_cut_running"),
-        "offices' cut has no silver yet: asked again, not read empty"
+        "groups' cut has no silver yet: asked again, not read empty"
     );
     let state = |s: &'static str| {
-        sqlx::query("UPDATE quality.cuts SET state = $1 WHERE dataset = 'offices'")
+        sqlx::query("UPDATE quality.cuts SET state = $1 WHERE dataset = 'groups'")
             .bind(s)
             .execute(&app)
     };
@@ -168,13 +178,13 @@ async fn an_evaluate_reads_the_catalog_the_cuts_load_and_the_previous_cut() {
     let f = evaluate_facts(&app, &Files(REFERENCES), "loans", day("2026-10-31"))
         .await
         .unwrap();
-    assert_eq!(f.tables["o"].path, ["lake", "offices_silver", "offices"]);
+    assert_eq!(f.tables["o"].path, ["lake", "groups_silver", "groups"]);
     assert_eq!(
         f.references,
         [ReferenceFacts {
             name: "o".into(),
-            namespace: "offices_silver".into(),
-            table: "offices".into(),
+            namespace: "groups_silver".into(),
+            table: "groups".into(),
             load: Some("0b9c6a1e-0000-4000-8000-000000000004".into()),
             across: None,
         }]
@@ -248,6 +258,7 @@ async fn listings_db() -> (testkit::TestDb, sqlx::PgPool) {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_deletions OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.catalog_tables OWNER TO app",

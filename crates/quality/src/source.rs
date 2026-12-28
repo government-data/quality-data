@@ -24,6 +24,8 @@ pub enum FieldKind {
     Flag,
     /// Kept only sealed, in two versions; never sent back to a browser.
     Secret,
+    /// A PEM certificate (several lines, at most 16 KiB).
+    Pem,
 }
 
 /// One field of a driver's form.
@@ -63,7 +65,7 @@ const SERVER: &[Field] = &[HOST, PORT, DATABASE, USER, PASSWORD, OPTIONS];
 
 /// SQL Server's: [`SERVER`] and whether its certificate is accepted
 /// without being verified (off unless set: a self-signed server).
-const SQLSERVER: &[Field] = &[
+const SQLSERVER_FIELDS: &[Field] = &[
     HOST,
     PORT,
     DATABASE,
@@ -73,43 +75,76 @@ const SQLSERVER: &[Field] = &[
     field("trust_server_certificate", FieldKind::Flag, false),
 ];
 
-/// The drivers there are. A new engine is a new entry and its adapter.
-pub const DRIVERS: &[Driver] = &[
-    Driver {
-        id: "postgres",
-        engine: Engine::Trino,
-        default_port: Some(5432),
-        fields: SERVER,
-    },
-    Driver {
-        id: "mysql",
-        engine: Engine::Trino,
-        default_port: Some(3306),
-        fields: SERVER,
-    },
-    Driver {
-        id: "sqlserver",
-        engine: Engine::Trino,
-        default_port: Some(1433),
-        fields: SQLSERVER,
-    },
-    Driver {
-        id: "oracle",
-        engine: Engine::Trino,
-        default_port: Some(1521),
-        fields: &[
-            HOST,
-            PORT,
-            field("service", FieldKind::Text, true),
-            USER,
-            PASSWORD,
-            OPTIONS,
-            // The Oracle schema whose tables it reads; left out, the
-            // connected user (decision 0077 point 8).
-            field("owner", FieldKind::Text, false),
-        ],
-    },
-];
+/// PostgreSQL's entry.
+pub const POSTGRES: Driver = Driver {
+    id: "postgres",
+    engine: Engine::Trino,
+    default_port: Some(5432),
+    fields: SERVER,
+};
+
+/// MySQL's entry.
+pub const MYSQL: Driver = Driver {
+    id: "mysql",
+    engine: Engine::Trino,
+    default_port: Some(3306),
+    fields: SERVER,
+};
+
+/// SQL Server's entry.
+pub const SQLSERVER: Driver = Driver {
+    id: "sqlserver",
+    engine: Engine::Trino,
+    default_port: Some(1433),
+    fields: SQLSERVER_FIELDS,
+};
+
+/// Oracle's entry.
+pub const ORACLE: Driver = Driver {
+    id: "oracle",
+    engine: Engine::Trino,
+    default_port: Some(1521),
+    fields: &[
+        HOST,
+        PORT,
+        field("service", FieldKind::Text, true),
+        USER,
+        PASSWORD,
+        OPTIONS,
+        // The Oracle schema whose tables it reads; left out, the
+        // connected user (decision 0077 point 8).
+        field("owner", FieldKind::Text, false),
+    ],
+};
+
+/// Files (decision 0114, point 1, as amended on 2026-12-22): what it says
+/// of itself and where its raw files are
+/// ([`quality_files::location::Location`]): quality's landing (left out),
+/// a data bucket of the lake, or an S3-compatible store with its access
+/// key (secret). `retention_days` is taken and ignored: quality never
+/// deletes raw files by age (the user's ruling of 2026-12-22; a bucket's
+/// lifecycle does).
+pub const FILES: Driver = Driver {
+    id: "files",
+    engine: Engine::Trino,
+    default_port: None,
+    fields: &[
+        field("description", FieldKind::Text, false),
+        field("retention_days", FieldKind::Port, false),
+        field("location", FieldKind::Text, false),
+        field("bucket", FieldKind::Text, false),
+        field("prefix", FieldKind::Text, false),
+        field("endpoint", FieldKind::Text, false),
+        field("region", FieldKind::Text, false),
+        field("ca", FieldKind::Pem, false),
+        field("access_key", FieldKind::Secret, false),
+        field("secret_key", FieldKind::Secret, false),
+    ],
+};
+
+/// The drivers there are: the data half of each source kind
+/// ([`crate::source_kind`]). A new engine is a new entry and its adapter.
+pub const DRIVERS: &[Driver] = &[POSTGRES, MYSQL, SQLSERVER, ORACLE, FILES];
 
 /// The driver `id`, if there is one.
 pub fn driver(id: &str) -> Option<&'static Driver> {
@@ -172,6 +207,10 @@ impl Source {
                 };
                 if (f.kind == FieldKind::Secret) != place {
                     errors.push(SourceError::WrongPlace(key.clone()));
+                } else if f.kind == FieldKind::Pem {
+                    if !quality_files::location::valid_ca(value) {
+                        errors.push(SourceError::Value(key.clone()));
+                    }
                 } else if value.trim().is_empty()
                     || value.chars().count() > MAX_VALUE
                     || value.chars().any(char::is_control)
@@ -194,10 +233,41 @@ impl Source {
                 errors.push(SourceError::Missing(f.key.to_string()));
             }
         }
+        if driver.id == FILES.id && errors.is_empty() {
+            if let Err(e) = self.location() {
+                errors.extend(e.iter().map(|e| match e {
+                    quality_files::location::LocationError::Missing(f) => {
+                        SourceError::Missing((*f).to_string())
+                    }
+                    other => SourceError::Value(other.field().to_string()),
+                }));
+            }
+        }
         if errors.is_empty() {
             Ok(driver)
         } else {
             Err(errors)
+        }
+    }
+
+    /// Where a files source's raw files are (its fields, and which secret
+    /// keys it has).
+    pub fn location(
+        &self,
+    ) -> Result<quality_files::location::Location, Vec<quality_files::location::LocationError>>
+    {
+        let secrets: Vec<&str> = self.secrets.keys().map(String::as_str).collect();
+        quality_files::location::Location::of(&self.fields, &secrets)
+    }
+
+    /// Leaves out the secrets kept from before that its fields no longer
+    /// use: a files source's access key once it is not on an
+    /// S3-compatible store.
+    pub fn drop_unused_secrets(&mut self) {
+        if self.driver == FILES.id && self.fields.get("location").map(String::as_str) != Some("s3")
+        {
+            self.secrets
+                .retain(|k, _| k != "access_key" && k != "secret_key");
         }
     }
 
@@ -243,7 +313,7 @@ mod tests {
 
     #[test]
     fn every_driver_says_its_engine_and_keeps_its_credentials_secret() {
-        for d in DRIVERS {
+        for d in DRIVERS.iter().filter(|d| d.id != "files") {
             for key in ["user", "password"] {
                 let f = d.fields.iter().find(|f| f.key == key).unwrap();
                 assert_eq!(f.kind, FieldKind::Secret, "{} {key}", d.id);
@@ -254,6 +324,17 @@ mod tests {
             assert_eq!(driver(id).unwrap().engine, Engine::Trino, "{id}");
         }
         assert!(driver("excel").is_none());
+        // Files: secrets only for an S3-compatible store's keys (decision
+        // 0114, amendment of 2026-12-22).
+        let files = driver("files").unwrap();
+        let secret: Vec<&str> = files
+            .fields
+            .iter()
+            .filter(|f| f.kind == FieldKind::Secret)
+            .map(|f| f.key)
+            .collect();
+        assert_eq!(secret, ["access_key", "secret_key"]);
+        assert_eq!(files.default_port, None);
         // OpenEdge: no driver any more (decision 0077, Open 1).
         assert!(driver("openedge").is_none());
     }
@@ -333,6 +414,50 @@ mod tests {
         assert_eq!(
             s.validate().unwrap_err(),
             [SourceError::Name, SourceError::UnknownDriver]
+        );
+    }
+
+    #[test]
+    fn a_files_source_says_where_its_files_are() {
+        let files = |fields: &[(&str, &str)], secrets: &[(&str, &str)]| Source {
+            name: "entregas".into(),
+            driver: "files".into(),
+            fields: map(fields),
+            secrets: map(secrets),
+        };
+        // Today's sources: the landing, retention taken and ignored.
+        assert!(files(&[("retention_days", "90")], &[]).validate().is_ok());
+        let lake = files(
+            &[("location", "lake"), ("bucket", "files"), ("prefix", "p")],
+            &[],
+        );
+        assert!(lake.validate().is_ok());
+        let internal = files(&[("location", "lake"), ("bucket", "qd-lake")], &[]);
+        assert_eq!(
+            internal.validate().unwrap_err(),
+            [SourceError::Value("bucket".into())]
+        );
+        let s3 = files(
+            &[
+                ("location", "s3"),
+                ("endpoint", "https://s3.example"),
+                ("bucket", "entregas"),
+                (
+                    "ca",
+                    "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+                ),
+            ],
+            &[("access_key", "AK"), ("secret_key", "synthetic")],
+        );
+        assert!(s3.validate().is_ok(), "{:?}", s3.validate());
+        let mut no_keys = s3.clone();
+        no_keys.secrets.clear();
+        assert_eq!(
+            no_keys.validate().unwrap_err(),
+            [
+                SourceError::Missing("access_key".into()),
+                SourceError::Missing("secret_key".into())
+            ]
         );
     }
 

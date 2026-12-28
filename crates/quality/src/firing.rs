@@ -180,14 +180,19 @@ pub struct CutRequest<'a> {
 }
 
 /// Opens the dataset's cut of that date with its extraction; if it exists,
-/// replaces it when asked to and it is not running, else blocks.
+/// replaces it when asked to and it is not running, else blocks. A cut a
+/// person asked for keeps the request being served (its `X-Request-Id`),
+/// shown as the cut's reference.
 pub async fn open_cut(
     tx: &mut Transaction<'_, Postgres>,
     r: &CutRequest<'_>,
 ) -> Result<(Outcome, Option<Uuid>, Option<Uuid>), sqlx::Error> {
+    let request_id = r
+        .requested_by
+        .and_then(|_| http_kit::telemetry::current_request_id());
     let created: Option<(Uuid, i32)> = sqlx::query_as(
-        "INSERT INTO quality.cuts (dataset, cut, schedule_id, requested_by, due_at)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO quality.cuts (dataset, cut, schedule_id, requested_by, due_at, request_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
          ON CONFLICT (dataset, cut) DO NOTHING RETURNING id, run",
     )
     .bind(r.dataset)
@@ -195,6 +200,7 @@ pub async fn open_cut(
     .bind(r.schedule)
     .bind(r.requested_by)
     .bind(r.due_at)
+    .bind(&request_id)
     .fetch_optional(&mut **tx)
     .await?;
     let (outcome, (cut, run)) = match created {
@@ -205,7 +211,7 @@ pub async fn open_cut(
                 "UPDATE quality.cuts
                     SET run = run + 1, state = 'extracting', evaluate_job = NULL,
                         bronze_snapshot = NULL, schedule_id = $3, requested_by = $4,
-                        due_at = $5, fired_at = now()
+                        due_at = $5, fired_at = now(), request_id = $6
                   WHERE dataset = $1 AND cut = $2 AND state IN ('done', 'failed')
                   RETURNING id, run",
             )
@@ -214,6 +220,7 @@ pub async fn open_cut(
             .bind(r.schedule)
             .bind(r.requested_by)
             .bind(r.due_at)
+            .bind(&request_id)
             .fetch_optional(&mut **tx)
             .await?;
             match replaced {

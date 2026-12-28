@@ -14,7 +14,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use contracts::Caller;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -49,7 +49,7 @@ pub fn routes(pool: PgPool, catalog: Option<Arc<dyn Catalog>>) -> Router {
 #[derive(Debug, OpenApi)]
 #[openapi(
     paths(datasets, cuts),
-    components(schemas(DatasetOut, DatasetFrom, FieldColumn, CutOut))
+    components(schemas(DatasetOut, DatasetFrom, FieldColumn, CutOut, CutWait))
 )]
 pub struct DatasetDoc;
 
@@ -69,6 +69,8 @@ pub struct DatasetOut {
     /// The days before each cut its extraction reads (decision 0100); none
     /// when it reads the whole table.
     pub window_days: Option<u32>,
+    /// The mapped date field its window is on, with `window_days`.
+    pub window_field: Option<String>,
     /// How each cut loads it (decision 0109).
     pub load: DatasetLoad,
     /// Each field of the mapping and the column it reads.
@@ -141,6 +143,7 @@ impl DatasetOut {
                 bronze: None,
                 silver: None,
                 window_days: None,
+                window_field: None,
                 load: DatasetLoad::snapshot(),
                 fields: Vec::new(),
                 last_cut: None,
@@ -148,11 +151,8 @@ impl DatasetOut {
             };
         };
         let silver = crate::layers::silver(&m).map(|(_, table)| table);
-        let window_days = m
-            .from
-            .as_ref()
-            .and_then(|f| f.value.window.as_ref())
-            .map(|w| w.days);
+        let window = m.from.as_ref().and_then(|f| f.value.window.as_ref());
+        let (window_days, window_field) = (window.map(|w| w.days), window.map(|w| w.field.clone()));
         let load = {
             use crate::mapping::LoadStrategy;
             let l = m.from.as_ref().and_then(|f| f.value.load.as_ref());
@@ -211,6 +211,7 @@ impl DatasetOut {
             bronze: Some(m.source.value),
             silver,
             window_days,
+            window_field,
             load,
             fields,
             last_cut: None,
@@ -236,7 +237,9 @@ pub struct CutOut {
     pub due_at: DateTime<Utc>,
     #[schema(value_type = String, format = DateTime)]
     pub fired_at: DateTime<Utc>,
-    /// The records its evaluation read, once evaluated.
+    /// The records its evaluation read, once its current run evaluated
+    /// (none while a replaced cut runs again: the earlier run's count is
+    /// not this one's).
     pub records: Option<i64>,
     /// Its evaluation's manifest in the warehouse bucket, once evaluated.
     pub manifest: Option<String>,
@@ -248,6 +251,62 @@ pub struct CutOut {
     /// Failed: the engine's message of the statement that failed, as its
     /// run reported it (Trino's words, on one line), when it gave one.
     pub detail: Option<String>,
+    /// Failed as `reference_cut_missing|_running|_failed`: the dataset its
+    /// rules read whose cut of the day was not ready.
+    pub reference: Option<String>,
+    /// The request that opened it, when a person asked for it (the
+    /// platform's `X-Request-Id`, shown as its reference).
+    pub request_id: Option<String>,
+    /// What it waits for before its chain starts, while it waits (the same
+    /// wait its notification names).
+    #[sqlx(skip)]
+    pub wait: Option<CutWait>,
+    #[serde(skip)]
+    #[schema(ignore)]
+    wait_reason: Option<String>,
+    #[serde(skip)]
+    #[schema(ignore)]
+    wait_subject: Option<String>,
+    #[serde(skip)]
+    #[schema(ignore)]
+    wait_since: Option<DateTime<Utc>>,
+    #[serde(skip)]
+    #[schema(ignore)]
+    wait_until: Option<DateTime<Utc>>,
+}
+
+/// What a cut waits for before its chain starts (decision 0109's cut
+/// order, and the other "not yet" of a cut): a cut a person opened, or a
+/// schedule's fire not answered yet (then the cut is listed as `waiting`).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct CutWait {
+    /// `waits_for_reference` (another dataset's cut of the day, `subject`),
+    /// `waits_for_listing` (its source's listing, `subject` the catalog),
+    /// `waits_for_gold` (gold's install; `subject` a bucket just marked),
+    /// `waits_for_data_bucket`, `waits_for_file` or `lake_moving`.
+    pub reason: String,
+    pub subject: Option<String>,
+    /// Since when it waits for this.
+    #[schema(value_type = String, format = DateTime)]
+    pub since: DateTime<Utc>,
+    /// Until when it may wait: past it the cut goes on anyway. None for a
+    /// wait noted before this was kept.
+    #[schema(value_type = Option<String>, format = DateTime)]
+    pub until: Option<DateTime<Utc>>,
+}
+
+impl CutOut {
+    fn with_wait(mut self) -> Self {
+        if let (Some(reason), Some(since)) = (self.wait_reason.take(), self.wait_since.take()) {
+            self.wait = Some(CutWait {
+                reason,
+                subject: self.wait_subject.take(),
+                since,
+                until: self.wait_until.take(),
+            });
+        }
+        self
+    }
 }
 
 /// Which screen asks: `pipelines` (the default) or `rules`.
@@ -331,7 +390,13 @@ async fn cuts(
     if !caller.can(VIEW, &format!("pipeline/{dataset}")) {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
-    let rows = recent_cuts(&api.pool, &dataset, RECENT).await;
+    let rows = match waiting_fires(&api.pool, &dataset).await {
+        Ok(mut waiting) => recent_cuts(&api.pool, &dataset, RECENT).await.map(|rows| {
+            waiting.extend(rows);
+            waiting
+        }),
+        Err(e) => Err(e),
+    };
     match rows {
         Ok(rows) => Json(rows).into_response(),
         Err(e) => {
@@ -341,8 +406,67 @@ async fn cuts(
     }
 }
 
+/// A noted wait: the day, reason, subject, since and until.
+type WaitRow = (
+    NaiveDate,
+    String,
+    Option<String>,
+    DateTime<Utc>,
+    Option<DateTime<Utc>>,
+);
+
+/// A schedule's fires of `dataset` not answered yet because the cut waits
+/// (425: no cut of theirs opened since they began to wait), listed as
+/// cuts in state `waiting` (nil id, due and fired when it began to wait).
+/// Not while that day's cut is open: its own wait is the one noted (a wait
+/// that changed subject starts again, after the cut fired).
+async fn waiting_fires(pool: &PgPool, dataset: &str) -> Result<Vec<CutOut>, sqlx::Error> {
+    let rows: Vec<WaitRow> = sqlx::query_as(
+        "SELECT w.cut, w.reason, w.subject, w.since, w.until FROM quality.cut_waits w
+              WHERE w.dataset = $1 AND w.noted_at > now() - make_interval(mins => $2)
+                AND NOT EXISTS (SELECT 1 FROM quality.cuts c
+                                 WHERE c.dataset = w.dataset AND c.cut = w.cut
+                                   AND (c.fired_at >= w.since - interval '1 minute'
+                                        OR c.state IN ('extracting', 'evaluating')))
+              ORDER BY w.cut DESC",
+    )
+    .bind(dataset)
+    .bind(crate::notices::read::WAIT_MINUTES)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(cut, reason, subject, since, until)| CutOut {
+            id: Uuid::nil(),
+            cut: cut.to_string(),
+            state: "waiting".into(),
+            run: 1,
+            scheduled: true,
+            due_at: since,
+            fired_at: since,
+            records: None,
+            manifest: None,
+            failed_at: None,
+            error: None,
+            detail: None,
+            reference: None,
+            request_id: None,
+            wait: Some(CutWait {
+                reason,
+                subject,
+                since,
+                until,
+            }),
+            wait_reason: None,
+            wait_subject: None,
+            wait_since: None,
+            wait_until: None,
+        })
+        .collect())
+}
+
 /// A dataset's `limit` most recent cuts, newest first, each failed one with
-/// its stage and why.
+/// its stage and why, each opened one still waiting with what for.
 pub(crate) async fn recent_cuts(
     pool: &PgPool,
     dataset: &str,
@@ -355,8 +479,18 @@ pub(crate) async fn recent_cuts(
                      CASE WHEN e.state = 'failed' THEN 'extract' ELSE 'evaluate' END) END AS failed_at,
                 CASE WHEN c.state = 'failed' THEN COALESCE(c.failed_class, v.error, e.error) END
                     AS error,
-                m.detail
+                m.detail, rf.reference, c.request_id, w.reason AS wait_reason,
+                w.subject AS wait_subject, w.since AS wait_since, w.until AS wait_until
            FROM quality.cuts c
+           LEFT JOIN quality.cut_waits w
+             ON w.dataset = c.dataset AND w.cut = c.cut AND c.state = 'extracting'
+            AND w.noted_at > now() - make_interval(mins => $3)
+            AND (c.schedule_id IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM quality.chain_starts cs
+                                  WHERE cs.job = c.extract_job))
+           LEFT JOIN quality.reference_refusals rf
+             ON rf.dataset = c.dataset AND rf.cut = c.cut AND c.state = 'failed'
+            AND rf.class = c.failed_class
            LEFT JOIN LATERAL (
                 SELECT st->>'message' AS detail
                   FROM quality.job_bundles b
@@ -368,7 +502,7 @@ pub(crate) async fn recent_cuts(
                  ORDER BY r.received_at DESC
                  LIMIT 1) m ON true
            LEFT JOIN quality.run_summary s
-             ON s.dataset = c.dataset AND s.cut = c.cut
+             ON s.dataset = c.dataset AND s.cut = c.cut AND s.reported_at >= c.fired_at
            LEFT JOIN quality.jobs e ON e.id = c.extract_job
            LEFT JOIN quality.jobs v ON v.id = c.evaluate_job
           WHERE c.dataset = $1
@@ -377,6 +511,8 @@ pub(crate) async fn recent_cuts(
     )
     .bind(dataset)
     .bind(limit)
+    .bind(crate::notices::read::WAIT_MINUTES)
     .fetch_all(pool)
     .await
+    .map(|rows: Vec<CutOut>| rows.into_iter().map(CutOut::with_wait).collect())
 }

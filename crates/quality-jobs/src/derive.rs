@@ -6,10 +6,12 @@
 //! when the job starts. Silver's rows of the same cut and load are removed
 //! first, after a count through `job_counts`, so a derive can run again
 //! for a cut and leave one copy (ruling of 2026-12-01 on finding (2)).
+//! Silver's columns are read back last, as an extract reads bronze's: the
+//! console's column masks name every one (the ruling of 2026-12-20).
 
 use std::collections::BTreeMap;
 
-use quality::bundle::Bundle;
+use quality::bundle::{Bundle, Expect};
 use quality::layers::SilverDerivation;
 use quality::mapping::{same_name, Mapping};
 use quality_rules_trino as trino;
@@ -32,6 +34,13 @@ pub struct DeriveInput<'a> {
     /// gives them; a number listed as such drops a text's `.0` (0061).
     pub bronze_types: &'a BTreeMap<String, String>,
 }
+
+/// The statement reading silver's columns back, as
+/// [`quality::job_inputs::silver_columns`] finds it.
+const SILVER_COLUMNS: &str = quality::job_inputs::SILVER_COLUMNS;
+
+/// The statement counting a load's rows not wholly derived.
+const NOT_DERIVED: &str = "not_derived";
 
 /// The placeholder bronze's snapshot fills.
 const BRONZE_PIN: &str = "bronze_snapshot";
@@ -72,15 +81,37 @@ pub fn derive(job: &Job<'_>, input: &DeriveInput<'_>) -> Result<Bundle, CompileE
         source_class(listed)
     };
     let digest = SilverDerivation::of(input.mapping, class).digest();
-    let insert = trino::derive_silver_from(
+    // A files dataset's rows keep their provenance in silver too (decision
+    // 0114, point 5): a cut reads each file's rows by it.
+    let provenance = input.bronze_types.keys().any(|n| n == "_file");
+    let insert = trino::derive_silver_with(
         &input.silver,
         input.mapping,
         (&from, &cut),
-        input.load,
-        &digest,
+        (input.load, &digest),
         class,
+        provenance,
     )?;
     steps.insert("silver".into(), insert);
+    // Rows whose derived fields could not all be derived (decision 0114,
+    // amendment of 2026-12-27, ruling 7), counted for the cut.
+    if !input.mapping.derived.is_empty() {
+        steps.watch_count(
+            NOT_DERIVED,
+            trino::not_derived_count(&input.silver, &cut, input.load)?,
+        );
+    }
+    steps.job_read(
+        SILVER_COLUMNS.into(),
+        trino::table_columns(&input.silver)?,
+        Expect::Rows {
+            columns: vec![
+                ("column_name".into(), "varchar".into()),
+                ("data_type".into(), "varchar".into()),
+            ],
+            max_rows: crate::extract::MAX_COLUMNS,
+        },
+    );
     Ok(job.bundle(steps))
 }
 
@@ -135,9 +166,13 @@ mod tests {
                 "earlier_silver_count",
                 "earlier_silver_rows",
                 "earlier_silver",
-                "silver"
+                "silver",
+                "silver_columns"
             ]
         );
+        let columns = &b.statements[7];
+        assert_eq!(columns.run_as, RunAs::Job);
+        assert!(columns.sql.contains("table_schema = 'loans_silver'"));
         let pin = &b.statements[2];
         assert_eq!(pin.run_as, RunAs::Report);
         assert!(pin.sql.contains("\"loans_bronze\".\"loans$refs\""));
@@ -195,7 +230,8 @@ mod tests {
                 catalog_commit: None,
             };
             let b = derive(&job, &input).unwrap();
-            b.statements.last().unwrap().sql.clone()
+            let insert = b.statements.iter().find(|s| s.id == "silver").unwrap();
+            insert.sql.clone()
         };
         assert_ne!(digest("bigint"), digest("varchar(10)"));
     }

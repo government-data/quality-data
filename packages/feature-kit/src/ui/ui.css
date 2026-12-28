@@ -72,6 +72,10 @@
   max-height: 92vh;
 }
 
+.fk-modal--narrow {
+  max-width: 34rem;
+}
+
 /* Wide content handles its own scrolling. */
 .fk-modal--wide .fk-modal__body {
   flex: 1;
@@ -101,6 +105,10 @@
   overflow-y: auto;
 }
 
+.fk-confirm {
+  margin: 0;
+}
+
 .fk-confirm__message {
   display: flex;
   align-items: flex-start;
@@ -108,10 +116,74 @@
   margin: 0 0 1rem;
 }
 
+.fk-confirm__text {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.fk-confirm__details {
+  margin: 0.6rem 0 0;
+  padding-left: 1.1rem;
+  line-height: 1.45;
+  color: var(--color-muted, #475467);
+}
+
+.fk-confirm__details li + li {
+  margin-top: 0.3rem;
+}
+
 .fk-confirm__icon {
   flex-shrink: 0;
-  color: var(--color-danger, #d92d20);
+  color: var(--color-accent, #2f5bd3);
   margin-top: 0.1rem;
+}
+
+.fk-confirm--danger .fk-confirm__icon {
+  color: var(--color-danger, #d92d20);
+}
+
+.fk-confirm__typed {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0 0 1rem;
+  font-size: 0.85rem;
+}
+
+.fk-confirm__typed code {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-weight: 600;
+}
+
+.fk-input {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--color-border, #d0d5dd);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #101828);
+  font: inherit;
+}
+
+.fk-input:focus-visible,
+.fk-btn:focus-visible {
+  outline: 2px solid var(--color-accent, #2f5bd3);
+  outline-offset: 2px;
+}
+
+.fk-confirm__error {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--color-danger, #d92d20);
+  border-radius: var(--radius-sm, 6px);
+  background: color-mix(in srgb, var(--color-danger, #d92d20) 12%, var(--color-surface, #fff));
+  color: var(--color-text, #101828);
+  font-size: 0.85rem;
+}
+
+/* The action that cannot be undone stands out, readable in both themes. */
+.fk-confirm .fk-btn--danger:not(:disabled) {
+  background: color-mix(in srgb, var(--color-danger, #d92d20) 14%, var(--color-surface, #fff));
+  font-weight: 600;
 }
 
 .fk-confirm__actions {
@@ -476,4 +548,36 @@
   line-height: 1;
   cursor: pointer;
   padding: 0 var(--space-1);
+}
+
+/* The offer of a form's kept draft (DraftOffer). */
+.fk-draft {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-accent, #2f5bd3);
+  border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--color-accent, #2f5bd3) 8%, transparent);
+}
+.fk-draft__icon {
+  flex: none;
+  color: var(--color-accent, #2f5bd3);
+}
+.fk-draft__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.fk-draft__text span {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.fk-draft__actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
 }

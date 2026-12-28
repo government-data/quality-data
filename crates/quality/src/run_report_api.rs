@@ -109,10 +109,6 @@ pub struct RunReportServices {
     /// Machine tokens for the bundle route's audience.
     pub tokens: Arc<dyn MachineTokens>,
     pub signer: Arc<dyn BundleSigner>,
-    /// Where a map run's proposal is published, and its rules' texts
-    /// (decision 0090, ruling 79); without them a map's profile waits.
-    pub drafts: Option<Arc<dyn crate::job_map::Drafts>>,
-    pub proposal_alerts: Option<crate::proposal::Alerts>,
     /// The catalog's `main`, whose mappings a schedule's fire fingerprints
     /// (ruling 92(c)).
     pub catalog: Option<Arc<dyn crate::catalog::Catalog>>,
@@ -122,9 +118,12 @@ pub struct RunReportServices {
     /// Where a lookup's document given to a job runner is recorded first,
     /// as a source's secrets are (ruling 102, decision 0030).
     pub log: Option<Arc<dyn crate::job_sources::IssueLog>>,
-    /// Who links people to advisors when an evaluate gives the advisors'
+    /// Who links people to owners when an evaluate gives the owners'
     /// directory (decision 0098); without it the directory is kept only.
-    pub links: Option<Arc<crate::advisor_links::Linker>>,
+    pub links: Option<Arc<crate::owner_links::Linker>>,
+    /// The loads' watch (decision 0115): each extract done judged; without
+    /// it, with the defaults and no bell.
+    pub watch: Option<Arc<crate::load_watch::Watch>>,
 }
 
 impl std::fmt::Debug for RunReportServices {
@@ -204,6 +203,24 @@ fn rows_fit(b: &Bundle, id: &str, rows: &[Vec<Value>]) -> bool {
                 })
         }
         _ => false,
+    }
+}
+
+/// What follows an indexed cut: the campaigns' e-mails and the dataset's
+/// dashboard row. Failures are logged; the report stands.
+async fn after_cut(api: &Api, run: &str, dataset: &str, cut: chrono::NaiveDate) {
+    // A campaign notifying after each cut (decision 0098): its e-mail
+    // is queued once per cut, whatever happens to it later.
+    let queued = crate::campaigns::notify::queue_cut(&api.pool, dataset, cut, chrono::Utc::now());
+    if let Err(e) = queued.await {
+        tracing::warn!(run, "campaigns after a cut: {e}");
+    }
+    // The dataset's own dashboard in gold (decision 0111, point 5).
+    if let Some(catalog) = api.services.catalog.as_deref() {
+        let written = crate::map_form::dashboard::after_evaluate(&api.pool, catalog, dataset);
+        if let Err(e) = written.await {
+            tracing::warn!(run, "dataset dashboard after a cut: {e}");
+        }
     }
 }
 
@@ -304,17 +321,26 @@ async fn report(
     }
     tx.commit().await.map_err(internal)?;
     if let (true, Some(dataset), Some(cut)) = (indexed, dataset.as_deref(), cut) {
-        // A campaign notifying after each cut (decision 0098): its e-mail
-        // is queued once per cut, whatever happens to it later.
-        let queued =
-            crate::campaigns::notify::queue_cut(&api.pool, dataset, cut, chrono::Utc::now());
-        if let Err(e) = queued.await {
-            tracing::warn!(run, "campaigns after a cut: {e}");
-        }
+        after_cut(&api, &run, dataset, cut).await;
     }
-    crate::health_metrics::run_finished(&kind, r.state == RunState::Done);
-    logged(&run, &kind, (dataset.as_deref(), cut), &r);
+    reported(&api, &run, (&kind, dataset.as_deref(), cut), &r).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// After a report is kept: counted, logged, and an extract's load judged
+/// by the loads' watch (decision 0115).
+async fn reported(
+    api: &Api,
+    run: &str,
+    (kind, dataset, cut): (&str, Option<&str>, Option<chrono::NaiveDate>),
+    r: &RunReport,
+) {
+    crate::health_metrics::run_finished(kind, r.state == RunState::Done);
+    logged(run, kind, (dataset, cut), r);
+    if let ("extract", RunState::Done, Some(dataset), Some(cut)) = (kind, r.state, dataset, cut) {
+        let watch = api.services.watch.clone().unwrap_or_default();
+        crate::load_watch::extract_done(&api.pool, &watch, (run, dataset, cut), r).await;
+    }
 }
 
 /// What ran, on which dataset and cut, and how it ended (sdk decision

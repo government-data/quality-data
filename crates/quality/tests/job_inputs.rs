@@ -36,8 +36,8 @@ async fn a_compile_reads_the_run_order_and_the_datasets_slas() {
         .unwrap();
     sqlx::query(
         "INSERT INTO quality.remediation_slas (dataset, dimension, grp, days) VALUES
-         ('loans', 'Office', 'North', 10), ('loans', 'Office', NULL, 20),
-         ('loans', 'Advisor', NULL, 5), ('cards', 'Office', NULL, 7)",
+         ('loans', 'Group', 'North', 10), ('loans', 'Group', NULL, 20),
+         ('loans', 'Owner', NULL, 5), ('cards', 'Group', NULL, 7)",
     )
     .execute(&app)
     .await
@@ -53,9 +53,9 @@ async fn a_compile_reads_the_run_order_and_the_datasets_slas() {
     assert_eq!(
         dataset_slas(&app, "loans").await.unwrap(),
         vec![
-            sla("Advisor", None, 5),
-            sla("Office", None, 20),
-            sla("Office", Some("North"), 10),
+            sla("Group", None, 20),
+            sla("Group", Some("North"), 10),
+            sla("Owner", None, 5),
         ],
         "the dataset's, in a fixed order"
     );

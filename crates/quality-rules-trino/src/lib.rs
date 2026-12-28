@@ -7,17 +7,15 @@
 //! ruling 52), so every statement is complete with nothing bound.
 
 mod active;
-mod advisor_directory;
 mod changes;
 mod distribution;
 mod domains;
 mod extract;
 mod field_quality;
+mod files;
 mod findings;
 mod fingerprint;
 mod gold;
-mod gold_advisor_records;
-mod gold_advisors;
 mod gold_campaigns;
 mod gold_chart_tables;
 mod gold_charts;
@@ -25,8 +23,11 @@ mod gold_charts_domains;
 mod gold_charts_entities;
 mod gold_charts_groups;
 mod gold_charts_rules;
+mod gold_dashboards;
 mod gold_distribution;
 mod gold_findings;
+mod gold_owner_records;
+mod gold_owners;
 mod gold_requeue;
 mod gold_scratch;
 mod gold_secrets;
@@ -36,9 +37,11 @@ mod gold_views;
 mod gold_write;
 mod icd;
 mod job_counts;
+mod layer_catalogs;
 mod loads;
 mod maintain;
 mod measures;
+mod owner_directory;
 mod profile;
 mod read;
 mod retract;
@@ -48,9 +51,6 @@ mod scratch;
 mod values;
 
 pub use active::active_records;
-pub use advisor_directory::{
-    advisor_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES,
-};
 pub use changes::{
     advance_slot, counter_version, extract_changes, extract_counted, pg_fingerprints, slot_name,
     source_version, ChangeLog, Changes, Counted, Counter, SourceColumn, SOURCE_VERSION_COLUMNS,
@@ -65,15 +65,18 @@ pub use extract::{
     SYSTEM_TABLES,
 };
 pub use field_quality::{field_quality, field_quality_parts, FieldSources, FIELDS_PER_STATEMENT};
+pub use files::{
+    create_files_catalog, create_rejects, extract_files, files_part, insert_rejects,
+    mapped_columns, prepare_rejects, rejects_add_column, FilesPart, PROVENANCE_COLUMNS, REJECTS,
+    REJECT_COLUMNS,
+};
 pub use findings::{
     finding_groups, findings, findings_parts, queues, Findings, FINDINGS_TERMS_PER_STATEMENT,
 };
 pub use fingerprint::{source_fingerprints, FINGERPRINT_COLUMNS};
-pub use gold::{install, GoldTable, DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY};
-pub use gold_advisor_records::{advisor_records, earlier_records, ADVISOR_RECORDS};
-pub use gold_advisors::{
-    advisor_field, advisor_fields, advisor_offices, advisor_score, advisor_timeline,
-    AdvisorFindings,
+pub use gold::{
+    install, install_current_run, install_gold_tables, install_shared, install_views, GoldTable,
+    DETAILS, GOLD, REMEDIATION_SLAS, RUN_SUMMARY,
 };
 pub use gold_campaigns::{
     campaign_progress, campaign_progress_read, campaign_rows, delete_campaign, CampaignScope,
@@ -93,28 +96,41 @@ pub use gold_charts_groups::{
 pub use gold_charts_rules::{
     conformity_by_rule, failures_by_dimension, failures_by_field, lowest_icd, trend_by_cut,
 };
+pub use gold_dashboards::{
+    dataset_dashboard_rows, delete_dataset_dashboard, insert_dataset_dashboard, DATASET_DASHBOARDS,
+};
 pub use gold_distribution::{outlier_rows, percentile_guard, percentile_row};
 pub use gold_findings::{previous_findings, run_findings, GoldFindings};
+pub use gold_owner_records::{earlier_records, owner_records, OWNER_RECORDS};
+pub use gold_owners::{
+    owner_field, owner_fields, owner_groups, owner_labels, owner_score, owner_timeline,
+    OwnerFindings,
+};
 pub use gold_requeue::{delete_superseded_queues, requeue, superseded_queues};
 pub use gold_scratch::{entity_icd, group_metrics};
 pub use gold_secrets::findings_key_insert;
 pub use gold_summary::{started_ms, summary, Summary};
 pub use gold_write::{delete_older, delete_run, flip, insert, older_rows, run_read, run_rows, Run};
-pub use icd::{measured, scratch_insert, IcdRule, Measured, FINDINGS_KEY, SCRATCH};
+pub use icd::{
+    key as entity_key, key_duplicates, measured, scratch_insert, IcdRule, Measured, FINDINGS_KEY,
+    KEY_CHECK_COLUMNS, SCRATCH,
+};
 pub use job_counts::{
     count_into, count_read, delete_run_counts, rule_test_counts, run_count_rows, run_counts,
     COUNT_COLUMN, JOB_COUNTS,
 };
+pub use layer_catalogs::{layer_catalogs, layer_key_names};
 pub use loads::{
     accepted, accepted_in, create_schema, create_silver, delete_load, derive_silver,
-    derive_silver_from, load_rows, loads_of_cut, migrate_to_loads, prepare, table_columns,
-    Accepted, Across, Piece, DELETED, LOAD,
+    derive_silver_from, derive_silver_with, load_count, load_rows, loads_of_cut, migrate_to_loads,
+    not_derived_count, prepare, table_columns, Accepted, Across, FilePiece, Piece, DELETED, LOAD,
 };
 pub use maintain::{
     count_load, count_scratch, delete_scratch, optimize_cut, optimize_gold, FILE_SIZE_THRESHOLD,
     MAINT_CATALOG, OPTIMIZE_COLUMNS,
 };
 pub use measures::{dimension_values, MEASURES_PER_STATEMENT, REPEATS_PER_STATEMENT};
+pub use owner_directory::{owner_directory, DIRECTORY_COLUMNS, DIRECTORY_PAGE, DIRECTORY_PAGES};
 pub use profile::{
     bronze_profile, field_profile, recency, shape_of, RECENCY_BANDS, RECENCY_DAYS, SHAPE_LEN,
 };

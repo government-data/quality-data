@@ -249,6 +249,7 @@ async fn read(
         (status = 200, description = "Merged: `{commit}`"),
         (status = 401), (status = 403), (status = 404),
         (status = 409, description = "`stale` (main changed the dataset since) or `conflicts`"),
+        (status = 422, description = "`owner_without_directory`, `owners_dashboard_not_directory`, `owners_dashboard_key`, `owners_dashboard_self`, `owner_role_and_dashboard`: its global rules link the owners' dashboard to no directory or not by its key"),
         (status = 422, description = "Its mapping does not read, its rules do not lint (with them), or the source it reads is not there (`unknown_source`)", body = DraftOut),
     ), tag = "drafts")]
 async fn approve(
@@ -268,11 +269,25 @@ async fn approve(
         .await
         .map_err(unavailable)?
         .ok_or(Refused(StatusCode::NOT_FOUND, "not_found"))?;
-    let reads = Mapping::parse(&files.mapping)
-        .ok()
-        .and_then(|m| m.from)
-        .map(|f| f.value.source);
+    let parsed = Mapping::parse(&files.mapping).ok();
+    // A mapping never moves its dataset's layers to another bucket, and
+    // puts a new one only in a bucket marked for layers (decision 0114,
+    // layers per bucket).
+    if let (Some(pool), Some(m)) = (&api.sources, &parsed) {
+        if let Err(e) = crate::dataset_buckets::may_map(pool, m)
+            .await
+            .map_err(|e| unavailable(e.to_string()))?
+        {
+            let status = match e {
+                crate::layers_bucket::BucketRefused::Fixed => StatusCode::CONFLICT,
+                _ => StatusCode::UNPROCESSABLE_ENTITY,
+            };
+            return Err(Refused(status, e.code()));
+        }
+    }
+    let reads = parsed.and_then(|m| m.from).map(|f| f.value.source);
     let uncompiled = compiled(api.drafts.as_ref(), &dataset, &files).await?;
+    let owners = owners_problem(api.drafts.as_ref(), &dataset, &files).await?;
     let mut out = review(branch.clone(), files);
     if !out.mapping_reads || out.rules.iter().any(|r| !r.errors.is_empty()) {
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(out)).into_response());
@@ -282,6 +297,11 @@ async fn approve(
     if uncompiled.is_some() {
         out.uncompiled = uncompiled;
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, Json(out)).into_response());
+    }
+    // Its link to the owners' dashboard holds against the directory
+    // (decision 0112, ruling 10): a draft may say it, `main` takes it so.
+    if let Some(reason) = owners {
+        return Err(Refused(StatusCode::UNPROCESSABLE_ENTITY, reason));
     }
     // The source it reads, held until the merge is done; one not there is
     // refused.
@@ -317,6 +337,37 @@ async fn approve(
             .into_response()),
         Approval::NotFound => Err(Refused(StatusCode::NOT_FOUND, "not_found")),
     }
+}
+
+/// The first thing a draft's link to the owners' dashboard does not hold
+/// with, against the catalog's directory; none without a link in its
+/// global rules.
+async fn owners_problem(
+    drafts: &dyn DraftCatalog,
+    dataset: &str,
+    files: &DraftFiles,
+) -> Result<Option<&'static str>, Refused> {
+    use crate::owners_dashboard as link;
+    let globals = crate::rules_api::global_rules(&files.rules);
+    if globals.and_then(link::declared).is_none() {
+        return Ok(None);
+    }
+    let Ok(mapping) = Mapping::parse(&files.mapping) else {
+        return Ok(None);
+    };
+    let all = drafts.mappings().await.map_err(unavailable)?;
+    let parsed: Vec<(String, Mapping)> = all
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|m| m.dataset != dataset)
+        .filter_map(|m| Mapping::parse(&m.yaml).ok().map(|p| (m.dataset, p)))
+        .chain(std::iter::once((dataset.to_string(), mapping.clone())))
+        .collect();
+    let dir = link::directory(parsed.iter().map(|(d, m)| (d.as_str(), m)));
+    let dir = dir.as_ref().map(|(d, k)| (d.as_str(), k.as_str()));
+    Ok(link::problems(dataset, &mapping, globals, dir)
+        .first()
+        .copied())
 }
 
 /// Discards a draft, unmerged.

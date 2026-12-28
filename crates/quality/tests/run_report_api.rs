@@ -146,6 +146,7 @@ async fn fixture() -> (testkit::TestDb, sqlx::PgPool, Router, Bundle) {
         "ALTER TABLE quality.rule_results OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_deletions OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.catalog_tables OWNER TO app",
@@ -181,12 +182,11 @@ async fn fixture() -> (testkit::TestDb, sqlx::PgPool, Router, Bundle) {
             RunReportServices {
                 tokens: Arc::new(Tokens),
                 signer: Arc::new(Plain),
-                drafts: None,
-                proposal_alerts: None,
                 catalog: None,
                 sealer: None,
                 log: None,
                 links: None,
+                watch: None,
             },
         )
         .router();
@@ -310,7 +310,7 @@ async fn a_tables_runs_listing_is_kept_as_its_sources() {
         "statements": [{ "id": "listing", "state": "done", "rows": [
             ["public", "loans", "loan_id", "bigint", "NO"],
             ["public", "loans", "amount", "decimal(12,2)", "YES"],
-            ["public", "offices", "code", "varchar", null]
+            ["public", "groups", "code", "varchar", null]
         ]}]
     });
     let req = Request::post(format!("/internal/quality/v1/runs/{run}/report"))
@@ -331,7 +331,7 @@ async fn a_tables_runs_listing_is_kept_as_its_sources() {
             {"schema": "public", "name": "loans", "columns": [
                 {"name": "loan_id", "data_type": "bigint", "nullable": false},
                 {"name": "amount", "data_type": "decimal(12,2)", "nullable": true}]},
-            {"schema": "public", "name": "offices", "columns": [
+            {"schema": "public", "name": "groups", "columns": [
                 {"name": "code", "data_type": "varchar"}]}
         ])
     );

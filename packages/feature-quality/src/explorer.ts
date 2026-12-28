@@ -23,6 +23,8 @@ export type Mark = "read" | "unread" | "gone";
 export interface TableNode {
   schema: string;
   name: string;
+  /** The lake's bucket it is in (a lake table; none for a source's). */
+  bucket?: string | null;
   /** As the last listing has them; none for a table gone. */
   columns: SourceColumn[];
   /** The datasets that read it. */
@@ -37,6 +39,11 @@ export interface TableNode {
 
 export interface SchemaNode {
   name: string;
+  /**
+   * The lake's bucket it is in: each bucket's schemas apart, by its name
+   * (core decision 0112's amendment of 2026-12-23); none for a source's.
+   */
+  bucket?: string | null;
   tables: TableNode[];
 }
 
@@ -68,15 +75,16 @@ export interface DerivedNode {
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** Tables grouped by schema, both in name order. */
+/** Tables grouped by bucket and schema, both in name order (a source's tables have no bucket). */
 function bySchema(tables: TableNode[]): SchemaNode[] {
   const schemas = new Map<string, TableNode[]>();
-  for (const table of tables)
-    schemas.set(table.schema, [...(schemas.get(table.schema) ?? []), table]);
+  const key = (t: TableNode) => `${t.schema}\u0000${t.bucket ?? ""}`;
+  for (const table of tables) schemas.set(key(table), [...(schemas.get(key(table)) ?? []), table]);
   return [...schemas]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, tables]) => ({
-      name,
+    .map(([, tables]) => ({
+      name: tables[0].schema,
+      ...(tables[0].bucket ? { bucket: tables[0].bucket } : {}),
       tables: tables.sort((a, b) => a.name.localeCompare(b.name)),
     }));
 }
@@ -466,4 +474,34 @@ export function otherDatabases(
     if (db) add(db, true);
   }
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** How many tables a schema shows before _Show more_ (a database may have thousands). */
+export const TABLES_SHOWN = 100;
+
+/**
+ * Whether the tree shows a table: with no filter, every table (a source's
+ * unmapped ones too, dimmed, to be mapped); with one, those whose schema,
+ * name or a column it keeps, or that a kept dataset reads.
+ */
+export function tableVisible(at: {
+  query: string;
+  /** The filter keeps `schema.table` by its names. */
+  kept: boolean;
+  /** A dataset that reads it is kept by the filter. */
+  datasetKept: boolean;
+}): boolean {
+  return !at.query.trim() || at.kept || at.datasetKept;
+}
+
+/**
+ * The tables a schema shows: with no filter, the first `limit` (mapped ones
+ * first, then by name as listed); with one, every one kept (a filter
+ * narrows them already).
+ */
+export function shownTables(tables: TableNode[], query: string, limit: number): TableNode[] {
+  if (query.trim() || tables.length <= limit) return tables;
+  const mapped = tables.filter((t) => t.datasets.length > 0);
+  const rest = tables.filter((t) => t.datasets.length === 0);
+  return [...mapped, ...rest].slice(0, Math.max(limit, mapped.length));
 }

@@ -248,7 +248,7 @@ fn a_fields_roles_hold_together() {
             "{role}"
         );
     }
-    let unknown = roles.replace("roles: [entity]", "roles: [office]");
+    let unknown = roles.replace("roles: [entity]", "roles: [group]");
     assert!(matches!(
         Mapping::parse(&unknown),
         Err(MappingError::Parse(_))
@@ -329,58 +329,58 @@ fn the_active_field_lists_its_active_values() {
 }
 
 #[test]
-fn the_advisor_is_one_text_dimension_and_its_office_sits_on_the_advisors_key() {
+fn the_owner_is_one_text_dimension_and_its_group_sits_on_the_owners_key() {
     use quality::mapping::FieldRole;
-    let advisor = MAPPING.replace(
+    let owner = MAPPING.replace(
         "ActividadLaboral: { column: ActLaboral, type: text }",
-        "ActividadLaboral: { column: ActLaboral, type: text, roles: [dimension, advisor] }",
+        "ActividadLaboral: { column: ActLaboral, type: text, roles: [dimension, owner] }",
     );
-    let m = Mapping::parse(&advisor).unwrap();
-    assert!(m.roles().contains(&FieldRole::Advisor));
-    assert_eq!(FieldRole::Advisor.name(), "advisor");
+    let m = Mapping::parse(&owner).unwrap();
+    assert!(m.roles().contains(&FieldRole::Owner));
+    assert_eq!(FieldRole::Owner.name(), "owner");
     // A dimension too.
-    let alone = advisor.replace("[dimension, advisor]", "[advisor]");
+    let alone = owner.replace("[dimension, owner]", "[owner]");
     assert!(
-        matches!(Mapping::parse(&alone), Err(MappingError::AdvisorDimension { field, .. }) if field == "ActividadLaboral")
+        matches!(Mapping::parse(&alone), Err(MappingError::OwnerDimension { field, .. }) if field == "ActividadLaboral")
     );
     // One field, text.
-    let two = advisor.replace(
+    let two = owner.replace(
         "semantic: email }",
-        "semantic: email, roles: [dimension, advisor] }",
+        "semantic: email, roles: [dimension, owner] }",
     );
     assert!(matches!(
         Mapping::parse(&two),
         Err(MappingError::OneField {
-            role: FieldRole::Advisor,
+            role: FieldRole::Owner,
             ..
         })
     ));
     let number = MAPPING.replace(
         "semantic: amount }",
-        "semantic: amount, roles: [dimension, advisor] }",
+        "semantic: amount, roles: [dimension, owner] }",
     );
     assert!(matches!(
         Mapping::parse(&number),
         Err(MappingError::RoleType {
-            role: FieldRole::Advisor,
+            role: FieldRole::Owner,
             ..
         })
     ));
-    // The advisors' office and e-mail: on a dataset keyed by one field.
-    let office = MAPPING.replace(
+    // The owners' group and e-mail: on a dataset keyed by one field.
+    let group = MAPPING.replace(
         "ActividadLaboral: { column: ActLaboral, type: text }",
-        "ActividadLaboral: { column: ActLaboral, type: text, roles: [advisor_office] }",
+        "ActividadLaboral: { column: ActLaboral, type: text, roles: [owner_group] }",
     );
-    let o = Mapping::parse(&office).unwrap();
-    assert!(o.roles().contains(&FieldRole::AdvisorOffice));
+    let o = Mapping::parse(&group).unwrap();
+    assert!(o.roles().contains(&FieldRole::OwnerGroup));
     let mail = MAPPING.replace(
         "semantic: email }",
-        "semantic: email, roles: [advisor_email] }",
+        "semantic: email, roles: [owner_email] }",
     );
     assert!(Mapping::parse(&mail).is_ok());
-    let two_keys = office.replace("key: [Documento]", "key: [Documento, Correo]");
+    let two_keys = group.replace("key: [Documento]", "key: [Documento, Correo]");
     assert!(
-        matches!(Mapping::parse(&two_keys), Err(MappingError::AdvisorKey { field, .. }) if field == "ActividadLaboral")
+        matches!(Mapping::parse(&two_keys), Err(MappingError::OwnerKey { field, .. }) if field == "ActividadLaboral")
     );
 }
 
@@ -416,8 +416,14 @@ fn an_incremental_load_advances_by_its_windows_field() {
         let m = Mapping::parse(&with(&ok)).unwrap_or_else(|e| panic!("{ok}: {e:?}"));
         assert_eq!(m.incremental().is_some(), ok.contains("incremental"), "{ok}");
     }
+    // With no window, nothing else: a files source's (every new file whole).
+    let bare = Mapping::parse(&with(", load: { strategy: incremental }")).unwrap();
+    assert!(bare.incremental().is_none());
+    assert_eq!(bare.strategy(), quality::mapping::LoadStrategy::Incremental);
     for bad in [
-        ", load: { strategy: incremental }".to_string(),
+        ", load: { strategy: incremental, overlap_days: 3 }".to_string(),
+        ", load: { strategy: incremental, field: FechaNacimiento }".to_string(),
+        ", load: { strategy: incremental, corrections: fingerprint }".to_string(),
         format!("{window}, load: {{ strategy: incremental, field: Ingresos }}"),
         format!("{window}, load: {{ strategy: incremental, overlap_days: 32 }}"),
         format!("{window}, load: {{ strategy: snapshot, overlap_days: 3 }}"),

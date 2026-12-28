@@ -27,6 +27,51 @@ use crate::source_store::Sealer;
 /// The job's kind.
 pub const KIND: &str = crate::bundle::INSTALL;
 
+/// The layers of `run`'s install and of the last install done before it
+/// (none when there was none): what [`crate::layers_install::recreate`]
+/// compares.
+pub async fn layers_of(
+    pool: &PgPool,
+    run: &str,
+) -> Result<(serde_json::Value, Option<serde_json::Value>), sqlx::Error> {
+    let Ok(id) = Uuid::parse_str(run) else {
+        return Ok((json!({}), None));
+    };
+    let this: Option<serde_json::Value> =
+        sqlx::query_scalar("SELECT parameters FROM quality.jobs WHERE id = $1 AND kind = $2")
+            .bind(id)
+            .bind(KIND)
+            .fetch_optional(pool)
+            .await?;
+    let last: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT parameters FROM quality.jobs WHERE kind = $1 AND state = 'done' AND id <> $2 \
+         ORDER BY coalesce(finished_at, created_at) DESC LIMIT 1",
+    )
+    .bind(KIND)
+    .bind(id)
+    .fetch_optional(pool)
+    .await?;
+    Ok((this.unwrap_or_else(|| json!({})), last))
+}
+
+/// The layers buckets whose catalogs and gold the last install done made
+/// (decision 0114, layers per bucket): a dataset may live only in one.
+pub async fn installed_layers(pool: &PgPool) -> Result<Vec<String>, sqlx::Error> {
+    let last: Option<serde_json::Value> = sqlx::query_scalar(
+        "SELECT parameters FROM quality.jobs WHERE kind = $1 AND state = 'done' \
+         ORDER BY coalesce(finished_at, created_at) DESC LIMIT 1",
+    )
+    .bind(KIND)
+    .fetch_optional(pool)
+    .await?;
+    Ok(last
+        .map(|p| crate::layers_install::of_parameters(&p).0)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|l| l.bucket)
+        .collect())
+}
+
 /// The longest wait, in minutes, before a failed install is tried again.
 pub const BACKOFF_MAX_MINUTES: u32 = 30;
 
@@ -39,9 +84,17 @@ pub fn version(module: &str, module_version: &str, compiler: &str) -> String {
     format!("{module}@{module_version}/{compiler}")
 }
 
-/// Queues gold's install for `version` unless one is done for it, or one
-/// is queued or running within its hour; the job queued, if any.
-pub async fn queue_if_due(pool: &PgPool, version: &str) -> Result<Option<Uuid>, sqlx::Error> {
+/// Queues gold's install for `version` unless the last install done was
+/// for it, or one is queued or running within its hour; the job queued, if
+/// any. Only the last done counts: going back to an earlier set of layers
+/// buckets (a retired bucket left out again, 2026-12-26) installs again.
+/// `layers`, the layers buckets' parameters
+/// ([`crate::layers_install::parameters`]), go beside the version.
+pub async fn queue_if_due(
+    pool: &PgPool,
+    version: &str,
+    layers: &serde_json::Value,
+) -> Result<Option<Uuid>, sqlx::Error> {
     let mut tx = pool.begin().await?;
     // One core queues at a time; a second waits here and then sees the job.
     sqlx::query("SELECT pg_advisory_xact_lock(hashtext('quality.install'))")
@@ -55,11 +108,13 @@ pub async fn queue_if_due(pool: &PgPool, version: &str) -> Result<Option<Uuid>, 
                 AND created_at > coalesce(
                     (SELECT max(created_at) FROM quality.jobs WHERE kind = $1 AND state = 'done'),
                     '-infinity'))
-         SELECT EXISTS (SELECT 1 FROM quality.jobs
+         SELECT coalesce((SELECT parameters->>'version' = $2 FROM quality.jobs
+                            WHERE kind = $1 AND state = 'done'
+                            ORDER BY coalesce(finished_at, created_at) DESC LIMIT 1), false)
+             OR EXISTS (SELECT 1 FROM quality.jobs
                  WHERE kind = $1 AND parameters->>'version' = $2
-                   AND (state = 'done'
-                        OR (state IN ('queued', 'running')
-                            AND created_at > now() - interval '1 hour')))
+                   AND state IN ('queued', 'running')
+                   AND created_at > now() - interval '1 hour')
              OR (SELECT n > 0 AND now() < last
                         + least(power(2, least(n - 1, 5)), $3) * interval '1 minute'
                    FROM failed)",
@@ -72,7 +127,11 @@ pub async fn queue_if_due(pool: &PgPool, version: &str) -> Result<Option<Uuid>, 
     if covered {
         return Ok(None);
     }
-    let job = queue_job(&mut tx, KIND, None, &json!({ "version": version })).await?;
+    let mut parameters = json!({ "version": version });
+    if let (Some(p), Some(l)) = (parameters.as_object_mut(), layers.as_object()) {
+        p.extend(l.clone());
+    }
+    let job = queue_job(&mut tx, KIND, None, &parameters).await?;
     tx.commit().await?;
     Ok(Some(job))
 }

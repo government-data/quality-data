@@ -88,9 +88,16 @@ pub struct MapProgress {
     pub dataset: String,
     /// The map job's state: `queued`, `running`, `done` or `failed`.
     pub state: String,
-    /// What the job said when it failed (the worker's words, no value).
+    /// Why the job failed: the reason's code (`table_not_listed`, the
+    /// engine's class…; `engine` when nothing more is known).
     pub error: Option<String>,
-    /// Once mapped, the dataset's latest cut.
+    /// The engine's words on the failed statement, when a run reported any
+    /// (one line; it may quote a value, as the cuts' dialog shows it).
+    pub detail: Option<String>,
+    /// The sample is profiled and waits for the form (decision 0111): the
+    /// person publishes it with `POST /quality/maps/{job}/publish`.
+    pub sampled: bool,
+    /// Once published, the dataset's latest cut.
     pub cut: Option<CutOut>,
 }
 
@@ -172,7 +179,17 @@ async fn ask(
             return refuse(StatusCode::SERVICE_UNAVAILABLE, "catalog_unavailable");
         }
     }
-    let parameters = json!({
+    // The owners' directory keys, which the profile counts each column's
+    // values against (decision 0112): the form proposes the owners' link
+    // only for a column whose values are the directory's.
+    let owner_keys = match crate::map_run::owner_keys(&pool).await {
+        Ok(keys) => keys,
+        Err(e) => {
+            tracing::warn!("map: the owners' keys: {e}");
+            Vec::new()
+        }
+    };
+    let mut parameters = json!({
         // The catalog it reads, which the job runner takes as its source.
         "source": key,
         "table": body.table,
@@ -180,6 +197,9 @@ async fn ask(
         "patterns": patterns,
         "requested_by": caller.account,
     });
+    if !owner_keys.is_empty() {
+        parameters[crate::map_run::OWNER_KEYS] = json!(owner_keys);
+    }
     let queued = async {
         let mut tx = pool.begin().await?;
         let job = queue_job(&mut tx, "map", Some(&body.dataset), &parameters).await?;
@@ -256,9 +276,36 @@ async fn progress(
     } else {
         None
     };
+    let sampled = if state == "done" {
+        match crate::map_form::sample::waiting(&api.pool, job).await {
+            Ok(waiting) => waiting,
+            Err(e) => {
+                tracing::error!("map progress: {e}");
+                return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            }
+        }
+    } else {
+        false
+    };
+    let (error, detail) = if state == "failed" {
+        match crate::job_failure::cause(&api.pool, job).await {
+            Ok(cause) => (
+                crate::job_failure::shown_error(error, cause.as_ref()),
+                cause.and_then(|c| c.message),
+            ),
+            Err(e) => {
+                tracing::warn!("map progress: its cause: {e}");
+                (error, None)
+            }
+        }
+    } else {
+        (None, None)
+    };
     let out = MapProgress {
+        sampled,
         dataset,
-        error: (state == "failed").then_some(error).flatten(),
+        error,
+        detail,
         state,
         cut,
     };

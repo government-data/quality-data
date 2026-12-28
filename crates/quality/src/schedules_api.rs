@@ -38,6 +38,10 @@ pub struct ScheduleTiming {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub trigger: Option<ScheduleTrigger>,
     pub enabled: bool,
+    /// The orchestrator's task it fires on (decision 0118); left out while
+    /// the orchestrator took no declaration, or its task is not declared.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flow: Option<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,11 +69,19 @@ pub struct Step {
     pub parameters: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub setup: Option<Setup>,
+    /// The engine that runs it when not the flow's (a files source's
+    /// `convert`, by the quality module's converter: decision 0114).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Fired {
     pub steps: Vec<Step>,
+    /// The chain's labels, shown with its runs in the orchestrator
+    /// (decision 0118).
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub labels: serde_json::Map<String, Value>,
 }
 
 #[derive(Clone)]
@@ -98,11 +110,16 @@ fn caller(api: &Api, headers: &HeaderMap) -> Result<(), Refusal> {
 
 async fn list(State(api): State<Api>, headers: HeaderMap) -> Result<Json<Schedules>, Refusal> {
     caller(&api, &headers)?;
+    let topology = crate::orchestrator_flows::current();
     let schedules = schedule_store::list(&api.pool)
         .await
         .map_err(internal)?
         .into_iter()
         .map(|s| ScheduleTiming {
+            flow: topology
+                .as_ref()
+                .and_then(|t| t.task_for_schedule(&s.spec.target))
+                .map(|key| crate::orchestrator_flows::flow_ref(&key)),
             id: s.id,
             cron: s.spec.cron,
             timezone: s.spec.timezone,
@@ -111,6 +128,26 @@ async fn list(State(api): State<Api>, headers: HeaderMap) -> Result<Json<Schedul
         })
         .collect();
     Ok(Json(Schedules { schedules }))
+}
+
+/// A fire's chain's labels: a cut's dataset and day, or a job's kind and
+/// what it names.
+fn fire_labels(
+    target: &Target,
+    fire_at: DateTime<Utc>,
+    timezone: &str,
+) -> serde_json::Map<String, Value> {
+    match target {
+        Target::Cut { dataset, .. } => {
+            let cut = cut_date(fire_at, timezone).map(|d| d.to_string()).ok();
+            crate::orchestrator_flows::labels("cut", Some(dataset), &json!({ "cut": cut }))
+        }
+        Target::Job {
+            kind,
+            dataset,
+            parameters,
+        } => crate::orchestrator_flows::labels(kind, dataset.as_deref(), parameters),
+    }
 }
 
 /// The fingerprint of a mapping's columns: the lower-case hex SHA-256 of
@@ -131,12 +168,28 @@ pub fn columns_fingerprint(mapping: &Mapping) -> String {
     if mapping.roles().contains(&crate::mapping::FieldRole::Entity) {
         text.push_str("entity\n");
     }
+    // A derived field is a silver column prepare adds (decision 0114,
+    // amendment of 2026-12-27, ruling 7); none, nothing written.
+    for (field, d) in &mapping.derived {
+        text.push_str(&format!("derived\t{field}\t{:?}\n", d.value.kind));
+    }
+    // Where prepare makes its tables (decision 0114, layers per bucket);
+    // absent or `qd-lake`, nothing written: a platform dataset keeps the
+    // fingerprint it had.
+    if let Some(b) = mapping
+        .bucket
+        .as_deref()
+        .filter(|b| *b != crate::layers_bucket::PLATFORM)
+    {
+        text.push_str(&format!("bucket\t{b}\n"));
+    }
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
 /// Why a schedule's fire of a cut of `dataset` is not answered yet (425:
 /// kept due, the orchestrator asks again): the lake's writes pause, gold
-/// is not installed, or a cut its rules read is not done (`cut_order`).
+/// is not installed, a files set has no new file, or a cut its rules read
+/// is not done (`cut_order`).
 async fn fire_waits(
     api: &Api,
     id: Uuid,
@@ -160,13 +213,60 @@ async fn fire_waits(
         tracing::debug!(schedule = %id, dataset, "its fire waits for gold's install");
         return Err(refused(StatusCode::TOO_EARLY, "waits_for_gold"));
     }
+    // A files source over a lake bucket not marked as a data bucket yet
+    // (decision 0114, amendment of 2026-12-22): it waits, not fails.
+    if let Some(source) = api.source_of(dataset).await {
+        if crate::files_location::waiting(&source) {
+            tracing::debug!(schedule = %id, dataset, source, "its fire waits for its data bucket");
+            return Err(refused(StatusCode::TOO_EARLY, "waits_for_data_bucket"));
+        }
+    }
+    // A files set with no new file since the dataset's last cut (decision
+    // 0114, amendment of 2026-12-24): it waits for one, not fails.
+    if let Some((source, table)) = api.files_table_of(dataset).await {
+        if crate::files_events_subs::waits_for_file(&api.pool, &source, &table, dataset)
+            .await
+            .map_err(internal)?
+        {
+            tracing::debug!(schedule = %id, dataset, source, "its fire waits for a file");
+            return Err(refused(StatusCode::TOO_EARLY, "waits_for_file"));
+        }
+    }
     let date = cut_date(fire_at, timezone)
         .map_err(|_| refused(StatusCode::UNPROCESSABLE_ENTITY, "timezone"))?;
-    if let Some(other) = api.waits_for(dataset, date, fire_at).await? {
+    if let Some(other) = api.waits_for(dataset, date).await? {
         tracing::debug!(schedule = %id, dataset, other, "its fire waits for another cut");
-        return Err(refused(StatusCode::TOO_EARLY, "waits_for_reference"));
+        return Err((
+            StatusCode::TOO_EARLY,
+            Json(json!({ "error": "waits_for_reference", "of": other })),
+        ));
     }
     Ok(())
+}
+
+/// A fire that waits (425) is noted for its cut's notification (what it
+/// waits for); one answered is no longer waiting. A failed note is only
+/// logged: the fire's answer does not depend on it.
+async fn note_fire_wait(
+    pool: &PgPool,
+    dataset: &str,
+    day: chrono::NaiveDate,
+    fire_at: chrono::DateTime<chrono::Utc>,
+    refusal: Option<&Refusal>,
+) {
+    let noted = match refusal {
+        Some((status, body)) if *status == StatusCode::TOO_EARLY => {
+            let reason = body.0["error"].as_str().unwrap_or("waits_for_reference");
+            let subject = body.0["of"].as_str();
+            let until = fire_at + chrono::Duration::hours(crate::cut_order::LONGEST_WAIT_HOURS);
+            crate::notices::read::note_wait(pool, dataset, day, reason, subject, Some(until)).await
+        }
+        Some(_) => Ok(()),
+        None => crate::notices::read::clear_wait(pool, dataset, day).await,
+    };
+    if let Err(e) = noted {
+        tracing::warn!(dataset, "a fire's wait was not noted: {e}");
+    }
 }
 
 async fn fire(
@@ -192,9 +292,15 @@ async fn fire(
         return Ok(Json(kept.0));
     }
     if let Target::Cut { dataset, .. } = &schedule.spec.target {
-        fire_waits(&api, id, dataset, f.fire_at, &schedule.spec.timezone).await?;
+        let day = cut_date(f.fire_at, &schedule.spec.timezone).ok();
+        let waits = fire_waits(&api, id, dataset, f.fire_at, &schedule.spec.timezone).await;
+        if let Some(day) = day {
+            note_fire_wait(&api.pool, dataset, day, f.fire_at, waits.as_ref().err()).await;
+        }
+        waits?;
     }
     let mut tx = api.pool.begin().await.map_err(internal)?;
+    let labels = fire_labels(&schedule.spec.target, f.fire_at, &schedule.spec.timezone);
     let steps = match &schedule.spec.target {
         Target::Cut { dataset, rerun } => {
             let date = cut_date(f.fire_at, &schedule.spec.timezone)
@@ -210,7 +316,13 @@ async fn fire(
             };
             match open_cut(&mut tx, &request).await.map_err(internal)? {
                 (Outcome::Blocked | Outcome::Skipped, _, _) => Vec::new(),
-                _ => cut_steps(dataset, &date.to_string(), &mapping, domains),
+                _ => {
+                    let mut steps = cut_steps(dataset, &date.to_string(), &mapping, domains);
+                    before_extract(&api.pool, &mapping, &mut steps)
+                        .await
+                        .map_err(internal)?;
+                    steps
+                }
             }
         }
         Target::Job {
@@ -226,10 +338,11 @@ async fn fire(
                 kind: kind.clone(),
                 parameters: p,
                 setup: None,
+                engine: None,
             }]
         }
     };
-    let fired = Fired { steps };
+    let fired = Fired { steps, labels };
     let inserted = sqlx::query(
         "INSERT INTO quality.schedule_fires (schedule, fire_at, steps) VALUES ($1, $2, $3)
          ON CONFLICT DO NOTHING",
@@ -265,15 +378,16 @@ async fn fire(
 /// evaluation. A dataset without silver (decision 0061, point 2) has no
 /// derive: its evaluation reads bronze. A dataset whose rules check an
 /// e-mail domain (`domains`, decision 0097) has its cut's domains checked
-/// by DNS right before its evaluation. The advisors' dataset (its mapping
-/// marks the advisors' e-mail, decision 0098 ruling 8) has its directory
+/// by DNS right before its evaluation. The owners' dataset (its mapping
+/// marks the owners' e-mail, decision 0098 ruling 8) has its directory
 /// read for the core by a step of its own, right before its evaluation.
-pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bool) -> Vec<Step> {
+pub fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bool) -> Vec<Step> {
     let of_cut = json!({ "dataset": dataset, "cut": cut });
     let step = |kind: &str| Step {
         kind: kind.into(),
         parameters: of_cut.clone(),
         setup: None,
+        engine: None,
     };
     let mut steps = vec![Step {
         kind: "prepare".into(),
@@ -282,6 +396,7 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
             key: format!("dataset:{dataset}"),
             fingerprint: columns_fingerprint(mapping),
         }),
+        engine: None,
     }];
     // A source's fingerprint per day before an incremental extract that
     // takes corrections by it, or its change version before a `cdc` one
@@ -300,12 +415,49 @@ pub(crate) fn cut_steps(dataset: &str, cut: &str, mapping: &Mapping, domains: bo
     if domains {
         steps.push(step(crate::bundle::DOMAINS));
     }
-    if crate::advisor_links::is_directory(mapping) {
+    if crate::owner_links::is_directory(mapping) {
         steps.push(step(crate::bundle::DIRECTORY));
     }
     steps.push(step("evaluate"));
     debug_assert!(steps.len() <= MAX_STEPS);
     steps
+}
+
+/// Puts the steps the mapping's source kind runs before its extract (a
+/// files source's `convert`, decision 0114 point 6) in `steps`, each by
+/// the engine that runs it.
+pub async fn before_extract(
+    pool: &PgPool,
+    mapping: &Mapping,
+    steps: &mut Vec<Step>,
+) -> Result<(), sqlx::Error> {
+    let Some(from) = mapping.from.as_ref() else {
+        return Ok(());
+    };
+    let driver = crate::source_store::driver_of(pool, &from.value.source).await?;
+    let Some(kind) = driver.as_deref().and_then(crate::source_kind::kind) else {
+        return Ok(());
+    };
+    // A files source has no change log nor version to read before (its
+    // loads are by file, decision 0114 amended 2026-12-21).
+    if kind.id() == crate::source::FILES.id {
+        steps.retain(|s| s.kind != crate::bundle::FINGERPRINT);
+    }
+    let Some(at) = steps.iter().position(|s| s.kind == "extract") else {
+        return Ok(());
+    };
+    for (i, k) in kind.before_extract().iter().enumerate() {
+        steps.insert(
+            at + i,
+            Step {
+                kind: (*k).to_owned(),
+                parameters: steps[at + i].parameters.clone(),
+                setup: None,
+                engine: Some(crate::source_kind::CONVERTER_ENGINE.to_owned()),
+            },
+        );
+    }
+    Ok(())
 }
 
 impl Api {
@@ -316,7 +468,6 @@ impl Api {
         &self,
         dataset: &str,
         cut: chrono::NaiveDate,
-        at: chrono::DateTime<chrono::Utc>,
     ) -> Result<Option<String>, Refusal> {
         let Some(catalog) = self.services.catalog.as_deref() else {
             return Ok(None);
@@ -324,9 +475,33 @@ impl Api {
         let Some(snapshot) = catalog.snapshot(dataset).await.map_err(internal)? else {
             return Ok(None);
         };
-        crate::cut_order::waits_for(&self.pool, catalog, dataset, &snapshot, cut, at)
+        crate::cut_order::waits_for(&self.pool, catalog, dataset, &snapshot, cut)
             .await
             .map_err(internal)
+    }
+
+    /// The source `dataset`'s mapping reads, if it reads one.
+    async fn source_of(&self, dataset: &str) -> Option<String> {
+        let catalog = self.services.catalog.as_deref()?;
+        let snapshot = catalog.snapshot(dataset).await.ok()??;
+        Some(Mapping::parse(&snapshot.mapping).ok()?.from?.value.source)
+    }
+
+    /// The source and table (`series.part`) `dataset` maps, when it reads
+    /// a files source.
+    async fn files_table_of(&self, dataset: &str) -> Option<(String, String)> {
+        let catalog = self.services.catalog.as_deref()?;
+        let snapshot = catalog.snapshot(dataset).await.ok()??;
+        let from = Mapping::parse(&snapshot.mapping).ok()?.from?.value;
+        let files: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM quality.sources WHERE name = $1 AND driver = $2)",
+        )
+        .bind(&from.source)
+        .bind(crate::source::FILES.id)
+        .fetch_one(&self.pool)
+        .await
+        .ok()?;
+        files.then_some((from.source, from.table))
     }
 
     async fn mapping(&self, dataset: &str) -> Result<(Mapping, bool), Refusal> {
@@ -351,6 +526,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_derived_field_moves_the_fingerprint() {
+        let a = Mapping::parse(
+            "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text }\n",
+        )
+        .unwrap();
+        let derived = Mapping::parse(
+            "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text }\n\
+             derived:\n  Big: { expr: upper(Code), type: text }\n",
+        )
+        .unwrap();
+        // Silver gets a column for it: prepare runs again.
+        assert_ne!(columns_fingerprint(&a), columns_fingerprint(&derived));
+    }
+
+    #[test]
     fn the_fingerprint_moves_with_the_columns_only() {
         let a = Mapping::parse(
             "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text }\n",
@@ -363,6 +553,22 @@ mod tests {
         assert_eq!(columns_fingerprint(&a), columns_fingerprint(&a.clone()));
         assert_ne!(columns_fingerprint(&a), columns_fingerprint(&b));
         assert_eq!(columns_fingerprint(&a).len(), 64);
+        // The bucket where prepare makes the tables moves it; qd-lake named
+        // keeps a platform dataset's (decision 0114, layers per bucket).
+        let bucketed = |b: &str| {
+            Mapping::parse(&format!(
+                "dataset: loans\nsource: loans\nbucket: {b}\nfields:\n  Code: {{ column: code, type: text }}\n"
+            ))
+            .unwrap()
+        };
+        assert_ne!(
+            columns_fingerprint(&a),
+            columns_fingerprint(&bucketed("datos-a"))
+        );
+        assert_eq!(
+            columns_fingerprint(&a),
+            columns_fingerprint(&bucketed("qd-lake"))
+        );
         let entity = Mapping::parse(
             "dataset: loans\nsource: loans\nfields:\n  Code: { column: code, type: text, roles: [entity] }\n",
         )
@@ -430,15 +636,15 @@ mod tests {
             kinds,
             ["prepare", "extract", "derive", "domains", "evaluate"]
         );
-        // The advisors' dataset (decision 0098, ruling 8): its directory
+        // The owners' dataset (decision 0098, ruling 8): its directory
         // read by a step of its own, right before the evaluate.
-        let advisors = Mapping::parse(
-            "dataset: advisors\nsource: advisors\nkey: [Code]\nfields:\n  \
+        let owners = Mapping::parse(
+            "dataset: owners\nsource: owners\nkey: [Code]\nfields:\n  \
              Code: { column: code, type: text }\n  \
-             Mail: { column: mail, type: text, roles: [advisor_email] }\n",
+             Mail: { column: mail, type: text, roles: [owner_email] }\n",
         )
         .unwrap();
-        let kinds: Vec<String> = cut_steps("advisors", "2026-10-31", &advisors, false)
+        let kinds: Vec<String> = cut_steps("owners", "2026-10-31", &owners, false)
             .into_iter()
             .map(|s| s.kind)
             .collect();

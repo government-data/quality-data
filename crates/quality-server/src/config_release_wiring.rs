@@ -26,6 +26,7 @@ fn conflict(c: FileConflict) -> Conflict {
     Conflict {
         dataset: c.dataset,
         file: c.file,
+        exported: false,
     }
 }
 
@@ -49,6 +50,37 @@ impl ReleaseCatalog for DoltSnapshots {
             .await
             .map_err(|e| e.to_string())?;
         Ok(files.map(|f| (f.mapping, f.rules)))
+    }
+
+    async fn files_at_commit(
+        &self,
+        commit: &str,
+        dataset: &str,
+    ) -> Result<Option<(String, Vec<(String, String)>)>, String> {
+        let files = self
+            .0
+            .files_at_commit(DATABASE, commit, dataset)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(files.map(|f| (f.mapping, f.rules)))
+    }
+
+    async fn source_document_at(
+        &self,
+        reference: &str,
+        source: &str,
+    ) -> Result<Option<String>, String> {
+        self.0
+            .source_document_at(DATABASE, reference, source)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn commit_of(&self, reference: &str) -> Result<Option<String>, String> {
+        self.0
+            .branch_commit(DATABASE, reference)
+            .await
+            .map_err(|e| e.to_string())
     }
 
     async fn write_upstream(
@@ -88,8 +120,24 @@ impl ReleaseCatalog for DoltSnapshots {
                 rules,
             })
             .collect();
+        // Each declared source's loads' watch (decision 0115) and its
+        // dashboard's check (decision 0116); checked
+        // with the release.
+        let documents: Vec<(String, String)> = s
+            .sources
+            .iter()
+            .filter_map(|d| {
+                let declared = quality::config_release::declare(d).ok()?;
+                let document = declared.document()?;
+                Some((declared.name, document))
+            })
+            .collect();
+        let documents: Vec<(&str, &str)> = documents
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.as_str()))
+            .collect();
         self.0
-            .write_upstream(DATABASE, &imports, author, message)
+            .write_upstream(DATABASE, &imports, &documents, author, message)
             .await
             .map_err(|e| e.to_string())
     }

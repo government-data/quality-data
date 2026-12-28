@@ -60,7 +60,7 @@ async fn the_lake_is_listed_in_name_order_with_each_tables_columns() {
             vec![("gone", None), ("cards", Some(vec!["Id"]))],
         ),
     ]));
-    let listing = list(&catalog).await.unwrap();
+    let listing = list(&catalog, &[]).await.unwrap();
     let named: Vec<String> = listing
         .tables
         .iter()
@@ -80,5 +80,5 @@ async fn the_lake_is_listed_in_name_order_with_each_tables_columns() {
 #[tokio::test]
 async fn a_catalog_that_does_not_answer_fails_the_listing() {
     let catalog = Catalog(BTreeMap::from([("down", Vec::new())]));
-    assert!(list(&catalog).await.is_err());
+    assert!(list(&catalog, &[]).await.is_err());
 }

@@ -6,9 +6,7 @@ use quality::catalog::{Catalog, CatalogSnapshot, DatasetMapping, RulesSource};
 use quality::draft_api::{Approval, DraftCatalog, DraftFiles, DraftInfo};
 use quality::draft_history::{DraftCommit, DraftHistory, FileChange, MainChange};
 use quality::job_map::Drafts;
-use quality::proposal::Alerts;
 use quality_store::catalog_dolt::{DatasetImport, DoltCatalog, Merged};
-use texts::{text_in, Language};
 
 /// A dataset's catalog on `main`, from the catalog's Dolt database. One
 /// for the whole API: its gate holds every module's operations while Dolt
@@ -74,18 +72,6 @@ impl Catalog for DoltSnapshots {
             .into_iter()
             .map(|(dataset, yaml)| DatasetMapping { dataset, yaml })
             .collect())
-    }
-}
-
-/// The texts of the rules a map proposes (decision 0038).
-pub(crate) fn proposal_alerts(language: Language) -> Alerts {
-    let t = |key: &str| text_in(language, &format!("quality.proposal.alerts.{key}"), &[]);
-    Alerts {
-        required: t("required"),
-        unique: t("unique"),
-        email: t("email"),
-        mobile: t("mobile"),
-        document: t("document"),
     }
 }
 
@@ -316,6 +302,7 @@ impl DraftCatalog for DoltSnapshots {
             body: edit.body,
             author: edit.author,
             adds: edit.adds,
+            removes: edit.removes,
         };
         let saved = self
             .0
@@ -327,5 +314,23 @@ impl DraftCatalog for DoltSnapshots {
             FileSaved::NoDraft => quality::draft_api::FileSaved::NoDraft,
             FileSaved::NoFile => quality::draft_api::FileSaved::NoFile,
         })
+    }
+}
+
+/// The sources' documents (decision 0115), on `main`.
+#[async_trait::async_trait]
+impl quality::load_watch::SourceDocuments for DoltSnapshots {
+    async fn read(&self, source: &str) -> Result<Option<String>, String> {
+        self.0
+            .source_document(quality::catalog::DATABASE, source)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    async fn write(&self, source: &str, body: &str, author: &str) -> Result<String, String> {
+        self.0
+            .save_source_document(quality::catalog::DATABASE, source, body, author)
+            .await
+            .map_err(|e| e.to_string())
     }
 }

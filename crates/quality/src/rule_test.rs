@@ -2,8 +2,10 @@
 //! a rules file as typed, run on the dataset's latest cut by a `test_rule`
 //! job on a worker, which brings each rule's counts and a read of a few
 //! records of each outcome. Asking needs `quality:ViewRules` on
-//! `catalog/<dataset>`; a text that does not lint is refused before it is
-//! queued. The result is read only by whoever asked, masked, and revealed
+//! `catalog/<dataset>`; a text that does not lint under its file's name is
+//! refused before it is queued, and so is one with no rule to run (the
+//! table's global rules: their measures are taken at evaluate, the rules
+//! of the fields' own files are tested from those files). The result is read only by whoever asked, masked, and revealed
 //! with a reason behind `quality:ViewPersonalData` on `pipeline/<dataset>`
 //! ([`crate::rule_test_view`]).
 
@@ -26,6 +28,7 @@ use crate::refusal::refuse;
 use crate::reveal::RevealIn;
 use crate::rule_test_view as view;
 use crate::source::valid_name;
+use quality_rules::model::GLOBAL_FILE;
 
 pub const PERSONAL: &str = "quality:ViewPersonalData";
 /// Records of each outcome a test reads (decision 0043, Open).
@@ -72,6 +75,11 @@ pub struct TestDoc;
 pub struct TestBody {
     pub dataset: String,
     pub yaml: String,
+    /// The file the text is, as the editor checks it: `reglas_globales.yaml`
+    /// or a field's own (decision 0044). Without it, a field's file is
+    /// assumed (the global rules then do not lint).
+    #[serde(default)]
+    pub file: Option<String>,
     pub rule: Option<String>,
     /// Fields of the dataset to show in the records read, besides the key
     /// and those a rule reads; any of the mapping's, all of them if asked.
@@ -168,20 +176,22 @@ fn internal(e: sqlx::Error) -> Response {
     refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable")
 }
 
-/// The dataset's latest cut: extracted, with its bronze snapshot, or else
-/// evaluated (a cut loaded by hand), read as it is now.
-async fn latest_cut(
-    pool: &PgPool,
-    dataset: &str,
-) -> Result<Option<(String, Option<String>)>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT cut::text, snapshot FROM (
-             SELECT cut, bronze_snapshot AS snapshot FROM quality.cuts
-              WHERE dataset = $1 AND bronze_snapshot IS NOT NULL
-                AND state IN ('evaluating', 'done')
+/// The dataset's latest cut with its silver: derived (its derive run
+/// reported done, as `cut_order` reads it), or else evaluated (a cut loaded
+/// by hand). `bronze_snapshot` is written by nothing since the runners took
+/// the jobs (2026-11-29): it cannot say so.
+async fn latest_cut(pool: &PgPool, dataset: &str) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT cut::text FROM (
+             SELECT c.cut FROM quality.cuts c
+              WHERE c.dataset = $1
+                AND EXISTS (SELECT 1 FROM quality.job_bundles b
+                              JOIN quality.job_reports r ON r.run = b.run
+                             WHERE b.kind = 'derive' AND r.state = 'done'
+                               AND b.dataset = c.dataset AND b.cut = c.cut)
              UNION ALL
-             SELECT cut, NULL FROM quality.run_summary WHERE dataset = $1
-         ) known ORDER BY cut DESC, snapshot IS NULL LIMIT 1",
+             SELECT cut FROM quality.run_summary WHERE dataset = $1
+         ) known ORDER BY cut DESC LIMIT 1",
     )
     .bind(dataset)
     .fetch_optional(pool)
@@ -194,7 +204,7 @@ async fn latest_cut(
     responses((status = 202, body = TestStarted), (status = 401), (status = 403),
         (status = 404, description = "The dataset is not on `main`"),
         (status = 409, description = "`no_cut`: the dataset has no cut extracted or evaluated yet"),
-        (status = 422, description = "`lint`: the errors that keep it from running, as `findings`; `columns`: a field the mapping does not have"),
+        (status = 422, description = "`lint`: the errors that keep it from running under the file's name, as `findings`; `no_rules`: no rule to run (`global`: the table's global rules); `columns`: a field the mapping does not have"),
         (status = 503)))]
 async fn start(
     State(api): State<TestApi>,
@@ -205,27 +215,34 @@ async fn start(
     if !valid_name(&dataset) || !caller.can(VIEW, &format!("catalog/{dataset}")) {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
-    // A test saves no file: any name will do.
-    match edit_api::check(api.catalog.as_ref(), &dataset, ("", None), &body.yaml).await {
+    // Checked as the editor checks it: the global rules as such, a field's
+    // file with its placement.
+    let file = body.file.as_deref().unwrap_or("");
+    match edit_api::check(api.catalog.as_ref(), &dataset, (file, None), &body.yaml).await {
         // Only the mapping's fields are shown.
         Ok(checked) if body.columns.iter().any(|c| !checked.fields.contains(c)) => {
             return refuse(StatusCode::UNPROCESSABLE_ENTITY, "columns");
         }
-        Ok(checked) if checked.errors.is_empty() => {}
-        Ok(checked) => {
+        Ok(checked) if !checked.errors.is_empty() => {
             let out = json!({ "error": "lint", "findings": checked.errors });
             return (StatusCode::UNPROCESSABLE_ENTITY, Json(out)).into_response();
         }
+        // Nothing a test runs: the global rules hold none (0045), their
+        // measures are taken when a cut is evaluated.
+        Ok(checked) if checked.rules == 0 || file == GLOBAL_FILE => {
+            let out = json!({ "error": "no_rules", "global": file == GLOBAL_FILE });
+            return (StatusCode::UNPROCESSABLE_ENTITY, Json(out)).into_response();
+        }
+        Ok(_) => {}
         Err(Refused(code, error)) => return refuse(code, error),
     }
-    let (cut, snapshot) = match latest_cut(&api.pool, &dataset).await {
+    let cut = match latest_cut(&api.pool, &dataset).await {
         Ok(Some(found)) => found,
         Ok(None) => return refuse(StatusCode::CONFLICT, "no_cut"),
         Err(e) => return internal(e),
     };
     let parameters = json!({
         "cut": cut,
-        "snapshot": snapshot,
         "yaml": body.yaml,
         "rule": body.rule,
         "each": EACH,

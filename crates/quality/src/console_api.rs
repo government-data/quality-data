@@ -3,10 +3,15 @@
 //! (Trino, as the run's own user, decision 0090) and whose name
 //! `GET /quality/console` answers; its result is kept an hour for whoever asked only. Asking
 //! needs `quality:QueryData`; values are complete behind
-//! `quality:ViewPersonalData` on every dataset, allowed on all and denied on
-//! none (decision 0064): a read always answers them masked, and a reveal
+//! `quality:ViewPersonalData` on every dataset the statement's run could
+//! read (decision 0064, scoped to the run since the engine masks the
+//! others): a read always answers them masked, and a reveal
 //! with a reason answers them whole (decision 0069, [`reveal`]); each
-//! statement run and each reveal is audited.
+//! statement run and each reveal is audited. The engine masks, too: of a
+//! dataset whose personal data the asker may not see, the run's Trino user
+//! reads every source column of bronze and silver masked, whatever the
+//! statement does with it (the ruling of 2026-12-20,
+//! [`crate::job_grants::console_grants`]).
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -20,10 +25,11 @@ use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 use uuid::Uuid;
 
-use crate::console::{wrapped, ConsoleResult};
+use crate::console::{console_catalogs, wrapped, ConsoleCatalog, ConsoleResult};
 use crate::personal_data;
 use crate::refusal::refuse;
 use crate::reveal::{self, Refusal, RevealIn, Shown};
+use crate::rule_test::PERSONAL;
 
 /// The job's kind.
 pub const KIND: &str = "query";
@@ -48,19 +54,24 @@ pub fn routes(pool: PgPool) -> Router {
 #[derive(Debug, OpenApi)]
 #[openapi(
     paths(engine, ask, read, reveal),
-    components(schemas(ConsoleEngine, ConsoleAsk, ConsoleAsked, ConsoleOut, ConsoleResult, RevealIn, ViewPurpose)),
+    components(schemas(ConsoleEngine, ConsoleCatalog, ConsoleAsk, ConsoleAsked, ConsoleOut, ConsoleResult, RevealIn, ViewPurpose)),
     tags((name = "console", description = "Statements over the lake")),
 )]
 pub struct ConsoleDoc;
 
-/// The engine the console's statements run on.
+/// The engine the console's statements run on, and the catalogs it reads.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ConsoleEngine {
     /// Its name, as the orchestrator's flow says it: `trino`.
     pub engine: String,
+    /// Every bucket's catalog the asker may read, `qd-lake`'s first (core
+    /// decision 0112's amendment of 2026-12-23), with the schemas of it
+    /// they may read.
+    pub catalogs: Vec<ConsoleCatalog>,
 }
 
-/// A statement to run: one query over the lake's tables (`lake.<ns>.<table>`).
+/// A statement to run: one query over the lake's tables
+/// (`lake_<bucket>.<ns>.<table>`, a bucket's catalog by its name).
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ConsoleAsk {
     pub sql: String,
@@ -106,16 +117,35 @@ async fn viewable(pool: &PgPool, caller: &Caller) -> Result<Vec<String>, sqlx::E
         .collect())
 }
 
-/// Queues a statement, audited as run.
+/// The engine and the catalogs the caller's statements may read.
 #[utoipa::path(get, path = "/quality/console", operation_id = "quality_console_engine",
     tag = "console",
     responses((status = 200, body = ConsoleEngine), (status = 401), (status = 403)))]
-async fn engine(Extension(caller): Extension<Caller>) -> Response {
+async fn engine(State(pool): State<PgPool>, Extension(caller): Extension<Caller>) -> Response {
     if !caller.can(QUERY, "*") {
         return refuse(StatusCode::FORBIDDEN, "forbidden");
     }
+    let datasets = match viewable(&pool, &caller).await {
+        Ok(d) => d,
+        Err(e) => return internal(e),
+    };
+    let (buckets, placed) = match (
+        crate::gold_install::installed_layers(&pool).await,
+        crate::dataset_buckets::all(&pool).await,
+    ) {
+        (Ok(b), Ok(p)) => (b, p),
+        (Err(e), _) | (_, Err(e)) => return internal(e),
+    };
+    let viewable: Vec<(String, Option<String>)> = datasets
+        .into_iter()
+        .map(|d| {
+            let at = placed.get(&d).cloned();
+            (d, at)
+        })
+        .collect();
     Json(ConsoleEngine {
         engine: ENGINE.into(),
+        catalogs: console_catalogs(&buckets, &viewable),
     })
     .into_response()
 }
@@ -142,8 +172,15 @@ async fn ask(
         Ok(d) => d,
         Err(e) => return internal(e),
     };
+    // Of those, the ones whose personal data the asker sees whole: Trino
+    // masks every other's source columns (the ruling of 2026-12-20).
+    let personal: Vec<&String> = datasets
+        .iter()
+        .filter(|d| caller.can(PERSONAL, &format!("pipeline/{d}")))
+        .collect();
     // Waited for: before the scheduled work, and run once.
-    let parameters = json!({ "sql": ask.sql, "by": caller.account, "datasets": datasets });
+    let parameters = json!({ "sql": ask.sql, "by": caller.account, "datasets": datasets,
+        "personal": personal });
     let job: Result<Uuid, _> = sqlx::query_scalar(
         "INSERT INTO quality.jobs (kind, parameters, priority, max_attempts)
          VALUES ($1, $2, 10, 1) RETURNING id",
@@ -176,6 +213,17 @@ struct ResultRow {
     state: String,
     error: Option<String>,
     result: Option<serde_json::Value>,
+    /// The datasets its run could read, as asked (`parameters.datasets`).
+    datasets: Option<serde_json::Value>,
+}
+
+impl ResultRow {
+    /// The datasets its run could read; none when not recorded.
+    fn datasets(&self) -> Vec<String> {
+        (self.datasets.as_ref())
+            .and_then(|d| serde_json::from_value(d.clone()).ok())
+            .unwrap_or_default()
+    }
 }
 
 /// The caller's statement `job` and its result if kept; `Err` with the
@@ -186,7 +234,8 @@ async fn load(
     job: Uuid,
 ) -> Result<(ResultRow, Option<ConsoleResult>), Refusal> {
     let found: Result<Option<ResultRow>, _> = sqlx::query_as(
-        "SELECT j.state, j.error, r.result FROM quality.jobs j
+        "SELECT j.state, j.error, r.result, j.parameters->'datasets' AS datasets
+           FROM quality.jobs j
            LEFT JOIN quality.console_results r ON r.job = j.id
           WHERE j.id = $1 AND j.kind = $2 AND j.parameters->>'by' = $3",
     )
@@ -235,7 +284,8 @@ fn answer(row: ResultRow, result: Option<ConsoleResult>, sees: bool, masked: boo
 
 /// A statement's state and, when run, its result, always masked;
 /// `revealable` when it has rows or an engine message and the caller holds
-/// `quality:ViewPersonalData` on every dataset. Writes no audit row.
+/// `quality:ViewPersonalData` on every dataset its run could read. Writes no
+/// audit row.
 #[utoipa::path(get, path = "/quality/console/{job}", operation_id = "quality_read_statement",
     tag = "console", params(("job" = String, Path)),
     responses((status = 200, body = ConsoleOut), (status = 401),
@@ -247,7 +297,7 @@ async fn read(
 ) -> Response {
     match load(&pool, &caller, job).await {
         Ok((row, result)) => {
-            let sees = personal_data::on_every_dataset(&caller);
+            let sees = personal_data::on_datasets(&caller, &row.datasets());
             answer(row, result.map(ConsoleResult::masked), sees, true)
         }
         Err(refused) => refused.into_response(),
@@ -261,7 +311,7 @@ async fn read(
 #[utoipa::path(post, path = "/quality/console/{job}/reveal", operation_id = "quality_reveal_statement",
     tag = "console", params(("job" = String, Path)), request_body = RevealIn,
     responses((status = 200, body = ConsoleOut), (status = 401),
-        (status = 403, description = "`forbidden`: no `quality:ViewPersonalData` on every dataset"),
+        (status = 403, description = "`forbidden`: no `quality:ViewPersonalData` on every dataset the run could read"),
         (status = 404, description = "No such statement, another person's, or purged"),
         (status = 409, description = "`not_done`: queued, running, or failed with no result"),
         (status = 422, description = "`purpose` (not a key) or `reference` (not of its form, or none with `other`)"),
@@ -276,7 +326,7 @@ async fn reveal(
         Ok(found) => found,
         Err(refused) => return refused.into_response(),
     };
-    let sees = personal_data::on_every_dataset(&caller);
+    let sees = personal_data::on_datasets(&caller, &row.datasets());
     let shown = result.as_ref().map(|result| Shown {
         resource: format!("lake/console/{job}"),
         rows: result.rows.len(),

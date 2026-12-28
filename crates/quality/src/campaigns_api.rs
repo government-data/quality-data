@@ -6,12 +6,12 @@
 //!   draft made, changed or deleted, behind `quality:EditRules` on each of
 //!   its datasets' `catalog/<dataset>`;
 //! - `GET /quality/campaigns/{id}`: one, with its notifications' counts
-//!   and the advisors not notified (`campaigns_view`);
+//!   and the owners not notified (`campaigns_view`);
 //! - `GET /quality/campaigns/{id}/approval`: what approving would do: the
-//!   advisors it targets, those it cannot notify, the accounts it invites;
+//!   owners it targets, those it cannot notify, the accounts it invites;
 //! - `POST /quality/campaigns/{id}/approve`: approved by a steward
 //!   (`quality:ApproveRules` on each dataset, as a draft of rules is), and
-//!   each targeted active advisor without an account invited;
+//!   each targeted active owner without an account invited;
 //! - `POST /quality/campaigns/{id}/withdraw`: an approved campaign
 //!   withdrawn by a steward (`quality:ApproveRules` on each dataset), with
 //!   a reason: it notifies no more, its queued e-mails are not sent, its
@@ -34,7 +34,7 @@ use uuid::Uuid;
 
 use crate::campaigns::accounts::Accounts;
 use crate::campaigns::store::{self, StoreError, Stored};
-use crate::campaigns::{AdvisorScope, Campaign, Goal, RuleScope, Schedule};
+use crate::campaigns::{Campaign, Goal, OwnerScope, RuleScope, Schedule};
 use crate::campaigns_view::{self, ApprovalOut, CampaignView};
 use crate::draft_api::{APPROVE, VIEW};
 use crate::edit_api::EDIT;
@@ -69,7 +69,7 @@ pub fn routes(services: CampaignServices) -> Router {
         )
         .route("/quality/campaigns/{id}/approve", post(approve))
         .route("/quality/campaigns/{id}/withdraw", post(withdraw))
-        .route("/quality/campaign-advisors", get(campaigns_view::directory))
+        .route("/quality/campaign-owners", get(campaigns_view::directory))
         .with_state(services)
 }
 
@@ -78,11 +78,11 @@ pub fn routes(services: CampaignServices) -> Router {
 #[openapi(
     paths(list, create, update, remove, approve, withdraw, campaigns_view::read, campaigns_view::approval,
         campaigns_view::directory),
-    components(schemas(Campaign, RuleScope, AdvisorScope, Goal, Schedule,
+    components(schemas(Campaign, RuleScope, OwnerScope, Goal, Schedule,
         crate::campaigns::Every, CampaignOut, Withdrawal, CampaignList, CampaignView, ApprovalOut,
         campaigns_view::Deliveries, campaigns_view::NotNotified, CampaignRefusal,
-        campaigns_view::Directory, campaigns_view::Office, campaigns_view::DirectoryAdvisor)),
-    tags((name = "campaigns", description = "Campaigns that notify advisors of their quality")),
+        campaigns_view::Directory, campaigns_view::Group, campaigns_view::DirectoryOwner)),
+    tags((name = "campaigns", description = "Campaigns that notify owners of their quality")),
 )]
 pub struct CampaignsDoc;
 
@@ -133,7 +133,7 @@ pub struct CampaignList {
 /// Why a request is refused: `forbidden`, `not_found`, `not_draft`,
 /// `not_approved`, `name_taken`, `mail_unavailable`, or the field at fault
 /// (`reason` withdrawing one) (`name`,
-/// `datasets`, `rules`, `advisors`, `ends_on`, `goal`, `schedule`).
+/// `datasets`, `rules`, `owners`, `ends_on`, `goal`, `schedule`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CampaignRefusal {
     pub error: String,
@@ -312,7 +312,7 @@ async fn remove(
 }
 
 /// A draft approved by a steward, audited; then each targeted active
-/// advisor without an account is invited (each invitation audited). Refused
+/// owner without an account is invited (each invitation audited). Refused
 /// without outgoing mail: a campaign notifies by e-mail.
 #[utoipa::path(post, path = "/quality/campaigns/{id}/approve", operation_id = "quality_approve_campaign", tag = "campaigns",
     params(("id" = String, Path)),

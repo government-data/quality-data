@@ -23,6 +23,10 @@ quality-rules.workspace = true
 quality-jobs.workspace = true
 quality-rules-trino.workspace = true
 quality-store.workspace = true
+quality-files.workspace = true
+sigv4.workspace = true
+futures-util.workspace = true
+sha2.workspace = true
 texts.workspace = true
 axum.workspace = true
 base64.workspace = true
@@ -35,7 +39,7 @@ chrono.workspace = true
 prometheus-client.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["sync", "fs", "io-util"] }
 tracing.workspace = true
 tower-http.workspace = true
 utoipa.workspace = true
@@ -43,6 +47,7 @@ utoipa.workspace = true
 # The metrics port's tests: a client with a certificate of a test CA; the
 # routes' tests drive the router in process.
 [dev-dependencies]
+proptest.workspace = true
 testkit.workspace = true
 reqwest.workspace = true
 tower.workspace = true

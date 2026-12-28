@@ -11,10 +11,8 @@ use axum::http::{Request, StatusCode};
 use axum::Router;
 use contracts::{Module, ModuleRegistry};
 use quality::bundle::{self, Bundle, BundleSigner, BundleStatement, Expect, RunAs};
-use quality::job_map::Drafts;
 use quality::machine_tokens::{MachineCaller, MachineTokens};
 use quality::module::QualityModule;
-use quality::proposal::Alerts;
 use quality::run_report_api::RunReportServices;
 use quality_store::module_migrations::PgModuleMigrator;
 use serde_json::{json, Value};
@@ -122,22 +120,20 @@ async fn post(
 
 /// The database, the app's pool and the routes, with `b` pinned to the run.
 async fn fixture(b: &Bundle) -> (testkit::TestDb, sqlx::PgPool, Router) {
-    fixture_with(b, None, None).await
+    fixture_with(b, None).await
 }
 
-/// As [`fixture`], a map's proposal published to `drafts`.
+/// As [`fixture`], with the catalog's `main`.
 async fn fixture_with(
     b: &Bundle,
-    drafts: Option<Arc<dyn Drafts>>,
     catalog: Option<Arc<dyn quality::catalog::Catalog>>,
 ) -> (testkit::TestDb, sqlx::PgPool, Router) {
-    fixture_sealed(b, drafts, catalog, None).await
+    fixture_sealed(b, catalog, None).await
 }
 
 /// As [`fixture_with`], a lookup's document sealed by `sealer`.
 async fn fixture_sealed(
     b: &Bundle,
-    drafts: Option<Arc<dyn Drafts>>,
     catalog: Option<Arc<dyn quality::catalog::Catalog>>,
     sealer: Option<Arc<dyn quality::source_store::Sealer>>,
 ) -> (testkit::TestDb, sqlx::PgPool, Router) {
@@ -182,12 +178,11 @@ async fn fixture_sealed(
             RunReportServices {
                 tokens: Arc::new(Tokens),
                 signer: Arc::new(Plain),
-                proposal_alerts: drafts.as_ref().map(|_| alerts()),
-                drafts,
                 catalog,
                 sealer,
                 log: Some(Arc::new(Issued::default())),
                 links: None,
+                watch: None,
             },
         )
         .router();
@@ -234,7 +229,7 @@ async fn rows_are_taken_only_for_a_declared_values_read_within_its_limit() {
         post(&router, "rows", runner, &typed).await,
         refusal("rows_not_allowed")
     );
-    // A directory step's values are only the advisors' directory
+    // A directory step's values are only the owners' directory
     // (decision 0098, ruling 8): another read is not taken.
     assert_eq!(
         post(&router, "rows", runner, &good).await,
@@ -322,7 +317,8 @@ async fn a_records_runs_page_is_kept_for_its_job() {
     .unwrap();
     let tables = json!([{ "schema": "public", "name": "loans", "columns": [
         { "name": "name", "data_type": "varchar" },
-        { "name": "amount", "data_type": "decimal(12,2)" }]}]);
+        { "name": "amount", "data_type": "decimal(12,2)" },
+        { "name": "rv", "data_type": "varbinary" }]}]);
     sqlx::query(
         "INSERT INTO quality.source_tables (source, job, asked_at, tables)
          VALUES ('core', gen_random_uuid(), now(), $1)",
@@ -342,7 +338,9 @@ async fn a_records_runs_page_is_kept_for_its_job() {
 
     let job = quality::records_run::job_of(&app, RUN).await.unwrap();
     assert_eq!(job.source, "core");
-    assert_eq!(job.columns, ["name", "amount"]);
+    // Bytes (a `rowversion`) are read too, shown as hexadecimal.
+    assert_eq!(job.columns, ["name", "amount", "rv"]);
+    assert_eq!(job.binary, ["rv"]);
     assert_eq!(job.ask.order.as_deref(), Some("amount"));
 
     let rows = json!({ "statement": "page", "rows": [["Name Example", "10.00"], [null, "2.50"]] });
@@ -379,38 +377,10 @@ async fn a_records_runs_page_is_kept_for_its_job() {
     ));
 }
 
-fn alerts() -> Alerts {
-    Alerts {
-        required: "required".into(),
-        unique: "unique".into(),
-        email: "email".into(),
-        mobile: "mobile".into(),
-        document: "document".into(),
-    }
-}
-
-/// What a map run published.
-#[derive(Default)]
-struct Published(std::sync::Mutex<Vec<(String, String)>>);
-
-#[async_trait::async_trait]
-impl Drafts for Published {
-    async fn publish(
-        &self,
-        dataset: &str,
-        mapping: &str,
-        _rules: &[(String, String)],
-    ) -> Result<Option<String>, String> {
-        let mut kept = self.0.lock().unwrap();
-        kept.push((dataset.to_owned(), mapping.to_owned()));
-        Ok(Some("c1".into()))
-    }
-}
-
-/// Ruling 79: a `map` run's row of counts becomes the table's profile, its
-/// dataset's proposal is published and the dataset's first cut opened.
+/// Ruling 79 and decision 0111: a `map` run's row of counts becomes the
+/// table's profile, kept for the form (nothing published, no cut yet).
 #[tokio::test]
-async fn a_map_runs_profile_becomes_its_datasets_proposal() {
+async fn a_map_runs_profile_is_kept_for_the_form() {
     let mut b = bundle("map");
     let counts = |n: usize| -> Vec<(String, String)> {
         (0..n)
@@ -425,8 +395,7 @@ async fn a_map_runs_profile_becomes_its_datasets_proposal() {
         },
         RunAs::Job,
     )];
-    let published = Arc::new(Published::default());
-    let (db, app, router) = fixture_with(&b, Some(published.clone()), None).await;
+    let (db, app, router) = fixture_with(&b, None).await;
     for sql in [
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
@@ -434,8 +403,7 @@ async fn a_map_runs_profile_becomes_its_datasets_proposal() {
         "ALTER TABLE quality.source_catalogs OWNER TO app",
         "ALTER TABLE quality.catalog_tables OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
-        // A map's first cut is dated in the platform's time zone.
-        "GRANT SELECT ON quality.platform TO app",
+        "ALTER TABLE quality.map_samples OWNER TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -447,7 +415,8 @@ async fn a_map_runs_profile_becomes_its_datasets_proposal() {
     .unwrap();
     let tables = json!([{ "schema": "public", "name": "clients", "columns": [
         { "name": "client_id", "data_type": "integer" },
-        { "name": "email", "data_type": "varchar" }]}]);
+        { "name": "email", "data_type": "varchar" },
+        { "name": "version", "data_type": "varbinary" }]}]);
     sqlx::query(
         "INSERT INTO quality.source_tables (source, job, asked_at, tables)
          VALUES ('core', gen_random_uuid(), now(), $1)",
@@ -471,8 +440,14 @@ async fn a_map_runs_profile_becomes_its_datasets_proposal() {
         (job.schema.as_str(), job.name.as_str(), job.sample),
         ("public", "clients", 40)
     );
-    assert_eq!(job.columns.len(), 2);
-
+    // A `rowversion` (Trino's `varbinary`) is no text: never profiled.
+    assert_eq!(
+        job.columns
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>(),
+        ["client_id", "email"]
+    );
     // sampled, then per column: empty, distinct, lengths, six patterns.
     let row = json!([[40, 0, 40, 1, 2, 0, 0, 40, 0, 40, 0, 0, 40, 17, 22, 40, 0, 0, 0, 0, 0]]);
     let body = json!({ "statement": "profile", "rows": row });
@@ -480,16 +455,22 @@ async fn a_map_runs_profile_becomes_its_datasets_proposal() {
         post(&router, "rows", Some("token-runner"), &body).await.0,
         StatusCode::NO_CONTENT
     );
-    let kept = published.0.lock().unwrap().clone();
-    assert_eq!(kept.len(), 1);
-    assert_eq!(kept[0].0, "clients");
-    assert!(kept[0].1.contains("email"));
+    let id = uuid::Uuid::parse_str(RUN).unwrap();
+    let kept = quality::map_form::sample::of(&app, id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.dataset, "clients");
+    assert!(!kept.published);
+    assert_eq!(kept.profile.sampled, 40);
+    assert_eq!(kept.profile.columns[1].name, "email");
+    assert_eq!(kept.profile.columns[1].looks.email, 40);
     let cuts: i64 =
         sqlx::query_scalar("SELECT count(*) FROM quality.cuts WHERE dataset = 'clients'")
             .fetch_one(&app)
             .await
             .unwrap();
-    assert_eq!(cuts, 1);
+    assert_eq!(cuts, 0, "the first cut waits for the form");
 }
 
 /// Ruling 83: each rule's read of a `test_rule` run is merged into the
@@ -672,7 +653,7 @@ impl quality::catalog::Catalog for Main {
 #[tokio::test]
 async fn a_schedules_fire_answers_its_chain_once() {
     let b = bundle("evaluate");
-    let (db, app, router) = fixture_with(&b, None, Some(Arc::new(Main))).await;
+    let (db, app, router) = fixture_with(&b, Some(Arc::new(Main))).await;
     for sql in [
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.schedule_fires OWNER TO app",
@@ -724,6 +705,11 @@ async fn a_schedules_fire_answers_its_chain_once() {
         steps[2]["parameters"],
         json!({ "dataset": "loans", "cut": "2026-10-31" })
     );
+    assert_eq!(
+        first["labels"],
+        json!({ "kind": "cut", "dataset": "loans", "cut": "2026-10-31" }),
+        "what the orchestrator shows with its runs (decision 0118)"
+    );
     let (_, again) = answer(
         router
             .clone()
@@ -742,7 +728,7 @@ async fn a_schedules_fire_answers_its_chain_once() {
             .unwrap(),
     )
     .await;
-    assert_eq!(blocked, json!({ "steps": [] }));
+    assert_eq!(blocked["steps"], json!([]));
     let gone = Request::post(format!(
         "/internal/quality/v1/schedules/{}/fires",
         uuid::Uuid::nil()
@@ -796,6 +782,7 @@ impl quality::chain_starts::Chains for Started {
         &self,
         job: uuid::Uuid,
         steps: &[quality::schedules_api::Step],
+        _task: Option<&quality::chain_starts::ChainTask>,
     ) -> Result<String, String> {
         if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
             return Err("unreachable".into());
@@ -898,7 +885,7 @@ async fn a_lookups_document_is_read_once_and_its_rows_kept() {
         },
         RunAs::Job,
     )];
-    let (db, app, router) = fixture_sealed(&b, None, None, Some(Arc::new(Reversed))).await;
+    let (db, app, router) = fixture_sealed(&b, None, Some(Arc::new(Reversed))).await;
     for sql in [
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.lookup_documents OWNER TO app",
@@ -974,7 +961,7 @@ impl quality::job_sources::IssueLog for Issued {
     }
 }
 
-/// `loans`, whose rules read `offices`, and `offices`.
+/// `loans`, whose rules read `groups`, and `groups`.
 struct Ordered;
 
 #[async_trait::async_trait]
@@ -988,9 +975,9 @@ impl quality::catalog::Catalog for Ordered {
         };
         let rules = match dataset {
             "loans" => {
-                "dataset: loans\nreferences:\n  o: { dataset: offices, key: Code }\nrules: []\n"
+                "dataset: loans\nreferences:\n  o: { dataset: groups, key: Code }\nrules: []\n"
             }
-            "offices" => "dataset: offices\nrules: []\n",
+            "groups" => "dataset: groups\nrules: []\n",
             _ => return Ok(None),
         };
         Ok(Some(quality::catalog::CatalogSnapshot {
@@ -1001,8 +988,8 @@ impl quality::catalog::Catalog for Ordered {
                 yaml: rules.into(),
             }],
             others: vec![quality::catalog::DatasetMapping {
-                dataset: "offices".into(),
-                yaml: mapping("offices"),
+                dataset: "groups".into(),
+                yaml: mapping("groups"),
             }],
         }))
     }
@@ -1012,12 +999,12 @@ impl quality::catalog::Catalog for Ordered {
 }
 
 /// The order the rules declare (`references:`): a fire of a cut whose rules
-/// read `offices` is not answered (425, asked again) while `offices`' cut of
+/// read `groups` is not answered (425, asked again) while `groups`' cut of
 /// the day is still to come or has no silver; then it runs.
 #[tokio::test]
 async fn a_fire_waits_for_the_cut_its_rules_read() {
     let b = bundle("evaluate");
-    let (db, app, router) = fixture_with(&b, None, Some(Arc::new(Ordered))).await;
+    let (db, app, router) = fixture_with(&b, Some(Arc::new(Ordered))).await;
     for sql in [
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.schedule_fires OWNER TO app",
@@ -1037,7 +1024,7 @@ async fn a_fire_waits_for_the_cut_its_rules_read() {
         .fetch_one(&app)
     };
     let loans = schedule("loans").await.unwrap();
-    schedule("offices").await.unwrap();
+    schedule("groups").await.unwrap();
     let now = chrono::Utc::now();
     let at = now
         .date_naive()
@@ -1076,11 +1063,11 @@ async fn a_fire_waits_for_the_cut_its_rules_read() {
     assert_eq!(
         status(&router).await,
         StatusCode::TOO_EARLY,
-        "offices fired today, no cut yet"
+        "groups fired today, no cut yet"
     );
     sqlx::query(
         "INSERT INTO quality.cuts (dataset, cut, extract_job, due_at)
-         VALUES ('offices', $1, gen_random_uuid(), now())",
+         VALUES ('groups', $1, gen_random_uuid(), now())",
     )
     .bind(today)
     .execute(&app)
@@ -1089,11 +1076,11 @@ async fn a_fire_waits_for_the_cut_its_rules_read() {
     assert_eq!(
         status(&router).await,
         StatusCode::TOO_EARLY,
-        "offices' cut has no silver"
+        "groups' cut has no silver"
     );
     sqlx::query(
         "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
-         VALUES ('r-derive', 'derive', 'offices', $1, 'd', 'b', 'runner')",
+         VALUES ('r-derive', 'derive', 'groups', $1, 'd', 'b', 'runner')",
     )
     .bind(today)
     .execute(&app)
@@ -1109,6 +1096,61 @@ async fn a_fire_waits_for_the_cut_its_rules_read() {
     assert_eq!(
         status(&router).await,
         StatusCode::OK,
-        "offices' silver is there"
+        "groups' silver is there"
+    );
+}
+
+/// Decision 0114, point 5: a files source's part has provenance columns,
+/// the platform's: a map never profiles them nor offers them as fields.
+#[tokio::test]
+async fn a_files_maps_job_leaves_the_provenance_out() {
+    let b = bundle("map");
+    let (db, app, _router) = fixture_with(&b, None).await;
+    for sql in [
+        "ALTER TABLE quality.jobs OWNER TO app",
+        "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_tables OWNER TO app",
+        "ALTER TABLE quality.source_catalogs OWNER TO app",
+        "ALTER TABLE quality.catalog_tables OWNER TO app",
+    ] {
+        sqlx::query(sql).execute(&db.pool).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('entregas', 'files', '')",
+    )
+    .execute(&app)
+    .await
+    .unwrap();
+    let part = json!([{ "schema": "movs", "name": "movs", "columns": [
+        { "name": "documento", "data_type": "bigint" },
+        { "name": "_file", "data_type": "varchar" },
+        { "name": "_sheet", "data_type": "varchar" },
+        { "name": "_line", "data_type": "bigint" },
+        { "name": "_offset", "data_type": "bigint" }]}]);
+    sqlx::query(
+        "INSERT INTO quality.source_tables (source, job, asked_at, tables)
+         VALUES ('entregas', gen_random_uuid(), now(), $1)",
+    )
+    .bind(&part)
+    .execute(&app)
+    .await
+    .unwrap();
+    let files_run = "0b9c6a1e-0000-4000-8000-0000000000f1";
+    sqlx::query(
+        "INSERT INTO quality.jobs (id, kind, dataset, parameters) VALUES ($1::uuid, 'map', 'movs', $2)",
+    )
+    .bind(files_run)
+    .bind(json!({ "source": "entregas", "table": "movs.movs" }))
+    .execute(&app)
+    .await
+    .unwrap();
+    let files_job = quality::map_run::job_of(&app, files_run).await.unwrap();
+    assert_eq!(
+        files_job
+            .columns
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect::<Vec<_>>(),
+        ["documento"]
     );
 }

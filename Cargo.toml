@@ -46,6 +46,13 @@ quality-rules-compile = { path = "crates/quality-rules-compile" }
 quality-rules-sql = { path = "crates/quality-rules-sql" }
 quality-rules-lint = { path = "crates/quality-rules-lint" }
 quality-rules-explain = { path = "crates/quality-rules-explain" }
+# The map form (decision 0111): quality-columns (classes of column) →
+# quality-dimensions (the catalog per dimension) → quality-proposal (the
+# engine, pure) → quality-map-writer (the only place that knows the files).
+quality-columns = { path = "crates/quality-columns" }
+quality-dimensions = { path = "crates/quality-dimensions" }
+quality-proposal = { path = "crates/quality-proposal" }
+quality-map-writer = { path = "crates/quality-map-writer" }
 # Datasets, rules, cuts, campaigns (decision 0020 and on).
 quality = { path = "crates/quality" }
 # The module's own storage: its PostgreSQL, the catalog on Dolt, sealing.
@@ -54,6 +61,13 @@ quality-store = { path = "crates/quality-store" }
 # runners submit them.
 quality-rules-trino = { path = "crates/quality-rules-trino" }
 quality-jobs = { path = "crates/quality-jobs" }
+# A file in the lake is a source (decision 0114): the pure core of reading
+# one, and AWS SigV4 for the lake's objects (a copy of the core's).
+quality-files = { path = "crates/quality-files" }
+quality-files-parquet = { path = "crates/quality-files-parquet" }
+# The volume of each load, watched (decision 0115): pure.
+quality-load-watch = { path = "crates/quality-load-watch" }
+sigv4 = { path = "crates/sigv4" }
 # Test-only harness (ephemeral Postgres via testcontainers); consumed only
 # from other crates' `[dev-dependencies]`, never a runtime dependency.
 testkit = { path = "crates/testkit" }
@@ -102,6 +116,13 @@ duckdb = { version = "=1.20000.1", features = ["bundled", "parquet"] }
 # OAuth/OIDC crypto helpers: SHA-256 for the PKCE `S256` challenge, and
 # URL-safe base64 for PKCE and for decoding the id_token JWT payload.
 sha2 = "0.10"
+hmac = "0.12"
+# The converter (decision 0114): Parquet written with Arrow's types, the
+# landed files streamed to and from the lake.
+parquet = { version = "60", default-features = false, features = ["arrow", "snap"] }
+arrow-array = "60"
+arrow-schema = "60"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 base64 = "0.22"
 # Verifying the core's machine tokens (EdDSA) and signing the bundles
 # (ES256) with the module's own key (decision 0107).
@@ -129,11 +150,15 @@ tokio-rustls = { version = "0.26", default-features = false, features = [
     "tls12",
 ] }
 rand = "0.8"
+# Test-only: property tests of the access checks, the bundle's token
+# filling and the entity key against brute-force oracles.
+proptest = { version = "1.12", default-features = false, features = ["std"] }
 # HTTP client for the OAuth token/userinfo calls. rustls (no OpenSSL), JSON
 # helpers on; the default reqwest features we do not need are dropped.
 reqwest = { version = "0.12", default-features = false, features = [
     "rustls-tls",
     "json",
+    "stream",
 ] }
 # Postgres access. `default-features = false` drops the bundled runtime/TLS pair
 # so we choose them explicitly: the Tokio runtime, rustls (ring) for TLS to
@@ -168,6 +193,10 @@ tower-http = { version = "0.6", features = ["fs"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
 chrono-tz = "0.10"
 croner = "3"
+# Decoding Windows-1252 and UTF-16 files (decision 0114; WHATWG's tables).
+encoding_rs = "0.8"
+# A landed file's name in Unicode NFC (decision 0114; already in the tree).
+unicode-normalization = "0.1"
 # Encrypting the system settings' secrets stored in Postgres.
 aes-gcm = "0.11"
 # Random ids in the tests.

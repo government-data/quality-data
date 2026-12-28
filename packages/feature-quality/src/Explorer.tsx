@@ -1,6 +1,6 @@
 import "./quality.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
-import { may, me, type DatasetOut, type DeclaredSource, type SourceView } from "./api";
+import { may, me, type Me, type DatasetOut, type DeclaredSource, type SourceView } from "./api";
 import { fromUnseen, lakeOnly } from "./explorer";
 import { Branch } from "./Branch";
 import { ColumnHistoryHost } from "./ColumnHistory";
@@ -8,12 +8,15 @@ import { ConsoleHost } from "./Console";
 import { DeleteHost } from "./DeleteDialog";
 import { RuleDeleteHost } from "./RuleDelete";
 import { TreeMenuHost } from "./TreeMenu";
-import { RunHost } from "./RunDialog";
 import { mappings } from "./explorerCache";
 import { LakeDatasets } from "./DatasetBranch";
 import { DeclaredBranch } from "./DeclaredBranch";
+import { FilesHost } from "./FilesDialog";
 import { MapDialog } from "./MapDialog";
+import { MapTablesHost } from "./MapTablesDialog";
 import { LakeIcon } from "./NavIcon";
+import { LeftoversDialog } from "./LeftoversDialog";
+import { openMenu } from "./TreeMenu";
 import { ServerBranch } from "./ServerBranch";
 import { NewSource, SourceActionsHost } from "./SourceActions";
 import { t } from "./i18n";
@@ -89,7 +92,9 @@ const InLake: Component<{
   datasets: DatasetOut[];
   query: string;
   manages: boolean;
+  lands: boolean;
   pipelines: boolean;
+  maps: boolean;
   onMap: (source: string, table: string) => void;
   onChanged: () => void;
 }> = (props) => (
@@ -101,7 +106,9 @@ const InLake: Component<{
           datasets={props.datasets}
           query={props.query}
           manages={props.manages}
+          lands={props.lands}
           pipelines={props.pipelines}
+          maps={props.maps}
           onMap={(table) => props.onMap(source.name, table)}
           onChanged={props.onChanged}
         />
@@ -129,6 +136,34 @@ const InLake: Component<{
 );
 
 /**
+ * The explorer's lists, each asked only of whoever may read it (no refusal
+ * behind the page): the sources (quality:ViewSources) and the datasets
+ * (quality:ViewRules); the others get none, once what the person holds is
+ * known.
+ */
+function explorerLists(who: () => Me | undefined) {
+  const reads = (action: string) => {
+    const w = who();
+    return w ? (may(w, action) ? "yes" : "no") : undefined;
+  };
+  const [sources, { refetch: refetchSources }] = createResource(
+    () => reads("quality:ViewSources"),
+    (r) => (r === "yes" ? sourcesOrNone() : Promise.resolve([])),
+  );
+  const [catalogMissing, setCatalogMissing] = createSignal(false);
+  const [asked] = createResource(
+    () => {
+      const r = reads("quality:ViewRules");
+      return r && { r, n: mappings() };
+    },
+    (k) => (k.r === "yes" ? datasetsOrNone(setCatalogMissing) : Promise.resolve([])),
+  );
+  // The last answer while it is asked again (a table mapped): the tree stays.
+  const datasets = () => asked.latest;
+  return { sources, refetchSources, catalogMissing, datasets, datasetsError: () => asked.error };
+}
+
+/**
  * The explorer (decisions 0043 and 0049), the quality panel in the
  * sidebar: the lake, holding every server browsed as a database client
  * shows it, down to each table; a table a dataset reads is that dataset,
@@ -137,14 +172,16 @@ const InLake: Component<{
  * pages change.
  */
 export const Explorer: Component = () => {
-  const [sources, { refetch: refetchSources }] = createResource(sourcesOrNone);
-  const [catalogMissing, setCatalogMissing] = createSignal(false);
-  const [asked] = createResource(mappings, () => datasetsOrNone(setCatalogMissing));
-  // The last answer while it is asked again (a table mapped): the tree stays.
-  const datasets = () => asked.latest;
   const [who] = createResource(me);
+  const { sources, refetchSources, catalogMissing, datasets, datasetsError } = explorerLists(who);
   const [query, setQuery] = createSignal("");
   const [mapping, setMapping] = createSignal<{ source: string; table: string }>();
+  const [leftovers, setLeftovers] = createSignal(false);
+  // The layers buckets' leftovers: the administrators' (decision 0114).
+  const lakeMenu = () =>
+    who()?.is_admin
+      ? [{ label: t("quality:leftovers.action"), run: () => setLeftovers(true) }]
+      : [];
   const manages = () => may(who(), "quality:ManageSources");
   const pipelines = () => may(who(), "quality:ViewPipelines");
   // Asked only of whoever may write their credentials.
@@ -164,11 +201,13 @@ export const Explorer: Component = () => {
       <DeleteHost />
       <RuleDeleteHost />
       <TreeMenuHost />
-      <RunHost />
+      <MapTablesHost />
       <SourceActionsHost />
+      <FilesHost />
       <NewSource
         manages={manages()}
         campaigns={may(who(), "quality:ViewRules")}
+        editsCampaigns={may(who(), "quality:EditRules")}
         onSaved={changed}
       />
       <input
@@ -180,7 +219,7 @@ export const Explorer: Component = () => {
         value={query()}
         onInput={(e) => setQuery(e.currentTarget.value)}
       />
-      <LoadFailed when={sources.error || asked.error} />
+      <LoadFailed when={sources.error || datasetsError()} />
       <Show when={catalogMissing()}>
         <NoCatalog />
       </Show>
@@ -190,6 +229,8 @@ export const Explorer: Component = () => {
             id="lake"
             class="qd-tree-source qd-tree-lake"
             open
+            onMenu={(e) => openMenu(e, lakeMenu())}
+            menuButton={lakeMenu().length > 0}
             label={
               <span>
                 <span class="qd-tree-icon">
@@ -206,13 +247,18 @@ export const Explorer: Component = () => {
                 datasets={datasets()!}
                 query={query()}
                 manages={manages()}
+                lands={may(who(), "quality:LandFiles")}
                 pipelines={pipelines()}
+                maps={may(who(), "quality:ManageDatasets")}
                 onMap={(source, table) => setMapping({ source, table })}
                 onChanged={changed}
               />
             )}
           </Branch>
         </ul>
+      </Show>
+      <Show when={leftovers()}>
+        <LeftoversDialog onClose={() => setLeftovers(false)} />
       </Show>
       <Show when={mapping()}>
         {(m) => (

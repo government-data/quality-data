@@ -18,6 +18,8 @@ import {
   otherDatabases,
   propertiesPath,
   sourceSchemas,
+  shownTables,
+  tableVisible,
   withDatasets,
   lakeOnly,
   type TableNode,
@@ -114,6 +116,17 @@ describe("lakeSchemas", () => {
       ["cards_bronze", [["cards"]]],
       ["loans_bronze", [["loans"]]],
       ["misc", [[]]],
+    ]);
+  });
+
+  it("keeps each bucket's schemas apart, by its name (0112's amendment)", () => {
+    const gold = listing([
+      { schema: "quality_gold", name: "findings", columns: [], bucket: "qd-lake" },
+      { schema: "quality_gold", name: "findings", columns: [], bucket: "datos-a" },
+    ]);
+    expect(lakeSchemas(gold, []).map((s) => [s.name, s.bucket, s.tables.length])).toEqual([
+      ["quality_gold", "datos-a", 1],
+      ["quality_gold", "qd-lake", 1],
     ]);
   });
 });
@@ -242,9 +255,9 @@ describe("newDataset", () => {
     mark: "unread",
   });
   it("is the lake namespace's dataset, or one named as a source's table", () => {
-    expect(newDataset(undefined, table("advisors_bronze", "advisors"))).toEqual({
-      dataset: "advisors",
-      table: { table: "advisors" },
+    expect(newDataset(undefined, table("owners_bronze", "owners"))).toEqual({
+      dataset: "owners",
+      table: { table: "owners" },
     });
     expect(newDataset("core", table("dbo", "Loan Officers"))).toEqual({
       dataset: "loan_officers",
@@ -252,7 +265,7 @@ describe("newDataset", () => {
     });
   });
   it("is none when no name would do", () => {
-    expect(newDataset(undefined, table("raw", "advisors"))).toBeUndefined();
+    expect(newDataset(undefined, table("raw", "owners"))).toBeUndefined();
     expect(newDataset("core", table("dbo", "2024"))).toBeUndefined();
   });
 });
@@ -374,11 +387,11 @@ describe("a server's databases (decision 0108)", () => {
   });
   const clients = reads("clientes", "DMTransaccional");
   const loose = reads("loose");
-  const advisors = reads("asesores", "DMBdAgencias");
+  const owners = reads("asesores", "DMBdAgencias");
   const all = [
     clients,
     loose,
-    advisors,
+    owners,
     { ...reads("other"), from: { ...reads("other").from!, source: "pg" } },
   ];
   it("place each dataset in the database its full name names, the source's own by default", () => {
@@ -432,5 +445,36 @@ describe("fromUnseen", () => {
     expect(fromUnseen([loans, own, other], ["core"]).map((d) => d.name)).toEqual(["other"]);
     expect(fromUnseen([loans, own, other], ["core", "dw"])).toEqual([]);
     expect(fromUnseen([loans], []).map((d) => d.name)).toEqual(["loans"]);
+  });
+});
+
+describe("a database's tables in the tree", () => {
+  const table = (name: string, datasets: string[] = []): TableNode => ({
+    schema: "dbo",
+    name,
+    columns: [],
+    datasets,
+    mark: datasets.length ? "read" : "unread",
+  });
+
+  it("shows every table with no filter, unmapped ones too", () => {
+    expect(tableVisible({ query: "", kept: false, datasetKept: false })).toBe(true);
+    expect(tableVisible({ query: " ", kept: false, datasetKept: false })).toBe(true);
+  });
+
+  it("with a filter, shows those it keeps by name or by a dataset", () => {
+    expect(tableVisible({ query: "cli", kept: true, datasetKept: false })).toBe(true);
+    expect(tableVisible({ query: "cli", kept: false, datasetKept: true })).toBe(true);
+    expect(tableVisible({ query: "cli", kept: false, datasetKept: false })).toBe(false);
+  });
+
+  it("caps a long schema, mapped tables first, and a filter shows all it keeps", () => {
+    const many = Array.from({ length: 250 }, (_, i) => table(`t${i}`));
+    many.push(table("mapped", ["clients"]));
+    const shown = shownTables(many, "", 100);
+    expect(shown).toHaveLength(100);
+    expect(shown[0].name).toBe("mapped");
+    expect(shownTables(many, "", 300)).toHaveLength(251);
+    expect(shownTables(many, "t", 100)).toHaveLength(251);
   });
 });

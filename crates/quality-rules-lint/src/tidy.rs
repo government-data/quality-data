@@ -9,8 +9,8 @@ use crate::fold::{fold, WIDTH};
 use crate::quotes::{self, closing, read};
 
 /// Keys whose value is an expression; and the sections whose entries are.
-const EXPRESSIONS: [&str; 5] = ["fails", "if", "then", "when", "where"];
-const EXPRESSION_SECTIONS: [&str; 2] = ["derived", "populations"];
+pub(crate) const EXPRESSIONS: [&str; 5] = ["fails", "if", "then", "when", "where"];
+pub(crate) const EXPRESSION_SECTIONS: [&str; 2] = ["derived", "populations"];
 
 /// `yaml` tidied, reading the same but for the values lost to a comment.
 pub fn tidy(yaml: &str) -> String {
@@ -45,7 +45,7 @@ fn join(lines: &[String], yaml: &str) -> String {
 
 /// Tabs in the indentation as two spaces, then no spaces at the end of a
 /// line, outside a quoted value of several lines.
-fn whitespace(yaml: &str) -> String {
+pub(crate) fn whitespace(yaml: &str) -> String {
     let mut open: Option<char> = None;
     let lines: Vec<String> = yaml
         .lines()
@@ -77,7 +77,7 @@ fn whitespace(yaml: &str) -> String {
 }
 
 /// `node: #1651` quoted: `node: "#1651"`.
-fn lost_values(yaml: &str) -> String {
+pub(crate) fn lost_values(yaml: &str) -> String {
     let lines: Vec<String> = yaml
         .lines()
         .map(|line| {
@@ -98,7 +98,7 @@ fn lost_values(yaml: &str) -> String {
 }
 
 /// The quotes a value does not need, gone.
-fn unquote(yaml: &str) -> String {
+pub(crate) fn unquote(yaml: &str) -> String {
     let mut lines: Vec<String> = yaml.lines().map(str::to_string).collect();
     let mut found = quotes::needless(yaml);
     // From the end of each line, so the earlier places stay where they are.
@@ -113,7 +113,7 @@ fn unquote(yaml: &str) -> String {
 
 /// One blank line before each rule but the first (a comment just above a
 /// rule goes with it).
-fn spacing(yaml: &str) -> String {
+pub(crate) fn spacing(yaml: &str) -> String {
     let lines: Vec<&str> = yaml.lines().collect();
     let Some(start) = lines.iter().position(|l| l.starts_with("rules:")) else {
         return yaml.to_string();
@@ -134,7 +134,8 @@ fn spacing(yaml: &str) -> String {
             && next_is_item(&lines[i + 1..], indent(line));
         // A comment just above a rule takes the blank line; the rule then
         // follows it directly.
-        let leads = comment_opens || (opens && !std::mem::take(&mut led));
+        // Only the first line of a comment of several lines takes it.
+        let leads = (comment_opens && !led) || (opens && !std::mem::take(&mut led));
         if comment_opens {
             led = true;
         }
@@ -163,7 +164,7 @@ fn next_is_item(rest: &[&str], indent: usize) -> bool {
 }
 
 /// A value of one line over the width, of a block mapping's key, folded.
-fn fold_long(yaml: &str) -> String {
+pub(crate) fn fold_long(yaml: &str) -> String {
     let mut out = Vec::new();
     let mut section = String::new();
     for line in yaml.lines() {

@@ -10,7 +10,6 @@
 use std::sync::Arc;
 
 use contracts::{MigrationReport, ModuleRegistry};
-use quality::advisor_links::Linker;
 use quality::bundle::BundleSigner;
 use quality::bundle_api::BundleServices;
 use quality::campaigns::accounts::Accounts;
@@ -20,6 +19,7 @@ use quality::machine_tokens::MachineTokens;
 use quality::manifest::ManifestStore;
 use quality::module::QualityModule;
 use quality::orchestrator_callers::{OrchestratorOnly, Provider};
+use quality::owner_links::Linker;
 use quality::proposal::Patterns;
 use quality::run_report_api::RunReportServices;
 use quality::run_source_api::RunSourceServices;
@@ -45,9 +45,13 @@ pub(crate) struct Outside {
     pub(crate) core: Option<Arc<Core>>,
     pub(crate) bundle_key: Option<Arc<BundleKey>>,
     pub(crate) callers: Provider,
-    /// The advisor links and a campaign's accounts, over the core's.
+    /// Who may ask the results' routes (`quality-results`' requirers).
+    pub(crate) readers: quality::results_callers::Readers,
+    /// The owner links and a campaign's accounts, over the core's.
     pub(crate) links: Option<Arc<Linker>>,
     pub(crate) accounts: Option<Arc<dyn Accounts>>,
+    /// Files sources' buckets (decision 0114, amendment of 2026-12-22).
+    pub(crate) locations: Option<Arc<dyn quality::files_location::Locations>>,
 }
 
 /// The module with the services its routes use: the sources' secrets
@@ -65,6 +69,7 @@ pub(crate) fn serving(
         .clone()
         .map(|d| d as Arc<dyn quality::catalog::Catalog>);
     let sealer: Arc<dyn Sealer> = Arc::new(BoxSealer(secret_box));
+    let watch = load_watch(dolt.as_ref(), outside, catalog.clone());
     let lake = outside.core.clone().map(|c| Arc::new(CoreLake(c)));
     let manifests = lake.clone().map(|l| l as Arc<dyn ManifestStore>);
     let quality = match &lake {
@@ -72,11 +77,18 @@ pub(crate) fn serving(
         None => QualityModule::default(),
     }
     .with_sources(pool.clone(), sealer.clone(), catalog.clone())
-    .with_patterns(semantic_patterns()?);
-    let quality = match &outside.links {
-        Some(links) => quality.with_links(links.clone()),
+    .with_patterns(semantic_patterns()?)
+    .with_load_watch(watch.clone());
+    let quality = match &outside.core {
+        Some(core) => quality
+            .with_lake_files(Arc::new(crate::lake_files_wiring::LakeObjects::over_core(
+                core.clone(),
+            )))
+            .with_account_names(Arc::new(crate::owners::CoreAccountNames::new(core.clone())))
+            .with_layers(Arc::new(crate::layers_wiring::CoreLayers(core.clone()))),
         None => quality,
     };
+    let quality = with_outside(quality, outside);
     let quality = match &outside.accounts {
         Some(accounts) => quality.with_campaigns(quality::campaigns_api::CampaignServices {
             pool: pool.clone(),
@@ -88,6 +100,7 @@ pub(crate) fn serving(
     let quality = match dolt.clone() {
         Some(d) => quality
             .with_drafts(d.clone() as Arc<dyn quality::draft_api::DraftCatalog>)
+            .with_map_drafts(d.clone() as Arc<dyn quality::job_map::Drafts>)
             .with_releases(
                 d as Arc<dyn quality::config_release::flow::ReleaseCatalog>,
                 quality::config_release::ReleaseStore::new(pool.clone()),
@@ -124,12 +137,11 @@ pub(crate) fn serving(
     let reports = RunReportServices {
         tokens: tokens.clone(),
         signer,
-        drafts: dolt.clone().map(|d| d as Arc<dyn quality::job_map::Drafts>),
-        proposal_alerts: Some(crate::catalog_wiring::proposal_alerts(texts::Language::Es)),
         catalog: catalog.clone(),
         sealer: Some(sealer.clone()),
         log: Some(log.clone()),
         links: outside.links.clone(),
+        watch: Some(watch),
     };
     let quality = quality
         .with_bundles(pool.clone(), bundles)
@@ -143,11 +155,45 @@ pub(crate) fn serving(
                 sealer,
                 catalog,
                 log,
+                layers: Arc::new(crate::layers_wiring::CoreLayers(core.clone())),
             },
         ),
         None => quality,
     };
     Ok(ModuleRegistry::new().register(quality))
+}
+
+/// The module with what `outside` reaches: files sources' buckets and the
+/// owner links.
+fn with_outside(quality: QualityModule, outside: &Outside) -> QualityModule {
+    let quality = match &outside.locations {
+        Some(l) => quality.with_locations(l.clone()),
+        None => quality,
+    };
+    match &outside.links {
+        Some(links) => quality.with_links(links.clone()),
+        None => quality,
+    }
+}
+
+/// The loads' watch (decision 0115): the sources' documents on Dolt, the
+/// accounts' names over the core (its bell's notices go with the others',
+/// [`quality::notices::reconcile`]).
+fn load_watch(
+    dolt: Option<&Arc<DoltSnapshots>>,
+    outside: &Outside,
+    catalog: Option<Arc<dyn quality::catalog::Catalog>>,
+) -> Arc<quality::load_watch::Watch> {
+    Arc::new(quality::load_watch::Watch {
+        documents: dolt
+            .cloned()
+            .map(|d| d as Arc<dyn quality::load_watch::SourceDocuments>),
+        names: outside.core.clone().map(|c| {
+            Arc::new(crate::owners::CoreAccountNames::new(c))
+                as Arc<dyn quality::files::AccountNames>
+        }),
+        catalog,
+    })
 }
 
 /// An installation's own semantic patterns (decision 0090, ruling 41):
@@ -173,7 +219,7 @@ fn patterns_from(json: Option<String>) -> Result<Patterns, Box<dyn std::error::E
 
 /// The sources' secrets sealed with the module's key (its `sealing-key`
 /// secret), as the core seals its settings with its own.
-struct BoxSealer(SecretBox);
+pub(crate) struct BoxSealer(pub(crate) SecretBox);
 
 impl Sealer for BoxSealer {
     fn seal(&self, plain: &str) -> Result<String, String> {

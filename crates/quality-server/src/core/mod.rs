@@ -31,7 +31,7 @@ pub(crate) const CORE_AUDIENCE: &str = "core";
 /// How many times a call the core's entry point refused as too many (429:
 /// its rate limit per machine, 50 a second with bursts of 100) is tried
 /// again, after the wait it asks for or a growing one. A campaign approved
-/// for hundreds of advisors makes that many calls at once.
+/// for hundreds of owners makes that many calls at once.
 const RETRIES_ON_429: u32 = 5;
 /// The longest wait before trying again.
 const LONGEST_WAIT: Duration = Duration::from_secs(10);

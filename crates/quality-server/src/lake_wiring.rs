@@ -20,6 +20,18 @@ fn failed(e: CoreError) -> String {
     format!("the lake: {e}")
 }
 
+/// `?warehouse=<bucket>` for a layers bucket (decision 0114, layers per
+/// bucket), nothing for `qd-lake`: the core's routes default to it.
+fn in_warehouse(path: String, warehouse: &str) -> Result<String, String> {
+    if warehouse.is_empty() || warehouse == quality::lake::WAREHOUSE {
+        return Ok(path);
+    }
+    if quality::layers_bucket::Catalogs::of(Some(warehouse)).is_none() {
+        return Err(format!("not a layers bucket: {warehouse:?}"));
+    }
+    Ok(format!("{path}?warehouse={warehouse}"))
+}
+
 /// A path segment: what the core's routes take as one.
 fn segment(s: &str) -> Result<&str, String> {
     if !s.is_empty() && !s.contains('/') && s != "." && s != ".." {
@@ -31,8 +43,11 @@ fn segment(s: &str) -> Result<&str, String> {
 
 #[async_trait::async_trait]
 impl TableCatalog for CoreLake {
-    async fn ensure_namespace(&self, _warehouse: &str, namespace: &str) -> Result<(), String> {
-        let path = format!("/v1/lake/namespaces/{}", segment(namespace)?);
+    async fn ensure_namespace(&self, warehouse: &str, namespace: &str) -> Result<(), String> {
+        let path = in_warehouse(
+            format!("/v1/lake/namespaces/{}", segment(namespace)?),
+            warehouse,
+        )?;
         self.0
             .call(Method::PUT, &path, None)
             .await
@@ -40,23 +55,29 @@ impl TableCatalog for CoreLake {
             .map_err(failed)
     }
 
-    async fn tables(&self, _warehouse: &str, namespace: &str) -> Result<Vec<String>, String> {
-        let path = format!("/v1/lake/namespaces/{}/tables", segment(namespace)?);
+    async fn tables(&self, warehouse: &str, namespace: &str) -> Result<Vec<String>, String> {
+        let path = in_warehouse(
+            format!("/v1/lake/namespaces/{}/tables", segment(namespace)?),
+            warehouse,
+        )?;
         let v = self.0.get(&path).await.map_err(failed)?;
         serde_json::from_value(v["tables"].clone()).map_err(|_| "the lake: a list's shape".into())
     }
 
     async fn table_prefix(
         &self,
-        _warehouse: &str,
+        warehouse: &str,
         namespace: &str,
         table: &str,
     ) -> Result<Option<String>, String> {
-        let path = format!(
-            "/v1/lake/namespaces/{}/tables/{}",
-            segment(namespace)?,
-            segment(table)?
-        );
+        let path = in_warehouse(
+            format!(
+                "/v1/lake/namespaces/{}/tables/{}",
+                segment(namespace)?,
+                segment(table)?
+            ),
+            warehouse,
+        )?;
         match self.0.get(&path).await {
             Ok(v) => Ok(v["location"].as_str().map(str::to_string)),
             Err(CoreError::Answered(404, _)) => Ok(None),
@@ -66,15 +87,18 @@ impl TableCatalog for CoreLake {
 
     async fn drop_table(
         &self,
-        _warehouse: &str,
+        warehouse: &str,
         namespace: &str,
         table: &str,
     ) -> Result<bool, String> {
-        let path = format!(
-            "/v1/lake/namespaces/{}/tables/{}",
-            segment(namespace)?,
-            segment(table)?
-        );
+        let path = in_warehouse(
+            format!(
+                "/v1/lake/namespaces/{}/tables/{}",
+                segment(namespace)?,
+                segment(table)?
+            ),
+            warehouse,
+        )?;
         match self.0.call(Method::DELETE, &path, None).await {
             Ok(_) => Ok(true),
             Err(CoreError::Answered(404, _)) => Ok(false),
@@ -82,23 +106,46 @@ impl TableCatalog for CoreLake {
         }
     }
 
-    async fn namespaces(&self, _warehouse: &str) -> Result<Vec<String>, String> {
-        let v = self.0.get("/v1/lake/namespaces").await.map_err(failed)?;
+    async fn drop_namespace(&self, warehouse: &str, namespace: &str) -> Result<bool, String> {
+        // Never `qd-lake`'s: the core refuses it too.
+        if warehouse.is_empty() || warehouse == quality::lake::WAREHOUSE {
+            return Err("the warehouse's namespaces are not dropped".into());
+        }
+        let path = in_warehouse(
+            format!("/v1/lake/namespaces/{}", segment(namespace)?),
+            warehouse,
+        )?;
+        match self.0.call(Method::DELETE, &path, None).await {
+            Ok(_) => Ok(true),
+            Err(CoreError::Answered(404, _)) => Ok(false),
+            Err(e) => Err(failed(e)),
+        }
+    }
+
+    async fn namespaces(&self, warehouse: &str) -> Result<Vec<String>, String> {
+        let v = self
+            .0
+            .get(&in_warehouse("/v1/lake/namespaces".into(), warehouse)?)
+            .await
+            .map_err(failed)?;
         serde_json::from_value(v["namespaces"].clone())
             .map_err(|_| "the lake: a list's shape".into())
     }
 
     async fn columns(
         &self,
-        _warehouse: &str,
+        warehouse: &str,
         namespace: &str,
         table: &str,
     ) -> Result<Option<Vec<(String, String)>>, String> {
-        let path = format!(
-            "/v1/lake/namespaces/{}/tables/{}",
-            segment(namespace)?,
-            segment(table)?
-        );
+        let path = in_warehouse(
+            format!(
+                "/v1/lake/namespaces/{}/tables/{}",
+                segment(namespace)?,
+                segment(table)?
+            ),
+            warehouse,
+        )?;
         match self.0.get(&path).await {
             Ok(v) => serde_json::from_value(v["columns"].clone())
                 .map(Some)
@@ -107,6 +154,42 @@ impl TableCatalog for CoreLake {
             Err(e) => Err(failed(e)),
         }
     }
+}
+
+/// The core's `rows` and `updated_behind_ms` of a table (2026-12-24): what
+/// its metadata says as the catalog serves it, Trino refusing it or not.
+#[async_trait::async_trait]
+impl quality::gold_repair::TableFacts for CoreLake {
+    async fn facts(
+        &self,
+        warehouse: &str,
+        namespace: &str,
+        table: &str,
+    ) -> Result<Option<quality::gold_repair::Facts>, String> {
+        let path = in_warehouse(
+            format!(
+                "/v1/lake/namespaces/{}/tables/{}",
+                segment(namespace)?,
+                segment(table)?
+            ),
+            warehouse,
+        )?;
+        match self.0.get(&path).await {
+            Ok(v) => Ok(facts_of(&v)),
+            Err(CoreError::Answered(404, _)) => Ok(None),
+            Err(e) => Err(failed(e)),
+        }
+    }
+}
+
+/// A table's facts from the core's answer; `None` from a core that does
+/// not give them (older than 2026-12-24).
+fn facts_of(v: &serde_json::Value) -> Option<quality::gold_repair::Facts> {
+    let behind = v["updated_behind_ms"].as_i64()?;
+    Some(quality::gold_repair::Facts {
+        rows: v["rows"].as_u64(),
+        updated_behind_ms: behind,
+    })
 }
 
 #[async_trait::async_trait]
@@ -129,5 +212,30 @@ impl ManifestStore for CoreLake {
             Ok((status, _)) => Err(format!("the lake: {key}: HTTP {}", status.as_u16())),
             Err(e) => Err(failed(e)),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_tables_facts_come_from_the_cores_answer_when_it_gives_them() {
+        let f = facts_of(&json!({ "location": "x", "rows": 0, "updated_behind_ms": 71_000 }));
+        assert_eq!(
+            f,
+            Some(quality::gold_repair::Facts {
+                rows: Some(0),
+                updated_behind_ms: 71_000
+            })
+        );
+        let unsaid = facts_of(&json!({ "rows": null, "updated_behind_ms": 0 })).unwrap();
+        assert_eq!(unsaid.rows, None);
+        assert_eq!(
+            facts_of(&json!({ "location": "x", "columns": [] })),
+            None,
+            "older core"
+        );
     }
 }

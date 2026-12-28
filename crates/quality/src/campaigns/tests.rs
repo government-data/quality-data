@@ -8,7 +8,7 @@ fn campaign() -> Campaign {
         rules: RuleScope::Marked {
             dimensions: vec!["validity".into(), " completeness".into(), "validity".into()],
         },
-        advisors: AdvisorScope::All,
+        owners: OwnerScope::All,
         starts_on: NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
         ends_on: NaiveDate::from_ymd_opt(2026, 12, 31).unwrap(),
         goal: Goal::ClosePercent { target: 50.0 },
@@ -45,8 +45,8 @@ fn each_field_at_fault_is_named() {
         "rules"
     );
     assert_eq!(
-        bad(|c| c.advisors = AdvisorScope::List { advisors: vec![] }),
-        "advisors"
+        bad(|c| c.owners = OwnerScope::List { codes: vec![] }),
+        "owners"
     );
     assert_eq!(
         bad(|c| c.ends_on = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap()),
@@ -79,7 +79,7 @@ fn it_reads_and_writes_as_the_api_shows_it() {
         "name": "Diciembre",
         "datasets": ["clients"],
         "rules": {"kind": "marked", "dimensions": ["completeness"]},
-        "advisors": {"kind": "office", "office": "101"},
+        "owners": {"kind": "group", "group": "101"},
         "starts_on": "2026-12-01",
         "ends_on": "2026-12-31",
         "goal": {"kind": "score_at_least", "target": 95},

@@ -108,3 +108,32 @@ async fn workers(pool: &PgPool, answer: &Value) -> Result<(), sqlx::Error> {
     }
     tx.commit().await
 }
+
+/// Hands the core the entity's words for its owners (decision 0112,
+/// ruling 7: the core names the owners' actions and policies so) whenever
+/// they change, and at start: `PUT /v1/labels`. A core without the route
+/// (404) keeps its defaults; a failure is tried again the next minute.
+pub(crate) fn spawn_labels(core: Arc<Core>, labels: quality::owner_labels::Labels) {
+    tokio::spawn(async move {
+        let mut handed: Option<Value> = None;
+        loop {
+            let now = serde_json::to_value(labels.get().await.labels).unwrap_or(Value::Null);
+            if handed.as_ref() != Some(&now) {
+                match core
+                    .call(reqwest::Method::PUT, "/v1/labels", Some(&now))
+                    .await
+                {
+                    Ok(_) => {
+                        tracing::info!("the owners' labels handed to the core");
+                        handed = Some(now);
+                    }
+                    Err(crate::core::CoreError::Answered(404, _)) => {
+                        handed = Some(now);
+                    }
+                    Err(e) => tracing::warn!("the owners' labels: the core: {e}"),
+                }
+            }
+            tokio::time::sleep(EVERY).await;
+        }
+    });
+}

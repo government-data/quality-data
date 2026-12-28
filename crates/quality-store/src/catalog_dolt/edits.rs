@@ -18,6 +18,9 @@ pub struct FileEdit<'a> {
     pub author: &'a str,
     /// May add the file if the draft does not have it.
     pub adds: bool,
+    /// Removes the file instead of writing `body` (a field's file left
+    /// with nothing in it); a file the draft lacks stays absent.
+    pub removes: bool,
 }
 
 /// What saving an edit did.
@@ -71,7 +74,28 @@ impl DoltCatalog {
                 .bind(edit.file)
                 .fetch_one(&mut *conn)
                 .await?;
-        if file == 0 && edit.adds {
+        if edit.removes && file > 0 {
+            sqlx::query("DELETE FROM rules WHERE dataset = ? AND file = ?")
+                .bind(edit.dataset)
+                .bind(edit.file)
+                .execute(&mut *conn)
+                .await?;
+        } else if edit.removes && !edit.adds {
+            // Nothing to remove, and it was not to be added: as a file not
+            // there.
+            sqlx::query("CALL DOLT_CHECKOUT('main')")
+                .execute(&mut *conn)
+                .await?;
+            if made {
+                sqlx::query("CALL DOLT_BRANCH('-D', ?)")
+                    .bind(edit.branch)
+                    .execute(&mut *conn)
+                    .await?;
+            }
+            return Ok(FileSaved::NoFile);
+        } else if edit.removes {
+            // A new field's file with nothing in it: not added.
+        } else if file == 0 && edit.adds {
             sqlx::query("INSERT INTO rules (dataset, file, body) VALUES (?, ?, '')")
                 .bind(edit.dataset)
                 .bind(edit.file)
@@ -89,12 +113,14 @@ impl DoltCatalog {
             }
             return Ok(FileSaved::NoFile);
         }
-        sqlx::query("UPDATE rules SET body = ? WHERE dataset = ? AND file = ?")
-            .bind(edit.body)
-            .bind(edit.dataset)
-            .bind(edit.file)
-            .execute(&mut *conn)
-            .await?;
+        if !edit.removes {
+            sqlx::query("UPDATE rules SET body = ? WHERE dataset = ? AND file = ?")
+                .bind(edit.body)
+                .bind(edit.dataset)
+                .bind(edit.file)
+                .execute(&mut *conn)
+                .await?;
+        }
         let changed: i64 = sqlx::query_scalar("SELECT count(*) FROM dolt_status")
             .fetch_one(&mut *conn)
             .await?;
@@ -132,7 +158,8 @@ pub struct FilesEdit<'a> {
 impl DoltCatalog {
     /// Makes the draft `edit.branch` from `main` with every file of `edit`
     /// written or removed, in one commit; its commit. A draft of that name
-    /// already there is refused (`None`).
+    /// already there is refused (`None`). `edit.branch` `main` commits on
+    /// `main` itself (the map form's live save, decision 0111).
     pub async fn save_files(
         &self,
         database: &str,
@@ -147,17 +174,20 @@ impl DoltCatalog {
             .bind(edit.branch)
             .fetch_one(&mut *conn)
             .await?;
-        if there > 0 {
+        let on_main = edit.branch == "main";
+        if there > 0 && !on_main {
             return Ok(None);
         }
-        sqlx::query("CALL DOLT_BRANCH(?)")
-            .bind(edit.branch)
-            .execute(&mut *conn)
-            .await?;
-        sqlx::query("CALL DOLT_CHECKOUT(?)")
-            .bind(edit.branch)
-            .execute(&mut *conn)
-            .await?;
+        if !on_main {
+            sqlx::query("CALL DOLT_BRANCH(?)")
+                .bind(edit.branch)
+                .execute(&mut *conn)
+                .await?;
+            sqlx::query("CALL DOLT_CHECKOUT(?)")
+                .bind(edit.branch)
+                .execute(&mut *conn)
+                .await?;
+        }
         for (file, body) in edit.files {
             match body {
                 Some(body) => {

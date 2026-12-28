@@ -133,9 +133,17 @@ async fn fixture() -> Fixture {
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.rule_tests OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
-        // `loans` has a cut extracted; `cards` none.
-        "INSERT INTO quality.cuts (dataset, cut, state, bronze_snapshot, due_at)
-         VALUES ('loans', '2026-10-31', 'done', '42', now())",
+        "ALTER TABLE quality.job_bundles OWNER TO app",
+        "ALTER TABLE quality.job_reports OWNER TO app",
+        // `loans` has a cut derived (its silver there); `cards` none, and a
+        // later `loans` cut is still extracting (no silver yet).
+        "INSERT INTO quality.cuts (dataset, cut, state, due_at)
+         VALUES ('loans', '2026-10-31', 'done', now()),
+                ('loans', '2026-11-30', 'extracting', now())",
+        "INSERT INTO quality.job_bundles (run, kind, dataset, cut, digest, bundle, asked_by)
+         VALUES ('r-derive', 'derive', 'loans', '2026-10-31', 'd', 'b', 'quality')",
+        "INSERT INTO quality.job_reports (run, state, report, reported_by)
+         VALUES ('r-derive', 'done', '{}', 'runner')",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -253,7 +261,10 @@ async fn a_rules_file_as_typed_is_queued_on_the_latest_cut() {
             .unwrap();
     assert_eq!(kind, "test_rule");
     assert_eq!(parameters["yaml"], GOOD);
-    assert_eq!(parameters["snapshot"], "42");
+    assert!(
+        parameters.get("snapshot").is_none(),
+        "no bronze snapshot: silver pinned"
+    );
     assert_eq!(parameters["rule"], "L-01");
     assert_eq!(parameters["by"], ANA);
     assert_eq!(parameters["columns"], json!([]));
@@ -289,15 +300,43 @@ async fn a_cut_loaded_by_hand_and_evaluated_is_tested_as_it_is() {
     let (status, out) = f.start("cards", &GOOD.replace("loans", "cards")).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{out}");
     assert_eq!(out["cut"], "2021-03-10");
-    let (parameters,): (Value,) =
-        sqlx::query_as("SELECT parameters FROM quality.jobs WHERE id = $1::uuid")
-            .bind(out["job"].as_str().unwrap())
-            .fetch_one(&f.db.pool)
-            .await
-            .unwrap();
-    assert!(
-        parameters["snapshot"].is_null(),
-        "no snapshot: as it is now"
+}
+
+/// The table's global rules (`measures`, `lists`…; no rule of their own).
+const GLOBALS: &str = "dataset: loans\n\nlists: {}\n\nderived: {}\n\n\
+                       measures:\n  completeness: [Id]\n\nreferences: {}\n\nnamed: {}\n";
+
+#[tokio::test]
+async fn a_test_lints_the_text_under_its_file_name() {
+    let f = fixture().await;
+    let start = |yaml: &'static str, file: Option<&'static str>| {
+        let body = json!({ "dataset": "loans", "yaml": yaml, "file": file });
+        f.call(ANA, false, "POST", "/quality/rules/test", body)
+    };
+    // As the editor checks it: no error, but nothing a test runs.
+    let (status, out) = start(GLOBALS, Some("reglas_globales.yaml")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{out}");
+    assert_eq!(out["error"], "no_rules");
+    assert_eq!(out["global"], true);
+    // Checked as another file (as before the name was sent), its measures
+    // are an error the editor never showed (`QR016`).
+    let (status, out) = start(GLOBALS, None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{out}");
+    assert_eq!(out["error"], "lint");
+    assert_eq!(out["findings"][0]["code"], "QR016");
+    // A field's own file runs.
+    let (status, out) = start(GOOD, Some("Id.yaml")).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{out}");
+    assert_eq!(out["cut"], "2026-10-31", "the latest cut with its silver");
+    // A field's file with no rule: nothing to run either.
+    let (status, out) = start("dataset: loans\nrules: []\n", Some("Id.yaml")).await;
+    assert_eq!(
+        (status, out["error"].as_str(), out["global"].as_bool()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("no_rules"),
+            Some(false)
+        )
     );
 }
 

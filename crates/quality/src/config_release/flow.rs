@@ -37,6 +37,28 @@ pub trait ReleaseCatalog: Send + Sync {
         reference: &str,
         dataset: &str,
     ) -> Result<Option<(String, Vec<(String, String)>)>, String>;
+    /// A dataset's mapping and rules at a commit (an applied release's
+    /// `upstream_commit`); by default as `files_at` reads a reference.
+    async fn files_at_commit(
+        &self,
+        commit: &str,
+        dataset: &str,
+    ) -> Result<Option<(String, Vec<(String, String)>)>, String> {
+        self.files_at(commit, dataset).await
+    }
+    /// A source's document (its `monitoring:`, decision 0115) at
+    /// `reference` (`main`, a commit); `None` without one.
+    async fn source_document_at(
+        &self,
+        _reference: &str,
+        _source: &str,
+    ) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    /// The commit a branch is at; `None` if there is no such branch.
+    async fn commit_of(&self, _reference: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     async fn write_upstream(
         &self,
         s: &Submission,
@@ -145,14 +167,11 @@ pub async fn receive(
         }
     }
     let on_main = catalog.mappings().await?;
-    let mut missing = Vec::new();
-    for source in sources(s) {
-        if !store.source_exists(&source).await? {
-            missing.push(source);
-        }
-    }
+    let missing = missing_sources(store, s).await?;
+    let moved = bucket_moved(store, &s.datasets).await?;
     let checked = check_compiles(s, &on_main)
         .map_err(|r| r.reason)
+        .and_then(|()| moved.map_or(Ok(()), Err))
         .and_then(|()| {
             let mut datasets: Vec<&str> = s.datasets.iter().map(|d| d.dataset.as_str()).collect();
             datasets.extend(on_main.iter().map(|m| m.dataset.as_str()));
@@ -167,19 +186,27 @@ pub async fn receive(
     // Checked by check_shape: each declares.
     let declared: Vec<Declared> = s.sources.iter().filter_map(|d| declare(d).ok()).collect();
     let names: Vec<&str> = declared.iter().map(|d| d.name.as_str()).collect();
+    let (layouts, layout_paths) = crate::files_layouts_release::of_release(version, &s.layouts);
     if s.dry_run {
         let changes = changes(catalog, s).await?;
         return Ok(
             json!({ "version": version, "state": "checked", "changes": changes,
-                          "missing_sources": missing, "declared_sources": names,
+                          "missing_sources": missing, "declared_sources": names, "declared_layouts": layout_paths,
                           "campaigns": s.extras.campaigns.iter().map(|c| &c.name).collect::<Vec<_>>(),
                           "schedules": s.extras.schedules.iter().map(|c| &c.name).collect::<Vec<_>>() }),
         );
     }
     store.declare(version, &declared).await?;
+    store.documents(version, &s.documents).await?;
+    crate::files_layouts_declared::keep(store.pool(), version, &layouts).await?;
     if existing.is_none() {
         store.insert(s, "pending_approval", None).await?;
     }
+    let base = if on_main.is_empty() {
+        Default::default()
+    } else {
+        super::exported::before(catalog, s).await?
+    };
     let upstream = catalog
         .write_upstream(s, &author(version), &message(s))
         .await?;
@@ -208,9 +235,11 @@ pub async fn receive(
         for older in store.supersede_others(version).await? {
             catalog.discard(&older).await?;
         }
-        let (_, conflicts) = catalog
+        let (_, mut conflicts) = catalog
             .release_draft(version, &author(version), &message(s))
             .await?;
+        let notes = super::exported::notes(catalog, store, s, &base, &conflicts).await?;
+        conflicts.extend(notes);
         store
             .landed(version, "pending_approval", &upstream, None, &conflicts)
             .await?;
@@ -218,6 +247,7 @@ pub async fn receive(
     };
     out["missing_sources"] = json!(missing);
     out["declared_sources"] = json!(names);
+    out["declared_layouts"] = json!(layout_paths);
     Ok(out)
 }
 
@@ -320,7 +350,7 @@ pub async fn approve(
     account: &str,
 ) -> Result<String, FlowError> {
     let r = pending(store, version).await?;
-    if !r.conflicts.is_empty() {
+    if r.conflicts.iter().any(|c| !c.exported) {
         return Err(FlowError::Refused("conflicts_open"));
     }
     let draft = format!("config/release-{version}");
@@ -348,7 +378,12 @@ pub async fn approve(
         datasets,
         sources: Vec::new(),
         extras: Extras::default(),
+        documents: Vec::new(),
+        layouts: Vec::new(),
     };
+    if bucket_moved(store, &s.datasets).await?.is_some() {
+        return Err(FlowError::Refused("bucket_fixed"));
+    }
     if let Err(refusal) = check_compiles(&s, &catalog.mappings().await?) {
         return Err(FlowError::Unavailable(format!(
             "uncompiled: {}",
@@ -371,6 +406,41 @@ pub async fn approve(
         Landing::Conflicts(_) => Err(FlowError::Refused("stale")),
         Landing::NotFound => Err(FlowError::Refused("not_found")),
     }
+}
+
+/// The sources a release's mappings read that are not saved yet.
+async fn missing_sources(store: &ReleaseStore, s: &Submission) -> Result<Vec<String>, FlowError> {
+    let mut missing = Vec::new();
+    for source in sources(s) {
+        if !store.source_exists(&source).await? {
+            missing.push(source);
+        }
+    }
+    Ok(missing)
+}
+
+/// The first dataset of a release whose mapping would move its layers to
+/// another bucket than the one they live in (decision 0114, layers per
+/// bucket, ruling 3), as a refusal's reason. A bucket not marked for layers
+/// yet is left to the prepare: a release may come before its bucket.
+async fn bucket_moved(
+    store: &ReleaseStore,
+    datasets: &[DatasetIn],
+) -> Result<Option<String>, FlowError> {
+    for d in datasets {
+        let Ok(mapping) = crate::mapping::Mapping::parse(&d.mapping) else {
+            continue;
+        };
+        if let Err(crate::layers_bucket::BucketRefused::Fixed) =
+            crate::dataset_buckets::may_map(store.pool(), &mapping).await?
+        {
+            return Ok(Some(format!(
+                "{}/mapping.yaml: bucket_fixed: its layers live in another bucket, which a mapping never changes",
+                d.dataset
+            )));
+        }
+    }
+    Ok(None)
 }
 
 /// Discards a waiting draft.

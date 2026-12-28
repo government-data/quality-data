@@ -1,14 +1,29 @@
-import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import {
+  type Accessor,
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  onCleanup,
+  type Setter,
+  Show,
+  type Component,
+} from "solid-js";
+import { createStore, reconcile } from "solid-js/store";
 import { Modal, Status } from "@knime-orchestador/feature-kit/ui";
-import { formatNumber } from "@knime-orchestador/i18n";
+import { formatDateTime, formatNumber } from "@knime-orchestador/i18n";
 import { cutsApi, may } from "./api";
+import { CutFiles } from "./CutFiles";
+import { CutFailure } from "./CutFailure";
+import { waitWhen, waitWords } from "./cutWait";
 import { allSchedules, scheduled, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
 import { AddSchedule, ScheduleItem } from "./ScheduleLeaves";
+import { CopyButton } from "./RuleCode";
 import { RUN_PIPELINE } from "./ruleTest";
 import { runCut } from "./runCut";
-import { setShown, shown, type RunTab } from "./runDialogState";
+import { cutsRefreshMs, setShown, shown, type RunTab } from "./runDialogState";
 import { cutState } from "./schedules";
 import { Tabs } from "./Tabs";
 
@@ -42,10 +57,46 @@ const RunNow: Component<{ dataset: string; onRun: () => void }> = (props) => {
   );
 };
 
+/**
+ * A resource's storage that reconciles each new answer into the last one by
+ * `key`, so rows whose item did not change keep their place and children.
+ */
+function reconciledBy(key: string) {
+  return <T,>(init: T | undefined): [Accessor<T | undefined>, Setter<T | undefined>] => {
+    const [box, setBox] = createStore<{ value: T | undefined }>({ value: init });
+    const set = (v: unknown) => {
+      const next =
+        typeof v === "function" ? (v as (p: T | undefined) => T | undefined)(box.value) : v;
+      setBox("value", reconcile(next as T | undefined, { key }));
+      return box.value;
+    };
+    return [() => box.value, set as Setter<T | undefined>];
+  };
+}
+
 /** A dataset's cuts, newest first: _Run now_, then each date, its state and its records. */
 const Cuts: Component<{ dataset: string }> = (props) => {
-  const [cuts, { refetch }] = createResource(() => props.dataset, cutsApi.list);
+  // Kept in a store reconciled by date: a refresh keeps each cut's row (and its files) in place.
+  const [cuts, { refetch }] = createResource(() => props.dataset, cutsApi.list, {
+    storage: reconciledBy("cut"),
+  });
   const [me] = createResource(who);
+  // The list is read again while open: every 10 s while a cut is under way (a wait, a step or
+  // an end shows without reopening), every 30 s otherwise (a cut started elsewhere shows), not
+  // while the page is hidden, and at once when it is shown again.
+  const [hidden, setHidden] = createSignal(document.hidden);
+  const onVisibility = () => {
+    setHidden(document.hidden);
+    if (!document.hidden) void refetch();
+  };
+  document.addEventListener("visibilitychange", onVisibility);
+  onCleanup(() => document.removeEventListener("visibilitychange", onVisibility));
+  createEffect(() => {
+    const ms = cutsRefreshMs(cuts.latest, hidden());
+    if (ms === undefined || cuts.loading) return;
+    const timer = setTimeout(() => void refetch(), ms);
+    onCleanup(() => clearTimeout(timer));
+  });
   return (
     <>
       <Show when={may(me(), RUN_PIPELINE)}>
@@ -55,28 +106,39 @@ const Cuts: Component<{ dataset: string }> = (props) => {
       <ul class="qd-run-list">
         <For each={cuts()} fallback={<li class="qd-hint">{t("quality:cuts.empty")}</li>}>
           {(cut) => (
-            <li>
-              <span class="fk-num">{cut.cut}</span> <Status {...cutState(cut.state)} />{" "}
-              <Show when={cut.records != null}>
-                <small class="qd-hint">
-                  {t("quality:explorer.records", { n: formatNumber(cut.records ?? 0) })}
-                </small>
-              </Show>{" "}
-              <Show when={cut.failed_at}>
-                {(at) => (
-                  <small class="qd-error" title={cut.error ?? undefined}>
-                    {t(`quality:cuts.failedAt.${at()}`)}
-                    {cut.error
-                      ? `: ${t(`quality:cuts.why.${cut.error}`, { defaultValue: cut.error })}`
-                      : ""}
+            <li class="qd-cut-item">
+              <div class="qd-cut-item__head">
+                <span class="fk-num">{cut.cut}</span>{" "}
+                <Status {...cutState(cut.wait ? "waiting" : cut.state)} />
+                <Show when={cut.records != null}>
+                  <small class="qd-hint">
+                    {t("quality:explorer.records", {
+                      n: formatNumber(cut.records ?? 0),
+                      count: cut.records ?? 0,
+                    })}
                   </small>
+                </Show>
+                <Show when={cut.request_id}>
+                  {(id) => (
+                    <small class="qd-hint qd-cut-item__ref">
+                      {t("quality:cuts.reference")}: <code class="qd-mono">{id()}</code>{" "}
+                      <CopyButton text={id()} title={t("quality:cuts.referenceCopy")} />
+                    </small>
+                  )}
+                </Show>
+              </div>
+              <Show when={cut.wait}>
+                {(w) => (
+                  <p class="qd-cut-wait" role="status">
+                    <strong>{waitWords(w())}</strong>{" "}
+                    <small class="qd-hint">{waitWhen(w(), (iso) => formatDateTime(iso))}</small>
+                  </p>
                 )}
               </Show>
-              <Show when={cut.failed_at && cut.detail}>
-                <div class="qd-hint qd-run-detail">
-                  {t("quality:cuts.engineSaid", { message: cut.detail })}
-                </div>
+              <Show when={cut.failed_at}>
+                <CutFailure cut={cut} />
               </Show>
+              <CutFiles dataset={props.dataset} cut={cut.cut} />
             </li>
           )}
         </For>

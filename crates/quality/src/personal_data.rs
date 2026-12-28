@@ -1,7 +1,9 @@
 //! Who sees personal data whole (decision 0064): `quality:ViewPersonalData`
 //! is checked on the dataset, `pipeline/<dataset>`, everywhere. The records
-//! of a source's table need it on every dataset that reads the table; the
-//! console, and a table no dataset reads, on every dataset.
+//! of a source's table need it on every dataset that reads the table; a
+//! console statement on every dataset its run could read (the engine masks
+//! the others, the ruling of 2026-12-20); a table no dataset reads, and a
+//! run that could read none, on every dataset.
 
 use contracts::Caller;
 
@@ -13,6 +15,20 @@ use crate::rule_test::PERSONAL;
 /// included: allowed on all, denied on none.
 pub fn on_every_dataset(caller: &Caller) -> bool {
     caller.can_every(PERSONAL, "pipeline")
+}
+
+/// Whether `caller` sees, now, personal data of every one of `datasets`,
+/// the datasets a console run could read (its job's `datasets`): of each
+/// the run read whatever Trino did not mask, and Trino masked the source
+/// columns of those whose personal data the asker could not see. With none
+/// named, as [`on_every_dataset`].
+pub fn on_datasets(caller: &Caller, datasets: &[String]) -> bool {
+    if datasets.is_empty() {
+        return on_every_dataset(caller);
+    }
+    datasets
+        .iter()
+        .all(|d| caller.can(PERSONAL, &format!("pipeline/{d}")))
 }
 
 /// The datasets whose mapping on `main` reads `source`'s `table`; `None`
@@ -86,5 +102,60 @@ mod tests {
             yaml: "not: [a mapping".into(),
         }];
         assert_eq!(readers(&broken, "core", "dbo.clients"), None);
+    }
+
+    /// Personal data allowed on the listed datasets only (as a policy on
+    /// `pipeline/<d>` resources), so never on every dataset.
+    struct On(&'static [&'static str]);
+    impl contracts::Access for On {
+        fn can(&self, action: &str, resource: &str) -> bool {
+            action == PERSONAL
+                && (resource.strip_prefix("pipeline/")).is_some_and(|d| self.0.contains(&d))
+        }
+        fn can_some(&self, action: &str) -> bool {
+            action == PERSONAL && !self.0.is_empty()
+        }
+    }
+    struct NoAudit;
+    #[async_trait::async_trait]
+    impl contracts::AuditTrail for NoAudit {
+        async fn record(&self, _: &Caller, _: &contracts::AuditEntry) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    fn caller(on: &'static [&'static str]) -> Caller {
+        use std::sync::Arc;
+        Caller::new(
+            "a1".into(),
+            None,
+            "192.0.2.1".into(),
+            None,
+            Arc::new(On(on)),
+            Arc::new(NoAudit),
+        )
+    }
+
+    #[test]
+    fn a_console_run_is_seen_with_the_permission_on_every_dataset_it_could_read() {
+        let runs = |d: &[&str]| d.iter().map(|d| d.to_string()).collect::<Vec<_>>();
+        let clients = caller(&["clientes_naturales", "clientes_juridicas"]);
+        // Allowed on both datasets the run could read: seen, though not on
+        // every dataset.
+        assert!(!on_every_dataset(&clients));
+        assert!(on_datasets(
+            &clients,
+            &runs(&["clientes_naturales", "clientes_juridicas"])
+        ));
+        assert!(on_datasets(&clients, &runs(&["clientes_naturales"])));
+        // One the run could read without it: not seen.
+        assert!(!on_datasets(
+            &clients,
+            &runs(&["clientes_naturales", "asesores"])
+        ));
+        // A run that names none falls back to every dataset.
+        assert!(!on_datasets(&clients, &[]));
+        // Without the permission at all: never.
+        let none = caller(&[]);
+        assert!(!on_datasets(&none, &runs(&["clientes_naturales"])));
     }
 }

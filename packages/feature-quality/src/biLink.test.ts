@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { opensBi, QUALITY_DASHBOARD, qualityDashboard } from "./biLink";
+import { opensBi, ownersDashboard, QUALITY_DASHBOARD, qualityDashboard } from "./biLink";
 
 describe("a dataset's dashboard in BI", () => {
   it("chooses the dataset in the dashboard's dataset filter", () => {
@@ -18,6 +18,13 @@ describe("a dataset's dashboard in BI", () => {
     expect(
       path.startsWith("/apps/bi-superset/superset/dashboard/qd-quality-es/?native_filters="),
     ).toBe(true);
+  });
+
+  it("links the owners' dashboard, in the frame when the module is known", () => {
+    expect(ownersDashboard()).toBe("/bi/superset/dashboard/qd-owners-es/");
+    expect(ownersDashboard("bi-superset")).toBe(
+      "/apps/bi-superset/superset/dashboard/qd-owners-es/",
+    );
   });
 
   it("escapes a name for rison and for the query", () => {

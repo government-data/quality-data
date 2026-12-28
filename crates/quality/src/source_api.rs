@@ -21,6 +21,8 @@ use sqlx::PgPool;
 use utoipa::{OpenApi, ToSchema};
 
 use crate::catalog::{Catalog, DatasetMapping};
+use crate::files_api::LakeFiles;
+use crate::files_source_delete::{Forgotten, LakeRemoval};
 use crate::mapping::Mapping;
 use crate::source::{Driver, Engine, FieldKind, Source, SourceError, DRIVERS};
 use crate::source_store::{self, DeclaredView, Put, Sealer, SourceView, StoreError};
@@ -34,11 +36,38 @@ struct SourceApi {
     pool: PgPool,
     sealer: Arc<dyn Sealer>,
     catalog: Option<Arc<dyn Catalog>>,
+    /// A files source's objects, removed when it is deleted.
+    lake: Option<Arc<dyn LakeFiles>>,
+    /// A files source's claim on a data bucket, made when it is saved and
+    /// released when it is deleted (never its bucket's files).
+    locations: Option<Arc<dyn crate::files_location::Locations>>,
 }
 
 /// `GET /quality/drivers`, `GET /quality/sources`,
 /// `PUT` and `DELETE /quality/sources/{name}`.
 pub fn routes(pool: PgPool, sealer: Arc<dyn Sealer>, catalog: Option<Arc<dyn Catalog>>) -> Router {
+    routes_with_lake(pool, sealer, catalog, None)
+}
+
+/// [`routes`], a deleted files source's lake objects removed through
+/// `lake`.
+pub fn routes_with_lake(
+    pool: PgPool,
+    sealer: Arc<dyn Sealer>,
+    catalog: Option<Arc<dyn Catalog>>,
+    lake: Option<Arc<dyn LakeFiles>>,
+) -> Router {
+    routes_full(pool, sealer, catalog, (lake, None))
+}
+
+/// [`routes_with_lake`], a files source's data bucket claimed when saved
+/// and released when deleted.
+pub fn routes_full(
+    pool: PgPool,
+    sealer: Arc<dyn Sealer>,
+    catalog: Option<Arc<dyn Catalog>>,
+    (lake, locations): crate::files_api::Stores,
+) -> Router {
     Router::new()
         .route("/quality/drivers", get(drivers))
         .route("/quality/sources", get(list))
@@ -51,6 +80,8 @@ pub fn routes(pool: PgPool, sealer: Arc<dyn Sealer>, catalog: Option<Arc<dyn Cat
             pool,
             sealer,
             catalog,
+            lake,
+            locations,
         })
 }
 
@@ -59,7 +90,8 @@ pub fn routes(pool: PgPool, sealer: Arc<dyn Sealer>, catalog: Option<Arc<dyn Cat
 #[openapi(
     paths(drivers, list, declared, put_source, delete_source),
     components(schemas(DriverOut, EngineOut, DriverFieldOut, FieldKindOut, SourceView,
-        DeclaredView, SourceBody, Refusal, Refusals, InUse)),
+        DeclaredView, SourceBody, Refusal, Refusals, InUse, DeleteSource, FilesSourceDeleted,
+        Forgotten, LakeRemoval)),
     tags((name = "sources", description = "The sources and the driver catalog")),
 )]
 pub struct SourceDoc;
@@ -108,6 +140,8 @@ pub enum FieldKindOut {
     Port,
     Flag,
     Secret,
+    /// A PEM certificate: several lines.
+    Pem,
 }
 
 fn driver_out(d: &Driver) -> DriverOut {
@@ -124,6 +158,7 @@ fn driver_out(d: &Driver) -> DriverOut {
                 FieldKind::Port => FieldKindOut::Port,
                 FieldKind::Flag => FieldKindOut::Flag,
                 FieldKind::Secret => FieldKindOut::Secret,
+                FieldKind::Pem => FieldKindOut::Pem,
             },
             required: f.required,
         })
@@ -265,6 +300,7 @@ fn refusal(e: SourceError) -> Refusal {
         (status = 204, description = "Edited: fields replaced whole, secrets left out kept; its tables listed again"),
         (status = 401, description = "No valid session"),
         (status = 403, description = "May not manage this source"),
+        (status = 409, description = "`source_deleting`: a deleted files source of that name still has lake objects being removed"),
         (status = 422, description = "The source does not hold together: every reason",
             body = Refusals),
     ),
@@ -279,6 +315,19 @@ async fn put_source(
     let resource = resource(&name);
     if !caller.can(MANAGE, &resource) {
         return forbidden();
+    }
+    // A deleted files source's lake objects still being removed: a
+    // same-named source would lose its own (it starts empty).
+    match crate::files_source_delete::pending(&api.pool, &name).await {
+        Ok(None) => {}
+        Ok(Some(_)) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(json!({ "error": "source_deleting" })),
+            )
+                .into_response()
+        }
+        Err(e) => return internal(&e.to_string()),
     }
     let source = Source {
         name: name.clone(),
@@ -309,6 +358,29 @@ async fn put_source(
         None => Vec::new(),
     };
     tables_api::list_after_save(&api.pool, &name, &body.driver, &mapped).await;
+    if source.driver == crate::source::FILES.id {
+        claim_after_save(&api, &name).await;
+        // The layouts an applied release declared for it (decision 0114).
+        for (resource, replaced) in
+            crate::files_layouts_declared::apply_logged(&api.pool, Some(&name)).await
+        {
+            let change = if replaced {
+                Change::Changed
+            } else {
+                Change::Created
+            };
+            if let Err(e) = caller
+                .audit(AuditEntry {
+                    action: MANAGE,
+                    resource,
+                    change,
+                })
+                .await
+            {
+                tracing::warn!(source = name, "a release's layout: the audit failed: {e}");
+            }
+        }
+    }
     let entry = AuditEntry {
         action: MANAGE,
         resource,
@@ -318,6 +390,35 @@ async fn put_source(
         Ok(()) if change == Change::Created => StatusCode::CREATED.into_response(),
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => internal(&format!("audit: {e}")),
+    }
+}
+
+/// A files source over a data bucket claims it (a bucket not marked yet:
+/// the source waits for it, claimed when it is read); any other location
+/// releases an earlier claim.
+async fn claim_after_save(api: &SourceApi, name: &str) {
+    let Some(l) = &api.locations else {
+        return;
+    };
+    let location = crate::files_location::location_of(&api.pool, name)
+        .await
+        .unwrap_or(quality_files::location::Location::Landing);
+    match &location {
+        quality_files::location::Location::Lake { bucket, prefix } => {
+            if let Err(f) = crate::files_location::claim(l.as_ref(), name, bucket, prefix).await {
+                tracing::info!(
+                    source = name,
+                    bucket,
+                    error = f.code(),
+                    "a files source waits for its data bucket"
+                );
+            }
+        }
+        _ => {
+            if let Err(e) = l.release(name).await {
+                tracing::warn!(source = name, "a files source's claim not released: {e}");
+            }
+        }
     }
 }
 
@@ -360,20 +461,40 @@ fn reading(mappings: &[DatasetMapping], source: &str) -> Result<Vec<String>, Str
     Ok(datasets)
 }
 
+/// A files source's name typed again, to delete it (and its files).
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct DeleteSource {
+    #[serde(default)]
+    pub confirm: String,
+}
+
+/// A files source deleted: what went here, and its lake objects.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FilesSourceDeleted {
+    pub forgotten: Option<Forgotten>,
+    pub lake: LakeRemoval,
+}
+
 /// Deletes the source `name`, unless a dataset's mapping reads it, and
-/// audits it.
+/// audits it. A files source (decision 0114, ruling of 2026-12-21) asks
+/// its name typed again (`confirm`) and takes its landed files, layouts,
+/// conversions and lake objects along; asked again while its lake objects
+/// are still being removed, it tries once more and says how it stands.
 #[utoipa::path(
     delete,
     path = "/quality/sources/{name}",
     operation_id = "quality_delete_source",
     params(("name" = String, Path, description = "The source's name")),
+    request_body(content = Option<DeleteSource>, description = "A files source's name typed again"),
     responses(
+        (status = 200, description = "A files source deleted (or its earlier deletion tried again): its lake objects `done` or `pending`", body = FilesSourceDeleted),
         (status = 204, description = "Deleted, both versions of its secrets with it"),
         (status = 401, description = "No valid session"),
         (status = 403, description = "May not manage this source"),
         (status = 404, description = "No source by that name"),
         (status = 409, description = "Datasets' mappings on the catalog's main read it",
             body = InUse),
+        (status = 422, description = "`confirm`: a files source's name not typed again"),
         (status = 503, description = "No catalog to ask which mappings read it"),
     ),
     tag = "sources",
@@ -382,17 +503,30 @@ async fn delete_source(
     State(api): State<SourceApi>,
     Extension(caller): Extension<Caller>,
     Path(name): Path<String>,
+    body: Option<Json<DeleteSource>>,
 ) -> Response {
     let resource = resource(&name);
     if !caller.can(MANAGE, &resource) {
         return forbidden();
     }
+    let confirm = body.map(|Json(b)| b.confirm).unwrap_or_default();
     // Held until it is deleted: no draft that reads it is approved meanwhile.
     let held = match source_store::hold(&api.pool, &name, true).await {
         Ok(Some(held)) => held,
-        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Ok(None) => return deleted_before(&api, &name).await,
         Err(e) => return internal(&e.to_string()),
     };
+    let files = match crate::files_api::is_files_source(&api.pool, &name).await {
+        Ok(f) => f,
+        Err(e) => return internal(&e.to_string()),
+    };
+    if files && confirm != name {
+        return (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "error": "confirm" })),
+        )
+            .into_response();
+    }
     let Some(catalog) = &api.catalog else {
         return crate::refusal::no_catalog();
     };
@@ -413,6 +547,16 @@ async fn delete_source(
         Ok(keys) => keys,
         Err(e) => return internal(&e.to_string()),
     };
+    let mut held = held;
+    let forgotten = if files {
+        let by = caller.account.clone();
+        match crate::files_source_delete::forget(&mut held, &name, &by).await {
+            Ok(f) => Some(f),
+            Err(e) => return internal(&e.to_string()),
+        }
+    } else {
+        None
+    };
     match source_store::delete_held(held, &name).await {
         Ok(true) => {}
         Ok(false) => return StatusCode::NOT_FOUND.into_response(),
@@ -420,13 +564,78 @@ async fn delete_source(
     }
     // Its Trino catalogs go with it (decisions 0090, point 7.5, and 0108).
     crate::source_catalog::drop_after_delete(&api.pool, &keys).await;
+    // Its process goes from the orchestrator with its tasks' history
+    // (decision 0118, amended 2026-12-26), declared without it at once.
+    if let Err(e) = crate::orchestrator_forgets::ask(&api.pool, &name).await {
+        tracing::warn!(
+            source = name,
+            "a deleted source's process not asked to go: {e}"
+        );
+    }
+    crate::orchestrator_flows::ask_redeclare();
+    // Its claim on a data bucket: released; the bucket's files stay.
+    if let (true, Some(l)) = (files, &api.locations) {
+        if let Err(e) = l.release(&name).await {
+            tracing::warn!(
+                source = name,
+                "a deleted files source's claim not released: {e}"
+            );
+        }
+    }
     let entry = AuditEntry {
         action: MANAGE,
         resource,
         change: Change::Deleted,
     };
-    match caller.audit(entry).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(e) => internal(&format!("audit: {e}")),
+    if let Err(e) = caller.audit(entry).await {
+        return internal(&format!("audit: {e}"));
     }
+    if let Some(f) = &forgotten {
+        tracing::info!(source = name, files = f.files, layouts = f.layouts,
+            conversions = f.conversions, datasets = ?f.datasets, "a files source deleted");
+    }
+    if !files {
+        return StatusCode::NO_CONTENT.into_response();
+    }
+    match lake_once(&api, &name).await {
+        Ok(Some(lake)) => Json(FilesSourceDeleted { forgotten, lake }).into_response(),
+        Ok(None) => StatusCode::NO_CONTENT.into_response(),
+        Err(r) => *r,
+    }
+}
+
+/// A name with no source: its files source's deletion tried again when one
+/// is pending, else not found.
+async fn deleted_before(api: &SourceApi, name: &str) -> Response {
+    match lake_once(api, name).await {
+        Ok(Some(lake)) => Json(FilesSourceDeleted {
+            forgotten: None,
+            lake,
+        })
+        .into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(r) => *r,
+    }
+}
+
+/// One attempt at a pending deletion's lake objects, if one is pending.
+async fn lake_once(api: &SourceApi, name: &str) -> Result<Option<LakeRemoval>, Box<Response>> {
+    let pending = crate::files_source_delete::pending(&api.pool, name)
+        .await
+        .map_err(|e| Box::new(internal(&e.to_string())))?;
+    let Some(p) = pending else {
+        return Ok(None);
+    };
+    let Some(lake) = &api.lake else {
+        return Ok(Some(LakeRemoval {
+            source: name.to_string(),
+            lake: "pending".into(),
+            objects_removed: p.objects_removed,
+            error: Some("the lake: not configured".into()),
+        }));
+    };
+    crate::files_source_delete::empty_lake(&api.pool, lake.as_ref(), &p)
+        .await
+        .map(Some)
+        .map_err(|e| Box::new(internal(&e.to_string())))
 }

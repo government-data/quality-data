@@ -132,11 +132,15 @@ async fn fixture_with(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.jobs OWNER TO app",
         "ALTER TABLE quality.schedules OWNER TO app",
         "ALTER TABLE quality.cuts OWNER TO app",
+        "ALTER TABLE quality.reference_refusals OWNER TO app",
         "ALTER TABLE quality.cut_origins OWNER TO app",
         "ALTER TABLE quality.run_summary OWNER TO app",
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_deletions OWNER TO app",
+        "ALTER TABLE quality.cut_waits OWNER TO app",
+        "ALTER TABLE quality.chain_starts OWNER TO app",
         // Run now dates the cut in the platform's time zone.
         "GRANT SELECT ON quality.platform TO app",
     ] {
@@ -322,6 +326,67 @@ async fn a_person_runs_todays_cut_audited_and_a_second_run_blocks_or_replaces() 
         .all(|e| e.change == Change::Ran && e.resource == "pipeline/loans"));
 }
 
+/// A replaced cut shows no record count until its own run evaluated: the
+/// earlier run's count is not this run's.
+#[tokio::test]
+async fn a_replaced_cut_shows_no_count_until_its_run_evaluated() {
+    let f = fixture().await;
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('core', 'postgres', '')",
+    )
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    let (_, out) = f.run(true, "loans", None).await;
+    let cut = out["cut"].as_str().unwrap().to_string();
+    let summary = |records: i64| {
+        let pool = f.db.pool.clone();
+        let cut = cut.clone();
+        async move {
+            sqlx::query("DELETE FROM quality.run_summary WHERE dataset = 'loans'")
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO quality.run_summary (dataset, cut, job_id, records, duration_ms, rules_commit)
+                 VALUES ('loans', $1::date, gen_random_uuid(), $2, 1, 'c')",
+            )
+            .bind(&cut)
+            .bind(records)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    summary(970).await;
+    f.finish_cut().await;
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(cuts[0]["records"], 970, "its own run's count");
+
+    // Replaced: running again, the earlier run's 970 is not shown.
+    sqlx::query("UPDATE quality.run_summary SET reported_at = now() - interval '1 minute'")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (status, _) = f
+        .run(true, "loans", Some(json!({ "rerun": "replace" })))
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(cuts[0]["run"], 2);
+    assert!(
+        cuts[0]["records"].is_null() && cuts[0]["manifest"].is_null(),
+        "no count of the earlier run: {}",
+        cuts[0]
+    );
+
+    // Its run evaluated: its own count.
+    summary(971).await;
+    f.finish_cut().await;
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(cuts[0]["records"], 971);
+}
+
 #[tokio::test]
 async fn what_a_person_may_not_run_or_the_catalog_lacks_is_refused() {
     let f = fixture().await;
@@ -367,6 +432,7 @@ async fn a_datasets_cuts_are_listed_newest_first_with_where_they_came_from() {
             "bronze": "loans",
             "silver": "loans",
             "window_days": null,
+            "window_field": null,
             "load": {
                 "strategy": "snapshot", "overlap_days": null, "reload": null, "version": null,
                 "field": null, "corrections": null
@@ -431,6 +497,84 @@ async fn a_datasets_cuts_are_listed_newest_first_with_where_they_came_from() {
         0,
         "once"
     );
+}
+
+/// A cut a person opened that waits for another dataset's cut of the day
+/// says so in the list (what for, since and until when), and stops saying
+/// it once its chain started; a schedule's fire not answered yet because
+/// its cut waits is listed as a `waiting` cut.
+#[tokio::test]
+async fn a_waiting_cut_says_what_it_waits_for_and_until_when() {
+    let f = fixture().await;
+    let (_, out) = f.run(true, "loans", None).await;
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert!(cuts[0]["wait"].is_null(), "nothing noted yet");
+    let day: chrono::NaiveDate = cuts[0]["cut"].as_str().unwrap().parse().unwrap();
+    let until = chrono::Utc::now() + chrono::Duration::hours(6);
+    quality::notices::read::note_wait(
+        &f.db.pool,
+        "loans",
+        day,
+        "waits_for_reference",
+        Some("branches"),
+        Some(until),
+    )
+    .await
+    .unwrap();
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(cuts.as_array().unwrap().len(), 1, "no second row for it");
+    let wait = &cuts[0]["wait"];
+    assert_eq!(cuts[0]["state"], "extracting");
+    assert_eq!(wait["reason"], "waits_for_reference");
+    assert_eq!(wait["subject"], "branches");
+    assert!(wait["since"].is_string());
+    let said: chrono::DateTime<chrono::Utc> = wait["until"].as_str().unwrap().parse().unwrap();
+    assert!((said - until).num_seconds().abs() <= 1);
+
+    // Its wait moves on to another reference, noted later than it fired:
+    // still one row, the open cut's.
+    sqlx::query("UPDATE quality.cuts SET fired_at = now() - interval '10 minutes'")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE quality.cut_waits SET subject = 'groups', since = now()")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(
+        cuts.as_array().unwrap().len(),
+        1,
+        "no waiting fire beside it"
+    );
+    assert_eq!(cuts[0]["wait"]["subject"], "groups");
+
+    // Its chain started: no longer waiting.
+    let job: Uuid = sqlx::query_scalar("SELECT extract_job FROM quality.cuts WHERE id = $1")
+        .bind(out["cut_id"].as_str().unwrap().parse::<Uuid>().unwrap())
+        .fetch_one(&f.db.pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO quality.chain_starts (job, chain_id) VALUES ($1, 'c-1')")
+        .bind(job)
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert!(cuts[0]["wait"].is_null(), "its chain started");
+
+    // A fire of the next day waits for a file: listed first, as waiting.
+    let next = day.succ_opt().unwrap();
+    quality::notices::read::note_wait(&f.db.pool, "loans", next, "waits_for_file", None, None)
+        .await
+        .unwrap();
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(cuts.as_array().unwrap().len(), 2);
+    assert_eq!(cuts[0]["state"], "waiting");
+    assert_eq!(cuts[0]["cut"], next.to_string());
+    assert_eq!(cuts[0]["scheduled"], true);
+    assert_eq!(cuts[0]["wait"]["reason"], "waits_for_file");
+    assert!(cuts[0]["wait"]["until"].is_null(), "noted without one");
 }
 
 /// A failed cut shows the engine's message its run reported on the failed

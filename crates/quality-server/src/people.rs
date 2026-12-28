@@ -8,6 +8,15 @@
 //! carries the `csrf` cookie's value in `X-CSRF-Token`, as the core's own
 //! routes ask (the cookie is the core's, on the same site).
 //!
+//! A service account's token (decision 0114, point 4; the core's gate
+//! takes `Authorization: Bearer <key>.<secret>`) comes as its owner in
+//! `X-Auth-User` and the account in `X-Auth-Service-Account`: what it may
+//! do is what `/v1/iam/effective?subject=<owner>&service_account=<id>`
+//! answers, its `ceiling` narrowing the owner's ([`Held::can`]), kept per
+//! owner and service account. Such a request carries no cookie and so no
+//! CSRF token: none is asked of it. The `Authorization` header is never
+//! logged nor sent on.
+//!
 //! Each request gets a [`contracts::Caller`]; the module never sees a
 //! session.
 
@@ -32,14 +41,23 @@ const KEPT_FOR: Duration = Duration::from_secs(60);
 /// The account's id, as Traefik passes it from the core's gate.
 const USER: &str = "x-auth-user";
 
+/// The service account whose token came (empty for a person's session),
+/// as Traefik passes it from the core's gate.
+const SERVICE_ACCOUNT: &str = "x-auth-service-account";
+
 /// What the people's routes need: the core, and what each person holds.
+/// What each caller (an account, and the service account whose token it
+/// sent, or none) holds, and when it was read.
+type HeldByCaller = HashMap<(String, String), (Held, Instant)>;
+
 #[derive(Clone)]
 pub(crate) struct People {
     core: Arc<Core>,
-    held: Arc<Mutex<HashMap<String, (Held, Instant)>>>,
-    /// Who links a person to their advisor code, the first time the
+    /// By account and service account (empty: the person's own).
+    held: Arc<Mutex<HeldByCaller>>,
+    /// Who links a person to their owner code, the first time the
     /// module sees them (decision 0098, ruling 1).
-    links: Option<Arc<quality::advisor_links::Linker>>,
+    links: Option<Arc<quality::owner_links::Linker>>,
     seen: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
@@ -53,7 +71,7 @@ impl People {
         }
     }
 
-    pub(crate) fn with_links(mut self, links: Option<Arc<quality::advisor_links::Linker>>) -> Self {
+    pub(crate) fn with_links(mut self, links: Option<Arc<quality::owner_links::Linker>>) -> Self {
         self.links = links;
         self
     }
@@ -73,7 +91,7 @@ impl People {
             let account = account.to_string();
             tokio::spawn(async move {
                 if let Err(e) = links.relink(&account).await {
-                    tracing::warn!("advisor link at first sight: {e}");
+                    tracing::warn!("owner link at first sight: {e}");
                 }
             });
         }
@@ -86,15 +104,24 @@ impl People {
         }
     }
 
-    async fn held(&self, account: &str) -> Result<Held, StatusCode> {
+    async fn held(&self, account: &str, service_account: Option<&str>) -> Result<Held, StatusCode> {
+        let key = (
+            account.to_string(),
+            service_account.unwrap_or("").to_string(),
+        );
         if let Ok(held) = self.held.lock() {
-            if let Some((h, at)) = held.get(account) {
+            if let Some((h, at)) = held.get(&key) {
                 if at.elapsed() < KEPT_FOR {
                     return Ok(h.clone());
                 }
             }
         }
-        let path = format!("/v1/iam/effective?subject={account}");
+        let path = match service_account {
+            Some(sa) => format!(
+                "/v1/iam/effective?subject={account}&service_account={sa}&also={CORE_ACTIONS}"
+            ),
+            None => format!("/v1/iam/effective?subject={account}&also={CORE_ACTIONS}"),
+        };
         let answer = match self.core.get(&path).await {
             Ok(v) => v,
             Err(crate::core::CoreError::Answered(404, _)) => return Err(StatusCode::UNAUTHORIZED),
@@ -105,11 +132,16 @@ impl People {
         };
         let held = Held::from_effective(&answer).ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
         if let Ok(mut kept) = self.held.lock() {
-            kept.insert(account.to_string(), (held.clone(), Instant::now()));
+            kept.insert(key, (held.clone(), Instant::now()));
         }
         Ok(held)
     }
 }
+
+/// The core's actions the module checks besides its own (`also`): a users
+/// administrator links people to owner codes and delegates them
+/// ([`quality::owner_links_api::MANAGE`]).
+const CORE_ACTIONS: &str = quality::owner_links_api::MANAGE;
 
 fn refused(status: StatusCode, error: &str) -> Response {
     (status, Json(json!({ "error": error }))).into_response()
@@ -155,7 +187,8 @@ pub(crate) async fn caller(
     else {
         return refused(StatusCode::UNAUTHORIZED, "unauthorized");
     };
-    if !csrf_ok(request.method(), headers) {
+    let service_account = service_account_of(headers);
+    if service_account.is_none() && !csrf_ok(request.method(), headers) {
         return refused(StatusCode::FORBIDDEN, "csrf");
     }
     let ip = headers
@@ -168,14 +201,14 @@ pub(crate) async fn caller(
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
     people.seen(&account);
-    let held = match people.held(&account).await {
+    let held = match people.held(&account, service_account.as_deref()).await {
         Ok(h) => h,
         Err(StatusCode::UNAUTHORIZED) => return refused(StatusCode::UNAUTHORIZED, "unauthorized"),
         Err(status) => return refused(status, "unavailable"),
     };
     let caller = Caller::new(
         account,
-        None,
+        service_account,
         ip,
         user_agent,
         Arc::new(HeldAccess(held)),
@@ -183,6 +216,22 @@ pub(crate) async fn caller(
     );
     request.extensions_mut().insert(caller);
     next.run(request).await
+}
+
+/// The service account a request's token is of: the gate's header, when
+/// not empty and made of the characters an id has.
+fn service_account_of(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(SERVICE_ACCOUNT)
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|v| {
+            !v.is_empty()
+                && v.len() <= 128
+                && v.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
+        .map(str::to_string)
 }
 
 /// What the caller may do.
@@ -270,6 +319,24 @@ impl AuditTrail for CoreTrail {
 mod tests {
     use super::*;
     use axum::http::HeaderValue;
+
+    #[test]
+    fn a_service_account_is_the_gate_s_header_when_it_holds_an_id() {
+        let mut h = HeaderMap::new();
+        assert_eq!(service_account_of(&h), None);
+        h.insert(SERVICE_ACCOUNT, HeaderValue::from_static(""));
+        assert_eq!(service_account_of(&h), None, "a person's session");
+        h.insert(SERVICE_ACCOUNT, HeaderValue::from_static("a/b"));
+        assert_eq!(service_account_of(&h), None);
+        h.insert(
+            SERVICE_ACCOUNT,
+            HeaderValue::from_static("0b9c6a1e-0000-4000-8000-000000000051"),
+        );
+        assert_eq!(
+            service_account_of(&h).as_deref(),
+            Some("0b9c6a1e-0000-4000-8000-000000000051")
+        );
+    }
 
     #[test]
     fn a_change_carries_the_cookies_value() {

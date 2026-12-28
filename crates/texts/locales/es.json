@@ -20,34 +20,34 @@
     },
     "machines": {
       "certificateNotTrusted": "Este servidor no recibe el certificado de una máquina: no se llega a él solo por el punto de entrada interno (INTERNAL_CLIENT_CERT_HEADER).",
-      "certificateRefused": "El certificado de la máquina no se acepta: no se conoce, fue reemplazado o la máquina está retirada. Únela de nuevo con un token nuevo.",
+      "certificateRefused": "El certificado de la máquina no se acepta: no se conoce, fue reemplazado o la máquina está retirada. Unirla de nuevo con un token nuevo.",
       "installUnavailable": "Este servidor no sirve los archivos con los que se instala una máquina.",
       "invalid": "No es válido.",
       "invalidName": "El nombre de una máquina lleva letras minúsculas, dígitos y guiones, de 1 a 63, y no empieza ni termina en guion.",
       "invalidRequest": "La solicitud de firma no es una solicitud PKCS#10 de una clave EC P-256 firmada por esa clave.",
       "invalidRole": "El rol es uno de worker, trino-coordinator, trino-worker, lake o lake-replica.",
-      "joinRefused": "El token de unión no existe, ya se usó o venció. Pide uno nuevo en Configuración → Máquinas.",
+      "joinRefused": "El token de unión no existe, ya se usó o venció. Pedir uno nuevo en Configuración → Máquinas.",
       "lakeAdminUnavailable": "Este servidor no puede consultar el lago: no tiene cliente para la API de administración del lago (LAKE_CA_FILE, LAKE_CLIENT_CERT_FILE).",
-      "nameTaken": "Otra máquina tiene ese nombre. Retírala primero o elige otro nombre.",
-      "nodeName": "Este token de unión es para otro nodo del pool del lago: ejecuta el comando, tal cual, en el servidor que nombra (--name).",
-      "noCa": "Esta instalación todavía no tiene autoridad de certificación, así que ninguna máquina puede unirse. Créala con server ca-init.",
+      "nameTaken": "Otra máquina tiene ese nombre. Retirarla primero o elegir otro nombre.",
+      "nodeName": "Este token de unión es para otro nodo del pool del lago: ejecutar el comando, tal cual, en el servidor que nombra (--name).",
+      "noCa": "Esta instalación todavía no tiene autoridad de certificación, así que ninguna máquina puede unirse. Crearla con server ca-init.",
       "notAllowed": "No se permite para una máquina en estado {{state}}.",
       "notFound": "No existe esa máquina.",
-      "renewNoCa": "Esta instalación no tiene autoridad de certificación, así que no se puede renovar ningún certificado. Créala con server ca-init.",
-      "recoverRefused": "Esta máquina no pudo recuperar su certificado. Si se retiró, o su certificado venció hace demasiado, únela de nuevo con un token nuevo.",
-      "tooManyAttempts": "Demasiados intentos. Inténtalo más tarde.",
+      "renewNoCa": "Esta instalación no tiene autoridad de certificación, así que no se puede renovar ningún certificado. Crearla con server ca-init.",
+      "recoverRefused": "Esta máquina no pudo recuperar su certificado. Si se retiró, o su certificado venció hace demasiado, unirla de nuevo con un token nuevo.",
+      "tooManyAttempts": "Demasiados intentos. Intentar más tarde.",
       "doltUnavailable": "Esta API no tiene catálogo: Dolt no se puede reiniciar desde aquí.",
       "alertsNotApp": "Solo el certificado de la VM de la aplicación entrega las alertas de Grafana.",
       "alertsUnavailable": "Esta API no guarda las alertas de las máquinas.",
       "invalidRange": "El rango es 1h, 24h o 7d.",
       "invalidAlert": "Una alerta de la entrega no es como Grafana la envía: un estado firing o resolved, una huella de letras y dígitos y una hora de inicio.",
       "registryNoRole": "Ningún módulo instalado declara el rol de esta máquina.",
-      "registryNoToken": "El núcleo no tiene ahora un token del registro: vuelva a preguntar más tarde.",
+      "registryNoToken": "El núcleo no tiene ahora un token del registro: preguntar de nuevo más tarde.",
       "registryRefused": "Solo el certificado en uso de una máquina aprobada recibe el token del registro."
     },
     "platform": {
-      "notFoundOrNoAccess": "No existe o no tienes acceso.",
-      "roleForbids": "Tu rol en esta área no permite esta acción.",
+      "notFoundOrNoAccess": "No existe o no hay acceso.",
+      "roleForbids": "El rol en esta área no permite esta acción.",
       "notAModuleClient": "Solo el cliente de máquina de un módulo instalado, con un token vigente para el núcleo, llama a /v1.",
       "notAModule": "Este cliente no lo registró un módulo.",
       "noSuchSubject": "Ninguna cuenta tiene ese id."
@@ -59,7 +59,7 @@
       "noProvider": "el proveedor OIDC de esta instalación no está configurado (OIDC_SIGNING_KEY)",
       "noSuchModule": "no hay ningún módulo {{name}} instalado",
       "notTheAgent": "Solo el certificado del agente de actualización llama a updater/v1.",
-      "purgeInstalled": "el módulo {{name}} está instalado: quítalo antes de purgarlo",
+      "purgeInstalled": "el módulo {{name}} está instalado: quitarlo antes de purgarlo",
       "unavailable": "La base de datos no responde.",
       "badRoleSecrets": "los secretos de rol son {\"roles\": {\"<rol>\": {\"<nombre>\": \"<valor>\"}}}"
     },
@@ -80,79 +80,79 @@
     },
     "account": {
       "activation": {
-        "button": "Activar mi cuenta",
-        "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Si vence, pida a quien le creó la cuenta que se lo envíe de nuevo, o use «¿Olvidó su contraseña?» en la pantalla de inicio de sesión.",
-        "intro": "{{greeting}}\n\nLe crearon una cuenta en Government Data con el correo {{email}}. Para activarla, abra este enlace y elija su contraseña:",
-        "notExpected": "Si no esperaba este correo, ignórelo: sin contraseña nadie puede entrar a la cuenta.",
-        "subject": "Active su cuenta de Government Data",
-        "title": "Active su cuenta"
+        "button": "Activar la cuenta",
+        "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Si vence, pedir un enlace nuevo a quien creó la cuenta, o usar «¿Contraseña olvidada?» en la pantalla de inicio de sesión.",
+        "intro": "{{greeting}}\n\nSe creó una cuenta en Government Data con el correo {{email}}. Para activarla, abrir este enlace y elegir una contraseña:",
+        "notExpected": "Si este correo no se esperaba, ignorarlo: sin contraseña nadie puede entrar a la cuenta.",
+        "subject": "Activar la cuenta de Government Data",
+        "title": "Activar la cuenta"
       },
       "commonAccount": "la cuenta de Government Data",
       "deleted": {
         "body": "{{greeting}}\n\nUn administrador eliminó la cuenta {{email}} de Government Data: ya no se puede entrar con ella y se cerraron sus sesiones.",
-        "mistake": "Si cree que es un error, hable con un administrador de Government Data de su empresa.",
-        "subject": "Su cuenta de Government Data se eliminó",
-        "title": "Su cuenta se eliminó"
+        "mistake": "Si es un error, hablar con un administrador de Government Data de la empresa.",
+        "subject": "La cuenta de Government Data se eliminó",
+        "title": "La cuenta se eliminó"
       },
       "directory": {
-        "body": "Hola:\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Government Data. Esta cuenta entra con el directorio de la empresa (LDAP / Active Directory), así que su contraseña se cambia allí: pídaselo a la mesa de ayuda o use la herramienta de su empresa.\n\nSi no pidió este cambio, ignore este correo.\n",
-        "title": "Su contraseña se cambia en el directorio"
+        "body": "Hola:\n\nSe recibió una solicitud para restablecer la contraseña de la cuenta {{email}} en Government Data. Esta cuenta entra con el directorio de la empresa (LDAP / Active Directory), así que la contraseña se cambia allí: pedirlo a la mesa de ayuda o usar la herramienta de la empresa.\n\nSi este cambio no se pidió, ignorar este correo.\n",
+        "title": "La contraseña se cambia en el directorio"
       },
       "greeting": "Hola:",
       "greetingName": "Hola, {{name}}:",
       "hours_one": "1 hora",
       "hours_other": "{{count}} horas",
-      "label": "Su cuenta",
+      "label": "Cuenta",
       "linked": {
         "body": "{{greeting}}\n\nSe vinculó una cuenta externa a la cuenta {{email}} de Government Data: desde ahora se puede entrar también con ella.",
-        "notYou": "Si no fue usted, desvincúlela en su perfil (Cuentas vinculadas) y avise a un administrador de Government Data.",
-        "subject": "Se vinculó {{provider}} a su cuenta de Government Data",
-        "title": "Una forma nueva de entrar a su cuenta"
+        "notYou": "Si este cambio no se reconoce, desvincularla en el perfil (Cuentas vinculadas) y avisar a un administrador de Government Data.",
+        "subject": "Se vinculó {{provider}} a la cuenta de Government Data",
+        "title": "Una forma nueva de entrar a la cuenta"
       },
       "locked": {
         "body": "{{greeting}}\n\nHubo {{attempts}} intentos seguidos de entrar a la cuenta {{email}} de Government Data con una contraseña equivocada, así que se bloqueó por {{expiry}} para protegerla. Mientras dure, no se puede entrar ni con la contraseña correcta; después, se puede volver a intentar.",
-        "notYou": "Si no fue usted, alguien está probando contraseñas en su cuenta: avise a un administrador de Government Data y, si su contraseña es fácil de adivinar, cámbiela.",
-        "subject": "Su cuenta de Government Data se bloqueó por intentos fallidos",
-        "title": "Su cuenta se bloqueó por un rato"
+        "notYou": "Si estos intentos no se reconocen, alguien está probando contraseñas en la cuenta: avisar a un administrador de Government Data y, si la contraseña es fácil de adivinar, cambiarla.",
+        "subject": "La cuenta de Government Data se bloqueó por intentos fallidos",
+        "title": "La cuenta se bloqueó por un rato"
       },
       "minutes_one": "1 minuto",
       "minutes_other": "{{count}} minutos",
       "password": {
         "body": "{{greeting}}\n\nLa contraseña de la cuenta {{email}} en Government Data se cambió con un enlace para restablecerla, y se cerraron todas las sesiones abiertas de la cuenta.",
-        "subject": "La contraseña de su cuenta de Government Data cambió",
-        "title": "Su contraseña cambió"
+        "subject": "La contraseña de la cuenta de Government Data cambió",
+        "title": "La contraseña cambió"
       },
-      "passwordNotYou": "Si no fue usted, alguien más tiene acceso a la cuenta: restablezca la contraseña con «¿Olvidó su contraseña?» y avise a un administrador de Government Data.",
+      "passwordNotYou": "Si este cambio no se reconoce, alguien más tiene acceso a la cuenta: restablecer la contraseña con «¿Contraseña olvidada?» y avisar a un administrador de Government Data.",
       "provider": "Proveedor",
       "providerAccount": "Cuenta en el proveedor",
       "reset": {
         "button": "Elegir una contraseña nueva",
         "expires": "El enlace vence en {{expiry}} y sirve una sola vez. Al cambiar la contraseña se cierran todas las sesiones abiertas de la cuenta.",
-        "intro": "{{greeting}}\n\nRecibimos una solicitud para restablecer la contraseña de la cuenta {{email}} en Government Data. Para elegir una nueva, abra este enlace:",
-        "notYou": "Si no pidió este cambio, ignore este correo: su contraseña sigue igual.",
-        "subject": "Restablecer su contraseña de Government Data",
-        "title": "Restablezca su contraseña"
+        "intro": "{{greeting}}\n\nSe recibió una solicitud para restablecer la contraseña de la cuenta {{email}} en Government Data. Para elegir una nueva, abrir este enlace:",
+        "notYou": "Si este cambio no se pidió, ignorar este correo: la contraseña sigue igual.",
+        "subject": "Restablecer la contraseña de Government Data",
+        "title": "Restablecer la contraseña"
       },
       "security": "Seguridad",
       "unlinked": {
         "body": "{{greeting}}\n\nYa no se puede entrar a la cuenta {{email}} de Government Data con {{provider}}.",
-        "notYou": "Si no fue usted, revise las cuentas vinculadas de su perfil y avise a un administrador de Government Data.",
-        "subject": "Se desvinculó {{provider}} de su cuenta de Government Data",
-        "title": "Se quitó una forma de entrar a su cuenta"
+        "notYou": "Si este cambio no se reconoce, revisar las cuentas vinculadas del perfil y avisar a un administrador de Government Data.",
+        "subject": "Se desvinculó {{provider}} de la cuenta de Government Data",
+        "title": "Se quitó una forma de entrar a la cuenta"
       },
       "welcome": {
-        "body": "{{greeting}}\n\nLa cuenta {{email}} en Government Data quedó activa con la contraseña que eligió. Desde ahora entra con su correo y esa contraseña.",
-        "subject": "Su cuenta de Government Data está activa",
-        "title": "Su cuenta está activa"
+        "body": "{{greeting}}\n\nLa cuenta {{email}} en Government Data quedó activa con la contraseña elegida. Desde ahora se entra con el correo y esa contraseña.",
+        "subject": "La cuenta de Government Data está activa",
+        "title": "La cuenta está activa"
       }
     },
     "mail": {
       "brand": "Government Data",
-      "buttonFallback": "Si el botón no funciona, copie este enlace en el navegador:",
+      "buttonFallback": "Si el botón no funciona, copiar este enlace en el navegador:",
       "contractEnd": "Fin del contrato",
       "customer": "Cliente",
       "details": "Detalle",
-      "footer": "Mensaje automático de Government Data: no responda a este correo.",
+      "footer": "Mensaje automático de Government Data: no responder a este correo.",
       "installedVersion": "Versión instalada",
       "newVersion": "Versión nueva",
       "plan": "Plan",
@@ -219,22 +219,22 @@
         "unknownAction": "módulo {{name}}: {{action}} no es una acción del núcleo ni del módulo",
         "badRemovalPath": "módulo {{name}}: la ruta de retiro debe empezar por «/» y quedarse bajo el módulo"
       },
-      "noUpdateService": "esta instalación no tiene el servicio de actualizaciones: repite la instalación o corre «orquestador actualizar» en el servidor",
+      "noUpdateService": "esta instalación no tiene el servicio de actualizaciones: repetir la instalación o correr «orquestador actualizar» en el servidor",
       "objectExpected": "se esperaba un objeto",
       "policy": {
         "automaticPaused": "Las actualizaciones automáticas están en pausa: se puede instalar desde Configuración → Actualizaciones.",
         "drainWait": "la espera a que termine lo que corre va de 5 min a 4 h",
         "emptyWindow": "la ventana empieza y termina a la misma hora",
-        "installFromSettings": "Para instalarla entre en Configuración → Actualizaciones y pulse «Actualizar».",
+        "installFromSettings": "Para instalarla: Configuración → Actualizaciones, pulsar «Actualizar».",
         "installsInWindow": "Se instalará sola en la próxima ventana ({{start}}–{{end}}, {{timezone}}), cuando no haya flujos corriendo.",
-        "pickADay": "elige al menos un día de la semana",
+        "pickADay": "elegir al menos un día de la semana",
         "timeFormat": "las horas van como HH:MM (24 h)",
-        "updatedByHand": "Se actualiza a mano: corra «orquestador actualizar» en el servidor.",
+        "updatedByHand": "Se actualiza a mano: correr «orquestador actualizar» en el servidor.",
         "scheduleGuard": "la espera por una programación cercana va hasta 2 h"
       },
       "report": {
         "beforeInstalling": "Antes de instalarla se espera a que terminen los flujos que corren, se respalda la base, y si la versión nueva no arranca se vuelve sola a la anterior.",
-        "failedCritical": "La actualización falló y no se pudo volver atrás solo. Hace falta revisar el servidor (orquestador logs api) y avisar a soporte. Cuando se resuelva, corra «orquestador-actualizador reconocer».",
+        "failedCritical": "La actualización falló y no se pudo volver atrás solo. Hace falta revisar el servidor (orquestador logs api) y avisar a soporte. Cuando se resuelva, correr «orquestador-actualizador reconocer».",
         "installedAndReady": "La instalación está en la versión {{installed}} y ya está lista la {{version}}.",
         "label": "Actualización",
         "newVersion": "Hay una versión nueva de Government Data: {{version}}",
@@ -282,29 +282,33 @@
       "qr007": "El valor {{value}} de {{parameter}} no corresponde al tipo del campo",
       "qr008": "Todavía no se compila: {{what}}",
       "qr009": "Otra regla ya usa el id {{id}}",
-      "qr010": "La expresión regular usa {{construct}}, que RE2 o RE2J no tienen: fallaría o no significaría lo mismo en DuckDB y en Trino",
+      "qr010": "La expresión regular usa {{construct}}, que Trino (RE2J) no admite o lee distinto que Java: la regla fallaría al correr o no significaría lo que dice",
       "qr011": "El ejemplo {{index}} debía {{expected}}, pero al probarlo da: {{got}}",
       "qr012": "{{name}} no es una regla con nombre de las reglas globales de la tabla",
-      "qr013": "{{name}} ({{kind}}) ya está declarado en las reglas globales de la tabla: quítalo de aquí o cámbiale el nombre",
+      "qr013": "{{name}} ({{kind}}) ya está declarado en las reglas globales de la tabla: quitarlo de aquí o cambiarle el nombre",
       "qr014": "Las reglas globales no tienen reglas propias: cada regla va en el archivo de su campo",
       "qr015": "{{name}} ya se mide en esta dimensión: cada campo se mide una vez por dimensión",
       "qr016": "Las medidas de las dimensiones (measures) solo van en las reglas globales de la tabla (reglas_globales.yaml)",
+      "qr017": "El tablero de los responsables (owners_dashboard) solo va en las reglas globales de la tabla (reglas_globales.yaml)",
+      "qr018": "owners_dashboard.reference nombra {{name}}, que no está entre las referencias (references) del archivo",
+      "qr019": "owners_dashboard.field: {{field}} no es un campo de texto de la tabla",
       "qr020": "Hace la misma verificación que {{other}}: cada fallo contaría dos veces",
       "qr021": "La regla no tiene alerta: quien corrige el registro no sabrá qué hacer",
       "qr022": "{{field}} ya tiene required, que cuenta los marcadores como vacíos",
       "qr023": "La condición nunca se cumple: la regla no aplicaría a ningún registro",
-      "qr024": "{{field}} está mapeado como número: un patrón de texto leería 1234.0; mapea el código como texto",
-      "qr100": "El archivo tiene {{rules}} reglas y {{lines}} líneas: divídelo por grupo de campos (hasta 30 reglas o 300 líneas)",
-      "qr101": "El borrador cambia {{count}} reglas: divídelo (hasta 25)",
-      "qr103": "La lista {{name}} tiene {{count}} valores: conviértela en una tabla del catálogo",
+      "qr024": "{{field}} está mapeado como número: un patrón de texto leería 1234.0; mapear el código como texto",
+      "qr025": "La referencia {{name}} tiene un where: el tablero de los responsables enlaza el directorio entero y no lo lee",
+      "qr100": "El archivo tiene {{rules}} reglas y {{lines}} líneas: dividirlo por grupo de campos (hasta 30 reglas o 300 líneas)",
+      "qr101": "El borrador cambia {{count}} reglas: dividirlo (hasta 25)",
+      "qr103": "La lista {{name}} tiene {{count}} valores: convertirla en una tabla del catálogo",
       "qr200": "La sangría no es de dos espacios por nivel",
-      "qr201": "Hay una tabulación: usa espacios",
+      "qr201": "Hay una tabulación: usar espacios",
       "qr202": "Sobran espacios al final de la línea",
       "qr203": "Estas comillas no hacen falta: el valor se lee igual sin ellas",
-      "qr204": "La línea tiene {{length}} caracteres (más de 120): si es una expresión, pártela con >-",
-      "qr205": "Deja exactamente una línea en blanco antes de cada regla",
-      "qr206": "El # empieza un comentario y el valor se pierde: ponlo entre comillas (\"{{value}}\")",
-      "suggestion": "¿Quisiste decir {{suggestion}}?",
+      "qr204": "La línea tiene {{length}} caracteres (más de 120): si es una expresión, partirla con >-",
+      "qr205": "Dejar exactamente una línea en blanco antes de cada regla",
+      "qr206": "El # empieza un comentario y el valor se pierde: ponerlo entre comillas (\"{{value}}\")",
+      "suggestion": "¿Quizá {{suggestion}}?",
       "kind": {
         "population": "población",
         "list": "lista",
@@ -331,21 +335,22 @@
         "text_required": "el argumento debe ser un texto",
         "unknown_parameter": "parámetro desconocido (solo existe :cut)",
         "control_character": "carácter de control en un texto",
-        "bad_interval": "use INTERVAL n YEAR, MONTH o DAY",
+        "bad_interval": "usar INTERVAL n YEAR, MONTH o DAY",
         "unsupported_type": "tipo no permitido en CAST",
         "too_deep": "demasiado anidada",
         "too_large": "demasiado grande"
       },
       "syntax": {
-        "lost_value": "un # empieza un comentario y corta aquí el valor, así que lo que sigue no se puede leer; pon ese valor entre comillas",
-        "unclosed_quote": "unas comillas se abren aquí y no se cierran en la línea, así que lo que sigue no se puede leer; ciérralas",
-        "continued": "esta línea sigue el valor de arriba con la sangría de su clave y se lee como una clave nueva, así que lo que sigue no se puede leer; ponle más sangría o usa >- (Ordenar lo hace)",
-        "block_on_map": "un >- o | aquí vuelve un solo texto lo que debe ser una lista de nombres con su valor, así que no se puede leer; quítalo y ponlo en cada nombre (Ordenar lo hace)"
+        "lost_value": "un # empieza un comentario y corta aquí el valor, así que lo que sigue no se puede leer; poner ese valor entre comillas",
+        "unclosed_quote": "unas comillas se abren aquí y no se cierran en la línea, así que lo que sigue no se puede leer; cerrarlas",
+        "continued": "esta línea sigue el valor de arriba con la sangría de su clave y se lee como una clave nueva, así que lo que sigue no se puede leer; ponerle más sangría o usar >- (Formatear lo hace)",
+        "block_on_map": "un >- o | aquí vuelve un solo texto lo que debe ser una lista de nombres con su valor, así que no se puede leer; quitarlo y ponerlo en cada nombre (Formatear lo hace)"
       },
       "qr207": "Estas comillas no se cierran en la línea: lo que sigue, hasta la próxima comilla, queda dentro del valor",
-      "qr208": "Esta línea sigue el valor de arriba con la sangría de su clave, y se lee como una clave nueva: ponle más sangría o usa >-",
-      "qr209": "{{block}} vuelve {{key}} un solo texto, pero {{key}} es una lista de nombres con su valor: quita {{block}} de aquí y ponlo en cada nombre",
+      "qr208": "Esta línea sigue el valor de arriba con la sangría de su clave, y se lee como una clave nueva: ponerle más sangría o usar >-",
+      "qr209": "{{block}} vuelve {{key}} un solo texto, pero {{key}} es una lista de nombres con su valor: quitar {{block}} de aquí y ponerlo en cada nombre",
       "qr210": "Esta regla es de {{field}}: va en su archivo, {{file}}",
+      "qr212": "No se formatea: el archivo no se lee o la regla está escrita como un mapa entre llaves ({ … }); se guarda tal como está escrito",
       "qr211": "{{key}} repite lo que ya dice {{name}}: sobra"
     },
     "explain": {
@@ -432,12 +437,12 @@
       }
     },
     "cli": {
-      "blocked": "Hay errores: corrígelos antes de guardar las reglas.",
-      "noMapping": "El dataset {{dataset}} no tiene mapeo: dalo con --mapping ARCHIVO",
+      "blocked": "Hay errores: corregirlos antes de guardar las reglas.",
+      "noMapping": "El dataset {{dataset}} no tiene mapeo: darlo con --mapping ARCHIVO",
       "examplesOnTrino": "Los ejemplos de las reglas no se ejecutan aquí: una prueba de reglas los ejecuta en Trino.",
       "error": "error",
       "warning": "aviso",
-      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy ARCHIVO... [--check]",
+      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy|format ARCHIVO... [--check]",
       "mapping": {
         "parse": "No se puede leer el mapeo: {{message}}",
         "unknownKey": "La llave {{field}} no está entre los campos del mapeo",
@@ -446,43 +451,43 @@
         "window": "from.window necesita un campo mapeado de tipo fecha y de 1 a 3660 días",
         "load": "from.load: incremental necesita from.window, su mismo campo y un solape de 0 a 31 días; upsert necesita la clave (key) y, o un campo fecha con un solape de 0 a 31 días, o una columna version (rowversion o entero creciente) sin solape; cdc necesita la clave y no lleva campo, version ni solape; solo incremental lleva corrections; snapshot y replace no llevan más opciones",
         "oneField": "El rol {{role}} lo tiene un solo campo; {{field}} es un segundo",
-        "roleType": "El campo {{field}} no puede tener el rol {{role}}: la fecha de actualización es una fecha, el monto de atípicos y las variables de deriva son números, el campo de activos y el código, la oficina o el correo del asesor son texto",
+        "roleType": "El campo {{field}} no puede tener el rol {{role}}: la fecha de actualización es una fecha, el monto de atípicos y las variables de deriva son números, el campo de activos y el código, el grupo o el correo del responsable son texto",
         "activeValues": "El campo {{field}} lista active_values solo si tiene el rol active, y el rol active los necesita, ninguno en blanco",
-        "advisorDimension": "El campo {{field}} tiene el rol advisor, así que también debe tener el rol dimension",
-        "advisorKey": "El campo {{field}} tiene la oficina o el correo del asesor, así que la llave del conjunto debe ser un solo campo, el código del asesor",
-        "noColumn": "La fuente {{source}} no tiene la columna {{column}}"
+        "ownerDimension": "El campo {{field}} tiene el rol owner, así que también debe tener el rol dimension",
+        "bucket": "El bucket {{bucket}} no puede tener las capas de un conjunto: debe ser qd-lake o un bucket de datos (3 a 63 de a-z, 0-9 y -), ni qd-… ni maint…",
+        "ownerKey": "El campo {{field}} tiene el grupo o el correo del responsable, así que la llave del conjunto debe ser un solo campo, el código del responsable",
+        "owners": "La sección del directorio de responsables no es válida en {{field}}: la llave debe ser un solo campo, el código del responsable, y cada etiqueta una palabra de 1 a 40 caracteres sin marcas",
+        "noColumn": "La fuente {{source}} no tiene la columna {{column}}",
+        "derived_name": "El campo derivado {{field}} necesita un nombre propio (letras, números y _), distinto de los campos mapeados.",
+        "derived_syntax": "La expresión del campo derivado {{field}} no se entiende: usar campos, números, 'textos', + - * / ||, comparaciones y las funciones admitidas.",
+        "derived_unknown_field": "La expresión del campo derivado {{field}} nombra un campo que no está mapeado.",
+        "derived_function": "La expresión del campo derivado {{field}} usa una función que no se admite o con otro número de argumentos."
       },
       "catalog": {
         "usage": "Uso: quality-server quality catalog import --mapping ARCHIVO REGLAS... [--author \"Nombre <correo>\"]",
-        "noCatalog": "Falta el catálogo: define DOLT_URL (o DOLT_URL_FILE).",
+        "noCatalog": "Falta el catálogo: definir DOLT_URL (o DOLT_URL_FILE).",
         "otherDataset": "{{file}} es del dataset {{dataset}}, no de {{mapping}}.",
         "notCompiled": "No se importó: {{cause}} (no compila como lo compila una evaluación).",
         "imported": "{{dataset}}: {{files}} archivos de reglas en el catálogo, commit {{commit}}."
       },
+      "formatted": "{{file}}: formateado",
+      "unformatted": "{{file}}: sin formatear",
+      "unformattedFiles": "Hay archivos sin formatear: quality-server quality rules format ARCHIVO...",
       "tidied": "{{file}}: ordenado",
       "untidy": "{{file}}: sin ordenar",
       "untidyFiles": "Hay archivos sin ordenar: quality-server quality rules tidy ARCHIVO..."
-    },
-    "proposal": {
-      "alerts": {
-        "required": "Campo vacío",
-        "unique": "Valor repetido",
-        "email": "Correo con formato inválido",
-        "mobile": "Celular con formato inválido",
-        "document": "Documento con formato inválido"
-      }
     },
     "campaign": {
       "badge": "Campaña de calidad",
       "subject": {
         "start": "Comienza la campaña «{{name}}»",
-        "progress": "Su avance en la campaña «{{name}}»",
+        "progress": "Avance en la campaña «{{name}}»",
         "reminder": "La campaña «{{name}}» termina el {{end}}"
       },
       "intro": {
-        "start": "Comienza la campaña «{{name}}», del {{start}} al {{end}}. Su meta: {{goal}}. Estos son sus números de hoy.",
-        "progress": "Así va su avance en la campaña «{{name}}», del {{start}} al {{end}}. Su meta: {{goal}}.",
-        "reminder": "La campaña «{{name}}» termina el {{end}}. Su meta: {{goal}}. Aún está a tiempo de cerrar sus hallazgos."
+        "start": "Comienza la campaña «{{name}}», del {{start}} al {{end}}. Meta: {{goal}}. Estos son los números de hoy.",
+        "progress": "Así va el avance en la campaña «{{name}}», del {{start}} al {{end}}. Meta: {{goal}}.",
+        "reminder": "La campaña «{{name}}» termina el {{end}}. Meta: {{goal}}. Aún hay tiempo para cerrar los hallazgos."
       },
       "goal": {
         "closePercent": "cerrar el {{target}} % de los hallazgos abiertos al inicio",
@@ -501,21 +506,237 @@
         "green": "verde"
       },
       "scoreValue": "{{score}} ({{band}})",
-      "noScore": "sin clientes activos medidos",
+      "noScore": "sin registros activos medidos",
       "progress": {
         "closePercent": "{{share}} % cerrado de una meta de {{target}} %",
         "scoreAtLeast": "puntaje {{score}} de una meta de {{target}}"
       },
       "met": "meta cumplida",
       "notMet": "meta aún no cumplida",
-      "delegateCopy": "Recibe esta copia porque el asesor {{advisor}} le delegó la corrección de sus novedades hasta el {{until}}. Las cifras son las de ese asesor.",
-      "noNumbers": "Aún no hay un corte evaluado en la campaña: sus números llegarán con el próximo.",
-      "activation": "Ya tiene una cuenta para ver su tablero: con el botón elige su contraseña (o entra con la cuenta de su organización) y llega a su tablero. El enlace vence en 72 horas; el próximo correo de la campaña trae uno nuevo.",
+      "delegateCopy": "Copia por delegación: el {{ownerWord}} {{owner}} delegó a esta cuenta la corrección de sus novedades hasta el {{until}}. Las cifras son las de ese {{ownerWord}}.",
+      "noNumbers": "Aún no hay un corte evaluado en la campaña: los números llegarán con el próximo.",
+      "activation": "Ya hay una cuenta para ver el tablero: con el botón se elige la contraseña (o se entra con la cuenta de la organización) y se llega al tablero. El enlace vence en 72 horas; el próximo correo de la campaña trae uno nuevo.",
       "button": {
-        "dashboard": "Ver mi tablero",
-        "activate": "Activar mi cuenta y ver mi tablero"
+        "dashboard": "Ver el tablero",
+        "activate": "Activar la cuenta y ver el tablero"
       },
-      "footer": "Este correo solo trae sus totales, nunca datos de sus clientes: los encuentra en su tablero al iniciar sesión."
+      "footer": "Este correo solo trae totales, nunca datos de los {{records}}: están en el tablero, al iniciar sesión."
+    },
+    "notifications": {
+      "cut": {
+        "running": "Corte de {{dataset}} del {{cut}}: en curso",
+        "done": "Corte de {{dataset}} del {{cut}}: listo",
+        "failed": "Corte de {{dataset}} del {{cut}}: falló",
+        "scheduled": "Corte programado, ejecución {{run}}.",
+        "manual": "Corte pedido a mano, ejecución {{run}}.",
+        "read": "Filas leídas de la fuente: {{rows}}; cargadas: {{loaded}}.",
+        "evaluated": "Registros evaluados: {{records}}. Reglas con hallazgos: {{failing}} de {{rules}}; hallazgos: {{findings}}.",
+        "evaluatedOnly": "Registros evaluados: {{records}}.",
+        "engineSaid": "El motor dijo: {{message}}",
+        "filesSaid": "Archivos: {{message}}",
+        "stage": {
+          "prepare": "Preparando",
+          "convert": "Convirtiendo los archivos",
+          "extract": "Extrayendo de la fuente",
+          "derive": "Derivando (silver)",
+          "evaluate": "Evaluando las reglas",
+          "queued": "En cola"
+        },
+        "wait": {
+          "waits_for_gold": "Esperando a que el lago quede listo (instalación de gold)",
+          "waits_for_listing": "Esperando el listado de la fuente",
+          "waits_for_reference": "Esperando el corte de otra tabla que leen sus reglas",
+          "waits_for_reference_of": "Esperando el corte de hoy de {{subject}}",
+          "waits_for_data_bucket": "Esperando a que el bucket de la fuente se marque como bucket de datos",
+          "waits_for_file": "Esperando un archivo nuevo",
+          "lake_moving": "Esperando: el lago pausó sus escrituras un momento"
+        },
+        "failedAt": {
+          "prepare": "Falló al preparar",
+          "extract": "Falló al extraer",
+          "evaluate": "Falló al evaluar",
+          "derive": "Falló al derivar",
+          "fingerprint": "Falló al leer la fuente antes de extraer",
+          "convert": "Falló al convertir los archivos",
+          "other": "Falló"
+        },
+        "unknownWhy": "código «{{code}}»",
+        "todo": "Qué hacer: {{todo}}"
+      },
+      "fact": {
+        "dataset": "Tabla",
+        "cut": "Corte",
+        "source": "Fuente",
+        "table": "Tabla de la fuente",
+        "run": "Ejecución",
+        "rowsRead": "Filas leídas",
+        "rowsLoaded": "Filas cargadas",
+        "records": "Registros evaluados",
+        "rules": "Reglas con hallazgos",
+        "findings": "Hallazgos",
+        "error": "Causa (código)",
+        "set": "Conjunto",
+        "files": "Archivos",
+        "newest": "Archivo más reciente",
+        "objects": "Objetos quitados",
+        "version": "Versión",
+        "datasets": "Tablas",
+        "conflicts": "Conflictos",
+        "campaign": "Campaña",
+        "occasion": "Envío",
+        "sent": "Enviados",
+        "failed": "Fallidos",
+        "notNotified": "No notificados",
+        "queued": "En cola",
+        "tries": "Intentos",
+        "file": "Archivo",
+        "checks": "Controles que no cuadran",
+        "notDerived": "Filas sin campo derivado",
+        "requestId": "Referencia"
+      },
+      "listing": {
+        "failed": "No se pudo listar la fuente {{source}}",
+        "detail": "El último listado de sus archivos falló: {{why}}. Se intenta de nuevo con el próximo listado o corte."
+      },
+      "fileChanged": {
+        "title": "Cambió la estructura de archivos en {{source}} · {{set}}",
+        "detail_one": "Un archivo con la estructura cambiada quedó fuera de los cortes hasta que se acepte el cambio o se descarte.",
+        "detail_other": "{{count}} archivos con la estructura cambiada quedaron fuera de los cortes hasta que se acepte el cambio o se descarten."
+      },
+      "sourceDeletion": {
+        "running": "Borrando la fuente {{source}}",
+        "stage": "Quitando sus archivos del lago",
+        "done": "Fuente {{source}} borrada",
+        "failed": "No se pudo terminar de borrar la fuente {{source}}",
+        "retrying": "El lago respondió: {{error}}. Se sigue intentando; mientras tanto no se admite una fuente con el mismo nombre."
+      },
+      "datasetDeletion": {
+        "running": "Borrando la tabla {{dataset}}",
+        "stage": "Quitando sus filas de gold",
+        "done": "Tabla {{dataset}} borrada",
+        "kept": "Tabla {{dataset}} quitada",
+        "keptDetail": "Su mapeo y sus reglas salieron de main y sus programaciones se apagaron; sus cortes, resultados y datos del lago se conservan para volver a mapearla.",
+        "restored": "Tabla {{dataset}} restaurada"
+      },
+      "release": {
+        "title": "La configuración {{version}} espera aprobación",
+        "detail": "Llegó con el agente de actualización. Mientras no se apruebe, la configuración en uso no cambia. Aprobarla o descartarla (también con sudo qd config approve {{version}} en el servidor).",
+        "conflicts_one": "Tiene un conflicto con cambios hechos aquí: resolverlo antes de aprobar.",
+        "conflicts_other": "Tiene {{count}} conflictos con cambios hechos aquí: resolverlos antes de aprobar."
+      },
+      "campaign": {
+        "running": "Envío de la campaña «{{name}}»: en curso",
+        "done": "Envío de la campaña «{{name}}»: listo",
+        "failed": "Envío de la campaña «{{name}}»: falló",
+        "stage": "Correos: {{done}} de {{total}}",
+        "detail": "Envío {{occasion}}. Enviados {{sent}}, fallidos {{failed}}, no notificados {{notNotified}}.",
+        "occasion": {
+          "start": "de inicio",
+          "scheduled": "programado",
+          "cut": "tras un corte",
+          "reminder": "de recordatorio"
+        }
+      },
+      "why": {
+        "bucket_fixed": "el bucket de un dataset ya mapeado no se puede cambiar",
+        "bucket_not_layers": "el bucket aún no está marcado para capas",
+        "catalog_not_configured": "la instalación aún no tiene catálogo de configuración",
+        "catalog_unavailable": "no se pudo leer el catálogo (Dolt) de la configuración; intentar de nuevo",
+        "catalog_unreachable": "no se pudo leer el catálogo (Dolt) de la configuración; intentar de nuevo",
+        "cdc_not_supported": "la carga por cambios (cdc) solo está disponible en SQL Server y PostgreSQL",
+        "changes_not_tracked": "la tabla no registra sus cambios: activar Change Tracking en SQL Server, o crear el slot qd_<dataset> con test_decoding en PostgreSQL",
+        "column_not_found": "la fuente ya no tiene una columna que el corte lee (el log de la ejecución en el orquestador la nombra); listar la fuente de nuevo y, si el mapeo aún la lee, restaurarla o quitar su campo",
+        "compile_failed": "la tarea no se pudo preparar para el motor",
+        "converter_unavailable": "el convertidor de archivos no pudo trabajar ahora; se puede correr de nuevo",
+        "core_unavailable": "la plataforma no respondió; se puede intentar de nuevo",
+        "dataset": "el nombre del dataset no se admite: minúsculas, números y _, empezando por una letra",
+        "dataset_exists": "ya hay un dataset con ese nombre",
+        "engine": "el motor terminó la tarea con un error y no dijo la causa; el registro de la ejecución en el orquestador la tiene",
+        "file_columns_reordered": "el archivo trae las columnas mapeadas en otro orden; escribirlas en el orden del formato o guardar de nuevo su formato",
+        "file_gone": "el archivo más reciente ya no está en el bucket y ningún corte lo había leído",
+        "file_limits": "el archivo supera los límites de un libro (tamaño, compresión o celdas); dividirlo o guardarlo sin el contenido extra",
+        "file_not_arrived": "no llegó ningún archivo nuevo del conjunto que este corte pueda leer (un corte en su horario espera uno hasta 6 horas); agregar o subir un archivo del conjunto: con «al llegar un archivo» el corte se abre solo",
+        "file_too_large": "el archivo pasa de 2 GiB; dividirlo",
+        "file_unreadable": "el archivo no se pudo leer en su formato declarado (no es texto o una comilla nunca se cierra)",
+        "file_width_changed": "el archivo no tiene encabezado y trae otro número de campos por fila que su formato; corregir el archivo o guardar de nuevo su formato",
+        "fingerprint_not_supported": "la huella por día solo está disponible en SQL Server y PostgreSQL",
+        "forbidden": "sin permiso para esto",
+        "gold_not_installed": "el lago de la plataforma aún no está listo (instalación de gold pendiente); correrlo de nuevo en unos minutos",
+        "in_use": "otra parte de la configuración lo usa",
+        "incremental_needs_window": "una carga incremental de una tabla necesita una ventana: el campo de fecha por el que avanza",
+        "invalid_run": "la ejecución no es válida",
+        "job_incomplete": "a la tarea le faltan datos (la fuente o la tabla)",
+        "lake_clock_behind": "el lago rechazó la escritura: el reloj de una máquina del lago va atrasado respecto al del motor. Revisar los relojes de las máquinas (línea «clock» de qd doctor); el trabajo se repite cuando estén al día",
+        "lake_moving": "el lago de la plataforma pausó sus escrituras un momento (su traslado a pools, o un pool que sale); se repite solo",
+        "lake_unavailable": "el lago no respondió al leer o escribir los archivos; se puede correr de nuevo",
+        "layout_mismatch": "el archivo no está escrito como dice su formato guardado (cambió el separador, la comilla, la codificación o la fila de encabezado); corregir el archivo o guardar de nuevo su formato",
+        "layout_not_saved": "la parte de archivos que el mapeo lee no tiene formato guardado",
+        "load_field_not_listed": "la fuente no lista el campo por el que avanza la carga",
+        "location_denied": "el almacén de la fuente negó el acceso; revisar su access key",
+        "location_invalid": "la ubicación de la fuente está incompleta",
+        "location_not_found": "el bucket de la fuente no existe",
+        "location_tls": "el certificado del almacén de la fuente no es de confianza; escribir su CA en la fuente",
+        "location_unavailable": "la plataforma no pudo leer el bucket de la fuente ahora; se puede correr de nuevo",
+        "location_unreachable": "no se pudo listar el bucket de la fuente; se puede correr de nuevo",
+        "mapping_has_no_source": "el mapeo no dice de qué tabla leer",
+        "network": "no hubo respuesta del servidor: revisar la conexión e intentar de nuevo",
+        "no_job": "la tarea ya no existe",
+        "no_mapping": "el dataset no tiene mapeo en main",
+        "no_such_map": "ese mapeo ya no existe",
+        "no_such_source": "la fuente no existe",
+        "not_found": "lo que se pidió ya no existe",
+        "parameters_invalid": "el paso recibió parámetros que no entiende",
+        "reference_cut_failed": "el corte de hoy de un dataset que sus reglas consultan falló; correr de nuevo el corte de ese dataset y luego este",
+        "reference_cut_failed_of": "el corte de este día de {{dataset}}, que sus reglas consultan, falló; correr de nuevo el corte de {{dataset}} y luego este",
+        "reference_cut_missing": "falta el corte de hoy de un dataset que sus reglas consultan; correr primero el corte de ese dataset",
+        "reference_cut_missing_of": "{{dataset}}, que sus reglas consultan, no tuvo corte de este día dentro de la espera (6 h a lo sumo); correr primero el corte de {{dataset}} y luego este de nuevo",
+        "reference_cut_running": "el corte de hoy de un dataset que sus reglas consultan no había terminado; correr este corte de nuevo cuando aquel termine",
+        "reference_cut_running_of": "el corte de este día de {{dataset}}, que sus reglas consultan, no había terminado; correr este corte de nuevo cuando termine el de {{dataset}}",
+        "sample": "la muestra pedida no se admite",
+        "sheet_gone": "el libro no tiene una hoja que lee el mapeo; restaurarla o vincular de nuevo la hoja renombrada desde el formulario de mapeo",
+        "source_column_gone": "la fuente ya no tiene una columna que lee el mapeo (el explorador la marca); restaurarla en la fuente o quitar su campo del mapeo, y listar la fuente de nuevo",
+        "source_database_not_listed": "la base de datos de la tabla no está listada; abrirla en el explorador de la fuente",
+        "source_listing": "la fuente se estaba listando cuando el corte la leyó; correrlo de nuevo",
+        "source_table_not_listed": "la tabla del mapeo no está en el último listado de la fuente: listar la fuente de nuevo",
+        "source_version_missing": "no se leyó la versión de la fuente antes de extraer; correr el corte de nuevo",
+        "statement_failed": "una consulta del motor falló",
+        "table": "la tabla no se entiende o la fuente no la lista: escribirla como la nombra la fuente (esquema.tabla)",
+        "table_not_listed": "la tabla no estaba en el último listado de la fuente (pudo estarse listando en ese momento): listar la fuente de nuevo y mapear otra vez",
+        "trino_unavailable": "Trino no respondió; se puede intentar de nuevo",
+        "type_mismatch": "el tipo de una columna de la fuente no es con el que se hizo su bronze (la fuente lo cambió); el log de la ejecución en el orquestador nombra la columna",
+        "unauthorized": "la sesión terminó: ingresar de nuevo",
+        "unavailable": "el servicio no está disponible ahora; intentar de nuevo",
+        "version_column_not_a_counter": "la columna de versión debe ser rowversion (SQL Server) o un entero creciente",
+        "version_column_not_listed": "la fuente no lista la columna de versión de la carga",
+        "waits_for_data_bucket": "el bucket de la fuente aún no está marcado como de datos; un administrador lo marca en Configuración → Lago y el corte sigue",
+        "waits_for_file": "su conjunto de archivos no tiene un archivo nuevo desde el último corte; el horario espera a que llegue uno (hasta 6 horas)",
+        "window_column_not_listed": "la fuente no lista la columna de la ventana",
+        "derive_column_missing": "la tabla silver del dataset no tiene una columna que el mapeo escribe (un campo nuevo o derivado aún sin preparar); correr el corte de nuevo: su preparación agrega la columna",
+        "file_structure_changed": "el archivo {{file}} cambió de estructura ({{change}}) y su conjunto dice detener el corte: aceptar el cambio o descartar el archivo en la página de archivos de la fuente, y correr el corte de nuevo",
+        "file_structure_changed_many": "{{count}} archivos cambiaron de estructura y su conjunto dice detener el corte: {{files}}. Aceptar el cambio o descartar cada archivo en la página de archivos de la fuente, y correr el corte de nuevo",
+        "table_metadata_broken": "no se pueden leer los metadatos de la tabla {{table}} del lago: los escribió una máquina del lago con el reloj atrasado. Revisar los relojes de las máquinas (línea «clock» de qd doctor); si la tabla está vacía, la plataforma la crea de nuevo sola"
+      },
+      "load": {
+        "title": "Carga fuera de rango: {{table}} ({{source}})",
+        "rows": "Filas que trajo el corte {{cut}} de {{dataset}}: {{loaded}}, {{direction}}{{range}}.",
+        "range": " (se esperaban entre {{low}} y {{high}})",
+        "direction": {
+          "up": "más filas de las esperadas",
+          "down": "menos filas de las esperadas",
+          "zero": "ninguna fila"
+        },
+        "shift": "Es la tercera seguida: la línea base empezó de nuevo con estas cargas.",
+        "rejected": "El corte {{cut}} de {{dataset}} rechazó el {{value}} % de las filas que leyó{{range}}.",
+        "rejectedRange": " (se esperaba hasta el {{high}} %)",
+        "duration": "La carga del corte {{cut}} de {{dataset}} tardó {{value}} min{{range}}.",
+        "durationRange": " (se esperaba hasta {{high}} min)",
+        "open": "Cargas fuera de rango por decidir: {{count}}. Aceptarlas como normales o descartarlas en la página de cargas de la fuente."
+      },
+      "fileChecks": {
+        "title": "Controles del archivo {{file}} no cuadran en {{source}}",
+        "detail_one": "El control {{names}} no cuadra con el encabezado del archivo. Las filas se cargaron; revisar el archivo con quien lo envía.",
+        "detail_other": "{{count}} controles no cuadran con el encabezado del archivo: {{names}}. Las filas se cargaron; revisar el archivo con quien lo envía."
+      }
     }
   },
   "machines": {

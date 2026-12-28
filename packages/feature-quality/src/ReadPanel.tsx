@@ -1,16 +1,31 @@
 import { For, Match, Show, Switch, type Component } from "solid-js";
 import { Spiral } from "@knime-orchestador/feature-kit/ui";
-import type { CheckOut, FindingOut, RuleView } from "./api";
+import type { CheckOut, FindingOut, FormatOut, RuleView } from "./api";
+import { CodeTab } from "./RuleCode";
 import { isStyle } from "./editor";
 import { LintIcon } from "./LintIcon";
 import { t } from "./i18n";
 import type { Columns } from "./ColumnsPicker";
 import { ResultTab, type TestReveal } from "./ResultTab";
-import type { TestState } from "./ruleTest";
+import { untestable, type TestState } from "./ruleTest";
 
-/** A finding, with the line it is on; a click goes there. */
-const FindingRow: Component<{ f: FindingOut; onGo: (line: number) => void }> = (props) => (
-  <li>
+/** A finding's quick fix: what it writes, and doing it. */
+export interface Fix {
+  alert: string;
+  apply: () => void;
+}
+
+/**
+ * A finding, with the line it is on; a click goes there. A rule with no
+ * alert (`QR021`) offers the one its check proposes, written into the
+ * editor only: saved as anything typed is.
+ */
+const FindingRow: Component<{
+  f: FindingOut;
+  onGo: (line: number) => void;
+  fix?: (f: FindingOut) => Fix | undefined;
+}> = (props) => (
+  <li class="qd-finding-row">
     <button
       type="button"
       class="qd-finding"
@@ -27,6 +42,18 @@ const FindingRow: Component<{ f: FindingOut; onGo: (line: number) => void }> = (
         {(line) => <span class="qd-code">{t("quality:editor.line", { line: line() })}</span>}
       </Show>
     </button>
+    <Show when={props.fix?.(props.f)}>
+      {(fix) => (
+        <button
+          type="button"
+          class="qd-link qd-finding-fix"
+          title={t("quality:editor.addAlertTitle", { alert: fix().alert })}
+          onClick={() => fix().apply()}
+        >
+          {t("quality:editor.addAlert")}
+        </button>
+      )}
+    </Show>
   </li>
 );
 
@@ -34,10 +61,13 @@ const Findings: Component<{
   findings: FindingOut[];
   empty: string;
   onGo: (line: number) => void;
+  fix?: (f: FindingOut) => Fix | undefined;
 }> = (props) => (
   <Show when={props.findings.length > 0} fallback={<p class="qd-hint">{props.empty}</p>}>
     <ul class="qd-findings">
-      <For each={props.findings}>{(f) => <FindingRow f={f} onGo={props.onGo} />}</For>
+      <For each={props.findings}>
+        {(f) => <FindingRow f={f} onGo={props.onGo} fix={props.fix} />}
+      </For>
     </ul>
   </Show>
 );
@@ -89,13 +119,44 @@ const RulesRead: Component<{ rules: RuleView[] }> = (props) => (
   </Show>
 );
 
-export type Tab = "problems" | "style" | "read" | "result";
+/**
+ * _Result_: the last test, or why the file cannot be tested (the global
+ * rules, a file with no rule); refused for lint, the errors that keep it
+ * from running, a click to their line.
+ */
+const ResultPane: Component<{
+  test: TestState;
+  check?: CheckOut;
+  code?: { file: string };
+  dataset?: string;
+  onRule: (rule: string) => void;
+  columns?: Columns;
+  reveal?: TestReveal;
+  onGo: (line: number) => void;
+}> = (props) => (
+  <>
+    <ResultTab
+      test={props.test}
+      untestable={untestable(props.code?.file ?? "", props.check?.rules.length)}
+      dataset={props.dataset}
+      onRule={props.onRule}
+      columns={props.columns}
+      reveal={props.reveal}
+    />
+    <Show when={props.test.phase === "refused" && props.test.findings}>
+      {(found) => <Findings findings={found()} empty="" onGo={props.onGo} />}
+    </Show>
+  </>
+);
+
+export type Tab = "problems" | "style" | "read" | "code" | "result";
 
 /**
  * The panel under the editor, in the same card, in tabs: _Problems_ (lint's errors and
  * warnings on what the rules say), _Style_ (how the file is written,
- * decision 0041), _As read_ (each rule in words) and _Result_ (the last
- * test, decision 0043); a click on a finding goes to its line.
+ * decision 0041), _As read_ (each rule in words), _Code_ (each rule as a
+ * save writes it, and what formatting changes, decision 0117) and _Result_
+ * (the last test, decision 0043); a click on a finding goes to its line.
  */
 export const ReadPanel: Component<{
   check?: CheckOut;
@@ -108,12 +169,16 @@ export const ReadPanel: Component<{
   /** Its height in pixels, set by the bar above it. */
   height: number;
   onGo: (line: number) => void;
+  /** A finding's quick fix, if it has one. */
+  fix?: (f: FindingOut) => Fix | undefined;
   /** A tested rule chosen in _Result_. */
   onRule: (rule: string) => void;
   /** The fields a test shows too. */
   columns?: Columns;
   /** A test's values shown whole (decision 0069). */
   reveal?: TestReveal;
+  /** The text as typed, its file, and the same formatted (decision 0117). */
+  code?: { text: string; file: string; formatted?: FormatOut & { of: string } };
 }> = (props) => {
   const tab = () => props.tab;
   const setTab = (x: Tab) => props.onTab(x);
@@ -126,6 +191,15 @@ export const ReadPanel: Component<{
     { id: "problems", label: t("quality:editor.tabs.problems"), count: problems().length },
     { id: "style", label: t("quality:editor.tabs.style"), count: style().length },
     { id: "read", label: t("quality:editor.asRead"), count: props.check?.rules.length },
+    ...(props.code
+      ? [
+          {
+            id: "code" as Tab,
+            label: t("quality:editor.tabs.code"),
+            count: props.code.formatted?.rules.length,
+          },
+        ]
+      : []),
     { id: "result", label: t("quality:editor.test.tab"), count: tested() },
   ];
   return (
@@ -159,13 +233,7 @@ export const ReadPanel: Component<{
       <div class="qd-panel__body" role="tabpanel">
         {/* Kept while hidden: the rule, filter and page chosen stay. */}
         <div hidden={tab() !== "result"}>
-          <ResultTab
-            test={props.test}
-            dataset={props.dataset}
-            onRule={props.onRule}
-            columns={props.columns}
-            reveal={props.reveal}
-          />
+          <ResultPane {...props} />
         </div>
         <Show when={tab() !== "result" && props.check}>
           {(c) => (
@@ -175,6 +243,7 @@ export const ReadPanel: Component<{
                   findings={problems()}
                   empty={t("quality:drafts.noErrors")}
                   onGo={props.onGo}
+                  fix={props.fix}
                 />
               </Match>
               <Match when={tab() === "style"}>
@@ -186,6 +255,16 @@ export const ReadPanel: Component<{
               </Match>
               <Match when={tab() === "read"}>
                 <RulesRead rules={c().rules} />
+              </Match>
+              <Match when={tab() === "code" && props.code}>
+                {(code) => (
+                  <CodeTab
+                    text={code().text}
+                    file={code().file}
+                    formatted={code().formatted}
+                    onGo={props.onGo}
+                  />
+                )}
               </Match>
             </Switch>
           )}

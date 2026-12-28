@@ -271,6 +271,7 @@ async fn an_incremental_cut_reads_its_days_and_its_window_holds_each_row_once() 
         key_fields: &[],
         key_columns: &[],
         deletions: false,
+        files: None,
     };
     let relation = trino::accepted(
         &Pinned {
@@ -398,6 +399,7 @@ async fn an_incremental_cut_reads_its_days_and_its_window_holds_each_row_once() 
                     key_fields: &[],
                     key_columns: &[],
                     deletions: false,
+                    files: None,
                 }
                 .silver(),
             ),

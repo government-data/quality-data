@@ -1,13 +1,13 @@
 //! The campaigns an evaluate writes progress for (decision 0098, point
 //! 8): the approved ones running today (in each one's timezone) over the
 //! dataset, each with its rules among the dataset's compiled rules (all but
-//! those marked `campaign: false`, of its dimensions, decision 0105) and its advisors (every one, an office's codes
+//! those marked `campaign: false`, of its dimensions, decision 0105) and its owners (every one, a group's codes
 //! from the directory, or its list). A campaign only selects: the rules
 //! and the evaluation are the same with or without it.
 
 use chrono::{DateTime, Duration, Utc};
 use quality::campaigns::store::approved_since;
-use quality::campaigns::AdvisorScope;
+use quality::campaigns::OwnerScope;
 use quality_rules::check::Compiled;
 use quality_rules_trino::CampaignScope;
 use quality_store::PgPool;
@@ -19,7 +19,7 @@ pub(super) async fn scopes(
     now: DateTime<Utc>,
 ) -> Result<Vec<CampaignScope>, String> {
     let since = (now - Duration::days(2)).date_naive();
-    let mut offices = None;
+    let mut groups = None;
     let mut out = Vec::new();
     for s in approved_since(pool, since)
         .await
@@ -30,18 +30,18 @@ pub(super) async fn scopes(
         if today < c.starts_on || today > c.ends_on || !c.datasets.iter().any(|d| d == dataset) {
             continue;
         }
-        let advisors = match &c.advisors {
-            AdvisorScope::All => None,
-            AdvisorScope::List { advisors } => Some(advisors.clone()),
-            AdvisorScope::Office { office } => {
-                if offices.is_none() {
-                    offices = Some(
-                        quality::advisor_links::codes_of_offices(pool)
+        let owners = match &c.owners {
+            OwnerScope::All => None,
+            OwnerScope::List { codes } => Some(codes.clone()),
+            OwnerScope::Group { group } => {
+                if groups.is_none() {
+                    groups = Some(
+                        quality::owner_links::codes_of_groups(pool)
                             .await
                             .map_err(|e| e.to_string())?,
                     );
                 }
-                let codes = offices.as_ref().and_then(|o| o.get(office));
+                let codes = groups.as_ref().and_then(|o| o.get(group));
                 Some(codes.cloned().unwrap_or_default())
             }
         };
@@ -56,7 +56,7 @@ pub(super) async fn scopes(
                 .filter(|r| c.follows(r.campaign.followed(), r.dimension.name()))
                 .map(|r| r.id.clone())
                 .collect(),
-            advisors,
+            owners,
         });
     }
     Ok(out)

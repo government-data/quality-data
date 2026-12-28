@@ -3,7 +3,8 @@
 //! key generated once, kept sealed, the same at every ask.
 
 use contracts::ModuleRegistry;
-use quality::gold_install::{findings_key, queue_if_due};
+use quality::gold_install::{findings_key, layers_of, queue_if_due};
+use quality::layers_install::{of_parameters, parameters, LayersBucket};
 use quality::module::QualityModule;
 use quality::source_store::Sealer;
 use quality_store::module_migrations::PgModuleMigrator;
@@ -57,8 +58,17 @@ async fn app() -> (testkit::TestDb, PgPool) {
 async fn an_install_is_queued_once_per_version_until_one_is_done() {
     let (_db, app) = app().await;
     let v1 = "engine-trino@0.1.4/quality-jobs 0.1.0";
-    let job = queue_if_due(&app, v1).await.unwrap().unwrap();
-    assert_eq!(queue_if_due(&app, v1).await.unwrap(), None, "queued");
+    let job = queue_if_due(&app, v1, &serde_json::json!({}))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        queue_if_due(&app, v1, &serde_json::json!({}))
+            .await
+            .unwrap(),
+        None,
+        "queued"
+    );
     sqlx::query(
         "UPDATE quality.jobs SET state = 'failed', finished_at = now() - interval '61 seconds'
           WHERE id = $1",
@@ -67,15 +77,30 @@ async fn an_install_is_queued_once_per_version_until_one_is_done() {
     .execute(&app)
     .await
     .unwrap();
-    let again = queue_if_due(&app, v1).await.unwrap().unwrap();
+    let again = queue_if_due(&app, v1, &serde_json::json!({}))
+        .await
+        .unwrap()
+        .unwrap();
     sqlx::query("UPDATE quality.jobs SET state = 'done' WHERE id = $1")
         .bind(again)
         .execute(&app)
         .await
         .unwrap();
-    assert_eq!(queue_if_due(&app, v1).await.unwrap(), None, "installed");
+    assert_eq!(
+        queue_if_due(&app, v1, &serde_json::json!({}))
+            .await
+            .unwrap(),
+        None,
+        "installed"
+    );
     let v2 = "engine-trino@0.1.5/quality-jobs 0.1.0";
-    assert!(queue_if_due(&app, v2).await.unwrap().is_some(), "updated");
+    assert!(
+        queue_if_due(&app, v2, &serde_json::json!({}))
+            .await
+            .unwrap()
+            .is_some(),
+        "updated"
+    );
     let (kind, dataset): (String, Option<String>) =
         sqlx::query_as("SELECT kind, dataset FROM quality.jobs WHERE id = $1")
             .bind(job)
@@ -83,6 +108,48 @@ async fn an_install_is_queued_once_per_version_until_one_is_done() {
             .await
             .unwrap();
     assert_eq!((kind.as_str(), dataset), ("install", None));
+}
+
+#[tokio::test]
+async fn going_back_to_an_earlier_version_installs_again() {
+    let (_db, app) = app().await;
+    let done = |job: uuid::Uuid, at: &'static str| {
+        let app = app.clone();
+        async move {
+            sqlx::query(&format!(
+                "UPDATE quality.jobs SET state = 'done', finished_at = now() - interval '{at}' WHERE id = $1"
+            ))
+            .bind(job)
+            .execute(&app)
+            .await
+            .unwrap();
+        }
+    };
+    let (a, ab) = ("layers:datos-a=1", "layers:datos-a=1,pw=1");
+    let first = queue_if_due(&app, a, &serde_json::json!({}))
+        .await
+        .unwrap()
+        .unwrap();
+    done(first, "10 minutes").await;
+    let second = queue_if_due(&app, ab, &serde_json::json!({}))
+        .await
+        .unwrap()
+        .unwrap();
+    done(second, "5 minutes").await;
+    assert_eq!(
+        queue_if_due(&app, ab, &serde_json::json!({}))
+            .await
+            .unwrap(),
+        None,
+        "current"
+    );
+    let back = queue_if_due(&app, a, &serde_json::json!({})).await.unwrap();
+    assert!(back.is_some(), "the bucket left out again: installed again");
+    assert_eq!(
+        queue_if_due(&app, a, &serde_json::json!({})).await.unwrap(),
+        None,
+        "queued"
+    );
 }
 
 #[tokio::test]
@@ -116,7 +183,9 @@ async fn a_failing_install_backs_off_up_to_half_an_hour() {
             .execute(&app)
             .await
             .unwrap();
-            queue_if_due(&app, v1).await.unwrap()
+            queue_if_due(&app, v1, &serde_json::json!({}))
+                .await
+                .unwrap()
         }
     };
     // One more failure, once the earlier ones are long past.
@@ -141,7 +210,36 @@ async fn a_failing_install_backs_off_up_to_half_an_hour() {
     assert!(waits(31.0 * 60.0).await.is_some(), "due after 30");
     let v2 = "engine-trino@0.1.5/quality-jobs 0.1.0";
     assert!(
-        queue_if_due(&app, v2).await.unwrap().is_some(),
+        queue_if_due(&app, v2, &serde_json::json!({}))
+            .await
+            .unwrap()
+            .is_some(),
         "a new version at once"
     );
+}
+
+#[tokio::test]
+async fn an_install_carries_its_layers_and_reads_the_last_done_s() {
+    let (_db, app) = app().await;
+    let a = |r| LayersBucket {
+        bucket: "datos-a".into(),
+        revision: r,
+    };
+    let first = queue_if_due(&app, "v1", &parameters(&[a(1)], "x"))
+        .await
+        .unwrap()
+        .unwrap();
+    sqlx::query("UPDATE quality.jobs SET state = 'done', finished_at = now() WHERE id = $1")
+        .bind(first)
+        .execute(&app)
+        .await
+        .unwrap();
+    let second = queue_if_due(&app, "v2", &parameters(&[a(2)], "x"))
+        .await
+        .unwrap()
+        .unwrap();
+    let (this, last) = layers_of(&app, &second.to_string()).await.unwrap();
+    assert_eq!(this["version"], "v2");
+    assert_eq!(of_parameters(&this).0, [a(2)]);
+    assert_eq!(of_parameters(&last.unwrap()).0, [a(1)]);
 }

@@ -1,11 +1,12 @@
 import { Show, For, type Component } from "solid-js";
 import { A } from "@solidjs/router";
 import type { DatasetOut } from "./api";
-import { bronzeOf, queryMenu } from "./Console";
+import { bronzeOf, queryMenu, type LakeTable } from "./Console";
 import { deleteMenu, type Deleting } from "./DeleteDialog";
 import { MapTable } from "./MapTable";
-import { openMenu } from "./TreeMenu";
-import { loading, tableKey, type Loading } from "./mapWatch";
+import { openMenu, type MenuItem } from "./TreeMenu";
+import { openMapOf } from "./mapOpen";
+import { MapStateMark, openMapMenu } from "./MapState";
 import { Branch } from "./Branch";
 import { pick, picked, reveal } from "./explorerCache";
 import { newDataset, readColumns, type TableNode } from "./explorer";
@@ -31,27 +32,39 @@ const DatasetLink: Component<{ name: string }> = (props) => (
   </button>
 );
 
+/** What deleting a table deletes: a source's table, its dataset; a table of the lake, itself. */
+function deletesOf(source: string | undefined, table: TableNode): Deleting | undefined {
+  if (!source) return { namespace: table.schema, table: table.name };
+  const d = table.datasets[0];
+  return d ? { dataset: d } : undefined;
+}
+
+/** A source's table's records, now (decision 0049). */
+const RecordsLink: Component<{ source?: string; database?: string; table: TableNode }> = (
+  props,
+) => (
+  <A
+    class="qd-link qd-tree-goto"
+    href={`/quality/records?${new URLSearchParams({
+      source: props.source ?? "",
+      ...(props.database ? { database: props.database } : {}),
+      schema: props.table.schema,
+      table: props.table.name,
+    }).toString()}`}
+  >
+    {t("quality:records.open")}
+  </A>
+);
+
 /**
- * A circle that turns beside a table being mapped and collected, until it
- * is ready; on hover, the step it is in.
+ * A source's table no dataset reads: _Map this table_ in its menu too,
+ * unless a map of it is open (in course, waiting for review, or failed:
+ * retried from its own menu).
  */
-const LoadingMark: Component<{ source?: string; table: TableNode }> = (props) => {
-  const now = () =>
-    props.source === undefined
-      ? undefined
-      : loading().get(tableKey(props.source, `${props.table.schema}.${props.table.name}`));
-  // What is being done, and since when: said on hover.
-  const label = (l: Loading) =>
-    t(`quality:explorer.loading.${l.at}`, {
-      dataset: l.dataset,
-      since: l.since.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    });
-  return (
-    <Show when={now()}>
-      {(l) => <span class="qd-spinner" role="status" aria-label={label(l())} title={label(l())} />}
-    </Show>
-  );
-};
+const mapMenu = (table: TableNode, onMap?: (table: string) => void, busy = false): MenuItem[] =>
+  onMap && table.mark === "unread" && !busy
+    ? [{ label: t("quality:explorer.map"), run: () => onMap(`${table.schema}.${table.name}`) }]
+    : [];
 
 /**
  * A table of the tree, browsed (decision 0049): its marks, a link to each
@@ -78,20 +91,30 @@ export const ExplorerTable: Component<{
   const place = () => tablePlace(props.source, props.table);
   // Where its records are in the lake: itself, or the bronze table of a
   // dataset that reads it.
-  const inLake = (): [string, string] | undefined => {
-    if (!props.source) return [props.table.schema, props.table.name];
+  const inLake = (): LakeTable | undefined => {
+    if (!props.source) return [props.table.schema, props.table.name, props.table.bucket];
     const d = props.datasets.find((x) => props.table.datasets.includes(x.name));
     return d && bronzeOf(d);
   };
-  // A source's table: its dataset; a table of the lake: itself.
-  const deletes = (): Deleting | undefined => {
-    if (!props.source) return { namespace: props.table.schema, table: props.table.name };
-    const d = props.table.datasets[0];
-    return d ? { dataset: d } : undefined;
-  };
+  // Its map still open (decision 0111): in course, waiting for review, failed.
+  const open = () =>
+    props.source === undefined
+      ? undefined
+      : openMapOf(props.source, props.database, props.table.schema, props.table.name);
+  const mapsIt = () => [
+    ...(props.source ? openMapMenu(props.source, open()) : []),
+    ...mapMenu(props.table, props.onMap, !!open()),
+  ];
   return (
     <Branch
-      onMenu={(e) => openMenu(e, [...queryMenu(inLake()), ...deleteMenu(deletes())])}
+      onMenu={(e) =>
+        openMenu(e, [
+          ...mapsIt(),
+          ...queryMenu(inLake()),
+          ...deleteMenu(deletesOf(props.source, props.table)),
+        ])
+      }
+      menuButton={mapsIt().length > 0}
       id={place()}
       hidden={props.hidden}
       selected={picked() === place()}
@@ -100,21 +123,16 @@ export const ExplorerTable: Component<{
       label={
         <span>
           <span class="qd-mono">{props.table.name}</span>{" "}
-          <LoadingMark source={props.source} table={props.table} />
+          <MapStateMark
+            source={props.source}
+            open={open()}
+            table={props.table}
+            database={props.database}
+          />
           <Info source={props.source} database={props.database} table={props.table} />{" "}
           <For each={props.table.datasets}>{(name) => <DatasetLink name={name} />}</For>{" "}
           <Show when={props.source && props.table.mark !== "gone"}>
-            <A
-              class="qd-link qd-tree-goto"
-              href={`/quality/records?${new URLSearchParams({
-                source: props.source ?? "",
-                ...(props.database ? { database: props.database } : {}),
-                schema: props.table.schema,
-                table: props.table.name,
-              }).toString()}`}
-            >
-              {t("quality:records.open")}
-            </A>{" "}
+            <RecordsLink source={props.source} database={props.database} table={props.table} />{" "}
           </Show>
           <MarkOf mark={props.table.mark} />
         </span>
@@ -136,15 +154,15 @@ export const ExplorerTable: Component<{
               </li>
             )}
           </Show>
-          <Show when={props.onMap && props.table.mark === "unread"}>
-            <li class="qd-tree-note">
-              <button
-                type="button"
-                class="fk-btn fk-btn--sm"
-                onClick={() => props.onMap?.(`${props.table.schema}.${props.table.name}`)}
-              >
-                {t("quality:explorer.map")}
-              </button>
+          <Show when={mapsIt().length > 0}>
+            <li class="qd-tree-note qd-end">
+              <For each={mapsIt()}>
+                {(item) => (
+                  <button type="button" class="fk-btn fk-btn--sm" onClick={() => item.run()}>
+                    {item.label}
+                  </button>
+                )}
+              </For>
             </li>
           </Show>
           <For each={props.table.columns}>

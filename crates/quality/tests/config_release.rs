@@ -106,6 +106,8 @@ fn submission(version: &str, sha: char, rules: &str) -> Submission {
         dry_run: false,
         sources: Vec::new(),
         extras: Default::default(),
+        documents: Vec::new(),
+        layouts: Vec::new(),
         datasets: vec![DatasetIn {
             dataset: "loans".into(),
             mapping: LOANS.into(),
@@ -165,6 +167,7 @@ async fn a_release_lands_as_a_draft_is_chosen_approved_and_restored() {
     *catalog.conflicts.lock().unwrap() = vec![Conflict {
         dataset: "loans".into(),
         file: "Id.yaml".into(),
+        exported: false,
     }];
     let b = flow::receive(&catalog, &store, "0.2.0", &submission("0.2.0", 'c', RULES))
         .await
@@ -180,6 +183,7 @@ async fn a_release_lands_as_a_draft_is_chosen_approved_and_restored() {
     *catalog.conflicts.lock().unwrap() = vec![Conflict {
         dataset: "loans".into(),
         file: "Id.yaml".into(),
+        exported: false,
     }];
     flow::receive(&catalog, &store, "0.3.0", &submission("0.3.0", 'd', RULES))
         .await
@@ -312,7 +316,7 @@ fn with_extras(mut s: Submission) -> Submission {
         campaigns: vec![CampaignIn {
             name: "first".into(),
             yaml: "name: First\ndatasets: [loans]\nrules: { kind: marked, dimensions: [] }\n\
-                   advisors: { kind: all }\nstarts_on: 2026-12-07\nends_on: 2027-06-06\n\
+                   owners: { kind: all }\nstarts_on: 2026-12-07\nends_on: 2027-06-06\n\
                    goal: { kind: close_percent, target: 50 }\nschedule: { every: weekly, \
                    weeks: 1, weekday: 1, time: \"07:00\", timezone: America/Bogota, \
                    after_cut: false }\n"
@@ -381,4 +385,34 @@ async fn a_release_makes_its_campaigns_and_schedules_once_on_main() {
     .await
     .unwrap();
     assert_eq!(counts, (1, 1));
+}
+
+#[tokio::test]
+async fn a_release_never_moves_a_datasets_layers_to_another_bucket() {
+    let (db, store) = store().await;
+    sqlx::query("INSERT INTO quality.dataset_buckets (dataset, bucket) VALUES ('loans', 'data-a')")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let catalog = Memory::default();
+    // Its mapping names no bucket: `qd-lake`, not where its layers live.
+    let r = flow::receive(&catalog, &store, "0.1.0", &submission("0.1.0", 'a', RULES))
+        .await
+        .unwrap();
+    assert_eq!(r["state"], "refused");
+    assert!(
+        r["reason"]
+            .as_str()
+            .unwrap()
+            .contains("loans/mapping.yaml: bucket_fixed"),
+        "{r}"
+    );
+    assert!(catalog.steps().is_empty(), "{:?}", catalog.steps());
+    // The same bucket is taken.
+    let mut same = submission("0.2.0", 'b', RULES);
+    same.datasets[0].mapping = format!("{LOANS}bucket: data-a\n");
+    let r = flow::receive(&catalog, &store, "0.2.0", &same)
+        .await
+        .unwrap();
+    assert_ne!(r["state"], "refused", "{r}");
 }

@@ -161,6 +161,12 @@ async fn rows(
 /// The rows to the run's kind, which keeps them as it keeps a worker's
 /// today. A kind that reads no values takes none.
 async fn hand_over(api: &Api, run: &ValuesRun, rows: &RunRows) -> Result<(), Refusal> {
+    // A key check rides a `records` or `test_rule` run (decision 0111):
+    // its bundle, signed here, names the one read.
+    use crate::map_form::key_check::{self, KEY_READ};
+    if rows.statement == KEY_READ && run.bundle.statements.iter().any(|s| s.id == KEY_READ) {
+        return key_check::take(&api.pool, run, rows).await;
+    }
     if run.kind == crate::records_api::KIND {
         return crate::records_run::take(&api.pool, run, rows).await;
     }
@@ -174,11 +180,11 @@ async fn hand_over(api: &Api, run: &ValuesRun, rows: &RunRows) -> Result<(), Ref
         return crate::test_rule_run::take(&api.pool, run, rows).await;
     }
     if run.kind == crate::map_run::KIND {
-        return crate::map_run::take(&api.pool, &api.services, run, rows).await;
+        return crate::map_run::take(&api.pool, run, rows).await;
     }
     if run.kind == crate::bundle::DIRECTORY {
         let linker = api.services.links.as_deref();
-        return crate::advisor_directory::take(&api.pool, linker, run, rows).await;
+        return crate::owner_directory::take(&api.pool, linker, run, rows).await;
     }
     tracing::warn!(
         run = run.run,

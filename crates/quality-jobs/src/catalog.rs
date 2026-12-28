@@ -37,6 +37,28 @@ pub fn catalog(
     Ok(job.bundle(steps))
 }
 
+/// A files source's catalog (decision 0114, point 1): dropped, made again
+/// as Hive over its metastore, then each part's tables over its folders.
+pub fn catalog_files(
+    job: &Job<'_>,
+    source: &str,
+    metastore: &str,
+    parts: &[trino::FilesPart<'_>],
+) -> Result<Bundle, CompileError> {
+    let mut steps = Steps::default();
+    steps.done("drop".into(), trino::drop_catalog(source)?);
+    steps.done(
+        "create".into(),
+        trino::create_files_catalog(source, metastore)?,
+    );
+    for (n, p) in parts.iter().enumerate() {
+        for (i, s) in trino::files_part(source, p)?.into_iter().enumerate() {
+            steps.done(format!("part_{n}_{i}"), s);
+        }
+    }
+    Ok(job.bundle(steps))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +94,19 @@ mod tests {
             .sql
             .starts_with("CREATE CATALOG \"src_core\" USING postgresql WITH ("));
         assert!(!b.statements[1].sql.contains("connection-password"));
+        let cols = vec![("id".to_string(), "bigint".to_string())];
+        let part = trino::FilesPart {
+            series: "movs",
+            part: "movs",
+            columns: &cols,
+            location: "s3://qd-lake/quality/landing/e/d/conv/movs/movs/",
+            rejects_location: "s3://qd-lake/quality/landing/e/d/rejects/movs/movs/",
+        };
+        let f = catalog_files(&job, "e", "s3://qd-lake/quality/landing/e/_hive", &[part]).unwrap();
+        assert!(f.well_formed());
+        assert_eq!(f.statements.len(), 7);
+        assert!(f.statements[1].sql.contains("USING hive"));
+        assert_eq!(f.statements[2].id, "part_0_0");
         let gone = catalog(&job, "core", None).unwrap();
         assert_eq!(gone.statements.len(), 1);
         assert_eq!(gone.statements[0].id, "drop");

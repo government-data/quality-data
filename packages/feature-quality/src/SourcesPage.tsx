@@ -1,19 +1,23 @@
 import "./quality.css";
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
-import { ConfirmDialog, Status } from "@knime-orchestador/feature-kit/ui";
+import { Status } from "@knime-orchestador/feature-kit/ui";
+import { A } from "@solidjs/router";
 import { may, me, sourcesApi, type SourceView } from "./api";
 import { t } from "./i18n";
-import { LoadFailed, notify, warn } from "./Notify";
+import { loadsPagePath } from "./loadsApi";
+import { LoadFailed, notify } from "./Notify";
 import { MapDialog } from "./MapDialog";
-import { deleteRefusal } from "./sources";
 import { SourcesNavIcon } from "./NavIcon";
+import { SourceDelete } from "./SourceDelete";
 import { SourceForm } from "./SourceForm";
+import { SourceDashboardControl } from "./SourceDashboardControl";
 import { TablesDialog } from "./TablesDialog";
 
 /**
  * Data → Sources (decision 0036): the installation's sources, their credentials by
  * name only; create, edit, delete (refused while a dataset reads one), see
- * its tables, read when it is saved (0042), and map one of them (0038).
+ * its tables, read when it is saved (0042), map one of them (0038), and
+ * switch its quality dashboard on or off (0116).
  */
 export const SourcesPage: Component = () => {
   const [list, { refetch }] = createResource(sourcesApi.list);
@@ -36,20 +40,6 @@ export const SourcesPage: Component = () => {
     const source = browsing();
     setBrowsing(undefined);
     if (source) setMapping({ source, table });
-  };
-
-  const remove = async () => {
-    const source = deleting();
-    if (!source) return;
-    try {
-      await sourcesApi.remove(source.name);
-      notify(t("quality:sources.deleted", { name: source.name }));
-      void refetch();
-    } catch (err) {
-      warn(deleteRefusal(err));
-    } finally {
-      setDeleting(undefined);
-    }
   };
 
   return (
@@ -100,13 +90,15 @@ export const SourcesPage: Component = () => {
           <MapDialog source={m().source} table={m().table} onClose={() => setMapping(undefined)} />
         )}
       </Show>
-      <ConfirmDialog
-        open={!!deleting()}
-        title={t("quality:sources.deleteTitle", { name: deleting()?.name ?? "" })}
-        message={t("quality:sources.deleteBody")}
-        onCancel={() => setDeleting(undefined)}
-        onConfirm={() => void remove()}
-      />
+      <Show when={deleting()} keyed>
+        {(s) => (
+          <SourceDelete
+            source={s}
+            onClose={() => setDeleting(undefined)}
+            onDone={() => void refetch()}
+          />
+        )}
+      </Show>
     </section>
   );
 };
@@ -131,6 +123,7 @@ const SourcesTable: Component<{
             <th>{t("quality:sources.col.host")}</th>
             <th>{t("quality:sources.col.secrets")}</th>
             <th>{t("quality:sources.col.rotated")}</th>
+            <th>{t("quality:sources.col.dashboard")}</th>
             <th />
           </tr>
         </thead>
@@ -157,7 +150,13 @@ const SourcesTable: Component<{
                     ? t("quality:sources.previousKept")
                     : t("quality:sources.previousNone")}
                 </td>
+                <td>
+                  <SourceDashboardControl source={s.name} compact />
+                </td>
                 <td class="qd-row-actions">
+                  <A class="fk-btn fk-btn--sm" href={loadsPagePath(s.name)}>
+                    {t("quality:loads.action")}
+                  </A>
                   <button class="fk-btn fk-btn--sm" onClick={() => props.onTables(s)}>
                     {t("quality:sources.tables.action")}
                   </button>

@@ -1,15 +1,34 @@
 import { createSignal, For, Show, type Component } from "solid-js";
-import { Modal } from "@knime-orchestador/feature-kit/ui";
-import {
-  QualityError,
-  sourcesApi,
-  type DeclaredSource,
-  type Driver,
-  type Refusal,
-  type SourceView,
-} from "./api";
+import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
+import { DraftOffer, Modal } from "@knime-orchestador/feature-kit/ui";
+import { sourcesApi, type DeclaredSource, type Driver, type Refusal, type SourceView } from "./api";
+import { FilesLocation } from "./FilesLocation";
+import { SourceDashboardField } from "./SourceDashboardControl";
+import { placeMissing } from "./filesLocation";
 import { t } from "./i18n";
-import { fieldHint, fieldLabel, missing, refusalText, sourceBody, validName } from "./sources";
+import {
+  draftFields,
+  driverLabel,
+  fieldHint,
+  fieldLabel,
+  missing,
+  refusalText,
+  saveRefusal,
+  shownFields,
+  sourceBody,
+  validName,
+} from "./sources";
+
+/** What the form still needs before it may be saved: the driver's fields, and a files source's place. */
+function lackingOf(
+  d: Driver | undefined,
+  values: Record<string, string>,
+  stored: string[],
+): string[] {
+  if (!d) return [];
+  const location = d.id === "files" ? placeMissing(values, stored) : [];
+  return [...missing(d, values, stored), ...location];
+}
 
 /**
  * A source's form (decision 0036): its fields come from the driver catalog,
@@ -22,6 +41,8 @@ export const SourceForm: Component<{
   drivers: Driver[];
   editing?: SourceView;
   declared?: DeclaredSource;
+  /** Said above the fields (a table's "Editar conexión": every dataset reading it changes). */
+  notice?: string;
   onClose: () => void;
   onSaved: (message: string, name: string) => void;
 }> = (props) => {
@@ -37,12 +58,29 @@ export const SourceForm: Component<{
   const [saving, setSaving] = createSignal(false);
   const driver = () => props.drivers.find((d) => d.id === driverId());
   const stored = () => props.editing?.secrets ?? [];
-  const lacking = () => {
-    const d = driver();
-    return d ? missing(d, values(), stored()) : [];
-  };
+  const lacking = () => lackingOf(driver(), values(), stored());
   const set = (key: string, value: string) => setValues({ ...values(), [key]: value });
 
+  // What was typed and not saved survives the session's end; the
+  // credentials (user and password) never leave the browser.
+  const draft = useDraft(
+    buildDraftKey("/quality/sources", "source", from?.name ?? "new"),
+    () => ({ name: name(), driver: driverId(), fields: draftFields(driver(), values()) }),
+    {
+      restore: (kept) => {
+        if (!from && typeof kept.name === "string") setName(kept.name);
+        if (typeof kept.driver === "string" && props.drivers.some((d) => d.id === kept.driver))
+          setDriverId(kept.driver);
+        const fields = (kept.fields ?? {}) as Record<string, unknown>;
+        const text = Object.entries(fields).filter(([, v]) => typeof v === "string");
+        setValues({ ...values(), ...(Object.fromEntries(text) as Record<string, string>) });
+      },
+    },
+  );
+  const cancel = () => {
+    void draft.done();
+    props.onClose();
+  };
   const save = async (e: Event) => {
     e.preventDefault();
     const d = driver();
@@ -52,14 +90,15 @@ export const SourceForm: Component<{
     setFailed(undefined);
     try {
       await sourcesApi.put(name(), sourceBody(d, values()));
+      await draft.done();
       props.onSaved(
         t(props.editing ? "quality:sources.updated" : "quality:sources.created", { name: name() }),
         name(),
       );
     } catch (err) {
-      const body = err instanceof QualityError ? (err.body as { errors?: Refusal[] }) : undefined;
-      if (body?.errors) setRefusals(body.errors);
-      else setFailed(t("quality:common.saveError"));
+      const why = saveRefusal(err);
+      if (why.refusals) setRefusals(why.refusals);
+      else setFailed(why.text);
     } finally {
       setSaving(false);
     }
@@ -67,28 +106,31 @@ export const SourceForm: Component<{
 
   return (
     <Modal open title={from ? from.name : t("quality:sources.new")} onClose={props.onClose}>
-      <form class="qd-form" onSubmit={(e) => void save(e)}>
+      <form ref={draft.attach} class="qd-form" onSubmit={(e) => void save(e)}>
+        <DraftOffer draft={draft} />
+        <Show when={props.notice}>{(n) => <p class="qd-hint">{n()}</p>}</Show>
         <Show when={!from}>
           <NameField name={name()} onInput={setName} />
         </Show>
         <label class="qd-field">
           <span>{t("quality:sources.driver")}</span>
           <select value={driverId()} onChange={(e) => setDriverId(e.currentTarget.value)}>
-            <For each={props.drivers}>
-              {(d) => (
-                <option
-                  value={d.id}
-                >{`${d.id} · ${t(`quality:sources.engine.${d.engine}`)}`}</option>
-              )}
-            </For>
+            <For each={props.drivers}>{(d) => <option value={d.id}>{driverLabel(d)}</option>}</For>
           </select>
+          <Show when={driverId() === "files"}>
+            <small>{t("quality:sources.filesHint")}</small>
+          </Show>
         </label>
         <Show when={driver()}>
           {(d) => <DriverFields driver={d()} values={values()} stored={stored()} onInput={set} />}
         </Show>
+        <Show when={driverId() === "files"}>
+          <FilesLocation source={name()} values={values()} stored={stored()} onValues={setValues} />
+        </Show>
+        <Show when={props.editing}>{(e) => <SourceDashboardField source={e().name} />}</Show>
         <Notices refusals={refusals()} failed={failed()} lacking={lacking()} />
         <div class="qd-actions">
-          <button type="button" class="fk-btn" onClick={props.onClose}>
+          <button type="button" class="fk-btn" onClick={cancel}>
             {t("quality:common.cancel")}
           </button>
           <button
@@ -138,7 +180,7 @@ const DriverFields: Component<{
   stored: string[];
   onInput: (key: string, value: string) => void;
 }> = (props) => (
-  <For each={props.driver.fields}>
+  <For each={shownFields(props.driver)}>
     {(f) => (
       <Show
         when={f.kind !== "flag"}

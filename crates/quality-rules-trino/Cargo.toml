@@ -23,6 +23,7 @@ quality-rules-tree.workspace = true
 
 
 [dev-dependencies]
+proptest.workspace = true
 # The contract tier A's own Trino client (tests/trino), when QD_TRINO_URL is set.
 reqwest.workspace = true
 serde_json.workspace = true

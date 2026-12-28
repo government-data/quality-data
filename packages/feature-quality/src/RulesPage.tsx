@@ -13,6 +13,7 @@ import { A, useSearchParams } from "@solidjs/router";
 import { Status } from "@knime-orchestador/feature-kit/ui";
 import { may, rulesApi } from "./api";
 import { t } from "./i18n";
+import { PropertiesButton } from "./PropertiesButton";
 import { LoadFailed } from "./Notify";
 import {
   broken,
@@ -118,9 +119,11 @@ const RulesTable: Component<{
  */
 export const RulesPage: Component = () => {
   // The dataset shown, from its ▤ in the tree (`?dataset=`).
-  const [search] = useSearchParams<{ dataset?: string }>();
+  const [search, setSearch] = useSearchParams<{ dataset?: string; campaigns?: string }>();
   const dataset = () => search.dataset ?? "";
-  const [campaigns, setCampaigns] = createSignal(false);
+  // A campaign send's notification links here with `?campaigns=1`.
+  const [campaigns, setCampaigns] = createSignal(search.campaigns === "1");
+  if (search.campaigns !== undefined) setSearch({ campaigns: undefined }, { replace: true });
   const [filter, setFilter] = createSignal<Filter>(NO_FILTER);
   const [sort, setSort] = createSignal<Sort>(BY_ID);
   // Asked again when a file is deployed, imported or restored (0051).
@@ -155,6 +158,10 @@ export const RulesPage: Component = () => {
             <CampaignsDialog onClose={() => setCampaigns(false)} />
           </Show>
           <Show when={rules()}>{(out) => <RulesIO dataset={dataset()} rules={out()} />}</Show>
+          {/* The dataset's table, as from the file editor's head. */}
+          <Show when={dataset()}>
+            <PropertiesButton dataset={dataset()} />
+          </Show>
         </div>
       </header>
       <LoadFailed when={rules.error} />

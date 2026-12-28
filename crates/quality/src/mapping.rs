@@ -11,6 +11,19 @@ use quality_rules::{At, ParseError, Position};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+#[path = "mapping_load.rs"]
+mod load_section;
+pub use load_section::{
+    Corrections, Incremental, Keyed, Load, LoadStrategy, Reload, ReloadEvery, MAX_OVERLAP_DAYS,
+};
+#[path = "mapping_derived.rs"]
+mod derived_section;
+pub use derived_section::{Derived, NOT_DERIVED};
+#[path = "mapping_owners.rs"]
+mod owners_section;
+use owners_section::valid_label;
+pub use owners_section::{renamed_roles, OwnerLabels, Owners, Words, LABEL_WORDS, MAX_LABEL};
+
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Mapping {
@@ -26,8 +39,38 @@ pub struct Mapping {
     /// The fields that identify a record.
     #[serde(default)]
     pub key: Vec<String>,
+    /// Present on the owners' directory (decision 0112): the dataset whose
+    /// key is the owner code, with the entity's words for owners, groups
+    /// and records. One per installation.
+    #[serde(default)]
+    pub owners: Option<Owners>,
     /// Field → where it comes from and what it is.
     pub fields: BTreeMap<String, At<FieldMapping>>,
+    /// Field → an expression over the fields (decision 0114, amendment of
+    /// 2026-12-27, ruling 7): a silver column of its own.
+    #[serde(default)]
+    pub derived: BTreeMap<String, At<Derived>>,
+    /// The field linked to the owners' dashboard (decision 0112, ruling
+    /// 10): not written in the mapping but in the table's global rules
+    /// (`owners_dashboard`), set by [`crate::owners_dashboard::apply`].
+    #[serde(skip)]
+    pub owners_link: Option<String>,
+    /// Whether the dataset gets a dashboard of its own in BI, `Quality ·
+    /// <Tabla>` (decision 0111, point 5); absent = true.
+    #[serde(default)]
+    pub dashboard: Option<bool>,
+    /// The bucket its layers live in (decision 0114, layers per bucket): a
+    /// data bucket marked for layers; absent = the platform's `qd-lake`.
+    /// Chosen when first mapped, never changed after.
+    #[serde(default)]
+    pub bucket: Option<String>,
+}
+
+impl Mapping {
+    /// Whether the dataset has its own dashboard (absent = on).
+    pub fn dashboard_shown(&self) -> bool {
+        self.dashboard.unwrap_or(true)
+    }
 }
 
 /// A source's table, as an extraction reads it.
@@ -44,162 +87,6 @@ pub struct ReadFrom {
     /// How each cut loads the table (decision 0109): the whole table or
     /// window (the default), or only what came since the last load.
     pub load: Option<Load>,
-}
-
-/// The longest overlap an incremental load re-reads, in days.
-pub const MAX_OVERLAP_DAYS: u32 = 31;
-
-/// How a cut loads its table (decision 0109).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Load {
-    pub strategy: LoadStrategy,
-    /// The mapped date field the load advances by: an `incremental`
-    /// one's window field (its own by default), an `upsert` one's field
-    /// the source moves when it changes a row (required).
-    pub field: Option<String>,
-    /// The days before the last load an `incremental` load reads again,
-    /// for rows that came late: 0 to 31.
-    #[serde(default)]
-    #[schemars(range(min = 0, max = 31))]
-    pub overlap_days: u32,
-    /// How an `incremental` load takes corrections at the source.
-    #[serde(default)]
-    pub corrections: Corrections,
-    /// A cut that reads the whole window again, beside the corrections.
-    pub reload: Option<Reload>,
-    /// An `upsert`'s source column the source moves forward on every
-    /// change, instead of a date `field`: SQL Server's `rowversion`, or an
-    /// increasing integer. It need not be mapped.
-    pub version: Option<String>,
-}
-
-/// The load strategies (decision 0109, point 1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum LoadStrategy {
-    /// Each cut reads the whole table, or its window: its own copy.
-    Snapshot,
-    /// Each cut reads the whole table, or its window, and the lake keeps
-    /// the newest cut only: earlier cuts are read at their snapshots.
-    Replace,
-    /// Each cut reads the days since the last accepted load, less the
-    /// overlap; the window is read across the loads, one copy per row.
-    Incremental,
-    /// Each cut reads the rows whose `field` moved since the last accepted
-    /// load, less the overlap; a cut reads each `key`'s newest row.
-    Upsert,
-    /// Each cut reads the changes the source's change log recorded since
-    /// the last accepted load (SQL Server Change Tracking, PostgreSQL
-    /// logical decoding), deletions too; a cut reads each `key`'s newest
-    /// row, a deleted key none.
-    Cdc,
-}
-
-/// How an `incremental` load takes corrections (decision 0109, point 1).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Corrections {
-    /// A correction is a new row with its own date: nothing to detect.
-    #[default]
-    Reversal,
-    /// Rows are rewritten or deleted in place: each cut compares the
-    /// source's rows and hash per day of the window with the last
-    /// accepted load's and reads again the days that differ (SQL Server).
-    Fingerprint,
-}
-
-/// The whole window read again on the first cut of each period.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Reload {
-    pub every: ReloadEvery,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum ReloadEvery {
-    Weekly,
-    Monthly,
-}
-
-/// An `upsert` or `cdc` load as a cut compiles it: read by key across
-/// the loads since the last whole one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Keyed<'a> {
-    /// `Upsert` or `Cdc`.
-    pub strategy: LoadStrategy,
-    /// The key's fields (silver's columns) and source columns (bronze's).
-    pub key: Vec<(&'a str, &'a str)>,
-    /// An `upsert`'s changed field and its source column.
-    pub changed: Option<(&'a str, &'a str)>,
-    /// An `upsert`'s version column instead (`rowversion`, an increasing
-    /// integer): read between two versions, as `cdc` is.
-    pub version: Option<&'a str>,
-    pub overlap_days: u32,
-    pub reload: Option<ReloadEvery>,
-}
-
-/// An `incremental` load as a cut compiles it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Incremental<'a> {
-    /// The mapped field (silver's column).
-    pub field: &'a str,
-    /// Its source column (bronze's).
-    pub column: &'a str,
-    /// The window's days.
-    pub days: u32,
-    pub overlap_days: u32,
-    pub reload: Option<ReloadEvery>,
-    pub corrections: Corrections,
-}
-
-impl ReadFrom {
-    /// No load; a `snapshot` or `replace` one with nothing else; an
-    /// `incremental` one on the window's field with an overlap of 0 to 31
-    /// days; an `upsert` one on a field with an overlap of 0 to 31 days;
-    /// a `cdc` one with no field nor overlap. Only `incremental` takes
-    /// corrections, `snapshot` and `replace` no reload. The key and the
-    /// field's type are the mapping's checks ([`Mapping::check`]).
-    fn load_is_valid(&self) -> bool {
-        let Some(load) = &self.load else {
-            return true;
-        };
-        let no_corrections = load.corrections == Corrections::Reversal;
-        match load.strategy {
-            LoadStrategy::Snapshot | LoadStrategy::Replace => {
-                load.field.is_none()
-                    && load.version.is_none()
-                    && load.overlap_days == 0
-                    && load.reload.is_none()
-                    && no_corrections
-            }
-            LoadStrategy::Upsert => {
-                // A date field with its overlap, or a version with none.
-                let by_date = load.field.is_some()
-                    && load.version.is_none()
-                    && load.overlap_days <= MAX_OVERLAP_DAYS;
-                let by_version = load.field.is_none()
-                    && load.version.as_ref().is_some_and(|v| !v.trim().is_empty())
-                    && load.overlap_days == 0;
-                (by_date || by_version) && no_corrections
-            }
-            LoadStrategy::Cdc => {
-                load.field.is_none()
-                    && load.version.is_none()
-                    && load.overlap_days == 0
-                    && no_corrections
-            }
-            LoadStrategy::Incremental => {
-                load.overlap_days <= MAX_OVERLAP_DAYS
-                    && load.version.is_none()
-                    && self
-                        .window
-                        .as_ref()
-                        .is_some_and(|w| load.field.as_ref().is_none_or(|f| *f == w.field))
-            }
-        }
-    }
 }
 
 /// The longest window, in days: ten years.
@@ -239,6 +126,10 @@ pub struct FieldMapping {
     /// counts in its ICD (decision 0057).
     #[serde(default)]
     pub expires: bool,
+    /// An amount that "Allows negatives" (decision 0111, ruling 5): the
+    /// map form proposes no non-negative validation for it.
+    #[serde(default)]
+    pub negatives: bool,
     /// On the field holding the `active` role, the values that make a
     /// record active, compared trimmed and in upper case (decision 0058).
     #[serde(default)]
@@ -275,7 +166,7 @@ impl Priority {
 pub enum FieldRole {
     /// Part of the key of the entity the dataset describes (decision 0022).
     Entity,
-    /// A group: a field results are grouped by (office, advisor, channel).
+    /// A group: a field results are grouped by (group, owner, channel).
     Dimension,
     /// The segment: client type, loan type. One field.
     Segment,
@@ -288,20 +179,27 @@ pub enum FieldRole {
     /// Says whether a record is active, by its `active_values`: the SFC
     /// indicator's population (decisions 0058 and 0104). One field, text.
     Active,
-    /// The client's advisor (decision 0098): a dimension field whose
-    /// groups are advisor codes, the key of the advisors' dataset. One
-    /// field, text, also a dimension.
-    Advisor,
-    /// On the advisors' dataset (decision 0098): the advisor's office. One
-    /// field, text; the dataset's key is the advisor code.
-    AdvisorOffice,
-    /// On the advisors' dataset (decision 0098): the advisor's e-mail,
-    /// which links a person to their advisor code. One field, text.
-    AdvisorEmail,
+    /// The record's owner (decisions 0098 and 0112), as old mappings say
+    /// it: read for one version as the table's `owners_dashboard` in its
+    /// global rules, which replaces it (decision 0112, ruling 10). A
+    /// dimension field whose groups are owner codes. One field, text, also
+    /// a dimension. `advisor` is its older name (ruling 1).
+    #[serde(alias = "advisor")]
+    Owner,
+    /// On the owners' directory (decision 0112): the owner's group. One
+    /// field, text; the dataset's key is the owner code. Was
+    /// `advisor_office`.
+    #[serde(alias = "advisor_office")]
+    OwnerGroup,
+    /// On the owners' directory (decision 0112): the owner's e-mail, which
+    /// links a person to their owner code. One field, text. Was
+    /// `advisor_email`.
+    #[serde(alias = "advisor_email")]
+    OwnerEmail,
     /// Who a record is, for whoever corrects it (the ruling of 2026-12-08
     /// on decision 0098): the kind of the holder's identity document. One
-    /// field. Shown, with the other two, only in the advisors' records to
-    /// correct, to those who read the advisor's rows.
+    /// field. Shown, with the other two, only in the owners' records to
+    /// correct, to those who read the owner's rows.
     DocumentType,
     /// The number of the holder's identity document. One field.
     DocumentNumber,
@@ -321,9 +219,9 @@ impl FieldRole {
             Self::OutlierAmount => "outlier_amount",
             Self::Drift => "drift",
             Self::Active => "active",
-            Self::Advisor => "advisor",
-            Self::AdvisorOffice => "advisor_office",
-            Self::AdvisorEmail => "advisor_email",
+            Self::Owner => "owner",
+            Self::OwnerGroup => "owner_group",
+            Self::OwnerEmail => "owner_email",
             Self::DocumentType => "document_type",
             Self::DocumentNumber => "document_number",
             Self::DisplayName => "display_name",
@@ -338,9 +236,9 @@ impl FieldRole {
                 | Self::Updated
                 | Self::OutlierAmount
                 | Self::Active
-                | Self::Advisor
-                | Self::AdvisorOffice
-                | Self::AdvisorEmail
+                | Self::Owner
+                | Self::OwnerGroup
+                | Self::OwnerEmail
                 | Self::DocumentType
                 | Self::DocumentNumber
         )
@@ -351,9 +249,7 @@ impl FieldRole {
         match self {
             Self::Updated => Some(Kind::Date),
             Self::OutlierAmount | Self::Drift => Some(Kind::Number),
-            Self::Active | Self::Advisor | Self::AdvisorOffice | Self::AdvisorEmail => {
-                Some(Kind::Text)
-            }
+            Self::Active | Self::Owner | Self::OwnerGroup | Self::OwnerEmail => Some(Kind::Text),
             _ => None,
         }
     }
@@ -381,6 +277,21 @@ pub enum Semantic {
     Code,
     FreeText,
     Flag,
+}
+
+impl Semantic {
+    /// Its name as the mapping writes it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Document => "document",
+            Self::Email => "email",
+            Self::Mobile => "mobile",
+            Self::Amount => "amount",
+            Self::Code => "code",
+            Self::FreeText => "free_text",
+            Self::Flag => "flag",
+        }
+    }
 }
 
 /// Something in a mapping that does not hold together.
@@ -428,15 +339,33 @@ pub enum MappingError {
         field: String,
         at: Position,
     },
-    /// The `advisor` field without the `dimension` role (decision 0098).
-    AdvisorDimension {
+    /// The `owner` field without the `dimension` role (decision 0098).
+    OwnerDimension {
         field: String,
         at: Position,
     },
-    /// An advisor's office or e-mail on a dataset whose key is not one
-    /// field, the advisor code (decision 0098).
-    AdvisorKey {
+    /// An owner's group or e-mail on a dataset whose key is not one
+    /// field, the owner code (decision 0098).
+    OwnerKey {
         field: String,
+        at: Position,
+    },
+    /// The `owners:` section on a dataset whose key is not one field, or
+    /// one of its labels empty, too long or with markup (decision 0112).
+    Owners {
+        field: String,
+    },
+    /// `bucket` names no bucket that could hold layers (decision 0114,
+    /// layers per bucket).
+    Bucket {
+        bucket: String,
+    },
+    /// A derived field named as a mapped one, or whose expression does not
+    /// parse over the mapped fields (`code`: `derived_syntax`,
+    /// `derived_unknown_field`, `derived_function`, `derived_name`).
+    Derived {
+        field: String,
+        code: &'static str,
         at: Position,
     },
 }
@@ -457,6 +386,11 @@ impl Mapping {
     }
 
     fn check(&self) -> Result<(), MappingError> {
+        if let Some(b) = &self.bucket {
+            if crate::layers_bucket::Catalogs::of(Some(b)).is_none() {
+                return Err(MappingError::Bucket { bucket: b.clone() });
+            }
+        }
         if let Some(field) = self.key.iter().find(|k| !self.fields.contains_key(*k)) {
             return Err(MappingError::UnknownKey {
                 field: field.clone(),
@@ -482,7 +416,46 @@ impl Mapping {
                 });
             }
         }
+        self.check_derived()?;
         self.check_roles()
+    }
+
+    /// Each derived field: a name of its own, an expression over the
+    /// mapped fields.
+    fn check_derived(&self) -> Result<(), MappingError> {
+        for (name, d) in &self.derived {
+            let fail = |code| MappingError::Derived {
+                field: name.clone(),
+                code,
+                at: d.at,
+            };
+            let plain = !name.is_empty()
+                && !name.starts_with('_')
+                && name.chars().all(|c| c.is_alphanumeric() || c == '_');
+            if !plain || self.fields.keys().any(|f| f.eq_ignore_ascii_case(name)) {
+                return Err(fail("derived_name"));
+            }
+            self.derived_sql(name).map_err(|e| fail(e.code()))?;
+        }
+        Ok(())
+    }
+
+    /// A derived field's expression as Trino SQL over the typed fields of
+    /// the relation `s`, and the fields it reads.
+    pub fn derived_sql(
+        &self,
+        name: &str,
+    ) -> Result<crate::derived_expr::Parsed, crate::derived_expr::ExprError> {
+        let d = self
+            .derived
+            .get(name)
+            .ok_or_else(|| crate::derived_expr::ExprError::UnknownField(name.into()))?;
+        let field = |f: &str| {
+            self.fields
+                .contains_key(f)
+                .then(|| format!("s.\"{}\"", f.replace('"', "\"\"")))
+        };
+        crate::derived_expr::parse(&d.value.expr, &field)
     }
 
     fn check_roles(&self) -> Result<(), MappingError> {
@@ -511,22 +484,82 @@ impl Mapping {
                     at: f.at,
                 });
             }
-            self.check_advisor(name, f)?;
+            self.check_owner(name, f)?;
+        }
+        self.check_owners()
+    }
+
+    /// The owners' directory is keyed by the owner code alone; its labels
+    /// are words (decision 0112).
+    fn check_owners(&self) -> Result<(), MappingError> {
+        let Some(owners) = &self.owners else {
+            return Ok(());
+        };
+        if self.key.len() != 1 {
+            return Err(MappingError::Owners {
+                field: "key".into(),
+            });
+        }
+        for (locale, labels) in [("es", &owners.labels.es), ("en", &owners.labels.en)] {
+            for (word, value) in labels.iter() {
+                if !valid_label(value) {
+                    return Err(MappingError::Owners {
+                        field: format!("labels.{locale}.{word}"),
+                    });
+                }
+            }
         }
         Ok(())
     }
 
-    /// The advisor is a dimension; the advisors' office and e-mail sit on
-    /// a dataset keyed by the advisor code alone (decision 0098).
-    fn check_advisor(&self, name: &str, f: &At<FieldMapping>) -> Result<(), MappingError> {
+    /// The field whose values are the owner codes (decision 0112): the
+    /// one the table's global rules link to the owners' dashboard, or the
+    /// field with the old `owner` role (read for one version).
+    pub fn owner_field(&self) -> Option<&str> {
+        self.owners_link.as_deref().or_else(|| self.owner_role())
+    }
+
+    /// The field with the old `owner` (or `advisor`) role, if one.
+    pub fn owner_role(&self) -> Option<&str> {
+        self.fields
+            .iter()
+            .find(|(_, f)| f.value.roles.contains(&FieldRole::Owner))
+            .map(|(name, _)| name.as_str())
+    }
+
+    /// Whether this is the owners' directory (decision 0112): it carries
+    /// the `owners:` section, or, as the old mappings say it (one version,
+    /// ruling 1), marks the owner's e-mail and is keyed by one field.
+    pub fn is_owners_directory(&self) -> bool {
+        self.key.len() == 1
+            && (self.owners.is_some()
+                || self
+                    .fields
+                    .values()
+                    .any(|f| f.value.roles.contains(&FieldRole::OwnerEmail)))
+    }
+
+    /// The entity's words for owners, groups and records, the defaults
+    /// filled where the mapping says none (decision 0112, ruling 6).
+    pub fn owner_labels(&self) -> OwnerLabels {
+        self.owners
+            .as_ref()
+            .map(|o| o.labels.clone())
+            .unwrap_or_default()
+            .filled()
+    }
+
+    /// The owner is a dimension; the owners' group and e-mail sit on
+    /// a dataset keyed by the owner code alone (decision 0098).
+    fn check_owner(&self, name: &str, f: &At<FieldMapping>) -> Result<(), MappingError> {
         let roles = &f.value.roles;
         let (field, at) = (name.to_string(), f.at);
-        if roles.contains(&FieldRole::Advisor) && !roles.contains(&FieldRole::Dimension) {
-            return Err(MappingError::AdvisorDimension { field, at });
+        if roles.contains(&FieldRole::Owner) && !roles.contains(&FieldRole::Dimension) {
+            return Err(MappingError::OwnerDimension { field, at });
         }
-        let of_advisors = [FieldRole::AdvisorOffice, FieldRole::AdvisorEmail];
-        if of_advisors.iter().any(|r| roles.contains(r)) && self.key.len() != 1 {
-            return Err(MappingError::AdvisorKey { field, at });
+        let of_owners = [FieldRole::OwnerGroup, FieldRole::OwnerEmail];
+        if of_owners.iter().any(|r| roles.contains(r)) && self.key.len() != 1 {
+            return Err(MappingError::OwnerKey { field, at });
         }
         Ok(())
     }
@@ -657,6 +690,15 @@ impl Mapping {
                 };
                 (name.clone(), t)
             })
+            .chain(self.derived.iter().map(|(name, d)| {
+                let t = match d.value.kind {
+                    Kind::Text => FieldType::Text,
+                    Kind::Number => FieldType::Number,
+                    Kind::Date => FieldType::Date,
+                    Kind::Boolean => FieldType::Boolean,
+                };
+                (name.clone(), t)
+            }))
             .collect();
         let updated = self
             .fields
