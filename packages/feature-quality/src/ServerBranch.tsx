@@ -312,7 +312,7 @@ const SourceLabel: Component<{ source: SourceView }> = (props) => (
       <ServerIcon size={14} />
     </span>
     <ServerName host={props.source.fields.host} source={props.source.name} />{" "}
-    <SameEngineMark source={props.source} />
+    <SameEngineMark source={props.source} compact />
   </span>
 );
 

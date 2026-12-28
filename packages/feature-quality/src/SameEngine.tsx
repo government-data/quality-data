@@ -34,15 +34,19 @@ export const SameEngineNote: Component<{
   </Show>
 );
 
-/** The warning's short form, beside a source's name, its whole text on hover. */
-export const SameEngineMark: Component<{ source: EngineView }> = (props) => (
+/**
+ * The warning's short form, beside a source's name, its whole text on
+ * hover; `compact` (the explorer's narrow tree): a sign only.
+ */
+export const SameEngineMark: Component<{ source: EngineView; compact?: boolean }> = (props) => (
   <Show when={sameEngineText(props.source, true)}>
     {(short) => (
       <span
         class="qd-pill qd-pill--warning qd-same-engine-mark"
         title={sameEngineText(props.source)}
+        aria-label={short()}
       >
-        {short()}
+        {props.compact ? "!" : short()}
       </span>
     )}
   </Show>
