@@ -160,6 +160,7 @@ pub mod source_dashboard;
 pub mod source_dashboard_api;
 pub mod source_kind;
 pub mod source_records;
+pub mod source_server;
 pub mod source_store;
 pub mod source_tables;
 pub mod split_api;

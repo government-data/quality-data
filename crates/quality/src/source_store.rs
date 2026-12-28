@@ -27,6 +27,12 @@ pub enum StoreError {
     NotFound,
     /// The key could not seal or open its secrets.
     Seal,
+    /// Another source already names its server (decision 0108: a source
+    /// is a server): that source, and the server as `host:port`.
+    ServerTaken {
+        source: String,
+        server: String,
+    },
     Db(sqlx::Error),
 }
 
@@ -113,13 +119,57 @@ fn seal(sealer: &dyn Sealer, secrets: &Secrets) -> Result<String, StoreError> {
     sealer.seal(&plain).map_err(|_| StoreError::Seal)
 }
 
-async fn row(pool: &PgPool, name: &str) -> Result<Option<Row>, sqlx::Error> {
+async fn row<'e, E>(db: E, name: &str) -> Result<Option<Row>, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
     sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM quality.sources WHERE name = $1"
     ))
     .bind(name)
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await
+}
+
+/// A source's name, driver and fields.
+type NamedFields = (String, String, sqlx::types::Json<BTreeMap<String, String>>);
+
+/// Refuses `merged` when another source names its server, on creation or
+/// when its server changes: one that already shared it before this rule
+/// keeps saving while its server stays. Under the sources' server lock,
+/// so two saves at once cannot both take the same server.
+async fn server_free(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    merged: &Source,
+    current: Option<&Row>,
+) -> Result<(), StoreError> {
+    use crate::source_server::{server_key, taken_by};
+    let Some(key) = server_key(&merged.driver, &merged.fields) else {
+        return Ok(());
+    };
+    if current.is_some_and(|r| server_key(&r.driver, &r.fields.0).as_ref() == Some(&key)) {
+        return Ok(());
+    }
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('quality.sources.server'))")
+        .execute(&mut **tx)
+        .await?;
+    let others: Vec<NamedFields> = sqlx::query_as(
+        "SELECT name, driver, fields FROM quality.sources WHERE name <> $1 \
+              ORDER BY created_at, name",
+    )
+    .bind(&merged.name)
+    .fetch_all(&mut **tx)
+    .await?;
+    let others = others
+        .iter()
+        .map(|(n, d, f)| (n.as_str(), d.as_str(), &f.0));
+    match taken_by(&key, &merged.name, others) {
+        Some(source) => Err(StoreError::ServerTaken {
+            source,
+            server: key.to_string(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// What [`put`] did, for the audit log.
@@ -135,8 +185,10 @@ pub enum Put {
 /// Creates the source, or replaces its fields; its secrets are those
 /// written merged over the current ones. Validated whole, after merging.
 pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<Put, StoreError> {
-    let current = match row(pool, &source.name).await? {
-        Some(r) => Some((open(sealer, &r.secrets)?, r.secrets)),
+    let mut tx = pool.begin().await?;
+    let held = row(&mut *tx, &source.name).await?;
+    let current = match &held {
+        Some(r) => Some((open(sealer, &r.secrets)?, r.secrets.clone())),
         None => None,
     };
     let mut merged = source.clone();
@@ -151,8 +203,9 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
     merged
         .secrets
         .retain(|k, _| driver.fields.iter().any(|f| f.key == k));
+    server_free(&mut tx, &merged, held.as_ref()).await?;
     let fields = sqlx::types::Json(&merged.fields);
-    match current {
+    let put = match current {
         None => {
             sqlx::query(
                 "INSERT INTO quality.sources (name, driver, fields, secrets)
@@ -162,9 +215,9 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             .bind(&merged.driver)
             .bind(fields)
             .bind(seal(sealer, &merged.secrets)?)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
-            Ok(Put::Created)
+            Put::Created
         }
         Some((secrets, _)) if secrets == merged.secrets => {
             sqlx::query(
@@ -174,9 +227,9 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             .bind(&merged.name)
             .bind(&merged.driver)
             .bind(fields)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
-            Ok(Put::Changed)
+            Put::Changed
         }
         Some((_, sealed)) => {
             sqlx::query(
@@ -191,11 +244,13 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             .bind(fields)
             .bind(seal(sealer, &merged.secrets)?)
             .bind(sealed)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
-            Ok(Put::SecretsChanged)
+            Put::SecretsChanged
         }
-    }
+    };
+    tx.commit().await?;
+    Ok(put)
 }
 
 fn view(r: Row, sealer: &dyn Sealer) -> Result<SourceView, StoreError> {

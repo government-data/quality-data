@@ -9,6 +9,7 @@ import {
   filterTables,
   missing,
   refusalText,
+  saveRefusal,
   shownFields,
   sourceBody,
   tableRef,
@@ -177,5 +178,22 @@ describe("a files source in the form", () => {
   it("still sends a stored retention back on save", () => {
     const body = sourceBody(files, { description: "Entregas", retention_days: "90" });
     expect(body.fields).toEqual({ description: "Entregas", retention_days: "90" });
+  });
+});
+
+describe("a source on a server another source links", () => {
+  it("names the server and the source to open", () => {
+    const why = saveRefusal(
+      new QualityError(409, {
+        error: "source_host_taken",
+        source: "sqlserver",
+        server: "10.80.0.1:1433",
+      }),
+    );
+    expect(why.taken).toEqual({ source: "sqlserver", server: "10.80.0.1:1433" });
+    expect(why.text).toBe(
+      "El servidor 10.80.0.1:1433 ya está vinculado en la fuente «sqlserver». Agregar sus bases desde esa fuente.",
+    );
+    expect(saveRefusal(new QualityError(409, { error: "source_deleting" })).taken).toBeUndefined();
   });
 });

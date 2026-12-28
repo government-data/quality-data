@@ -148,15 +148,32 @@ export function filterTables(tables: SourceTable[], query: string): SourceTable[
 export const onItsWay = (l: ListingView | undefined) =>
   l?.state === "listing" || l?.state === "retrying";
 
+/** The source that already names a server another one was saved on (decision 0108). */
+export interface ServerTaken {
+  source: string;
+  server: string;
+}
+
 /**
  * Why a source was not saved: its reasons, or one line (a files source of
- * that name still being deleted, decision 0114).
+ * that name still being deleted, decision 0114; its server already linked
+ * in another source, decision 0108, with that source to open).
  */
-export function saveRefusal(err: unknown): { refusals?: Refusal[]; text?: string } {
+export function saveRefusal(err: unknown): {
+  refusals?: Refusal[];
+  text?: string;
+  taken?: ServerTaken;
+} {
   const body =
-    err instanceof QualityError ? (err.body as { errors?: Refusal[]; error?: string }) : undefined;
+    err instanceof QualityError
+      ? (err.body as { errors?: Refusal[]; error?: string; source?: string; server?: string })
+      : undefined;
   if (body?.errors) return { refusals: body.errors };
   if (body?.error === "source_deleting") return { text: t("quality:sources.stillDeleting") };
+  if (body?.error === "source_host_taken" && body.source && body.server) {
+    const taken = { source: body.source, server: body.server };
+    return { text: t("quality:sources.hostTaken", taken), taken };
+  }
   return { text: t("quality:common.saveError") };
 }
 
