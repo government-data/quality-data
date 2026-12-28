@@ -97,7 +97,7 @@ const Fields: Component<{
   drop: (m: (c: ChangeIn) => boolean) => void;
 }> = (props) => (
   <div class="qd-map-fields">
-    <table class="table qd-table qd-map-table">
+    <table class="table table--grid qd-table qd-map-table">
       <thead>
         <tr>
           <For each={COLUMNS}>
