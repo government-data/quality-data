@@ -1561,7 +1561,7 @@
     "dashboard": "Registrar el dashboard «{{title}}»",
     "bucket": "Dónde quedan sus capas",
     "bucketPlatform": "qd-lake (el lago de la plataforma)",
-    "bucketHint": "Bronce, plata, rechazos y su oro quedan en este bucket. No se cambia después.",
+    "bucketHint": "Bronze, silver, rechazos y su gold quedan en este bucket. No se cambia después.",
     "bucketFixed": "Fijo: la fuente lee archivos de este bucket, o un dataset con este nombre ya vive allí.",
     "dashboardHint": "Una copia del tablero «Calidad de los datos» fija en este dataset.",
     "owners": "Tablero de {{owners}}",
@@ -2071,7 +2071,7 @@
         "preparing": "la plataforma está preparando el bucket"
       },
       "landing": "Los archivos se suben aquí, a la carpeta de llegada de la plataforma.",
-      "lake": "Los archivos se leen en su sitio, en el bucket {{bucket}} del lago{{prefix}}; las capas de sus tablas (bronce, plata, oro) van al mismo bucket.",
+      "lake": "Los archivos se leen en su sitio, en el bucket {{bucket}} del lago{{prefix}}; las capas de sus tablas (bronze, silver, gold) van al mismo bucket.",
       "s3": "Los archivos se leen en su sitio, en el bucket {{bucket}} de un almacén compatible con S3{{prefix}}.",
       "prefix": ", prefijo {{prefix}}",
       "why": {
@@ -2087,13 +2087,13 @@
         "data": "Marcándolo como bucket de datos",
         "layers": "Marcándolo para capas",
         "queued": "Esperando a que la plataforma empiece a crear sus catálogos",
-        "catalogs": "Creando sus catálogos en Trino (lake, lake_maint y gold de {{bucket}}) y sus tablas de oro"
+        "catalogs": "Creando sus catálogos en Trino (lake, lake_maint y gold de {{bucket}}) y sus tablas de gold"
       },
       "stageOf": "paso {{n}} de {{total}}",
       "failedTry": "El último intento falló ({{at}}); la plataforma lo intenta de nuevo sola, cada pocos minutos al principio y como mucho cada 30 minutos. Si sigue fallando, los registros de la instalación (Monitorización → Logs por ejecución) dicen por qué.",
       "refused": "El lago no aceptó marcarlo. {{why}} Revisarlo en",
       "confirmTitle": "Marcar {{bucket}} para capas",
-      "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronce, plata, rechazos y oro, junto a los archivos.",
+      "confirm": "El bucket {{bucket}} queda como bucket de datos con capas: las tablas de esta fuente guardan ahí su bronze, silver, rechazos y gold, junto a los archivos.",
       "confirmDetails": {
         "key": "El bucket recibe su propia clave del motor de consultas.",
         "versions": "Las versiones del bucket quedan activadas siempre.",
@@ -2569,8 +2569,8 @@
   },
   "derived": {
     "title": "Campos derivados",
-    "hint": "Un campo derivado se calcula en plata a partir de los campos mapeados, con funciones de nombre SQL estándar. Las reglas lo leen como cualquier otro campo.",
-    "earlierCuts": "Un campo agregado o cambiado se escribe desde el próximo corte: los cortes anteriores lo dejan vacío (plata no se reescribe). Para tenerlo en un corte anterior, correr ese corte de nuevo.",
+    "hint": "Un campo derivado se calcula en silver a partir de los campos mapeados, con funciones de nombre SQL estándar. Las reglas lo leen como cualquier otro campo.",
+    "earlierCuts": "Un campo agregado o cambiado se escribe desde el próximo corte: los cortes anteriores lo dejan vacío (silver no se reescribe). Para tenerlo en un corte anterior, correr ese corte de nuevo.",
     "none": "Sin campos derivados.",
     "edit": "Editar",
     "add": "Agregar campo",
