@@ -28,3 +28,5 @@ infra/traefik/dynamic/lake-admin-dev.yml
 infra/traefik/internal.yml
 infra/traefik/dynamic/internal.yml
 infra/traefik/dynamic/internal-sni.yml
+# Hand-aligned table of default rules per dimension (one line per role).
+crates/quality-dimensions/dimensions.default.yaml
