@@ -237,7 +237,9 @@ pub struct CutOut {
     pub due_at: DateTime<Utc>,
     #[schema(value_type = String, format = DateTime)]
     pub fired_at: DateTime<Utc>,
-    /// The records its evaluation read, once evaluated.
+    /// The records its evaluation read, once its current run evaluated
+    /// (none while a replaced cut runs again: the earlier run's count is
+    /// not this one's).
     pub records: Option<i64>,
     /// Its evaluation's manifest in the warehouse bucket, once evaluated.
     pub manifest: Option<String>,
@@ -497,7 +499,7 @@ pub(crate) async fn recent_cuts(
                  ORDER BY r.received_at DESC
                  LIMIT 1) m ON true
            LEFT JOIN quality.run_summary s
-             ON s.dataset = c.dataset AND s.cut = c.cut
+             ON s.dataset = c.dataset AND s.cut = c.cut AND s.reported_at >= c.fired_at
            LEFT JOIN quality.jobs e ON e.id = c.extract_job
            LEFT JOIN quality.jobs v ON v.id = c.evaluate_job
           WHERE c.dataset = $1

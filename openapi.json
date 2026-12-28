@@ -7716,7 +7716,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The records its evaluation read, once evaluated."
+            "description": "The records its evaluation read, once its current run evaluated\n(none while a replaced cut runs again: the earlier run's count is\nnot this one's)."
           },
           "reference": {
             "type": [
