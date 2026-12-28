@@ -13,16 +13,20 @@ body,
   height: 100%;
 }
 
-/* A laptop's screen: everything a little smaller, as it is all in rem. */
+/* A laptop's screen: everything a little smaller, as it is all in rem. The
+   root is a share of the browser's own font size (16 px unless the person
+   changed it), never a fixed px, so a larger browser font still carries. A
+   phone keeps the laptop's 87.5 % (14 px body); its titles shrink with the
+   screen (theme.css's --text-* tokens). */
 @media (max-width: 1600px) {
   html {
-    font-size: 15px;
+    font-size: 93.75%;
   }
 }
 
 @media (max-width: 1366px) {
   html {
-    font-size: 14px;
+    font-size: 87.5%;
   }
 }
 
@@ -847,7 +851,7 @@ a.profile-menu__item {
 
 .feature__title {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: var(--text-title);
 }
 
 .feature__subtitle {
@@ -881,7 +885,7 @@ a.profile-menu__item {
 }
 
 .metric__value {
-  font-size: 1.75rem;
+  font-size: var(--text-display);
   font-weight: 700;
 }
 

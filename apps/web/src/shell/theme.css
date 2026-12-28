@@ -53,6 +53,13 @@
   --radius-pill: 999px;
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* Type: every size is in rem, so the browser's font size setting
+     carries (admin.css sets the root as a share of it). Titles keep their
+     desktop size from about 600 px up and shrink with a phone's screen. */
+  --text-title: clamp(1.15rem, 0.6rem + 2.4vw, 1.6rem);
+  --text-title-sm: clamp(1.1rem, 0.8rem + 1.4vw, 1.25rem);
+  --text-heading-lg: clamp(1.2rem, 0.75rem + 2vw, 1.4rem);
+  --text-display: clamp(1.3rem, 0.7rem + 2.6vw, 1.75rem);
 
   /* --- Semantic tokens: light (default) ------------------------------ */
   color-scheme: light;
@@ -155,4 +162,33 @@
   textarea
 ) {
   --color-border: var(--color-input-border);
+}
+
+/* Controls take the page's typeface and size instead of the browser's own
+   (13.33 px Arial for a button, a fixed size the browser's font setting does
+   not move). Zero specificity: every control's own rule still wins. */
+:where(button, input, select, textarea) {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* On a phone or a touch screen a text box under 16 px makes iOS zoom the
+   page on focus: text boxes there are 16 px at least (more with a larger
+   browser font). Above every control's own size on purpose. */
+@media (max-width: 768px), (pointer: coarse) {
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="file"],
+    [type="color"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"]
+  ),
+  select,
+  textarea,
+  [contenteditable="true"] {
+    font-size: max(1rem, 16px) !important;
+  }
 }
