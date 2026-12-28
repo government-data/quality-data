@@ -442,7 +442,19 @@
       "examplesOnTrino": "The rules' examples are not run here: a rule test runs them on Trino.",
       "error": "error",
       "warning": "warning",
-      "usage": "Usage: quality-server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · quality-server quality rules tidy|format FILE... [--check]",
+      "usage": "Usage: quality-server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · quality-server quality rules tidy|format FILE... [--check] · quality-server quality rules basic --repo DIR [--check]",
+      "basic": {
+        "usage": "Usage: quality-server quality rules basic --repo DIR [--check] [--every-field] [--lang es|en]",
+        "catalog": "The catalog of dimensions (catalog/dimensions.yaml) cannot be read: {{message}}",
+        "summary": "{{dataset}}: {{fields}} mapped fields, {{before}} with rules before, {{after}} after; {{added}} basic rules",
+        "added": "added {{rule}} ({{field}})",
+        "wouldAdd": "missing {{rule}} ({{field}})",
+        "skipped": "{{rule}} not added: lint would say {{errors}}",
+        "uncovered": "fields without any rule: {{fields}}",
+        "uncoveredNote": "fields without any rule (the catalog proposes no validation for their class): {{fields}}",
+        "missing": "Basic rules are missing: run quality-server quality rules basic --repo DIR.",
+        "notEveryField": "Some mapped fields have no rule at all: give their class a validation in catalog/dimensions.yaml or write them a rule."
+      },
       "mapping": {
         "parse": "The mapping cannot be read: {{message}}",
         "unknownKey": "The key {{field}} is not among the mapping's fields",
