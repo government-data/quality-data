@@ -181,7 +181,7 @@ fn validity(c: &ColumnProposal, catalog: &Catalog) -> Vec<Addable> {
             unavailable: None,
         })
     };
-    if let Some(own) = catalog.entry(d, Target::Class(c.class)).and_then(&with) {
+    if let Some(own) = catalog.entry(d, Target::Class(c.class)).and_then(with) {
         return vec![own];
     }
     let mut out: Vec<Addable> = Vec::new();

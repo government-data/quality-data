@@ -153,8 +153,24 @@ permissions:
   # entity's owners' directory replaces (decision 0112: quality hands the
   # core its labels, `PUT /v1/labels`).
   labels:
-    en: { owner: owner, owners: owners, group: group, groups: groups, record: record, records: records }
-    es: { owner: responsable, owners: responsables, group: grupo, groups: grupos, record: registro, records: registros }
+    en:
+      {
+        owner: owner,
+        owners: owners,
+        group: group,
+        groups: groups,
+        record: record,
+        records: records,
+      }
+    es:
+      {
+        owner: responsable,
+        owners: responsables,
+        group: grupo,
+        groups: grupos,
+        record: registro,
+        records: registros,
+      }
   actions:
     - name: quality:ViewSources
       resource: source

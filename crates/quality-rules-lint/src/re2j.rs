@@ -115,7 +115,7 @@ fn escape(chars: &[char]) -> (usize, Option<String>) {
     };
     match next {
         // A backreference (refused); `\0`, Java's octal (read as NUL).
-        '1'..='9' | '0' => (2, Some(format!("\\{next}"))),
+        '0'..='9' => (2, Some(format!("\\{next}"))),
         // Java: any vertical space; RE2J: the vertical tab only.
         'v' => (2, Some("\\v".into())),
         'Q' => {
