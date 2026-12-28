@@ -142,6 +142,8 @@ body {
   --color-text: var(--color-sidebar-fg-strong);
   --color-muted: #9099a8;
   --color-border: rgba(255, 255, 255, 0.1);
+  /* A text box on the dark panel: a lighter edge than its hairlines. */
+  --color-input-border: rgba(255, 255, 255, 0.24);
   --color-surface: rgba(255, 255, 255, 0.04);
   --color-muted-soft: rgba(144, 153, 168, 0.18);
   --color-accent: var(--blue-300);
