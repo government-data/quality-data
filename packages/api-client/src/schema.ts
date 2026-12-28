@@ -2441,7 +2441,9 @@ export interface components {
             manifest?: string | null;
             /**
              * Format: int64
-             * @description The records its evaluation read, once evaluated.
+             * @description The records its evaluation read, once its current run evaluated
+             *     (none while a replaced cut runs again: the earlier run's count is
+             *     not this one's).
              */
             records?: number | null;
             /**

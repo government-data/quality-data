@@ -288,14 +288,14 @@ fn a_cut_refused_for_a_missing_reference_names_it() {
     let d = es(&n.body["detail"]);
     assert!(
         d.starts_with(
-            "Falló al evaluar · reference_cut_missing\n\ndetallado_operaciones, que sus reglas consultan, no tiene corte"
+            "Falló al evaluar · reference_cut_missing\n\ndetallado_operaciones, que sus reglas consultan, no tuvo corte"
         ),
         "{d}"
     );
     assert!(!d.contains("motor"), "{d}");
     let en = n.body["detail"]["en"].as_str().unwrap();
     assert!(
-        en.contains("detallado_operaciones, which its rules read, has no cut"),
+        en.contains("detallado_operaciones, which its rules read, had no cut"),
         "{en}"
     );
     // Without the dataset kept, the general words.

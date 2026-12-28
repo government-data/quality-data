@@ -326,6 +326,67 @@ async fn a_person_runs_todays_cut_audited_and_a_second_run_blocks_or_replaces() 
         .all(|e| e.change == Change::Ran && e.resource == "pipeline/loans"));
 }
 
+/// A replaced cut shows no record count until its own run evaluated: the
+/// earlier run's count is not this run's.
+#[tokio::test]
+async fn a_replaced_cut_shows_no_count_until_its_run_evaluated() {
+    let f = fixture().await;
+    sqlx::query(
+        "INSERT INTO quality.sources (name, driver, secrets) VALUES ('core', 'postgres', '')",
+    )
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    let (_, out) = f.run(true, "loans", None).await;
+    let cut = out["cut"].as_str().unwrap().to_string();
+    let summary = |records: i64| {
+        let pool = f.db.pool.clone();
+        let cut = cut.clone();
+        async move {
+            sqlx::query("DELETE FROM quality.run_summary WHERE dataset = 'loans'")
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO quality.run_summary (dataset, cut, job_id, records, duration_ms, rules_commit)
+                 VALUES ('loans', $1::date, gen_random_uuid(), $2, 1, 'c')",
+            )
+            .bind(&cut)
+            .bind(records)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+    };
+    summary(970).await;
+    f.finish_cut().await;
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(cuts[0]["records"], 970, "its own run's count");
+
+    // Replaced: running again, the earlier run's 970 is not shown.
+    sqlx::query("UPDATE quality.run_summary SET reported_at = now() - interval '1 minute'")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (status, _) = f
+        .run(true, "loans", Some(json!({ "rerun": "replace" })))
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(cuts[0]["run"], 2);
+    assert!(
+        cuts[0]["records"].is_null() && cuts[0]["manifest"].is_null(),
+        "no count of the earlier run: {}",
+        cuts[0]
+    );
+
+    // Its run evaluated: its own count.
+    summary(971).await;
+    f.finish_cut().await;
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(cuts[0]["records"], 971);
+}
+
 #[tokio::test]
 async fn what_a_person_may_not_run_or_the_catalog_lacks_is_refused() {
     let f = fixture().await;
@@ -469,6 +530,24 @@ async fn a_waiting_cut_says_what_it_waits_for_and_until_when() {
     assert!(wait["since"].is_string());
     let said: chrono::DateTime<chrono::Utc> = wait["until"].as_str().unwrap().parse().unwrap();
     assert!((said - until).num_seconds().abs() <= 1);
+
+    // Its wait moves on to another reference, noted later than it fired:
+    // still one row, the open cut's.
+    sqlx::query("UPDATE quality.cuts SET fired_at = now() - interval '10 minutes'")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE quality.cut_waits SET subject = 'groups', since = now()")
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (_, cuts) = f.get("/quality/datasets/loans/cuts").await;
+    assert_eq!(
+        cuts.as_array().unwrap().len(),
+        1,
+        "no waiting fire beside it"
+    );
+    assert_eq!(cuts[0]["wait"]["subject"], "groups");
 
     // Its chain started: no longer waiting.
     let job: Uuid = sqlx::query_scalar("SELECT extract_job FROM quality.cuts WHERE id = $1")

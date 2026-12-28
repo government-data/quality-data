@@ -689,7 +689,7 @@
         "reference_cut_failed": "today's cut of a dataset its rules read failed; run it again, then this one",
         "reference_cut_failed_of": "the day's cut of {{dataset}}, which its rules read, failed; run it again, then this one",
         "reference_cut_missing": "today's cut of a dataset its rules read is missing; run it first",
-        "reference_cut_missing_of": "{{dataset}}, which its rules read, has no cut of this day and none scheduled for it; run it first, then this one",
+        "reference_cut_missing_of": "{{dataset}}, which its rules read, had no cut of this day within the wait (6 h at most); run it first, then this one again",
         "reference_cut_running": "today's cut of a dataset its rules read had not finished; run this again once it is done",
         "reference_cut_running_of": "the day's cut of {{dataset}}, which its rules read, had not finished; run this again once it is done",
         "sample": "the sample asked for is not allowed",

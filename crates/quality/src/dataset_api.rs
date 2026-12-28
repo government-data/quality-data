@@ -237,7 +237,9 @@ pub struct CutOut {
     pub due_at: DateTime<Utc>,
     #[schema(value_type = String, format = DateTime)]
     pub fired_at: DateTime<Utc>,
-    /// The records its evaluation read, once evaluated.
+    /// The records its evaluation read, once its current run evaluated
+    /// (none while a replaced cut runs again: the earlier run's count is
+    /// not this one's).
     pub records: Option<i64>,
     /// Its evaluation's manifest in the warehouse bucket, once evaluated.
     pub manifest: Option<String>,
@@ -416,13 +418,16 @@ type WaitRow = (
 /// A schedule's fires of `dataset` not answered yet because the cut waits
 /// (425: no cut of theirs opened since they began to wait), listed as
 /// cuts in state `waiting` (nil id, due and fired when it began to wait).
+/// Not while that day's cut is open: its own wait is the one noted (a wait
+/// that changed subject starts again, after the cut fired).
 async fn waiting_fires(pool: &PgPool, dataset: &str) -> Result<Vec<CutOut>, sqlx::Error> {
     let rows: Vec<WaitRow> = sqlx::query_as(
         "SELECT w.cut, w.reason, w.subject, w.since, w.until FROM quality.cut_waits w
               WHERE w.dataset = $1 AND w.noted_at > now() - make_interval(mins => $2)
                 AND NOT EXISTS (SELECT 1 FROM quality.cuts c
                                  WHERE c.dataset = w.dataset AND c.cut = w.cut
-                                   AND c.fired_at >= w.since - interval '1 minute')
+                                   AND (c.fired_at >= w.since - interval '1 minute'
+                                        OR c.state IN ('extracting', 'evaluating')))
               ORDER BY w.cut DESC",
     )
     .bind(dataset)
@@ -497,7 +502,7 @@ pub(crate) async fn recent_cuts(
                  ORDER BY r.received_at DESC
                  LIMIT 1) m ON true
            LEFT JOIN quality.run_summary s
-             ON s.dataset = c.dataset AND s.cut = c.cut
+             ON s.dataset = c.dataset AND s.cut = c.cut AND s.reported_at >= c.fired_at
            LEFT JOIN quality.jobs e ON e.id = c.extract_job
            LEFT JOIN quality.jobs v ON v.id = c.evaluate_job
           WHERE c.dataset = $1
