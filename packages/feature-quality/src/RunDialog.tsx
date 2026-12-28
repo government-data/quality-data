@@ -1,9 +1,10 @@
 import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { Modal, Status } from "@knime-orchestador/feature-kit/ui";
-import { formatNumber } from "@knime-orchestador/i18n";
+import { formatDateTime, formatNumber } from "@knime-orchestador/i18n";
 import { cutsApi, may } from "./api";
 import { CutFiles } from "./CutFiles";
 import { CutFailure } from "./CutFailure";
+import { waitWhen, waitWords } from "./cutWait";
 import { allSchedules, scheduled, who } from "./explorerCache";
 import { t } from "./i18n";
 import { LoadFailed } from "./Notify";
@@ -60,7 +61,8 @@ const Cuts: Component<{ dataset: string }> = (props) => {
           {(cut) => (
             <li class="qd-cut-item">
               <div class="qd-cut-item__head">
-                <span class="fk-num">{cut.cut}</span> <Status {...cutState(cut.state)} />
+                <span class="fk-num">{cut.cut}</span>{" "}
+                <Status {...cutState(cut.wait ? "waiting" : cut.state)} />
                 <Show when={cut.records != null}>
                   <small class="qd-hint">
                     {t("quality:explorer.records", {
@@ -78,6 +80,14 @@ const Cuts: Component<{ dataset: string }> = (props) => {
                   )}
                 </Show>
               </div>
+              <Show when={cut.wait}>
+                {(w) => (
+                  <p class="qd-cut-wait" role="status">
+                    <strong>{waitWords(w())}</strong>{" "}
+                    <small class="qd-hint">{waitWhen(w(), (iso) => formatDateTime(iso))}</small>
+                  </p>
+                )}
+              </Show>
               <Show when={cut.failed_at}>
                 <CutFailure cut={cut} />
               </Show>

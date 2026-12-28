@@ -2463,6 +2463,33 @@ export interface components {
             scheduled: boolean;
             /** @description `extracting`, `evaluating`, `done` or `failed`. */
             state: string;
+            wait?: null | components["schemas"]["CutWait"];
+        };
+        /**
+         * @description What a cut waits for before its chain starts (decision 0109's cut
+         *     order, and the other "not yet" of a cut): a cut a person opened, or a
+         *     schedule's fire not answered yet (then the cut is listed as `waiting`).
+         */
+        CutWait: {
+            /**
+             * @description `waits_for_reference` (another dataset's cut of the day, `subject`),
+             *     `waits_for_listing` (its source's listing, `subject` the catalog),
+             *     `waits_for_gold` (gold's install; `subject` a bucket just marked),
+             *     `waits_for_data_bucket`, `waits_for_file` or `lake_moving`.
+             */
+            reason: string;
+            /**
+             * Format: date-time
+             * @description Since when it waits for this.
+             */
+            since: string;
+            subject?: string | null;
+            /**
+             * Format: date-time
+             * @description Until when it may wait: past it the cut goes on anyway. None for a
+             *     wait noted before this was kept.
+             */
+            until?: string | null;
         };
         /** @description The dashboard switch. */
         DashboardBody: {

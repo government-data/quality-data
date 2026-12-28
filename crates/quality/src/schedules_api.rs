@@ -251,13 +251,15 @@ async fn note_fire_wait(
     pool: &PgPool,
     dataset: &str,
     day: chrono::NaiveDate,
+    fire_at: chrono::DateTime<chrono::Utc>,
     refusal: Option<&Refusal>,
 ) {
     let noted = match refusal {
         Some((status, body)) if *status == StatusCode::TOO_EARLY => {
             let reason = body.0["error"].as_str().unwrap_or("waits_for_reference");
             let subject = body.0["of"].as_str();
-            crate::notices::read::note_wait(pool, dataset, day, reason, subject).await
+            let until = fire_at + chrono::Duration::hours(crate::cut_order::LONGEST_WAIT_HOURS);
+            crate::notices::read::note_wait(pool, dataset, day, reason, subject, Some(until)).await
         }
         Some(_) => Ok(()),
         None => crate::notices::read::clear_wait(pool, dataset, day).await,
@@ -293,7 +295,7 @@ async fn fire(
         let day = cut_date(f.fire_at, &schedule.spec.timezone).ok();
         let waits = fire_waits(&api, id, dataset, f.fire_at, &schedule.spec.timezone).await;
         if let Some(day) = day {
-            note_fire_wait(&api.pool, dataset, day, waits.as_ref().err()).await;
+            note_fire_wait(&api.pool, dataset, day, f.fire_at, waits.as_ref().err()).await;
         }
         waits?;
     }

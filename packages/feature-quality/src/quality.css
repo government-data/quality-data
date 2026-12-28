@@ -3684,3 +3684,10 @@ a.qd-rule-add:hover span {
   align-items: center;
   gap: 0.25rem;
 }
+.qd-cut-wait {
+  margin: 0.35rem 0 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--status-warning);
+  background: var(--color-muted-soft);
+  border-radius: 0.25rem;
+}

@@ -221,7 +221,8 @@
       "evaluating": "Evaluating",
       "extracting": "Extracting",
       "failed": "Failed",
-      "other": "Unknown"
+      "other": "Unknown",
+      "waiting": "Waiting"
     },
     "runNow": "Run now",
     "rerun": "If today's cut is there",
@@ -299,7 +300,18 @@
     "engineTitle": "The engine said",
     "failure": "Why it failed",
     "reference": "Reference",
-    "referenceCopy": "Copy the reference of the request that opened this cut"
+    "referenceCopy": "Copy the reference of the request that opened this cut",
+    "wait": {
+      "waits_for_gold": "Waiting for the lake to be ready (gold's install)",
+      "waits_for_listing": "Waiting for the source's listing",
+      "waits_for_reference": "Waiting for the cut of another table its rules read",
+      "waits_for_reference_of": "Waiting for today's cut of {{subject}}",
+      "waits_for_data_bucket": "Waiting for its bucket to be marked as a data bucket",
+      "waits_for_file": "Waiting for a new file",
+      "lake_moving": "Waiting: the lake paused its writes for a moment"
+    },
+    "waitSince": "Since {{since}}.",
+    "waitUntil": "Since {{since}}; waits until {{until}}, then the cut goes on anyway."
   },
   "schedules": {
     "title": "Schedules",
