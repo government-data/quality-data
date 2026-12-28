@@ -63,6 +63,9 @@
   --color-sidebar-fg-strong: var(--gray-0);
   --color-sidebar-hover: rgba(255, 255, 255, 0.06);
   --color-border: var(--gray-100);
+  /* A text box's edge: the panels' hairline is too faint on white to show
+     where an input is, so controls take the darker gray. */
+  --color-input-border: var(--gray-300);
   --color-text: var(--gray-800);
   --color-muted: var(--gray-500);
   --color-accent: var(--blue-500);
@@ -85,6 +88,8 @@
   --topbar-height: 60px;
   /* Institutional density: many rows on a screen (decision 0040). */
   --row-height: 36px;
+  /* One height for an input, a select and the buttons beside it. */
+  --control-height: 2.5rem;
 }
 
 /* Semantic tokens: dark. Applied when the OS prefers dark AND the app has not
@@ -100,6 +105,7 @@
     --color-sidebar-fg-strong: var(--gray-0);
     --color-sidebar-hover: rgba(255, 255, 255, 0.08);
     --color-border: #232a35;
+    --color-input-border: #3a4351;
     --color-text: #e7ebf0;
     --color-muted: #9099a8;
     --color-accent-soft: rgba(91, 130, 234, 0.2);
@@ -123,6 +129,7 @@
   --color-sidebar: #0a0d13;
   --color-sidebar-hover: rgba(255, 255, 255, 0.08);
   --color-border: #232a35;
+  --color-input-border: #3a4351;
   --color-text: #e7ebf0;
   --color-muted: #9099a8;
   --color-accent-soft: rgba(91, 130, 234, 0.2);
@@ -135,4 +142,17 @@
   --chart-grid: #232a35;
   --chart-axis: #3a4351;
   --chart-label: #9099a8;
+}
+
+/* Every text box, select and text area shows its edge at rest, in both
+   themes: on the control itself the panels' hairline (--color-border) is
+   re-pointed at the controls' gray, so each form's own rule
+   (`border: 1px solid var(--color-border)`) draws it. Zero specificity, so a
+   form's invalid or focus colour still wins. */
+:where(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  select,
+  textarea
+) {
+  --color-border: var(--color-input-border);
 }
