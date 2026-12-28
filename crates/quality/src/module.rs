@@ -324,6 +324,7 @@ impl Module for QualityModule {
             migration!("0033_declared_layouts"),
             migration!("0034_file_checker_and_cut_request"),
             migration!("0035_cut_wait_until"),
+            migration!("0036_source_engines"),
         ]
     }
 

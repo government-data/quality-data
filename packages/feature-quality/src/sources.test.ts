@@ -9,6 +9,7 @@ import {
   filterTables,
   missing,
   refusalText,
+  sameEngineText,
   saveRefusal,
   shownFields,
   sourceBody,
@@ -195,5 +196,33 @@ describe("a source on a server another source links", () => {
       "El servidor 10.80.0.1:1433 ya está vinculado en la fuente «sqlserver». Agregar sus bases desde esa fuente.",
     );
     expect(saveRefusal(new QualityError(409, { error: "source_deleting" })).taken).toBeUndefined();
+  });
+});
+
+describe("a source that reaches the engine another source reaches", () => {
+  const agencias = {
+    name: "agencias",
+    driver: "sqlserver",
+    engine: "SQLSRV01",
+    same_engine_as: ["sqlserver"],
+  };
+
+  it("warns, naming the other source and the engine", () => {
+    expect(sameEngineText(agencias)).toBe(
+      "La fuente «agencias» llega al mismo motor que «sqlserver» (SQLSRV01). Conviene agregar sus bases desde «sqlserver».",
+    );
+    expect(sameEngineText(agencias, true)).toBe("Mismo motor que «sqlserver»");
+  });
+
+  it("does not ask to add databases where a source reads one", () => {
+    const pg = { ...agencias, driver: "postgres", same_engine_as: ["a", "b"] };
+    expect(sameEngineText(pg)).toBe(
+      "La fuente «agencias» llega al mismo motor que «a», «b» (SQLSRV01). Conviene revisar si las dos deben existir.",
+    );
+  });
+
+  it("says nothing when it shares its engine with no source the person sees", () => {
+    expect(sameEngineText({ ...agencias, same_engine_as: [] })).toBeUndefined();
+    expect(sameEngineText({ name: "x", driver: "sqlserver", same_engine_as: [] })).toBeUndefined();
   });
 });

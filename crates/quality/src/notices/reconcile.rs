@@ -103,6 +103,12 @@ pub async fn wanted(
             .filter_map(super::loads::load),
     );
     out.extend(
+        super::engines::read(pool)
+            .await?
+            .iter()
+            .map(super::engines::same_engine),
+    );
+    out.extend(
         read::campaign_sends(pool)
             .await?
             .iter()

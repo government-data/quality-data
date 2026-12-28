@@ -213,6 +213,12 @@ async fn list(State(api): State<SourceApi>, Extension(caller): Extension<Caller>
             let seen: Vec<SourceView> = sources
                 .into_iter()
                 .filter(|s| caller.can(VIEW, &resource(&s.name)))
+                .map(|mut s| {
+                    // Another source's name only to whoever may view it.
+                    s.same_engine_as
+                        .retain(|other| caller.can(VIEW, &resource(other)));
+                    s
+                })
                 .collect();
             Json(seen).into_response()
         }

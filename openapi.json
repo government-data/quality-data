@@ -13598,11 +13598,19 @@
           "fields",
           "secrets",
           "secrets_set_at",
-          "previous"
+          "previous",
+          "same_engine_as"
         ],
         "properties": {
           "driver": {
             "type": "string"
+          },
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The engine's own name, as its last listing read it (`@@SERVERNAME`\non SQL Server): none before, or for a files source."
           },
           "fields": {
             "type": "object",
@@ -13619,6 +13627,13 @@
           "previous": {
             "type": "boolean",
             "description": "Whether a previous version is kept."
+          },
+          "same_engine_as": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The other sources, of those the caller may view, that reach the\nsame engine through another address or port: a warning, never a\nrefusal."
           },
           "secrets": {
             "type": "array",

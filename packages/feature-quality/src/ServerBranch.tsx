@@ -7,6 +7,7 @@ import { openMenu } from "./TreeMenu";
 import { listings, listingsChanged } from "./explorerCache";
 import { datasetShown, InDatabase, keptBy, Schemas } from "./ExplorerSchemas";
 import { ListingStatus } from "./ListingStatus";
+import { SameEngineMark, SameEngineNote } from "./SameEngine";
 import { ServerIcon, SourcesNavIcon } from "./NavIcon";
 import { loadOpenMaps } from "./mapOpen";
 import { sourceMenu } from "./SourceActions";
@@ -113,14 +114,7 @@ export const ServerBranch: Component<{
         ])
       }
       menuButton
-      label={
-        <span>
-          <span class="qd-tree-icon">
-            <ServerIcon size={14} />
-          </span>
-          <ServerName host={props.source.fields.host} source={props.source.name} />
-        </span>
-      }
+      label={<SourceLabel source={props.source} />}
     >
       {() => {
         const [listing, { refetch }] = createResource(listings, () =>
@@ -159,6 +153,7 @@ export const ServerBranch: Component<{
             <li class="qd-tree-note">
               <LoadFailed when={listing.error} />
               <Show when={listing()}>{(l) => <ListingStatus listing={l()} />}</Show>
+              <SameEngineNote source={props.source} />
               <Show when={refused()}>
                 <p class="qd-error">{t("quality:sources.tables.refused")}</p>
               </Show>
@@ -310,6 +305,17 @@ const DatabaseBranch: Component<{
  * administrator wrote it, the source's name beside it; the source's name
  * alone before.
  */
+/** A source's branch label: its server, its name, and a warning when it shares its engine. */
+const SourceLabel: Component<{ source: SourceView }> = (props) => (
+  <span>
+    <span class="qd-tree-icon">
+      <ServerIcon size={14} />
+    </span>
+    <ServerName host={props.source.fields.host} source={props.source.name} />{" "}
+    <SameEngineMark source={props.source} />
+  </span>
+);
+
 const ServerName: Component<{ host?: string; source: string }> = (props) => (
   <Show when={props.host} fallback={props.source}>
     {(host) => (

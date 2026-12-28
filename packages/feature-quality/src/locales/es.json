@@ -157,6 +157,10 @@
     "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; intentar en unos minutos.",
     "hostTaken": "El servidor {{server}} ya está vinculado en la fuente «{{source}}». Agregar sus bases desde esa fuente.",
     "openTaken": "Abrir «{{source}}»",
+    "sameEngine": "La fuente «{{source}}» llega al mismo motor que {{others}} ({{engine}}). Conviene revisar si las dos deben existir.",
+    "sameEngineDatabases": "La fuente «{{source}}» llega al mismo motor que {{others}} ({{engine}}). Conviene agregar sus bases desde «{{first}}».",
+    "sameEngineShort": "Mismo motor que {{others}}",
+    "quotedName": "«{{name}}»",
     "location": {
       "landing": "Subidos a la plataforma",
       "lake": "Un bucket de datos del lago",

@@ -158,6 +158,8 @@ pub mod source_api;
 pub mod source_catalog;
 pub mod source_dashboard;
 pub mod source_dashboard_api;
+pub mod source_engine;
+pub mod source_engine_store;
 pub mod source_kind;
 pub mod source_records;
 pub mod source_server;

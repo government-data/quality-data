@@ -592,7 +592,9 @@
         "file": "Archivo",
         "checks": "Controles que no cuadran",
         "notDerived": "Filas sin campo derivado",
-        "requestId": "Referencia"
+        "requestId": "Referencia",
+        "sources": "Fuentes",
+        "engine": "Motor"
       },
       "listing": {
         "failed": "No se pudo listar la fuente {{source}}",
@@ -736,6 +738,11 @@
         "title": "Controles del archivo {{file}} no cuadran en {{source}}",
         "detail_one": "El control {{names}} no cuadra con el encabezado del archivo. Las filas se cargaron; revisar el archivo con quien lo envía.",
         "detail_other": "{{count}} controles no cuadran con el encabezado del archivo: {{names}}. Las filas se cargaron; revisar el archivo con quien lo envía."
+      },
+      "sameEngine": {
+        "title": "Las fuentes «{{a}}» y «{{b}}» llegan al mismo motor",
+        "detail": "Ambas llegan al motor {{engine}} por direcciones o puertos distintos. Conviene revisar si las dos deben existir.",
+        "detailDatabases": "Ambas llegan al motor {{engine}} por direcciones o puertos distintos. Conviene agregar las bases de una desde la otra y retirar la que sobra."
       }
     }
   },

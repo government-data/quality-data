@@ -4589,12 +4589,23 @@ export interface components {
         /** @description A source as people see it: its secrets only by name. */
         SourceView: {
             driver: string;
+            /**
+             * @description The engine's own name, as its last listing read it (`@@SERVERNAME`
+             *     on SQL Server): none before, or for a files source.
+             */
+            engine?: string | null;
             fields: {
                 [key: string]: string;
             };
             name: string;
             /** @description Whether a previous version is kept. */
             previous: boolean;
+            /**
+             * @description The other sources, of those the caller may view, that reach the
+             *     same engine through another address or port: a warning, never a
+             *     refusal.
+             */
+            same_engine_as: string[];
             /** @description The secret fields that are set. */
             secrets: string[];
             /** @description When the current secrets were written (RFC 3339). */

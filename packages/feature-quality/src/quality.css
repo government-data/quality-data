@@ -3691,3 +3691,19 @@ a.qd-rule-add:hover span {
   background: var(--color-muted-soft);
   border-radius: 0.25rem;
 }
+.qd-same-engine-mark {
+  margin-left: 0.25rem;
+  font-family: var(--font-sans, inherit);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.qd-same-engine-row td {
+  height: auto;
+  padding-top: 0;
+}
+.qd-same-engine p:last-child {
+  margin-bottom: 0;
+}
+.qd-same-engine .fk-btn + .fk-btn {
+  margin-left: 0.25rem;
+}

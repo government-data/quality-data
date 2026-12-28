@@ -14,6 +14,7 @@ import {
   type Refusal,
   type SourceBody,
   type SourceTable,
+  type SourceView,
 } from "./api";
 import { LOCATION_KEYS } from "./filesLocation";
 import { t } from "./i18n";
@@ -200,4 +201,28 @@ export function deleteRefusal(err: unknown): string {
   if (noCatalog(err)) return t("quality:common.noCatalog");
   if (err.status === 503) return t("quality:common.catalogUnavailable");
   return t("quality:common.saveError");
+}
+
+/** What a source's engine said, as the list gives it (a warning, never a refusal). */
+export type EngineView = Pick<SourceView, "name" | "driver" | "engine" | "same_engine_as">;
+
+/**
+ * The warning for a source that reaches the engine another source already
+ * reaches through another address or port; none when it shares it with no
+ * source the person may see. A SQL Server source adds the other databases
+ * of its server (decision 0108): those of the first other source.
+ */
+export function sameEngineText(s: EngineView, short = false): string | undefined {
+  const others = s.same_engine_as ?? [];
+  const first = others[0];
+  if (!first) return undefined;
+  const quoted = others.map((name) => t("quality:sources.quotedName", { name })).join(", ");
+  if (short) return t("quality:sources.sameEngineShort", { others: quoted });
+  const key = s.driver === "sqlserver" ? "sameEngineDatabases" : "sameEngine";
+  return t(`quality:sources.${key}`, {
+    source: s.name,
+    others: quoted,
+    engine: s.engine ?? "",
+    first,
+  });
 }

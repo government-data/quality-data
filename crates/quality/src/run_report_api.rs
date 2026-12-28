@@ -450,6 +450,14 @@ async fn listed(
             .await
             .map_err(internal)?;
     }
+    // Which engine its own catalog reaches, asked with its own listing.
+    if own {
+        if let Some(row) = rows_of(r, crate::source_engine::STATEMENT).and_then(|r| r.first()) {
+            crate::source_engine_store::store(tx, &owner, row)
+                .await
+                .map_err(internal)?;
+        }
+    }
     Ok(())
 }
 

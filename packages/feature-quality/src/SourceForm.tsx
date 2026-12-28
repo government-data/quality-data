@@ -3,6 +3,7 @@ import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
 import { DraftOffer, Modal } from "@knime-orchestador/feature-kit/ui";
 import { sourcesApi, type DeclaredSource, type Driver, type Refusal, type SourceView } from "./api";
 import { FilesLocation } from "./FilesLocation";
+import { SameEngineNote } from "./SameEngine";
 import { SourceDashboardField } from "./SourceDashboardControl";
 import { placeMissing } from "./filesLocation";
 import { t } from "./i18n";
@@ -135,7 +136,7 @@ const OneSourceForm: Component<FormProps & { onOpen: (source: SourceView) => voi
     <Modal open title={from ? from.name : t("quality:sources.new")} onClose={props.onClose}>
       <form ref={draft.attach} class="qd-form" onSubmit={(e) => void save(e)}>
         <DraftOffer draft={draft} />
-        <Show when={props.notice}>{(n) => <p class="qd-hint">{n()}</p>}</Show>
+        <Above notice={props.notice} editing={props.editing} onOpen={props.onOpen} />
         <Show when={!from}>
           <NameField name={name()} onInput={setName} />
         </Show>
@@ -175,6 +176,33 @@ const OneSourceForm: Component<FormProps & { onOpen: (source: SourceView) => voi
 };
 
 /**
+ * Said above the fields: the caller's notice, and the warning of a source
+ * on another source's engine, with that source to open.
+ */
+const Above: Component<{
+  notice: string | undefined;
+  editing: SourceView | undefined;
+  onOpen: (source: SourceView) => void;
+}> = (props) => (
+  <>
+    <Show when={props.notice}>{(n) => <p class="qd-hint">{n()}</p>}</Show>
+    <Show when={props.editing}>
+      {(e) => (
+        <SameEngineNote
+          source={e()}
+          onOpen={(n) => void openListed(n).then((v) => v && props.onOpen(v))}
+        />
+      )}
+    </Show>
+  </>
+);
+
+/** A source as the list gives it to the person, if it is listed to them. */
+async function openListed(name: string): Promise<SourceView | undefined> {
+  return (await sourcesApi.list()).find((v) => v.name === name);
+}
+
+/**
  * The source that already links a server, to open: shown only to whoever
  * may view it (it is listed to them).
  */
@@ -182,10 +210,7 @@ const OpenTaken: Component<{
   taken: ServerTaken | undefined;
   onOpen: (source: SourceView) => void;
 }> = (props) => {
-  const [listed] = createResource(
-    () => props.taken?.source,
-    async (n) => (await sourcesApi.list()).find((v) => v.name === n),
-  );
+  const [listed] = createResource(() => props.taken?.source, openListed);
   return (
     <Show when={listed()}>
       {(v) => (

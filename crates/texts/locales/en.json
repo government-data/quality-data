@@ -592,7 +592,9 @@
         "file": "File",
         "checks": "Controls that disagree",
         "notDerived": "Rows not derived",
-        "requestId": "Reference"
+        "requestId": "Reference",
+        "sources": "Sources",
+        "engine": "Engine"
       },
       "listing": {
         "failed": "The source {{source}} could not be listed",
@@ -736,6 +738,11 @@
         "title": "Controls of file {{file}} disagree in {{source}}",
         "detail_one": "Control {{names}} disagrees with the file's header. Its rows were loaded; check the file with whoever sent it.",
         "detail_other": "{{count}} controls disagree with the file's header: {{names}}. Its rows were loaded; check the file with whoever sent it."
+      },
+      "sameEngine": {
+        "title": "Sources “{{a}}” and “{{b}}” reach the same engine",
+        "detail": "Both reach the engine {{engine}} through different addresses or ports. Check whether both should exist.",
+        "detailDatabases": "Both reach the engine {{engine}} through different addresses or ports. Add the databases of one from the other and remove the one left over."
       }
     }
   },
