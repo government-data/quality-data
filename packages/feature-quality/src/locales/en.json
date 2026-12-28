@@ -155,6 +155,8 @@
     "filesDeletedPending": "Source {{name}} deleted; its lake objects are still being removed ({{count}} so far) and the server tries again every minute.",
     "confirmRefused": "Not deleted: the name typed is not the source's.",
     "stillDeleting": "A files source by that name was deleted and the server is still removing its lake objects; try again in a few minutes.",
+    "hostTaken": "Server {{server}} is already linked in source “{{source}}”. Add its databases from that source.",
+    "openTaken": "Open “{{source}}”",
     "location": {
       "landing": "Uploaded to the platform",
       "lake": "A data bucket of the lake",

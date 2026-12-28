@@ -155,6 +155,8 @@
     "filesDeletedPending": "Fuente {{name}} eliminada; sus objetos del lago se siguen borrando ({{count}} hasta ahora) y el servidor lo intenta de nuevo cada minuto.",
     "confirmRefused": "No se eliminó: el nombre escrito no es el de la fuente.",
     "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; intentar en unos minutos.",
+    "hostTaken": "El servidor {{server}} ya está vinculado en la fuente «{{source}}». Agregar sus bases desde esa fuente.",
+    "openTaken": "Abrir «{{source}}»",
     "location": {
       "landing": "Subidos a la plataforma",
       "lake": "Un bucket de datos del lago",

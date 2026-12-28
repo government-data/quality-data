@@ -170,6 +170,33 @@ fn a_release_declaring_a_source_twice_or_badly_is_refused() {
     assert!(check_shape(&s, "0.3.0").is_err());
 }
 
+#[test]
+fn a_release_declaring_one_server_twice_is_refused() {
+    let mut s = submission(vec![dataset("people", PEOPLE, &[])]);
+    let at =
+        |name: &str, fields: &str| source(name, &format!("driver: sqlserver\nfields:\n{fields}"));
+    s.sources = vec![
+        at("crm", "  host: 10.0.0.9\n  database: A\n"),
+        at(
+            "agencias",
+            "  host: 10.0.0.9\n  port: 1434\n  database: B\n",
+        ),
+    ];
+    assert!(
+        check_shape(&s, "0.3.0").is_ok(),
+        "another port, another server"
+    );
+    s.sources.push(at(
+        "otra",
+        "  host: 10.0.0.9.\n  port: 1433\n  database: C\n",
+    ));
+    let why = check_shape(&s, "0.3.0").unwrap_err().reason;
+    assert!(
+        why.contains("otra.yaml") && why.contains("10.0.0.9:1433") && why.contains("crm"),
+        "{why}"
+    );
+}
+
 const CAMPAIGN: &str = r#"name: Campaña inicial
 name_en: Initial campaign
 datasets: [people]

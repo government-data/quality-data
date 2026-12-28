@@ -155,11 +155,23 @@ pub fn check_shape(s: &Submission, version: &str) -> Result<(), Refusal> {
         }
     }
     let mut declared = std::collections::BTreeSet::new();
+    let mut servers = std::collections::BTreeMap::new();
     for src in &s.sources {
         if !declared.insert(src.name.as_str()) {
             return refuse(format!("catalog/sources/{}.yaml: twice", src.name));
         }
-        declare(src).map_err(|why| Refusal { reason: why })?;
+        let d = declare(src).map_err(|why| Refusal { reason: why })?;
+        // A source is a server (decision 0108): two declarations of one
+        // server would be refused when the second is saved.
+        if let Some(key) = crate::source_server::server_key(&d.driver, &d.fields) {
+            if let Some(first) = servers.insert(key.clone(), src.name.as_str()) {
+                return refuse(format!(
+                    "catalog/sources/{}.yaml: server {key} is already source {first}'s; \
+                     map its databases' tables from source {first} (`DB.schema.table`)",
+                    src.name
+                ));
+            }
+        }
     }
     if let Some(why) = crate::form_documents::check(&s.documents) {
         return refuse(why);

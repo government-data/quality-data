@@ -4431,6 +4431,19 @@ export interface components {
             /** @description Whether a load of no row is normal here, as resolved. */
             zero_is_normal: boolean;
         };
+        /**
+         * @description A source refused because another one already names its server
+         *     (decision 0108: a source is a server; its other databases are read
+         *     through it).
+         */
+        ServerTaken: {
+            /** @description `source_host_taken`. */
+            error: string;
+            /** @description The server, `host:port` (IPv6 in brackets). */
+            server: string;
+            /** @description The source that names the server. */
+            source: string;
+        };
         /** @description A source's monitoring settings. */
         SettingsBody: {
             /** @description Both on when left out. */
@@ -9008,12 +9021,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `source_deleting`: a deleted files source of that name still has lake objects being removed */
+            /** @description `source_deleting`: a deleted files source of that name still has lake objects being removed; `source_host_taken`: another source already names this server (same driver, host and port), its databases are added from that source */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ServerTaken"];
+                };
             };
             /** @description The source does not hold together: every reason */
             422: {
