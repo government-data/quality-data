@@ -1612,7 +1612,13 @@
       "summary": "Con esta llave: {{repeated}} {{records}}",
       "keyless": "registros sin llave completa: {{n}}",
       "warning": "Hay llaves repetidas: registros de entidades distintas quedarían unidos en una sola, con sus hallazgos y sus comparaciones mezclados. Se puede guardar igual, o sumar a la llave el campo que los distingue.",
-      "failed": "No se pudo comprobar la llave."
+      "failed": "No se pudo comprobar la llave.",
+      "warningFiles": "Hay llaves repetidas: en una tabla de archivos queda un solo registro por llave, el del archivo más reciente; registros de esta muestra que se descartarían: {{dropped}}. Se puede publicar igual, quitar la llave o sumar a la llave el campo que los distingue.",
+      "tookTooLong": "La comprobación de la llave tardó demasiado.",
+      "again": "Comprobar de nuevo",
+      "publishWaits": "Publicar se habilita cuando termine la comprobación de la llave.",
+      "publishAfterError": "Para publicar con esta llave, comprobarla de nuevo o quitarla.",
+      "publishRepeated": "La llave elegida tiene valores repetidos (ver el aviso de la llave)."
     },
     "publish": "Publicar",
     "publishing": "Publicando…",
@@ -1725,7 +1731,9 @@
       "key_empty": "Elegir al menos un campo para la llave.",
       "no_cut": "La llave se comprueba sobre el último corte, y el dataset aún no tiene uno.",
       "no_silver": "La llave no se puede comprobar: el dataset no tiene capa silver.",
-      "other": "No se pudo guardar."
+      "other": "No se pudo guardar.",
+      "key_check_running": "La comprobación de la llave ({{detail}}) aún no termina: esperar a que termine para publicar.",
+      "key_not_checked": "La llave ({{detail}}) no se comprobó: esperar su comprobación en el formulario, o quitarla, y publicar de nuevo."
     },
     "editMapping": "Editar mapeo",
     "editMappingHint": "Campos, llave, roles, dimensiones, validaciones y dashboard de la tabla.",
@@ -1769,7 +1777,8 @@
       "snapshotHint": "Cada corte lee el último archivo del conjunto.",
       "replaceHint": "Cada corte lee el último archivo; las filas de los anteriores dejan de leerse.",
       "incrementalHint": "Cada corte agrega los archivos nuevos o reemplazados, completos; no hace falta una ventana de fechas."
-    }
+    },
+    "keyFiles": "En una tabla de archivos, la llave hace que gane el archivo más reciente: por cada llave queda un solo registro, el del último archivo que la trae, y los registros anteriores con la misma llave se reemplazan. Sin llave, se conservan todas las filas de cada archivo."
   },
   "files": {
     "menu": "Archivos y formatos",

@@ -183,3 +183,20 @@ export function changedIn(o: Overview, set: OverviewSet): { file: OverviewFile; 
 
 /** A set's or a dataset's name as the API takes it: lower case, letters, digits and `_`. */
 export const validSetName = (s: string) => /^[a-z][a-z0-9_]{0,62}$/.test(s);
+
+/**
+ * The dataset a set's table becomes by default: its series and its part
+ * (the sheet or record type) joined by `_`, without saying a word twice:
+ * `redeban_ci` and `ci` give `redeban_ci`, not `redeban_ci_ci`; `ventas`
+ * and `ventas_norte` give `ventas_norte`.
+ */
+export function datasetForSet(series: string, part: string): string {
+  const words = (s: string) => s.split("_").filter(Boolean);
+  const s = words(series);
+  const p = words(part);
+  const endsWith = (a: string[], b: string[]) =>
+    b.length <= a.length && b.every((w, i) => a[a.length - b.length + i] === w);
+  if (p.length === 0 || endsWith(s, p)) return series;
+  if (s.length > 0 && p.length >= s.length && s.every((w, i) => p[i] === w)) return part;
+  return `${series}_${part}`;
+}

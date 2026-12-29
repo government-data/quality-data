@@ -25,6 +25,8 @@ const KNOWN = [
   "key_repeated",
   "key_required",
   "key_empty",
+  "key_check_running",
+  "key_not_checked",
   "no_cut",
   "no_silver",
   "bucket_not_layers",

@@ -43,10 +43,10 @@ const Removing: Component<{ dataset: string; onClose: () => void }> = (props) =>
   const timer = setInterval(() => {
     void deleteApi
       .deletion(props.dataset)
-      .then((d: DeletionOut) => {
+      .then((d: DeletionOut | undefined) => {
         if (removing(d)) return;
         clearInterval(timer);
-        if (d.state === "failed") setFailed(true);
+        if (d?.state === "failed") setFailed(true);
         else {
           notify(t("quality:delete.removed", { name: props.dataset }));
           props.onClose();
