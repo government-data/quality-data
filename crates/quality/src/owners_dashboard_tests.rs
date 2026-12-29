@@ -122,6 +122,19 @@ fn the_link_is_written_on_the_global_rules_and_taken_out() {
         declared(&out).unwrap().reference.as_deref(),
         Some("asesores_owners")
     );
+    // The map form's new file: `references: {}` opens a block for it.
+    let skeleton = quality_map_writer::global_skeleton("redeban_ep");
+    let out = with_link("redeban_ep", Some(&skeleton), Some(asked)).unwrap();
+    assert!(out.contains("references:\n  asesores: { dataset: asesores, key: Codigo }\n"));
+    assert!(!out.contains("references: {}"));
+    assert_eq!(
+        declared(&out).unwrap().reference.as_deref(),
+        Some("asesores")
+    );
+    let commented = "dataset: x\nreferences: {} # none yet\nnamed: {}\n";
+    let out = with_link("x", Some(commented), Some(asked)).unwrap();
+    assert!(out.starts_with("dataset: x\nreferences: # none yet\n  asesores: "));
+    assert!(out.contains("\nnamed: {}\n"));
     let flow = "dataset: clientes\nreferences: { x: { dataset: otros, key: Id } }\n";
     assert_eq!(
         with_link("clientes", Some(flow), Some(asked)),
