@@ -182,6 +182,34 @@ impl DoltCatalog {
         hash_of(&mut conn, UPSTREAM).await
     }
 
+    /// `config/upstream` moved back to `commit` (an earlier commit of its
+    /// own), when it is at `expected` now: what a stage wrote is taken off
+    /// the branch rather than written over, so the next merge into `main`
+    /// reads the release's changes again (core decision 0114). Whether it
+    /// moved; `false` (nothing done) when the branch is elsewhere.
+    pub async fn upstream_reset(
+        &self,
+        database: &str,
+        commit: &str,
+        expected: &str,
+    ) -> Result<bool, sqlx::Error> {
+        let (pool, _entry) = self.pool(database).await?;
+        let mut conn = pool.acquire().await?;
+        checkout(&mut conn, "main").await?;
+        if !branch_exists(&mut conn, UPSTREAM).await?
+            || hash_of(&mut conn, UPSTREAM).await? != expected
+        {
+            return Ok(false);
+        }
+        checkout(&mut conn, UPSTREAM).await?;
+        let reset = sqlx::query("CALL DOLT_RESET('--hard', ?)")
+            .bind(commit)
+            .execute(&mut *conn)
+            .await;
+        checkout(&mut conn, "main").await?;
+        reset.map(|_| true)
+    }
+
     /// `main` tagged `config/before-<version>` (once), then merged with
     /// `config/upstream` as `author`: an empty catalog's first release.
     /// `main`'s commit after.

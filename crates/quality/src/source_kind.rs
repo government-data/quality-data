@@ -100,6 +100,13 @@ pub trait SourceKind: Sync {
         false
     }
 
+    /// The query, in its own dialect, that tells which engine its
+    /// catalog reaches (`engine_id`, `label`), run with its own listing
+    /// through `system.query`; none for a kind that has no engine.
+    fn engine_identity(&self) -> Option<&'static str> {
+        None
+    }
+
     /// What its loads can take beyond a plain read (decision 0109).
     fn loads(&self) -> LoadSupport {
         LoadSupport {
@@ -279,6 +286,9 @@ fn field<'a>(fields: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str>
 pub struct Postgres;
 
 impl SourceKind for Postgres {
+    fn engine_identity(&self) -> Option<&'static str> {
+        Some(crate::source_engine::POSTGRES)
+    }
     fn driver(&self) -> &'static Driver {
         &source::POSTGRES
     }
@@ -312,6 +322,9 @@ impl SourceKind for Postgres {
 pub struct Mysql;
 
 impl SourceKind for Mysql {
+    fn engine_identity(&self) -> Option<&'static str> {
+        Some(crate::source_engine::MYSQL)
+    }
     fn driver(&self) -> &'static Driver {
         &source::MYSQL
     }
@@ -332,6 +345,9 @@ impl SourceKind for Mysql {
 pub struct SqlServer;
 
 impl SourceKind for SqlServer {
+    fn engine_identity(&self) -> Option<&'static str> {
+        Some(crate::source_engine::SQLSERVER)
+    }
     fn driver(&self) -> &'static Driver {
         &source::SQLSERVER
     }
@@ -381,6 +397,9 @@ impl SourceKind for SqlServer {
 pub struct Oracle;
 
 impl SourceKind for Oracle {
+    fn engine_identity(&self) -> Option<&'static str> {
+        Some(crate::source_engine::ORACLE)
+    }
     fn driver(&self) -> &'static Driver {
         &source::ORACLE
     }

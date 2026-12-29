@@ -442,7 +442,19 @@
       "examplesOnTrino": "Los ejemplos de las reglas no se ejecutan aquí: una prueba de reglas los ejecuta en Trino.",
       "error": "error",
       "warning": "aviso",
-      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy|format ARCHIVO... [--check]",
+      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy|format ARCHIVO... [--check] · quality-server quality rules basic --repo DIRECTORIO [--check]",
+      "basic": {
+        "usage": "Uso: quality-server quality rules basic --repo DIRECTORIO [--check] [--every-field] [--lang es|en]",
+        "catalog": "El catálogo de dimensiones (catalog/dimensions.yaml) no se puede leer: {{message}}",
+        "summary": "{{dataset}}: {{fields}} campos mapeados, {{before}} con reglas antes, {{after}} después; {{added}} reglas básicas",
+        "added": "agregada {{rule}} ({{field}})",
+        "wouldAdd": "falta {{rule}} ({{field}})",
+        "skipped": "no se agregó {{rule}}: el lint daría {{errors}}",
+        "uncovered": "campos sin ninguna regla: {{fields}}",
+        "uncoveredNote": "campos sin ninguna regla (el catálogo no propone validación para su clase): {{fields}}",
+        "missing": "Faltan reglas básicas: correr quality-server quality rules basic --repo DIRECTORIO.",
+        "notEveryField": "Hay campos mapeados sin ninguna regla: dar a su clase una validación en catalog/dimensions.yaml o escribirles una regla."
+      },
       "mapping": {
         "parse": "No se puede leer el mapeo: {{message}}",
         "unknownKey": "La llave {{field}} no está entre los campos del mapeo",
@@ -592,7 +604,9 @@
         "file": "Archivo",
         "checks": "Controles que no cuadran",
         "notDerived": "Filas sin campo derivado",
-        "requestId": "Referencia"
+        "requestId": "Referencia",
+        "sources": "Fuentes",
+        "engine": "Motor"
       },
       "listing": {
         "failed": "No se pudo listar la fuente {{source}}",
@@ -703,6 +717,7 @@
         "table": "la tabla no se entiende o la fuente no la lista: escribirla como la nombra la fuente (esquema.tabla)",
         "table_not_listed": "la tabla no estaba en el último listado de la fuente (pudo estarse listando en ese momento): listar la fuente de nuevo y mapear otra vez",
         "trino_unavailable": "Trino no respondió; se puede intentar de nuevo",
+        "trino_response_unreadable": "Trino respondió algo que no se pudo leer (el plan de una consulta muy anidada, por ejemplo); repetir no cambia la respuesta: el log de la ejecución en el orquestador y el detalle del motor dicen por qué",
         "type_mismatch": "el tipo de una columna de la fuente no es con el que se hizo su bronze (la fuente lo cambió); el log de la ejecución en el orquestador nombra la columna",
         "unauthorized": "la sesión terminó: ingresar de nuevo",
         "unavailable": "el servicio no está disponible ahora; intentar de nuevo",
@@ -736,6 +751,13 @@
         "title": "Controles del archivo {{file}} no cuadran en {{source}}",
         "detail_one": "El control {{names}} no cuadra con el encabezado del archivo. Las filas se cargaron; revisar el archivo con quien lo envía.",
         "detail_other": "{{count}} controles no cuadran con el encabezado del archivo: {{names}}. Las filas se cargaron; revisar el archivo con quien lo envía."
+      },
+      "sameEngine": {
+        "title": "Las fuentes «{{a}}» y «{{b}}» llegan al mismo motor",
+        "detail": "Ambas llegan al motor {{engine}} por direcciones o puertos distintos. Conviene revisar si las dos deben existir.",
+        "detailDatabases": "Ambas llegan al motor {{engine}} por direcciones o puertos distintos. Conviene agregar las bases de una desde la otra y retirar la que sobra.",
+        "titlePostgres": "Las fuentes «{{a}}» y «{{b}}» leen la misma base",
+        "detailPostgres": "Ambas leen la base {{engine}} por direcciones o puertos distintos: el mismo servidor de PostgreSQL o una réplica suya. Conviene revisar si las dos deben existir."
       }
     }
   },

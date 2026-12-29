@@ -7,6 +7,8 @@
 //!   * `openapi` — print the module's OpenAPI document.
 //!   * `quality rules lint | explain | tidy | format` — the rule language on local
 //!     files, against their mappings (see [`quality`]).
+//!   * `quality rules basic --repo DIR` — every mapped field's basic rules
+//!     in an entity's configuration repository (see [`quality_basic`]).
 //!   * `quality catalog import` — a dataset's mapping and rules into the
 //!     catalog (see [`quality_catalog`]).
 
@@ -17,6 +19,8 @@ mod catalog_dolt_tests;
 mod catalog_wiring;
 mod config;
 mod config_release_wiring;
+#[cfg(test)]
+mod config_stages_tests;
 mod configuration_api;
 mod configuration_decide;
 mod converter_wiring;
@@ -42,6 +46,7 @@ mod owners;
 mod people;
 mod platform_sync;
 mod quality;
+mod quality_basic;
 mod quality_catalog;
 mod routes;
 mod runners;
@@ -66,6 +71,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         Some("serve") | None => serve::serve().await,
         Some("quality") if std::env::args().nth(2).as_deref() == Some("catalog") => {
             quality_catalog::run().await
+        }
+        Some("quality")
+            if std::env::args().nth(2).as_deref() == Some("rules")
+                && std::env::args().nth(3).as_deref() == Some("basic") =>
+        {
+            quality_basic::run()
         }
         Some("quality") => quality::run(),
         // Needs no database: the web's `gen:api` pipes it into the
@@ -92,6 +103,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                  openapi          Print the OpenAPI spec (for client generation)\n  \
                  quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] \
                  [--lang es|en]\n  \
+                 quality rules basic --repo DIR [--check] [--every-field]\n  \
                  quality catalog import --mapping FILE RULES... [--author \"Name <email>\"]"
             );
             Err("unknown command".into())

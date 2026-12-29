@@ -135,6 +135,9 @@ fn submission(version: &str, sha: char) -> Submission {
                 yaml: RULES.into(),
             }],
         }],
+        staged: false,
+        seed: Vec::new(),
+        dashboards: 0,
     }
 }
 

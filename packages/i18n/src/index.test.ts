@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { flatKeys, lang, pickLang, registerLocales, setLang, t, translated } from "./index";
+import { describe, expect, it, vi } from "vitest";
+import {
+  flatKeys,
+  followStoredLang,
+  lang,
+  pickLang,
+  registerLocales,
+  setLang,
+  t,
+  touchesLang,
+  translated,
+} from "./index";
 
 describe("i18n", () => {
   it("picks the browser's language, or Spanish", () => {
@@ -50,5 +60,39 @@ describe("i18n", () => {
 
   it("flattens the keys to compare dictionaries", () => {
     expect(flatKeys({ a: "x", b: { c: "y", d: { e: "z" } } })).toEqual(["a", "b.c", "b.d.e"]);
+  });
+
+  it("follows the language another document of the origin chose", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    });
+    try {
+      let listener: ((e: StorageEvent) => void) | undefined;
+      followStoredLang({ addEventListener: (_type, l) => (listener = l) });
+      setLang("es");
+      // The shell around the frame chose English: this document follows.
+      store.set("orq.lang", "en");
+      listener?.({ key: "orq.lang" } as StorageEvent);
+      expect(lang()).toBe("en");
+      // Another key, or a value that is not a language, changes nothing.
+      store.set("orq.lang", "fr");
+      listener?.({ key: "starlight-theme" } as StorageEvent);
+      listener?.({ key: "orq.lang" } as StorageEvent);
+      expect(lang()).toBe("en");
+      // Every key cleared at once and written again.
+      store.set("orq.lang", "es");
+      listener?.({ key: null } as StorageEvent);
+      expect(lang()).toBe("es");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("tells which storage keys carry the language", () => {
+    expect(touchesLang("orq.lang")).toBe(true);
+    expect(touchesLang(null)).toBe(true);
+    expect(touchesLang("starlight-theme")).toBe(false);
   });
 });

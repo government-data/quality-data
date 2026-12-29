@@ -114,3 +114,86 @@ fn absent_at_tag<T>(done: Result<T, sqlx::Error>) -> Result<(), sqlx::Error> {
         Err(e) => Err(e),
     }
 }
+
+/// A dataset's `(dataset, mapping, [(file, body)])` in a snapshot.
+pub(crate) type SnapshotDataset = (String, String, Vec<(String, String)>);
+
+/// Every dataset's files and every source's document at a reference.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CatalogSnapshot {
+    /// `(dataset, mapping, [(file, body)])`, by dataset.
+    pub datasets: Vec<SnapshotDataset>,
+    /// `(source, document)`, by source.
+    pub sources: Vec<(String, String)>,
+}
+
+impl DoltCatalog {
+    /// What `reference` (a branch or a commit) holds: every mapping with
+    /// its rules, every source's document (core decision 0114). Empty
+    /// without the reference or the tables there.
+    pub async fn snapshot_at(
+        &self,
+        database: &str,
+        reference: &str,
+    ) -> Result<CatalogSnapshot, sqlx::Error> {
+        // Dolt takes no parameter in `AS OF`: a branch's or commit's name.
+        if reference.is_empty()
+            || !reference
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_/.".contains(c))
+        {
+            return Err(sqlx::Error::Protocol(format!(
+                "unexpected reference {reference:?}"
+            )));
+        }
+        let (pool, _entry) = self.pool(database).await?;
+        let missing = |e: &sqlx::Error| match e {
+            sqlx::Error::Database(d) => {
+                d.message().contains("table not found")
+                    || d.message().contains("branch not found")
+                    || d.message().contains("not found")
+            }
+            _ => false,
+        };
+        let read = |sql: String| {
+            let pool = pool.clone();
+            async move { sqlx::query(&sql).fetch_all(&pool).await }
+        };
+        let mappings = match read(format!(
+            "SELECT dataset, body FROM mappings AS OF '{reference}' ORDER BY dataset"
+        ))
+        .await
+        {
+            Ok(rows) => rows,
+            Err(e) if missing(&e) => return Ok(CatalogSnapshot::default()),
+            Err(e) => return Err(e),
+        };
+        let rules = read(format!(
+            "SELECT dataset, file, body FROM rules AS OF '{reference}' ORDER BY dataset, file"
+        ))
+        .await?;
+        let mut out = CatalogSnapshot::default();
+        for m in &mappings {
+            let dataset: String = m.try_get("dataset")?;
+            let files = rules
+                .iter()
+                .filter(|r| r.try_get::<String, _>("dataset").ok().as_deref() == Some(&dataset))
+                .map(|r| Ok((r.try_get("file")?, r.try_get("body")?)))
+                .collect::<Result<_, sqlx::Error>>()?;
+            out.datasets.push((dataset, m.try_get("body")?, files));
+        }
+        out.sources = match read(format!(
+            "SELECT name, body FROM sources AS OF '{reference}' ORDER BY name"
+        ))
+        .await
+        {
+            Ok(rows) => rows
+                .iter()
+                .map(|r| Ok((r.try_get("name")?, r.try_get("body")?)))
+                .collect::<Result<_, sqlx::Error>>()?,
+            Err(e) if missing(&e) => Vec::new(),
+            Err(e) => return Err(e),
+        };
+        Ok(out)
+    }
+}

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "quality",
-    "version": "1.4.3"
+    "version": "1.5.0"
   },
   "paths": {
     "/quality/campaign-owners": {
@@ -1055,14 +1055,14 @@
               }
             }
           },
+          "204": {
+            "description": "Never deleted: no body (a new table's map form asks before it exists)"
+          },
           "401": {
             "description": ""
           },
           "403": {
             "description": ""
-          },
-          "404": {
-            "description": "Never deleted"
           },
           "503": {
             "description": ""
@@ -1777,7 +1777,7 @@
             "description": ""
           },
           "422": {
-            "description": "`no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings`"
+            "description": "`no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `owners_field_not_registered`: the field (nor its source column) is not one of the directory's `owners.code_fields` (none registered: none may), with `field` and `registered`; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings`"
           },
           "503": {
             "description": ""
@@ -3114,10 +3114,10 @@
             "description": "`not_sampled`"
           },
           "409": {
-            "description": "`published` or `dataset_exists`"
+            "description": "`published`, `dataset_exists`, or a chosen key whose check has not ended (`key_check_running`) or was never asked (`key_not_checked`; `detail` names the key)"
           },
           "422": {
-            "description": "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"
+            "description": "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `owners_field_not_registered` (`field` and `registered`: the field and the directory's `owners.code_fields`), `write` or `lint` (`detail` names what)"
           },
           "503": {
             "description": ""
@@ -3337,6 +3337,80 @@
             }
           },
           "401": {
+            "description": ""
+          }
+        }
+      }
+    },
+    "/quality/owners/code-fields": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "The directory and its registered names.",
+        "operationId": "quality_read_owner_codes",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerCodesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "Registers the names an owner code's field goes by, on `main`.",
+        "operationId": "quality_change_owner_codes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerCodesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerCodesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "`no_owners_directory`: the installation has no owners' directory"
+          },
+          "422": {
+            "description": "`code_fields`: a name not of letters, digits and `_`, repeated, or more than 20; `mapping`: the result does not read"
+          },
+          "503": {
             "description": ""
           }
         }
@@ -4171,7 +4245,14 @@
             "description": "May not manage this source"
           },
           "409": {
-            "description": "`source_deleting`: a deleted files source of that name still has lake objects being removed"
+            "description": "`source_deleting`: a deleted files source of that name still has lake objects being removed; `source_host_taken`: another source already names this server (same driver, host and port), its databases are added from that source",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerTaken"
+                }
+              }
+            }
           },
           "422": {
             "description": "The source does not hold together: every reason",
@@ -11108,6 +11189,50 @@
           }
         }
       },
+      "OwnerCodesBody": {
+        "type": "object",
+        "description": "The names to register (none: the map form offers no link).",
+        "required": [
+          "code_fields"
+        ],
+        "properties": {
+          "code_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnerCodesOut": {
+        "type": "object",
+        "description": "The directory and the names it registers.",
+        "required": [
+          "code_fields",
+          "may_edit"
+        ],
+        "properties": {
+          "code_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names an owner code's field goes by, in the order registered."
+          },
+          "directory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owners' directory's dataset; none when the installation has\nnone (then nothing may be registered)."
+          },
+          "may_edit": {
+            "type": "boolean",
+            "description": "Whether the caller may change them."
+          }
+        }
+      },
       "OwnerEntry": {
         "type": "object",
         "description": "An owner of the directory.",
@@ -11336,12 +11461,20 @@
           "joins",
           "is_directory",
           "fields",
+          "code_fields",
           "problems"
         ],
         "properties": {
           "available": {
             "type": "boolean",
             "description": "Whether the table's properties offer the link at all: it is linked,\nor its global rules read the directory by its key with no `where`\n(`references`). Not on the directory itself, nor on a table whose\nrules do not read the directory."
+          },
+          "code_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names the directory registers for an owner code's field (its\nmapping's `owners.code_fields`); none without a directory."
           },
           "directory": {
             "oneOf": [
@@ -11359,7 +11492,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The table's text fields, which may hold the owner code."
+            "description": "The table's text fields that may hold the owner code: those named\n(or whose source column is named) as the directory registers an\nowner code's field (`code_fields`); none when it registers none."
           },
           "is_directory": {
             "type": "boolean",
@@ -11624,7 +11757,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The key's columns; left out: the engine's candidates."
+            "description": "The key's columns; left out: the engine's candidates (none for a\nfiles source's table)."
           },
           "negatives": {
             "type": "array",
@@ -13216,6 +13349,29 @@
           }
         }
       },
+      "ServerTaken": {
+        "type": "object",
+        "description": "A source refused because another one already names its server\n(decision 0108: a source is a server; its other databases are read\nthrough it).",
+        "required": [
+          "error",
+          "source",
+          "server"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "`source_host_taken`."
+          },
+          "server": {
+            "type": "string",
+            "description": "The server, `host:port` (IPv6 in brackets)."
+          },
+          "source": {
+            "type": "string",
+            "description": "The source that names the server."
+          }
+        }
+      },
       "SettingsBody": {
         "type": "object",
         "description": "A source's monitoring settings.",
@@ -13568,11 +13724,19 @@
           "fields",
           "secrets",
           "secrets_set_at",
-          "previous"
+          "previous",
+          "same_engine_as"
         ],
         "properties": {
           "driver": {
             "type": "string"
+          },
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The engine's own name, as its last listing read it (`@@SERVERNAME`\non SQL Server): none before, or for a files source."
           },
           "fields": {
             "type": "object",
@@ -13589,6 +13753,13 @@
           "previous": {
             "type": "boolean",
             "description": "Whether a previous version is kept."
+          },
+          "same_engine_as": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The other sources, of those the caller may view, that reach the\nsame engine through another address or port: a warning, never a\nrefusal."
           },
           "secrets": {
             "type": "array",

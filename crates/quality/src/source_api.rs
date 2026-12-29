@@ -90,7 +90,7 @@ pub fn routes_full(
 #[openapi(
     paths(drivers, list, declared, put_source, delete_source),
     components(schemas(DriverOut, EngineOut, DriverFieldOut, FieldKindOut, SourceView,
-        DeclaredView, SourceBody, Refusal, Refusals, InUse, DeleteSource, FilesSourceDeleted,
+        DeclaredView, SourceBody, Refusal, Refusals, ServerTaken, InUse, DeleteSource, FilesSourceDeleted,
         Forgotten, LakeRemoval)),
     tags((name = "sources", description = "The sources and the driver catalog")),
 )]
@@ -213,6 +213,12 @@ async fn list(State(api): State<SourceApi>, Extension(caller): Extension<Caller>
             let seen: Vec<SourceView> = sources
                 .into_iter()
                 .filter(|s| caller.can(VIEW, &resource(&s.name)))
+                .map(|mut s| {
+                    // Another source's name only to whoever may view it.
+                    s.same_engine_as
+                        .retain(|other| caller.can(VIEW, &resource(other)));
+                    s
+                })
                 .collect();
             Json(seen).into_response()
         }
@@ -269,6 +275,19 @@ pub struct Refusal {
     pub field: Option<String>,
 }
 
+/// A source refused because another one already names its server
+/// (decision 0108: a source is a server; its other databases are read
+/// through it).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ServerTaken {
+    /// `source_host_taken`.
+    pub error: &'static str,
+    /// The source that names the server.
+    pub source: String,
+    /// The server, `host:port` (IPv6 in brackets).
+    pub server: String,
+}
+
 /// Every reason a source is refused.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Refusals {
@@ -300,7 +319,8 @@ fn refusal(e: SourceError) -> Refusal {
         (status = 204, description = "Edited: fields replaced whole, secrets left out kept; its tables listed again"),
         (status = 401, description = "No valid session"),
         (status = 403, description = "May not manage this source"),
-        (status = 409, description = "`source_deleting`: a deleted files source of that name still has lake objects being removed"),
+        (status = 409, description = "`source_deleting`: a deleted files source of that name still has lake objects being removed; `source_host_taken`: another source already names this server (same driver, host and port), its databases are added from that source",
+            body = ServerTaken),
         (status = 422, description = "The source does not hold together: every reason",
             body = Refusals),
     ),
@@ -344,6 +364,17 @@ async fn put_source(
             return (StatusCode::UNPROCESSABLE_ENTITY, Json(Refusals { errors })).into_response();
         }
         Err(StoreError::NotFound) => return StatusCode::NOT_FOUND.into_response(),
+        Err(StoreError::ServerTaken { source, server }) => {
+            return (
+                StatusCode::CONFLICT,
+                Json(ServerTaken {
+                    error: "source_host_taken",
+                    source,
+                    server,
+                }),
+            )
+                .into_response()
+        }
         Err(StoreError::Seal) => return internal("sealing"),
         Err(StoreError::Db(e)) => return internal(&e.to_string()),
     };
@@ -564,6 +595,13 @@ async fn delete_source(
     }
     // Its Trino catalogs go with it (decisions 0090, point 7.5, and 0108).
     crate::source_catalog::drop_after_delete(&api.pool, &keys).await;
+    // ...so a source made again with the same properties makes them again
+    // (the orchestrator forgets their `catalog` steps).
+    let setups: Vec<String> = keys
+        .iter()
+        .map(|k| crate::setup_forgets::source_key(k))
+        .collect();
+    crate::setup_forgets::ask_all(&api.pool, &setups).await;
     // Its process goes from the orchestrator with its tasks' history
     // (decision 0118, amended 2026-12-26), declared without it at once.
     if let Err(e) = crate::orchestrator_forgets::ask(&api.pool, &name).await {

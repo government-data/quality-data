@@ -10,6 +10,7 @@ import {
   counts,
   fromProposal,
   offered,
+  offeredOwners,
   reproposed,
   withDimension,
   withoutDimension,
@@ -95,6 +96,23 @@ describe("a new table's form", () => {
     expect(c.columns[0]?.validations).toEqual(["MAP-Nit-required"]);
     expect(c.columns[0]?.severities).toEqual({});
     expect(counts(s)).toEqual({ fields: 2, validations: 2 });
+  });
+
+  it("links an owners' field only as the proposal offers it", () => {
+    // No owners' link offered (nothing registered, or no column so named):
+    // nothing proposed, and a field kept from a draft is not sent.
+    expect(fromProposal(proposal()).ownersField).toBeNull();
+    expect(offeredOwners(proposal(), "Nombre")).toBeNull();
+    const kept = { ...fromProposal(proposal()), ownersField: "Nombre" };
+    expect(reproposed(kept, proposal()).ownersField).toBeNull();
+    const linked: ProposalOut = {
+      ...proposal(),
+      owners: { directory: "asesores", proposed: "Nit", candidates: ["Nit", "Nombre"] },
+    };
+    expect(fromProposal(linked).ownersField).toBe("Nit");
+    expect(offeredOwners(linked, "Nombre")).toBe("Nombre");
+    expect(offeredOwners(linked, "Otro")).toBeNull();
+    expect(offeredOwners(linked, null)).toBeNull();
   });
 
   it("sends the bucket chosen, qd-lake first, and keeps a fixed one", () => {

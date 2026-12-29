@@ -1065,6 +1065,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/owners/code-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The directory and its registered names. */
+        get: operations["quality_read_owner_codes"];
+        /** Registers the names an owner code's field goes by, on `main`. */
+        put: operations["quality_change_owner_codes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/people/{account}/groups": {
         parameters: {
             query?: never;
@@ -3672,6 +3690,22 @@ export interface components {
         OwnerBody: {
             owner?: string | null;
         };
+        /** @description The names to register (none: the map form offers no link). */
+        OwnerCodesBody: {
+            code_fields: string[];
+        };
+        /** @description The directory and the names it registers. */
+        OwnerCodesOut: {
+            /** @description The names an owner code's field goes by, in the order registered. */
+            code_fields: string[];
+            /**
+             * @description The owners' directory's dataset; none when the installation has
+             *     none (then nothing may be registered).
+             */
+            directory?: string | null;
+            /** @description Whether the caller may change them. */
+            may_edit: boolean;
+        };
         /** @description An owner of the directory. */
         OwnerEntry: {
             active?: boolean | null;
@@ -3749,8 +3783,17 @@ export interface components {
              *     rules do not read the directory.
              */
             available: boolean;
+            /**
+             * @description The names the directory registers for an owner code's field (its
+             *     mapping's `owners.code_fields`); none without a directory.
+             */
+            code_fields: string[];
             directory?: null | components["schemas"]["OwnersDirectoryOut"];
-            /** @description The table's text fields, which may hold the owner code. */
+            /**
+             * @description The table's text fields that may hold the owner code: those named
+             *     (or whose source column is named) as the directory registers an
+             *     owner code's field (`code_fields`); none when it registers none.
+             */
             fields: string[];
             /** @description The table is the directory itself (it is not linked to itself). */
             is_directory: boolean;
@@ -3845,7 +3888,10 @@ export interface components {
         };
         /** @description The choices so far that change what is proposed. */
         ProposalBody: {
-            /** @description The key's columns; left out: the engine's candidates. */
+            /**
+             * @description The key's columns; left out: the engine's candidates (none for a
+             *     files source's table).
+             */
             key?: string[] | null;
             /** @description The amount columns that allow negatives. */
             negatives?: string[];
@@ -4431,6 +4477,19 @@ export interface components {
             /** @description Whether a load of no row is normal here, as resolved. */
             zero_is_normal: boolean;
         };
+        /**
+         * @description A source refused because another one already names its server
+         *     (decision 0108: a source is a server; its other databases are read
+         *     through it).
+         */
+        ServerTaken: {
+            /** @description `source_host_taken`. */
+            error: string;
+            /** @description The server, `host:port` (IPv6 in brackets). */
+            server: string;
+            /** @description The source that names the server. */
+            source: string;
+        };
         /** @description A source's monitoring settings. */
         SettingsBody: {
             /** @description Both on when left out. */
@@ -4576,12 +4635,23 @@ export interface components {
         /** @description A source as people see it: its secrets only by name. */
         SourceView: {
             driver: string;
+            /**
+             * @description The engine's own name, as its last listing read it (`@@SERVERNAME`
+             *     on SQL Server): none before, or for a files source.
+             */
+            engine?: string | null;
             fields: {
                 [key: string]: string;
             };
             name: string;
             /** @description Whether a previous version is kept. */
             previous: boolean;
+            /**
+             * @description The other sources, of those the caller may view, that reach the
+             *     same engine through another address or port: a warning, never a
+             *     refusal.
+             */
+            same_engine_as: string[];
             /** @description The secret fields that are set. */
             secrets: string[];
             /** @description When the current secrets were written (RFC 3339). */
@@ -5771,6 +5841,13 @@ export interface operations {
                     "application/json": components["schemas"]["DeletionOut"];
                 };
             };
+            /** @description Never deleted: no body (a new table's map form asks before it exists) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5778,13 +5855,6 @@ export interface operations {
                 content?: never;
             };
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Never deleted */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6525,7 +6595,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings` */
+            /** @description `no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `owners_field_not_registered`: the field (nor its source column) is not one of the directory's `owners.code_fields` (none registered: none may), with `field` and `registered`; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7910,14 +7980,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `published` or `dataset_exists` */
+            /** @description `published`, `dataset_exists`, or a chosen key whose check has not ended (`key_check_running`) or was never asked (`key_not_checked`; `detail` names the key) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description `no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what) */
+            /** @description `no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `owners_field_not_registered` (`field` and `registered`: the field and the directory's `owners.code_fields`), `write` or `lint` (`detail` names what) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8143,6 +8213,98 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_read_owner_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerCodesOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_change_owner_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerCodesBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerCodesOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_owners_directory`: the installation has no owners' directory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `code_fields`: a name not of letters, digits and `_`, repeated, or more than 20; `mapping`: the result does not read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9008,12 +9170,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `source_deleting`: a deleted files source of that name still has lake objects being removed */
+            /** @description `source_deleting`: a deleted files source of that name still has lake objects being removed; `source_host_taken`: another source already names this server (same driver, host and port), its databases are added from that source */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ServerTaken"];
+                };
             };
             /** @description The source does not hold together: every reason */
             422: {

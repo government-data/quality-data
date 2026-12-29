@@ -15,7 +15,7 @@ export const TestRecords: Component<{
     fallback={<p class="qd-hint">{t("quality:editor.test.noRecords")}</p>}
   >
     <div class="qd-wide">
-      <table class="table qd-table qd-test-table">
+      <table class="table table--grid qd-table qd-test-table">
         <thead>
           <tr>
             <th>{t("quality:editor.test.outcomeCol")}</th>

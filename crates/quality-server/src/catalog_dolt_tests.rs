@@ -134,6 +134,9 @@ fn submission(version: &str, sha: char, rules: &str) -> Submission {
                 yaml: rules.into(),
             }],
         }],
+        staged: false,
+        seed: Vec::new(),
+        dashboards: 0,
     }
 }
 
@@ -157,6 +160,21 @@ impl Fixture {
         sample::keep(&self.pool, job, "clients", &profile)
             .await
             .unwrap();
+        // Its key checked, as the form waits for (a key is published only
+        // once its check ended).
+        sqlx::query(
+            "WITH c AS (INSERT INTO quality.jobs (kind, state, parameters, finished_at)
+                 VALUES ('records', 'done',
+                         jsonb_build_object('check', 'key', 'map', $1::text,
+                                            'key', '[\"client_id\"]'::jsonb), now())
+                 RETURNING id)
+             INSERT INTO quality.key_checks (job, records, keyless, repeated_keys, repeated_records)
+             SELECT id, 1000, 0, 0, 0 FROM c",
+        )
+        .bind(job.to_string())
+        .execute(&self.pool)
+        .await
+        .unwrap();
         let choices = Choices {
             dashboard: true,
             key: vec!["client_id".into()],

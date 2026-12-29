@@ -347,3 +347,13 @@ fn the_types_compare_as_values() {
         Counter::RowVersion { source: "a" }
     );
 }
+
+/// Every SQL kind tells which engine it reaches; a files source has none.
+#[test]
+fn every_sql_kind_says_which_engine_it_reaches() {
+    for d in ["sqlserver", "postgres", "mysql", "oracle"] {
+        assert!(super::engine_identity(d).is_some(), "{d}");
+    }
+    assert!(super::engine_identity("files").is_none());
+    assert!(super::engine_identity("nope").is_none());
+}

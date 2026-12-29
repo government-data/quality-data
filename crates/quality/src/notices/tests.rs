@@ -547,3 +547,25 @@ fn a_cut_stopped_on_changed_files_names_them() {
         "{d}"
     );
 }
+
+#[test]
+fn an_all_of_audience_falls_back_to_its_kind_for_an_older_core() {
+    let m = "quality:ManageSources";
+    let all = super::audience_all(&[(m, "source/a"), (m, "source/b")]);
+    assert_eq!(all["all"][1]["resource"], "source/b");
+    assert_eq!(
+        super::older_audience(&all),
+        Some(super::audience(m, "source/*"))
+    );
+    // Two actions, or two kinds, have no older form.
+    let mixed = super::audience_all(&[(m, "source/a"), ("quality:ViewSources", "source/b")]);
+    assert_eq!(super::older_audience(&mixed), None);
+    let kinds = super::audience_all(&[(m, "source/a"), (m, "dataset/b")]);
+    assert_eq!(super::older_audience(&kinds), None);
+    assert_eq!(super::older_audience(&super::audience(m, "source/a")), None);
+    assert_eq!(super::older_audience(&json!("admin")), None);
+    assert_eq!(
+        super::older_audience(&json!({"all": [{"action": m, "resource": "x"}]})),
+        None
+    );
+}

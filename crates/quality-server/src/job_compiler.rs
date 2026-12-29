@@ -263,7 +263,10 @@ impl TrinoJobs {
         let system = quality::source_tables::system_schemas(&driver);
         let databases =
             DISCOVER_DATABASES && kinds::lists_databases(&driver) && target.database.is_none();
-        quality_jobs::tables(&j, source, system, databases).map_err(refused)
+        let own = (target.source.as_str(), target.database.is_none());
+        let engine = kinds::engine_question(&self.pool, own, &driver).await;
+        let engine = engine.map_err(database)?;
+        quality_jobs::tables(&j, source, system, databases, engine).map_err(refused)
     }
 
     /// A page of a source table's records (ruling 79), as its job asked.

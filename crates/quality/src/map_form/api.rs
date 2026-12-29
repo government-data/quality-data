@@ -92,7 +92,8 @@ pub struct MapFormDoc;
 #[derive(Debug, Default, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProposalBody {
-    /// The key's columns; left out: the engine's candidates.
+    /// The key's columns; left out: the engine's candidates (none for a
+    /// files source's table).
     pub key: Option<Vec<String>>,
     /// The amount columns that allow negatives.
     #[serde(default)]
@@ -149,16 +150,22 @@ async fn proposal_of(
             negatives: body.negatives.clone(),
             ..Choices::default()
         };
+        let files = crate::files_api::is_files_source(&api.pool, &kept.profile.source)
+            .await
+            .unwrap_or(false);
         let mut opts = options(&choices);
-        if body.key.is_none() {
+        // A files table gets no key unless the person chooses one (the
+        // user's ruling of 2026-12-28): on a files table a key means the
+        // latest file wins, and a proposed one silently dropped rows.
+        if body.key.is_none() && !files {
             opts.key = None;
         }
         let directory = owners::directory(api.catalog.as_ref()).await?;
         opts.owners = directory
             .as_ref()
-            .and_then(|(d, _)| owners::matches(&kept.profile, d));
+            .and_then(|d| owners::matches(&kept.profile, d));
         let p = proposal::proposed(&kept.profile, &catalog, &opts);
-        let control = owners::control(&p, directory.as_ref().map(|(d, _)| d.as_str()));
+        let control = owners::control(&p, directory.as_ref().map(|d| d.dataset.as_str()));
         let texts = Patterns::of_job(&kept.parameters).texts();
         let shown = super::dto::Shown {
             catalog: &catalog,
@@ -177,9 +184,7 @@ async fn proposal_of(
             .await
             .map_err(internal)?;
         out.bucket_only = fixed.or(location);
-        out.files = crate::files_api::is_files_source(&api.pool, &kept.profile.source)
-            .await
-            .unwrap_or(false);
+        out.files = files;
         Ok(out)
     };
     answer(StatusCode::OK, r.await)
@@ -190,8 +195,8 @@ async fn proposal_of(
     tag = "map-form", params(("job" = String, Path)), request_body = Choices,
     responses((status = 201, body = PublishOut), (status = 401), (status = 403),
         (status = 404, description = "`not_sampled`"),
-        (status = 409, description = "`published` or `dataset_exists`"),
-        (status = 422, description = "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"),
+        (status = 409, description = "`published`, `dataset_exists`, or a chosen key whose check has not ended (`key_check_running`) or was never asked (`key_not_checked`; `detail` names the key)"),
+        (status = 422, description = "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `owners_field_not_registered` (`field` and `registered`: the field and the directory's `owners.code_fields`), `write` or `lint` (`detail` names what)"),
         (status = 503)))]
 async fn publish_map(
     State(api): State<Api>,

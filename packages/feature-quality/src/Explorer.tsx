@@ -1,7 +1,8 @@
 import "./quality.css";
-import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import { createResource, createSignal, For, onCleanup, Show, type Component } from "solid-js";
 import { may, me, type Me, type DatasetOut, type DeclaredSource, type SourceView } from "./api";
 import { fromUnseen, lakeOnly } from "./explorer";
+import { followEngine } from "./engineFollow";
 import { Branch } from "./Branch";
 import { ColumnHistoryHost } from "./ColumnHistory";
 import { ConsoleHost } from "./Console";
@@ -22,6 +23,7 @@ import { NewSource, SourceActionsHost } from "./SourceActions";
 import { t } from "./i18n";
 import { LoadFailed, NoCatalog } from "./Notify";
 import { datasetsOrNone, declaredOrNone, sourcesOrNone } from "./explorerLoad";
+import { titleIfCut } from "./treeTitles";
 
 /**
  * The datasets read from no source yet (decision 0108: the tree holds the
@@ -163,6 +165,20 @@ function explorerLists(who: () => Me | undefined) {
   return { sources, refetchSources, catalogMissing, datasets, datasetsError: () => asked.error };
 }
 
+/** The dialogs and menus the tree's rows open, mounted once. */
+const ExplorerHosts: Component = () => (
+  <>
+    <ColumnHistoryHost />
+    <ConsoleHost />
+    <DeleteHost />
+    <RuleDeleteHost />
+    <TreeMenuHost />
+    <MapTablesHost />
+    <SourceActionsHost />
+    <FilesHost />
+  </>
+);
+
 /**
  * The explorer (decisions 0043 and 0049), the quality panel in the
  * sidebar: the lake, holding every server browsed as a database client
@@ -189,21 +205,19 @@ export const Explorer: Component = () => {
     () => manages() || undefined,
     declaredOrNone,
   );
+  // A saved source's listing says which engine it reaches a moment later.
+  let following: (() => void) | undefined;
+  onCleanup(() => following?.());
   const changed = () => {
     void refetchSources();
     void refetchDeclared();
+    following?.();
+    following = followEngine(refetchSources);
   };
 
   return (
     <div class="qd-explorer">
-      <ColumnHistoryHost />
-      <ConsoleHost />
-      <DeleteHost />
-      <RuleDeleteHost />
-      <TreeMenuHost />
-      <MapTablesHost />
-      <SourceActionsHost />
-      <FilesHost />
+      <ExplorerHosts />
       <NewSource
         manages={manages()}
         campaigns={may(who(), "quality:ViewRules")}
@@ -224,7 +238,13 @@ export const Explorer: Component = () => {
         <NoCatalog />
       </Show>
       <Show when={sources() && datasets()}>
-        <ul class="qd-tree" role="tree" aria-label={t("quality:explorer.title")}>
+        <ul
+          class="qd-tree"
+          role="tree"
+          aria-label={t("quality:explorer.title")}
+          onPointerOver={(e) => titleIfCut(e.target)}
+          onFocusIn={(e) => titleIfCut(e.target)}
+        >
           <Branch
             id="lake"
             class="qd-tree-source qd-tree-lake"

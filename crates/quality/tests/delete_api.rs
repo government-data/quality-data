@@ -433,6 +433,20 @@ impl Fixture {
 async fn a_dataset_is_deleted_for_good() {
     let f = fixture().await;
     assert_eq!(f.rows("loans").await, 7);
+    // Never deleted: no body, not a refusal (a new table's form asks).
+    let manager = Manager {
+        all: true,
+        approves: true,
+    };
+    let (status, out) = f
+        .ask(
+            manager,
+            "GET",
+            "/quality/datasets/loans/deletion",
+            Value::Null,
+        )
+        .await;
+    assert_eq!((status, out), (StatusCode::NO_CONTENT, Value::Null));
     let (status, out) = f.delete(false, "/quality/datasets/loans", "loan").await;
     assert_eq!(
         (status, out["error"].as_str()),
@@ -500,6 +514,24 @@ async fn a_dataset_s_gold_removal_is_tried_again_until_done() {
         .delete_dataset("loans", json!({ "mode": "all", "confirm": "loans" }))
         .await;
     assert_eq!(status, StatusCode::OK);
+    // Its prepare forgotten by the orchestrator: one made again with the
+    // same columns makes its tables again; sent until taken, a send not
+    // taken for a later ask.
+    let pool = &f.db.pool;
+    let sent = quality::setup_forgets::pending(pool).await.unwrap();
+    let keys: Vec<&str> = sent.iter().map(|(k, _)| k.as_str()).collect();
+    assert_eq!(keys, ["dataset:loans"]);
+    quality::setup_forgets::ask(pool, "dataset:loans")
+        .await
+        .unwrap();
+    quality::setup_forgets::done(pool, &sent).await.unwrap();
+    let again = quality::setup_forgets::pending(pool).await.unwrap();
+    assert_eq!(again.len(), 1, "asked again after it was sent");
+    quality::setup_forgets::done(pool, &again).await.unwrap();
+    assert!(quality::setup_forgets::pending(pool)
+        .await
+        .unwrap()
+        .is_empty());
     // Its gold: a `retract` of the dataset, its rules user kept meanwhile.
     let retracts = "SELECT count(*) FROM quality.jobs WHERE kind = 'retract' AND dataset = $1";
     assert_eq!(f.count(retracts, "loans").await, 1);

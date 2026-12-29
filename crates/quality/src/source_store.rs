@@ -27,6 +27,12 @@ pub enum StoreError {
     NotFound,
     /// The key could not seal or open its secrets.
     Seal,
+    /// Another source already names its server (decision 0108: a source
+    /// is a server): that source, and the server as `host:port`.
+    ServerTaken {
+        source: String,
+        server: String,
+    },
     Db(sqlx::Error),
 }
 
@@ -48,6 +54,14 @@ pub struct SourceView {
     pub secrets_set_at: String,
     /// Whether a previous version is kept.
     pub previous: bool,
+    /// The engine's own name, as its last listing read it (`@@SERVERNAME`
+    /// on SQL Server): none before, or for a files source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    /// The other sources, of those the caller may view, that reach the
+    /// same engine through another address or port: a warning, never a
+    /// refusal.
+    pub same_engine_as: Vec<String>,
 }
 
 /// A source a configuration release declares and no one has saved yet
@@ -113,13 +127,57 @@ fn seal(sealer: &dyn Sealer, secrets: &Secrets) -> Result<String, StoreError> {
     sealer.seal(&plain).map_err(|_| StoreError::Seal)
 }
 
-async fn row(pool: &PgPool, name: &str) -> Result<Option<Row>, sqlx::Error> {
+async fn row<'e, E>(db: E, name: &str) -> Result<Option<Row>, sqlx::Error>
+where
+    E: sqlx::PgExecutor<'e>,
+{
     sqlx::query_as(&format!(
         "SELECT {COLUMNS} FROM quality.sources WHERE name = $1"
     ))
     .bind(name)
-    .fetch_optional(pool)
+    .fetch_optional(db)
     .await
+}
+
+/// A source's name, driver and fields.
+type NamedFields = (String, String, sqlx::types::Json<BTreeMap<String, String>>);
+
+/// Refuses `merged` when another source names its server, on creation or
+/// when its server changes: one that already shared it before this rule
+/// keeps saving while its server stays. Under the sources' server lock,
+/// so two saves at once cannot both take the same server.
+async fn server_free(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    merged: &Source,
+    current: Option<&Row>,
+) -> Result<(), StoreError> {
+    use crate::source_server::{server_key, taken_by};
+    let Some(key) = server_key(&merged.driver, &merged.fields) else {
+        return Ok(());
+    };
+    if current.is_some_and(|r| server_key(&r.driver, &r.fields.0).as_ref() == Some(&key)) {
+        return Ok(());
+    }
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('quality.sources.server'))")
+        .execute(&mut **tx)
+        .await?;
+    let others: Vec<NamedFields> = sqlx::query_as(
+        "SELECT name, driver, fields FROM quality.sources WHERE name <> $1 \
+              ORDER BY created_at, name",
+    )
+    .bind(&merged.name)
+    .fetch_all(&mut **tx)
+    .await?;
+    let others = others
+        .iter()
+        .map(|(n, d, f)| (n.as_str(), d.as_str(), &f.0));
+    match taken_by(&key, &merged.name, others) {
+        Some(source) => Err(StoreError::ServerTaken {
+            source,
+            server: key.to_string(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// What [`put`] did, for the audit log.
@@ -135,8 +193,10 @@ pub enum Put {
 /// Creates the source, or replaces its fields; its secrets are those
 /// written merged over the current ones. Validated whole, after merging.
 pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<Put, StoreError> {
-    let current = match row(pool, &source.name).await? {
-        Some(r) => Some((open(sealer, &r.secrets)?, r.secrets)),
+    let mut tx = pool.begin().await?;
+    let held = row(&mut *tx, &source.name).await?;
+    let current = match &held {
+        Some(r) => Some((open(sealer, &r.secrets)?, r.secrets.clone())),
         None => None,
     };
     let mut merged = source.clone();
@@ -151,8 +211,9 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
     merged
         .secrets
         .retain(|k, _| driver.fields.iter().any(|f| f.key == k));
+    server_free(&mut tx, &merged, held.as_ref()).await?;
     let fields = sqlx::types::Json(&merged.fields);
-    match current {
+    let put = match current {
         None => {
             sqlx::query(
                 "INSERT INTO quality.sources (name, driver, fields, secrets)
@@ -162,9 +223,9 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             .bind(&merged.driver)
             .bind(fields)
             .bind(seal(sealer, &merged.secrets)?)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
-            Ok(Put::Created)
+            Put::Created
         }
         Some((secrets, _)) if secrets == merged.secrets => {
             sqlx::query(
@@ -174,9 +235,9 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             .bind(&merged.name)
             .bind(&merged.driver)
             .bind(fields)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
-            Ok(Put::Changed)
+            Put::Changed
         }
         Some((_, sealed)) => {
             sqlx::query(
@@ -191,11 +252,25 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             .bind(fields)
             .bind(seal(sealer, &merged.secrets)?)
             .bind(sealed)
-            .execute(pool)
+            .execute(&mut *tx)
             .await?;
-            Ok(Put::SecretsChanged)
+            Put::SecretsChanged
         }
+    };
+    // Its engine is asked again by the listing a save queues
+    // (`tables_api::list_after_save`): forgotten at once when its server or
+    // database may have changed; otherwise one that could not be read is
+    // asked again (saving it is how a person says "try again").
+    if held
+        .as_ref()
+        .is_some_and(|r| r.driver != merged.driver || r.fields.0 != merged.fields)
+    {
+        crate::source_engine_store::forget(&mut *tx, &merged.name).await?;
+    } else if held.is_some() {
+        crate::source_engine_store::retry(&mut *tx, &merged.name).await?;
     }
+    tx.commit().await?;
+    Ok(put)
 }
 
 fn view(r: Row, sealer: &dyn Sealer) -> Result<SourceView, StoreError> {
@@ -208,6 +283,8 @@ fn view(r: Row, sealer: &dyn Sealer) -> Result<SourceView, StoreError> {
             .secrets_set_at
             .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
         previous: r.previous_secrets.is_some(),
+        engine: None,
+        same_engine_as: Vec::new(),
     })
 }
 
@@ -218,7 +295,17 @@ pub async fn list(pool: &PgPool, sealer: &dyn Sealer) -> Result<Vec<SourceView>,
     ))
     .fetch_all(pool)
     .await?;
-    rows.into_iter().map(|r| view(r, sealer)).collect()
+    let mut engines = crate::source_engine_store::engines(pool).await?;
+    rows.into_iter()
+        .map(|r| {
+            let mut v = view(r, sealer)?;
+            if let Some(e) = engines.remove(&v.name) {
+                v.engine = Some(e.label);
+                v.same_engine_as = e.others;
+            }
+            Ok(v)
+        })
+        .collect()
 }
 
 /// Whether the source `name` exists.

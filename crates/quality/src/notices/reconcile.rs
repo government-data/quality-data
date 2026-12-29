@@ -103,6 +103,12 @@ pub async fn wanted(
             .filter_map(super::loads::load),
     );
     out.extend(
+        super::engines::read(pool)
+            .await?
+            .iter()
+            .map(super::engines::same_engine),
+    );
+    out.extend(
         read::campaign_sends(pool)
             .await?
             .iter()
@@ -146,6 +152,16 @@ pub async fn round(pool: &PgPool, bell: &dyn Bell) -> Result<Round, sqlx::Error>
                 return Ok(done);
             }
             Err(BellError::Refused(why)) => {
+                // A core without "all of" audiences: told the older one.
+                if let Some(older) = super::older_audience(&n.body["audience"]) {
+                    let mut body = n.body.clone();
+                    body["audience"] = older;
+                    if bell.put(&n.key, &body).await.is_ok() {
+                        keep(pool, n, &d).await?;
+                        done.sent += 1;
+                        continue;
+                    }
+                }
                 // Not sent again until the body changes.
                 tracing::warn!(key = n.key, why, "the bell refused a notification");
                 keep(pool, n, &d).await?;

@@ -24,14 +24,19 @@ pub(crate) const DATABASES: &str = "databases";
 /// The most databases a listing names.
 pub(crate) const MAX_DATABASES: u64 = 10_000;
 
+/// The longest answer an engine gives to who it is: one row.
+const ENGINE_ROWS: u64 = 1;
+
 /// The listing's bundle for the catalog `source` (a source's, or a key of
 /// another database's), its system schemas left out; with `databases`, the
-/// databases its login may read too.
+/// databases its login may read too; with `engine`, the kind's query of
+/// which engine the catalog reaches (`quality::source_engine`).
 pub fn tables(
     job: &Job<'_>,
     source: &str,
     system: &[&str],
     databases: bool,
+    engine: Option<&str>,
 ) -> Result<Bundle, CompileError> {
     let mut steps = Steps::default();
     let text = |n: &str| (n.to_string(), "varchar".to_string());
@@ -61,6 +66,17 @@ pub fn tables(
         );
         steps.source_reads_last();
     }
+    if let Some(native) = engine {
+        steps.job_read(
+            quality::source_engine::STATEMENT.into(),
+            trino::source_engine(source, native)?,
+            Expect::Rows {
+                columns: vec![text("engine_id"), text("label")],
+                max_rows: ENGINE_ROWS,
+            },
+        );
+        steps.source_reads_last();
+    }
     Ok(job.bundle(steps))
 }
 
@@ -80,7 +96,7 @@ mod tests {
             run_seq: None,
             catalog_commit: None,
         };
-        let b = tables(&job, "core", &["pg_catalog"], false).unwrap();
+        let b = tables(&job, "core", &["pg_catalog"], false, None).unwrap();
         assert_eq!(b.statements.len(), 1);
         assert!(b.well_formed());
         let s = &b.statements[0];
@@ -98,11 +114,18 @@ mod tests {
             "AND lower(table_name) NOT IN ('mschange_tracking_history', 'systranschemas')"
         ));
         assert!(
-            tables(&job, "x\"y", &[], false).is_err()
-                || tables(&job, "x\u{0}", &[], false).is_err()
+            tables(&job, "x\"y", &[], false, None).is_err()
+                || tables(&job, "x\u{0}", &[], false, None).is_err()
         );
         // Decision 0108: a SQL Server source's own listing names its login's databases.
-        let ms = tables(&job, "sqlserver_transaccional", &["sys"], true).unwrap();
+        let ms = tables(
+            &job,
+            "sqlserver_transaccional",
+            &["sys"],
+            true,
+            Some(quality::source_engine::SQLSERVER),
+        )
+        .unwrap();
         assert!(ms.well_formed());
         let d = &ms.statements[1];
         assert_eq!(
@@ -113,5 +136,15 @@ mod tests {
             .sql
             .contains("\"src_sqlserver_transaccional\".\"system\".\"query\""));
         assert!(d.sql.contains("HAS_DBACCESS(name) = 1"));
+        // Which engine it reaches, last, through its own catalog.
+        assert_eq!(ms.statements.len(), 3);
+        let e = &ms.statements[2];
+        assert_eq!(
+            (e.id.as_str(), e.run_as, e.reads_source),
+            (quality::source_engine::STATEMENT, RunAs::Job, true)
+        );
+        assert!(e.sql.starts_with(
+            "SELECT CAST(engine_id AS varchar) AS engine_id, CAST(label AS varchar) AS label FROM TABLE(\"src_sqlserver_transaccional\".\"system\".\"query\"(query => 'SELECT CAST(CONCAT(@@SERVERNAME, N''|''"
+        ));
     }
 }

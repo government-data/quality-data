@@ -164,9 +164,10 @@ pub struct Detected {
     pub sheets: Vec<SheetOut>,
 }
 
-/// The notes of a guess (see [`Detected::notes`]).
+/// The notes of a guess (see [`Detected::notes`]): none once it is read as
+/// fixed width (the warning offers that reading; it is not one column).
 fn notes(layout: &quality_files::Layout, sample: &[u8]) -> Vec<&'static str> {
-    if layout.delimiters().0.is_some() || layout.sheet().is_some() {
+    if layout.delimiters().0.is_some() || layout.sheet().is_some() || layout.fixed_width() {
         return Vec::new();
     }
     let mut out = vec!["no_separator"];

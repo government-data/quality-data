@@ -2,7 +2,7 @@
 
 .qd-page h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--text-title-sm, 1.25rem);
   font-weight: 600;
 }
 
@@ -49,10 +49,18 @@
 
 .qd-row-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: flex-end;
   align-items: center;
-  height: var(--row-height);
+  min-height: var(--row-height);
+}
+
+/* A row's actions cell is as narrow as its buttons let it be on a narrow
+   page: they go onto a second line instead of past the page's edge. */
+.qd-table td.qd-row-actions {
+  height: auto;
+  white-space: normal;
 }
 
 .qd-form {
@@ -1163,6 +1171,84 @@
 .qd-tree-leaf,
 li.qd-tree-column {
   white-space: nowrap;
+}
+
+/* The explorer's side panel scrolls up and down only: each row stays on one
+   line within it. A long name (or its note) ends in "…", its full text in a
+   tooltip (treeTitles.ts); what follows it (type, marks, +, ⋯, a button)
+   stays in view. The disclosure triangle is drawn here, as a flex row has
+   none. */
+.qd-explorer .qd-tree summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  list-style: none;
+}
+
+.qd-explorer .qd-tree summary::-webkit-details-marker {
+  display: none;
+}
+
+.qd-explorer .qd-tree summary::before {
+  content: "▶";
+  flex: none;
+  width: 0.9rem;
+  font-size: 0.6rem;
+  text-align: center;
+}
+
+.qd-explorer .qd-tree details[open] > summary::before {
+  content: "▼";
+}
+
+.qd-explorer .qd-tree summary > :is(span, em):first-child,
+.qd-explorer li.qd-tree-rule,
+.qd-explorer li.qd-tree-leaf,
+.qd-explorer li.qd-tree-column {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.qd-explorer .qd-tree summary > :is(span, em):first-child {
+  flex: 0 1 auto;
+}
+
+.qd-explorer .qd-tree summary > :first-child > *,
+.qd-explorer li.qd-tree-rule > *,
+.qd-explorer li.qd-tree-leaf > *,
+.qd-explorer li.qd-tree-column > * {
+  flex: none;
+}
+
+.qd-explorer .qd-tree summary > :is(.qd-mono, em):first-child,
+.qd-explorer .qd-tree summary > :first-child > :is(.qd-mono, .qd-hint),
+.qd-explorer li.qd-tree-rule > :is(.qd-mono, .qd-hint),
+.qd-explorer li.qd-tree-leaf > a.qd-link,
+.qd-explorer li.qd-tree-column > :is(.qd-mono, .qd-hint) {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A note gives way before the name it is about, down to nothing. */
+.qd-explorer .qd-tree summary > :first-child > .qd-hint,
+.qd-explorer li.qd-tree-rule > .qd-hint,
+.qd-explorer li.qd-tree-column > .qd-hint {
+  flex-shrink: 100;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* A rule's note ends its row: it takes only the room the rule's name
+   leaves. */
+.qd-explorer li.qd-tree-rule > .qd-hint {
+  flex: 1 1 0;
 }
 
 .qd-tree,
@@ -2616,7 +2702,7 @@ summary:hover > .qd-tree-more,
 }
 .qd-dim-hint {
   flex-basis: 100%;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 
 /* A column's validations: kept or not on the left, the severity on the right. */
@@ -3445,9 +3531,12 @@ a.qd-rule-add:hover span {
 .qd-board__row {
   align-items: center;
 }
+/* In a list's row: the state, the count and the actions wrap within the
+   cell, so the row's own actions stay on the page. */
 .qd-board--compact .qd-board__row {
-  flex-wrap: nowrap;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
 }
 .qd-board-card {
   display: flex;
@@ -3690,4 +3779,58 @@ a.qd-rule-add:hover span {
   border-left: 3px solid var(--status-warning);
   background: var(--color-muted-soft);
   border-radius: 0.25rem;
+}
+/* Rows where a text box or select sits beside its buttons: every control
+   one height (--control-height), centred, like the kit's .fk-controls. */
+.qd-run:has(> :is(input, select)) > :is(input, select, .fk-btn),
+.qd-derived__line > :is(input, select, .fk-btn) {
+  box-sizing: border-box;
+  height: var(--control-height, 2.5rem);
+}
+
+.qd-run:has(> :is(input, select)) > .fk-btn,
+.qd-derived__line > .fk-btn {
+  justify-content: center;
+}
+.qd-same-engine-mark {
+  margin-left: 0.25rem;
+  font-family: var(--font-sans, inherit);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.qd-same-engine-row td {
+  height: auto;
+  padding-top: 0;
+}
+.qd-same-engine p:last-child {
+  margin-bottom: 0;
+}
+.qd-same-engine .fk-btn + .fk-btn {
+  margin-left: 0.25rem;
+}
+
+/* A phone: a list's rows are cards (the shell's admin.css), so a cell's
+   text wraps instead of keeping the desktop's one line. */
+@media (max-width: 600px) {
+  .qd-table:not(.table--grid) td {
+    height: auto;
+    white-space: normal;
+  }
+
+  .qd-table:not(.table--grid) td .qd-mono {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .qd-table:not(.table--grid) td.qd-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    height: auto;
+  }
+
+  .qd-table:not(.table--grid) td .fk-status {
+    max-width: 100%;
+    white-space: normal;
+  }
 }

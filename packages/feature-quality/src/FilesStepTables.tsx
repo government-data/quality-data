@@ -1,9 +1,18 @@
-import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  on,
+  Show,
+  type Component,
+} from "solid-js";
 import { A } from "@solidjs/router";
 import { toast } from "@knime-orchestador/feature-kit/ui";
 import { QualityError, sourcesApi } from "./api";
-import { unmapped, validSetName } from "./filesFlow";
+import { datasetForSet, unmapped, validSetName } from "./filesFlow";
 import { refusalOf } from "./filesApi";
+import { mappings } from "./explorerCache";
 import { t } from "./i18n";
 import { discardMap, openFailure, retryMap, reviewMap } from "./MapState";
 import { openMapsApi, type OpenMap } from "./mapOpen";
@@ -16,7 +25,7 @@ import { setsApi, type Overview, type OverviewSet } from "./setsApi";
 export const tableOf = (s: OverviewSet) => `${s.series}.${s.part}`;
 
 /** The dataset a set's table becomes by default. */
-const datasetFor = (s: OverviewSet) => (s.series === s.part ? s.series : `${s.series}_${s.part}`);
+const datasetFor = (s: OverviewSet) => datasetForSet(s.series, s.part);
 
 /** Refusals that mean the location is still getting ready, not a fault. */
 const NOT_READY = new Set([
@@ -157,9 +166,13 @@ export const FilesStepTables: Component<{
   again: () => void;
 }> = (props) => {
   const [maps] = createResource(
-    () => [props.source, props.o] as const,
+    () => [props.source, props.o, mappings()] as const,
     ([s]) => openMapsApi.list(s).catch(() => []),
   );
+  // A map published from the form (or any mapping changed here): the sets
+  // and their open maps asked again at once, not at the page's next round,
+  // so a published table leaves «Revisar y publicar».
+  createEffect(on(mappings, () => props.again(), { defer: true }));
   const openOf = (s: OverviewSet) =>
     (maps() ?? []).find(
       (m) => m.schema.toLowerCase() === s.series && m.name.toLowerCase() === s.part,

@@ -41,3 +41,33 @@ export const ownersDashboardApi = {
 
 /** The share of records with a known owner, as shown: one decimal. */
 export const percent = (p: number): string => `${(Math.round(p * 10) / 10).toString()} %`;
+
+export type OwnerCodes = components["schemas"]["OwnerCodesOut"];
+
+/**
+ * The names an owner code's field goes by, registered on the owners'
+ * directory (decision 0112, amendment of 2026-12-28): the map form proposes
+ * the owners' link only for a column so named.
+ */
+export const ownerCodesApi = {
+  read: () => done(api.GET("/quality/owners/code-fields")),
+  save: (codeFields: string[]) =>
+    done(
+      api.PUT("/quality/owners/code-fields", {
+        body: { code_fields: codeFields },
+        headers: csrf(),
+      }),
+    ),
+};
+
+/** The names typed in one box, separated by commas, spaces or semicolons. */
+export const codeNames = (text: string): string[] => {
+  const out: string[] = [];
+  for (const n of text.split(/[\s,;]+/)) {
+    if (n && !out.some((o) => o.toLowerCase() === n.toLowerCase())) out.push(n);
+  }
+  return out;
+};
+
+/** A registered name: letters, digits and `_`, starting with a letter or `_`. */
+export const validCodeName = (n: string): boolean => /^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(n);

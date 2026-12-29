@@ -117,6 +117,7 @@ async fn fixture(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
     for sql in [
         "GRANT USAGE ON SCHEMA quality TO app",
         "ALTER TABLE quality.sources OWNER TO app",
+        "ALTER TABLE quality.source_engines OWNER TO app",
         "ALTER TABLE quality.source_deletions OWNER TO app",
         "ALTER TABLE quality.source_tables OWNER TO app",
         "ALTER TABLE quality.source_catalogs OWNER TO app",
@@ -135,6 +136,7 @@ async fn fixture(catalog: Option<Arc<dyn Catalog>>) -> Fixture {
         "ALTER TABLE quality.load_anomalies OWNER TO app",
         "ALTER TABLE quality.retired_layers_buckets OWNER TO app",
         "ALTER TABLE quality.reference_refusals OWNER TO app",
+        "ALTER TABLE quality.setup_forgets OWNER TO app",
         "GRANT SELECT ON quality.run_summary TO app",
         "GRANT SELECT ON quality.job_bundles, quality.job_reports TO app",
     ] {
@@ -436,6 +438,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/owner-groups",
             "/quality/owner-people",
             "/quality/owners",
+            "/quality/owners/code-fields",
             "/quality/people/{account}/groups",
             "/quality/people/{account}/owner",
             "/quality/rules/alerts",
@@ -526,6 +529,14 @@ async fn a_steward_deletes_a_source_no_mapping_reads_audited() {
     .await
     .unwrap();
     assert_eq!(drops, [json!({ "source": "core" })]);
+    // ...and the orchestrator is asked to forget its `catalog` step, so a
+    // source made again with the same properties makes it again.
+    let forgets: Vec<String> =
+        sqlx::query_scalar("SELECT key FROM quality.setup_forgets WHERE done_at IS NULL")
+            .fetch_all(&f._db.pool)
+            .await
+            .unwrap();
+    assert_eq!(forgets, ["source:core"]);
     // Once gone, it is absent; absent is not audited.
     assert_eq!(
         f.call(true, "DELETE", uri, None).await.0,

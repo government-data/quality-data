@@ -155,6 +155,14 @@
     "filesDeletedPending": "Fuente {{name}} eliminada; sus objetos del lago se siguen borrando ({{count}} hasta ahora) y el servidor lo intenta de nuevo cada minuto.",
     "confirmRefused": "No se eliminó: el nombre escrito no es el de la fuente.",
     "stillDeleting": "Una fuente de archivos con ese nombre se eliminó y el servidor aún borra sus objetos del lago; intentar en unos minutos.",
+    "hostTaken": "El servidor {{server}} ya está vinculado en la fuente «{{source}}». Agregar sus bases desde esa fuente.",
+    "openTaken": "Abrir «{{source}}»",
+    "sameEngine": "La fuente «{{source}}» llega al mismo motor que {{others}} ({{engine}}). Conviene revisar si las dos deben existir.",
+    "sameEngineDatabases": "La fuente «{{source}}» llega al mismo motor que {{others}} ({{engine}}). Conviene agregar sus bases desde «{{first}}».",
+    "sameEngineShort": "Mismo motor que {{others}}",
+    "sameEnginePostgres": "La fuente «{{source}}» lee la misma base que {{others}} ({{engine}}): el mismo servidor o una réplica suya. Conviene revisar si las dos deben existir.",
+    "sameEngineShortPostgres": "Misma base que {{others}}",
+    "quotedName": "«{{name}}»",
     "location": {
       "landing": "Subidos a la plataforma",
       "lake": "Un bucket de datos del lago",
@@ -1507,6 +1515,7 @@
     "explain": "Cada {{owner}} ve sus {{records}} con errores, recibe las campañas y aparece en el tablero de {{owners}}.",
     "noDirectory": "No hay directorio de {{owners}} declarado.",
     "isDirectory": "Esta tabla es el directorio de {{owners}}.",
+    "noCodeFields": "El directorio no registra campos con el código de {{owner}}: registrarlos en sus propiedades para poder vincular la tabla.",
     "join": "Unión",
     "field": "Campo",
     "unlink": "Desvincular",
@@ -1519,6 +1528,8 @@
       "directory": "Ese no es el directorio de {{owners}} de la instalación.",
       "self": "El directorio no se vincula consigo mismo.",
       "field": "El campo no es un campo de texto de la tabla.",
+      "owners_field_not_registered": "El campo «{{field}}» no está entre los campos con el código de {{owner}} que registra el directorio ({{registered}}): elegir uno de ellos o registrarlo en las propiedades del directorio.",
+      "owners_field_not_registered_none": "El directorio de {{owners}} no registra campos con el código de {{owner}}: registrarlos primero en sus propiedades («Campos con el código de {{owner}}»).",
       "owner_role": "El mapeo aún marca el rol owner: quitarlo del mapeo primero.",
       "globals": "Las reglas globales de la tabla no se pueden leer: corregirlas primero.",
       "references": "Las referencias de las reglas globales están en una sola línea: escribirlas una por línea.",
@@ -1604,7 +1615,13 @@
       "summary": "Con esta llave: {{repeated}} {{records}}",
       "keyless": "registros sin llave completa: {{n}}",
       "warning": "Hay llaves repetidas: registros de entidades distintas quedarían unidos en una sola, con sus hallazgos y sus comparaciones mezclados. Se puede guardar igual, o sumar a la llave el campo que los distingue.",
-      "failed": "No se pudo comprobar la llave."
+      "failed": "No se pudo comprobar la llave.",
+      "warningFiles": "Hay llaves repetidas: en una tabla de archivos queda un solo registro por llave, el del archivo más reciente; registros de esta muestra que se descartarían: {{dropped}}. Se puede publicar igual, quitar la llave o sumar a la llave el campo que los distingue.",
+      "tookTooLong": "La comprobación de la llave tardó demasiado.",
+      "again": "Comprobar de nuevo",
+      "publishWaits": "Publicar se habilita cuando termine la comprobación de la llave.",
+      "publishAfterError": "Para publicar con esta llave, comprobarla de nuevo o quitarla.",
+      "publishRepeated": "La llave elegida tiene valores repetidos (ver el aviso de la llave)."
     },
     "publish": "Publicar",
     "publishing": "Publicando…",
@@ -1703,6 +1720,8 @@
       "no_column_mapped": "Marcar al menos una columna.",
       "owners_link": "El vínculo con el tablero de {{owners}} no se pudo escribir: {{detail}}",
       "no_owners_directory": "No hay directorio de {{owners}} declarado.",
+      "owners_field_not_registered": "El campo «{{field}}» no está entre los campos con el código de {{owner}} que registra el directorio ({{registered}}): elegir uno de ellos o registrarlo en las propiedades del directorio.",
+      "owners_field_not_registered_none": "El directorio de {{owners}} no registra campos con el código de {{owner}}: registrarlos primero en sus propiedades («Campos con el código de {{owner}}»).",
       "write": "Los archivos no se pudieron escribir: {{detail}}",
       "lint": "Las reglas no pasan la revisión: {{detail}}",
       "stale": "El dataset cambió desde que se abrió el formulario: abrirlo de nuevo.",
@@ -1717,7 +1736,9 @@
       "key_empty": "Elegir al menos un campo para la llave.",
       "no_cut": "La llave se comprueba sobre el último corte, y el dataset aún no tiene uno.",
       "no_silver": "La llave no se puede comprobar: el dataset no tiene capa silver.",
-      "other": "No se pudo guardar."
+      "other": "No se pudo guardar.",
+      "key_check_running": "La comprobación de la llave ({{detail}}) aún no termina: esperar a que termine para publicar.",
+      "key_not_checked": "La llave ({{detail}}) no se comprobó: esperar su comprobación en el formulario, o quitarla, y publicar de nuevo."
     },
     "editMapping": "Editar mapeo",
     "editMappingHint": "Campos, llave, roles, dimensiones, validaciones y dashboard de la tabla.",
@@ -1761,7 +1782,8 @@
       "snapshotHint": "Cada corte lee el último archivo del conjunto.",
       "replaceHint": "Cada corte lee el último archivo; las filas de los anteriores dejan de leerse.",
       "incrementalHint": "Cada corte agrega los archivos nuevos o reemplazados, completos; no hace falta una ventana de fechas."
-    }
+    },
+    "keyFiles": "En una tabla de archivos, la llave hace que gane el archivo más reciente: por cada llave queda un solo registro, el del último archivo que la trae, y los registros anteriores con la misma llave se reemplazan. Sin llave, se conservan todas las filas de cada archivo."
   },
   "files": {
     "menu": "Archivos y formatos",
@@ -1798,7 +1820,7 @@
       "layout_positions_overlap": "Dos campos se pisan: sus posiciones se cruzan.",
       "layout_date_pivot": "Una fecha con año de dos dígitos necesita su año pivote (0 a 100).",
       "layout_decimal": "Una tasa ×100 necesita al menos dos decimales.",
-      "layout_from": "El origen de una columna no se puede usar aquí: otra columna debe estar antes; la hoja o el tipo de registro solo existen en libros y en ancho fijo con registros; la fecha del nombre necesita un patrón con fecha y tipo fecha.",
+      "layout_from": "El origen de una columna no se puede usar aquí: otra columna debe estar antes; la hoja o el tipo de registro solo existen en libros y en ancho fijo con registros; la fecha del nombre necesita un patrón con fecha y tipo fecha; un año de uno o tres dígitos en el nombre ({yMMdd}) necesita su año base.",
       "layout_steps": "Un paso lee una columna que no está antes.",
       "layout_records": "Los tipos de registro no son válidos: nombres en minúsculas y únicos, un solo detalle sin condición, encabezado y pie con campos, el valor del recorte del mismo largo que sus posiciones.",
       "layout_record_fields": "Dos campos del encabezado o del pie tienen el mismo nombre.",
@@ -1809,7 +1831,8 @@
       "step_split": "Dividir necesita un separador y una parte desde 1.",
       "step_concat": "Unir necesita al menos una columna.",
       "step_map": "Una tabla de equivalencias necesita al menos un valor.",
-      "fixed_width_edit": "Un cambio de un archivo de ancho fijo no se acepta tal cual: editar el formato del conjunto (posiciones y tipos); queda como una versión nueva."
+      "fixed_width_edit": "Un cambio de un archivo de ancho fijo no se acepta tal cual: editar el formato del conjunto (posiciones y tipos); queda como una versión nueva.",
+      "step_pad_left": "Rellenar a la izquierda necesita un largo de 1 a 1000 y un carácter visible."
     },
     "name": "Nombre",
     "size": "Tamaño",
@@ -2037,12 +2060,23 @@
       "rejectLine": "Línea {{line}}, {{column}}: {{reason}}.",
       "checksFailed_one": "{{count}} control no cuadra",
       "checksFailed_other": "{{count}} controles no cuadran",
-      "metadataMasked": "Valores enmascarados: sin permiso para ver datos personales de los datos a los que pertenece este archivo."
+      "metadataMasked": "Valores enmascarados: sin permiso para ver datos personales de los datos a los que pertenece este archivo.",
+      "padWidth": "Largo",
+      "padChar": "Carácter de relleno",
+      "baseYear": "Año base",
+      "baseYearHint": "Un año de uno, dos o tres dígitos en el nombre se lee desde este año: con 2020, «4» es 2024 (2020–2029).",
+      "namePatternHint": "Letras de DateTimeFormatter entre llaves: {yyyyMMdd}, {yyyy-MM-dd}, {ddMMyyyy}, {yyMMdd}; {yMMdd} pide año base. Lo demás se lee tal cual; * cualquier texto.",
+      "countOfLabel": "Qué se cuenta",
+      "countOf": {
+        "detail": "registros de detalle",
+        "lines": "todas las líneas (con encabezado y pie)"
+      }
     },
     "steps": {
       "trim": "Quitar espacios a los lados",
       "strip_zeros": "Quitar ceros a la izquierda",
       "remove_spaces": "Quitar espacios internos",
+      "pad_left": "Rellenar a la izquierda",
       "slice": "Recortar",
       "concat": "Unir con",
       "split": "Dividir por",
@@ -2278,6 +2312,7 @@
       "catalog_unreachable": "no se pudo leer el catálogo (Dolt) de la configuración; intentar de nuevo",
       "catalog_not_configured": "la instalación aún no tiene catálogo de configuración",
       "trino_unavailable": "Trino no respondió; se puede intentar de nuevo",
+      "trino_response_unreadable": "Trino respondió algo que no se pudo leer (el plan de una consulta muy anidada, por ejemplo); repetir no cambia la respuesta: el log de la ejecución en el orquestador y el detalle del motor dicen por qué",
       "core_unavailable": "la plataforma no respondió; se puede intentar de nuevo",
       "statement_failed": "una consulta del motor falló",
       "dataset_exists": "ya hay un dataset con ese nombre",
@@ -2612,5 +2647,14 @@
       "derived_unknown_field": "«{{subject}}» no es un campo mapeado.",
       "derived_function": "La función «{{subject}}» no está entre las admitidas o lleva otro número de argumentos."
     }
+  },
+  "ownerCodes": {
+    "title": "Campos con el código de {{owner}}",
+    "placeholder": "CodAsesor, CodigoAsesor",
+    "none": "Sin registrar",
+    "saved": "Nombres registrados.",
+    "bad": "Nombres no válidos (solo letras, dígitos y _, empezando por letra o _): {{names}}",
+    "hint": "Al mapear una tabla, se propone vincular al tablero de {{owners}} el campo con uno de estos nombres (sin distinguir mayúsculas ni separadores); si ninguno coincide, no se propone nada.",
+    "hintNone": "Registrar, separados por comas, los nombres que lleva en las otras tablas el campo con el código de {{owner}}. Mientras no haya ninguno, el formulario de mapeo no propone tablero de {{owners}}."
   }
 }

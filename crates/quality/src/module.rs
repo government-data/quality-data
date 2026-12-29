@@ -324,6 +324,10 @@ impl Module for QualityModule {
             migration!("0033_declared_layouts"),
             migration!("0034_file_checker_and_cut_request"),
             migration!("0035_cut_wait_until"),
+            migration!("0036_source_engines"),
+            migration!("0037_source_engine_unread"),
+            migration!("0038_setup_forgets"),
+            migration!("0039_config_stages"),
         ]
     }
 
@@ -379,6 +383,7 @@ impl Module for QualityModule {
         doc.merge(<field_api::FieldDoc as utoipa::OpenApi>::openapi());
         doc.merge(<load_api::LoadDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::derived_api::DerivedDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::owner_codes_api::OwnerCodesDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::derived_check::DerivedCheckDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::owners_dashboard_api::OwnersDashboardDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::relations_api::RelationsDoc as utoipa::OpenApi>::openapi());
@@ -432,6 +437,7 @@ impl Module for QualityModule {
             ))
             .merge(crate::relations_api::routes(d.clone()))
             .merge(crate::derived_api::routes(d.clone()))
+            .merge(crate::owner_codes_api::routes(d.clone()))
             .merge(crate::rule_alerts::routes(
                 self.sources.as_ref().map(|s| s.pool.clone()),
             ))
@@ -457,6 +463,10 @@ impl Module for QualityModule {
         let drafts = match &self.releases {
             Some((catalog, store)) => drafts
                 .merge(config_release_api::routes(catalog.clone(), store.clone()))
+                .merge(crate::config_stages_api::routes(
+                    catalog.clone(),
+                    store.clone(),
+                ))
                 .merge(crate::config_export_api::routes(
                     catalog.clone(),
                     store.clone(),

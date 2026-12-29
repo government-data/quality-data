@@ -28,7 +28,7 @@ use crate::files::valid_folder;
 use crate::source::valid_name;
 
 /// A layouts file of the release.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 pub struct LayoutIn {
     pub source: String,
     pub series: String,

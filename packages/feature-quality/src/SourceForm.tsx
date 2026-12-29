@@ -1,8 +1,9 @@
-import { createSignal, For, Show, type Component } from "solid-js";
+import { createResource, createSignal, For, Show, type Component } from "solid-js";
 import { buildDraftKey, useDraft } from "@knime-orchestador/feature-kit";
 import { DraftOffer, Modal } from "@knime-orchestador/feature-kit/ui";
 import { sourcesApi, type DeclaredSource, type Driver, type Refusal, type SourceView } from "./api";
 import { FilesLocation } from "./FilesLocation";
+import { SameEngineNote } from "./SameEngine";
 import { SourceDashboardField } from "./SourceDashboardControl";
 import { placeMissing } from "./filesLocation";
 import { t } from "./i18n";
@@ -15,6 +16,7 @@ import {
   refusalText,
   saveRefusal,
   shownFields,
+  type ServerTaken,
   sourceBody,
   validName,
 } from "./sources";
@@ -37,7 +39,7 @@ function lackingOf(
  * From a declaration of the configuration, its name, driver and fields are
  * filled in: the credentials are what is left to write.
  */
-export const SourceForm: Component<{
+type FormProps = {
   drivers: Driver[];
   editing?: SourceView;
   declared?: DeclaredSource;
@@ -45,7 +47,30 @@ export const SourceForm: Component<{
   notice?: string;
   onClose: () => void;
   onSaved: (message: string, name: string) => void;
-}> = (props) => {
+};
+
+/**
+ * The form, or, once a refusal named the source that already links its
+ * server (decision 0108) and it was opened, that source's form instead.
+ */
+export const SourceForm: Component<FormProps> = (props) => {
+  const [other, setOther] = createSignal<SourceView>();
+  return (
+    <Show when={other()} keyed fallback={<OneSourceForm {...props} onOpen={setOther} />}>
+      {(o) => (
+        <OneSourceForm
+          drivers={props.drivers}
+          editing={o}
+          onClose={props.onClose}
+          onSaved={props.onSaved}
+          onOpen={setOther}
+        />
+      )}
+    </Show>
+  );
+};
+
+const OneSourceForm: Component<FormProps & { onOpen: (source: SourceView) => void }> = (props) => {
   const from = props.editing ?? props.declared;
   const first = from?.driver ?? props.drivers[0]?.id ?? "";
   const [name, setName] = createSignal(from?.name ?? "");
@@ -55,6 +80,7 @@ export const SourceForm: Component<{
   });
   const [refusals, setRefusals] = createSignal<Refusal[]>([]);
   const [failed, setFailed] = createSignal<string>();
+  const [taken, setTaken] = createSignal<ServerTaken>();
   const [saving, setSaving] = createSignal(false);
   const driver = () => props.drivers.find((d) => d.id === driverId());
   const stored = () => props.editing?.secrets ?? [];
@@ -88,6 +114,7 @@ export const SourceForm: Component<{
     setSaving(true);
     setRefusals([]);
     setFailed(undefined);
+    setTaken(undefined);
     try {
       await sourcesApi.put(name(), sourceBody(d, values()));
       await draft.done();
@@ -99,6 +126,7 @@ export const SourceForm: Component<{
       const why = saveRefusal(err);
       if (why.refusals) setRefusals(why.refusals);
       else setFailed(why.text);
+      setTaken(why.taken);
     } finally {
       setSaving(false);
     }
@@ -108,7 +136,7 @@ export const SourceForm: Component<{
     <Modal open title={from ? from.name : t("quality:sources.new")} onClose={props.onClose}>
       <form ref={draft.attach} class="qd-form" onSubmit={(e) => void save(e)}>
         <DraftOffer draft={draft} />
-        <Show when={props.notice}>{(n) => <p class="qd-hint">{n()}</p>}</Show>
+        <Above notice={props.notice} editing={props.editing} onOpen={props.onOpen} />
         <Show when={!from}>
           <NameField name={name()} onInput={setName} />
         </Show>
@@ -129,6 +157,7 @@ export const SourceForm: Component<{
         </Show>
         <Show when={props.editing}>{(e) => <SourceDashboardField source={e().name} />}</Show>
         <Notices refusals={refusals()} failed={failed()} lacking={lacking()} />
+        <OpenTaken taken={taken()} onOpen={(v) => void draft.done().then(() => props.onOpen(v))} />
         <div class="qd-actions">
           <button type="button" class="fk-btn" onClick={cancel}>
             {t("quality:common.cancel")}
@@ -143,6 +172,55 @@ export const SourceForm: Component<{
         </div>
       </form>
     </Modal>
+  );
+};
+
+/**
+ * Said above the fields: the caller's notice, and the warning of a source
+ * on another source's engine, with that source to open.
+ */
+const Above: Component<{
+  notice: string | undefined;
+  editing: SourceView | undefined;
+  onOpen: (source: SourceView) => void;
+}> = (props) => (
+  <>
+    <Show when={props.notice}>{(n) => <p class="qd-hint">{n()}</p>}</Show>
+    <Show when={props.editing}>
+      {(e) => (
+        <SameEngineNote
+          source={e()}
+          onOpen={(n) => void openListed(n).then((v) => v && props.onOpen(v))}
+        />
+      )}
+    </Show>
+  </>
+);
+
+/** A source as the list gives it to the person, if it is listed to them. */
+async function openListed(name: string): Promise<SourceView | undefined> {
+  return (await sourcesApi.list()).find((v) => v.name === name);
+}
+
+/**
+ * The source that already links a server, to open: shown only to whoever
+ * may view it (it is listed to them).
+ */
+const OpenTaken: Component<{
+  taken: ServerTaken | undefined;
+  onOpen: (source: SourceView) => void;
+}> = (props) => {
+  const [listed] = createResource(() => props.taken?.source, openListed);
+  return (
+    <Show when={listed()}>
+      {(v) => (
+        <p>
+          <button type="button" class="fk-btn fk-btn--sm" onClick={() => props.onOpen(v())}>
+            {t("quality:sources.openTaken", { source: v().name })}
+          </button>
+        </p>
+      )}
+    </Show>
   );
 };
 

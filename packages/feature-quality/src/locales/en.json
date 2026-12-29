@@ -155,6 +155,14 @@
     "filesDeletedPending": "Source {{name}} deleted; its lake objects are still being removed ({{count}} so far) and the server tries again every minute.",
     "confirmRefused": "Not deleted: the name typed is not the source's.",
     "stillDeleting": "A files source by that name was deleted and the server is still removing its lake objects; try again in a few minutes.",
+    "hostTaken": "Server {{server}} is already linked in source “{{source}}”. Add its databases from that source.",
+    "openTaken": "Open “{{source}}”",
+    "sameEngine": "Source “{{source}}” reaches the same engine as {{others}} ({{engine}}). Check whether both should exist.",
+    "sameEngineDatabases": "Source “{{source}}” reaches the same engine as {{others}} ({{engine}}). Add its databases from “{{first}}”.",
+    "sameEngineShort": "Same engine as {{others}}",
+    "sameEnginePostgres": "Source “{{source}}” reads the same database as {{others}} ({{engine}}): the same server or a replica of it. Check whether both should exist.",
+    "sameEngineShortPostgres": "Same database as {{others}}",
+    "quotedName": "“{{name}}”",
     "location": {
       "landing": "Uploaded to the platform",
       "lake": "A data bucket of the lake",
@@ -1507,6 +1515,7 @@
     "explain": "Each {{owner}} sees their {{records}} with errors, gets the campaigns and is in the {{owners}} dashboard.",
     "noDirectory": "No {{owners}} directory is declared.",
     "isDirectory": "This table is the {{owners}} directory.",
+    "noCodeFields": "The directory registers no {{owner}} code fields: register them in its properties to link the table.",
     "join": "Join",
     "field": "Field",
     "unlink": "Unlink",
@@ -1519,6 +1528,8 @@
       "directory": "That is not the installation's {{owners}} directory.",
       "self": "The directory is not linked to itself.",
       "field": "The field is not a text field of the table.",
+      "owners_field_not_registered": "The field “{{field}}” is not among the {{owner}} code fields the directory registers ({{registered}}): choose one of them or register it in the directory's properties.",
+      "owners_field_not_registered_none": "The {{owners}} directory registers no {{owner}} code fields: register them first in its properties (“Fields holding the {{owner}} code”).",
       "owner_role": "The mapping still marks the owner role: take it out of the mapping first.",
       "globals": "The table's global rules cannot be read: fix them first.",
       "references": "The global rules' references are on one line: write them one per line.",
@@ -1604,7 +1615,13 @@
       "summary": "With this key: {{repeated}} {{records}}",
       "keyless": "records without a whole key: {{n}}",
       "warning": "Some keys repeat: records of different entities would be merged into one, their findings and comparisons mixed. You may still save, or add to the key the field that tells them apart.",
-      "failed": "The key could not be checked."
+      "failed": "The key could not be checked.",
+      "warningFiles": "Some keys repeat: a files table keeps one record per key, the one from the newest file; records of this sample that would be dropped: {{dropped}}. You may still publish, remove the key, or add to the key the field that tells them apart.",
+      "tookTooLong": "Checking the key took too long.",
+      "again": "Check again",
+      "publishWaits": "Publish is enabled once the key check has finished.",
+      "publishAfterError": "To publish with this key, check it again or remove it.",
+      "publishRepeated": "The chosen key has repeated values (see the key's warning)."
     },
     "publish": "Publish",
     "publishing": "Publishing…",
@@ -1703,6 +1720,8 @@
       "no_column_mapped": "Tick at least one column.",
       "owners_link": "The link to the {{owners}}' dashboard could not be written: {{detail}}",
       "no_owners_directory": "No {{owners}}' directory is declared.",
+      "owners_field_not_registered": "The field “{{field}}” is not among the {{owner}} code fields the directory registers ({{registered}}): choose one of them or register it in the directory's properties.",
+      "owners_field_not_registered_none": "The {{owners}} directory registers no {{owner}} code fields: register them first in its properties (“Fields holding the {{owner}} code”).",
       "write": "The files could not be written: {{detail}}",
       "lint": "The rules do not pass the check: {{detail}}",
       "stale": "The dataset changed since you opened the form: open it again.",
@@ -1717,7 +1736,9 @@
       "key_empty": "Choose at least one field for the key.",
       "no_cut": "The key is checked on the newest cut, and the dataset has none yet.",
       "no_silver": "The key cannot be checked: the dataset has no silver layer.",
-      "other": "It could not be saved."
+      "other": "It could not be saved.",
+      "key_check_running": "The key check ({{detail}}) has not finished yet: wait for it before publishing.",
+      "key_not_checked": "The key ({{detail}}) was not checked: wait for its check in the form, or remove it, and publish again."
     },
     "editMapping": "Edit mapping",
     "editMappingHint": "The table's fields, key, roles, dimensions, validations and dashboard.",
@@ -1761,7 +1782,8 @@
       "snapshotHint": "Each cut reads the set's newest file.",
       "replaceHint": "Each cut reads the newest file; earlier files' rows are no longer read.",
       "incrementalHint": "Each cut adds the new or replaced files, whole; no date window is needed."
-    }
+    },
+    "keyFiles": "On a files table the key makes the newest file win: one record stays per key, the one from the last file that brings it, and earlier records with the same key are replaced. With no key, every row of every file is kept."
   },
   "files": {
     "menu": "Files and layouts",
@@ -1798,7 +1820,7 @@
       "layout_positions_overlap": "Two fields overlap: their positions cross.",
       "layout_date_pivot": "A date with a two-digit year needs its pivot year (0 to 100).",
       "layout_decimal": "A rate ×100 needs at least two decimals.",
-      "layout_from": "A column's source cannot be used here: another column must come before; the sheet or record type exists only in workbooks and fixed width with records; the name's date needs a dated pattern and a date type.",
+      "layout_from": "A column's source cannot be used here: another column must come before; the sheet or record type exists only in workbooks and fixed width with records; the name's date needs a dated pattern and a date type; a one- or three-digit year in the name ({yMMdd}) needs its base year.",
       "layout_steps": "A step reads a column that does not come before.",
       "layout_records": "The record types are not valid: unique lowercase names, a single detail without a condition, header and trailer with fields, the slice's value as long as its positions.",
       "layout_record_fields": "Two header or trailer fields have the same name.",
@@ -1809,7 +1831,8 @@
       "step_split": "Split needs a separator and a part from 1.",
       "step_concat": "Concatenate needs at least one column.",
       "step_map": "A value map needs at least one value.",
-      "fixed_width_edit": "A change of a fixed-width file is not accepted as is: edit the set's layout (positions and types); it becomes a new version."
+      "fixed_width_edit": "A change of a fixed-width file is not accepted as is: edit the set's layout (positions and types); it becomes a new version.",
+      "step_pad_left": "Pad on the left needs a width from 1 to 1000 and a visible character."
     },
     "name": "Name",
     "size": "Size",
@@ -2037,12 +2060,23 @@
       "rejectLine": "Line {{line}}, {{column}}: {{reason}}.",
       "checksFailed_one": "{{count}} control disagrees",
       "checksFailed_other": "{{count}} controls disagree",
-      "metadataMasked": "Values masked: no permission to see personal data of the data this file belongs to."
+      "metadataMasked": "Values masked: no permission to see personal data of the data this file belongs to.",
+      "padWidth": "Width",
+      "padChar": "Fill character",
+      "baseYear": "Base year",
+      "baseYearHint": "A year of one, two or three digits in the name reads from this year on: with 2020, \"4\" is 2024 (2020–2029).",
+      "namePatternHint": "DateTimeFormatter letters in braces: {yyyyMMdd}, {yyyy-MM-dd}, {ddMMyyyy}, {yyMMdd}; {yMMdd} needs a base year. The rest reads as written; * any text.",
+      "countOfLabel": "What is counted",
+      "countOf": {
+        "detail": "detail records",
+        "lines": "every line (header and trailer included)"
+      }
     },
     "steps": {
       "trim": "Trim",
       "strip_zeros": "Strip leading zeros",
       "remove_spaces": "Remove inner spaces",
+      "pad_left": "Pad on the left",
       "slice": "Slice",
       "concat": "Concatenate with",
       "split": "Split by",
@@ -2278,6 +2312,7 @@
       "catalog_unreachable": "the configuration catalog (Dolt) could not be read; try again",
       "catalog_not_configured": "the installation has no configuration catalog yet",
       "trino_unavailable": "Trino did not answer; it can be tried again",
+      "trino_response_unreadable": "Trino answered something that could not be read (a deeply nested query's plan, for example); trying again gets the same answer: the run's log in the orchestrator and the engine's detail say why",
       "core_unavailable": "the platform did not answer; it can be tried again",
       "statement_failed": "an engine query failed",
       "dataset_exists": "there is already a dataset with that name",
@@ -2612,5 +2647,14 @@
       "derived_unknown_field": "\"{{subject}}\" is not a mapped field.",
       "derived_function": "The function \"{{subject}}\" is not among those accepted or takes another number of arguments."
     }
+  },
+  "ownerCodes": {
+    "title": "Fields holding the {{owner}} code",
+    "placeholder": "OwnerCode, AdvisorCode",
+    "none": "None registered",
+    "saved": "Names registered.",
+    "bad": "Names not valid (letters, digits and _ only, starting with a letter or _): {{names}}",
+    "hint": "When a table is mapped, the field with one of these names (case and separators aside) is proposed for the {{owners}} dashboard; if none matches, nothing is proposed.",
+    "hintNone": "Register, separated by commas, the names the field holding the {{owner}} code goes by in the other tables. While none is registered, the map form proposes no {{owners}} dashboard."
   }
 }

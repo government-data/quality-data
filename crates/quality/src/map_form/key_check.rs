@@ -294,6 +294,55 @@ pub async fn ask_map(
     })
 }
 
+/// Whether the map `map` may be published with `key` (the user's ruling
+/// of 2026-12-28: no publishing while the key check is under way): a
+/// chosen key must have been checked on that map, the newest check of
+/// exactly that key finished (counted, or failed). Still queued or
+/// running, or done with its counts on their way: `key_check_running`;
+/// never asked, or its counts gone (kept an hour): `key_not_checked`. No
+/// key: nothing to check. The form keeps Publicar disabled meanwhile; this
+/// holds for any client.
+pub async fn publishable(pool: &PgPool, map: Uuid, key: &[String]) -> Result<(), Refused> {
+    if key.is_empty() {
+        return Ok(());
+    }
+    let newest: Option<(String, bool, bool)> = sqlx::query_as(
+        "SELECT j.state, k.job IS NOT NULL,
+                coalesce(j.finished_at, j.created_at) > now() - interval '5 minutes'
+           FROM quality.jobs j LEFT JOIN quality.key_checks k ON k.job = j.id
+          WHERE j.kind = $1 AND j.parameters->>'check' = $2
+            AND j.parameters->>'map' = $3 AND j.parameters->'key' = $4
+          ORDER BY j.created_at DESC LIMIT 1",
+    )
+    .bind(crate::records_api::KIND)
+    .bind(CHECK)
+    .bind(map.to_string())
+    .bind(json!(key))
+    .fetch_optional(pool)
+    .await
+    .map_err(database)?;
+    match verdict(newest) {
+        None => Ok(()),
+        Some(code) => Err(Refused::new(StatusCode::CONFLICT, code).with_all(key.to_vec())),
+    }
+}
+
+/// The refusal for the newest check of a key: its state, whether its
+/// counts are kept and whether it ended (or began) in the last minutes.
+fn verdict(newest: Option<(String, bool, bool)>) -> Option<&'static str> {
+    match newest {
+        None => Some("key_not_checked"),
+        Some((state, _, _)) if state == "failed" => None,
+        Some((state, true, _)) if state == "done" => None,
+        Some((state, false, recent)) if state == "done" => Some(if recent {
+            "key_check_running"
+        } else {
+            "key_not_checked"
+        }),
+        Some(_) => Some("key_check_running"),
+    }
+}
+
 #[derive(sqlx::FromRow)]
 struct CheckRow {
     state: String,
@@ -537,6 +586,24 @@ mod tests {
             ..parts[1].clone()
         };
         assert!(parts_mapping("clientes", &[bad]).is_err());
+    }
+
+    #[test]
+    fn a_key_is_published_once_its_check_ended() {
+        let row = |s: &str, counted: bool, recent: bool| Some((s.to_string(), counted, recent));
+        assert_eq!(verdict(None), Some("key_not_checked"));
+        assert_eq!(
+            verdict(row("queued", false, true)),
+            Some("key_check_running")
+        );
+        assert_eq!(
+            verdict(row("running", false, true)),
+            Some("key_check_running")
+        );
+        assert_eq!(verdict(row("done", false, true)), Some("key_check_running"));
+        assert_eq!(verdict(row("done", false, false)), Some("key_not_checked"));
+        assert_eq!(verdict(row("done", true, false)), None);
+        assert_eq!(verdict(row("failed", false, false)), None);
     }
 
     #[test]

@@ -57,6 +57,15 @@ export function columnState(p: ColumnOut): ColumnState {
   };
 }
 
+/**
+ * The owners' field `field` as `p` offers it: none when the form offers no
+ * owners' link (the directory registers no owner code's name, or the table
+ * has no column so named) or `field` is not one of its choices, so a field
+ * kept from before (a recovered draft) is never linked unseen.
+ */
+export const offeredOwners = (p: ProposalOut, field: string | null): string | null =>
+  field !== null && p.owners?.candidates.includes(field) ? field : null;
+
 /** The form for a proposal, all accepted. */
 export function fromProposal(p: ProposalOut): NewTableState {
   return {
@@ -81,6 +90,7 @@ export function reproposed(was: NewTableState, p: ProposalOut): NewTableState {
   const before = new Map(was.columns.map((c) => [c.column, c]));
   return {
     ...was,
+    ownersField: offeredOwners(p, was.ownersField),
     columns: p.columns.map((c) => {
       const fresh = columnState(c);
       const old = before.get(c.column);

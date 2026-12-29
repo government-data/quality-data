@@ -8,6 +8,7 @@ import { databaseOf, fullName, type TableNode } from "./explorer";
 import { allSchedules } from "./explorerCache";
 import { describeCron } from "./schedules";
 import { t } from "./i18n";
+import { OwnerCodesProp } from "./OwnerCodesProp";
 import { OwnersDashboardProp } from "./OwnersDashboardProp";
 import { ownersDashboardApi } from "./ownersDashboardApi";
 import { TableDashboardProp } from "./TableDashboardProp";
@@ -111,6 +112,7 @@ const OriginPanel: Component<DatasetProps> = (props) => {
       <Show when={from()?.source}>
         <TableDashboardProp dataset={props.dataset.name} />
       </Show>
+      <OwnerCodesProp dataset={props.dataset.name} />
     </PropsTable>
   );
 };

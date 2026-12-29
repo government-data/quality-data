@@ -4,6 +4,7 @@ import { QualityError } from "./api";
 import { ownersDashboard } from "./biLink";
 import { t } from "./i18n";
 import { ownersDashboardApi, percent, type OwnersDashboard } from "./ownersDashboardApi";
+import { notRegistered } from "./mapForm/refusal";
 import { Prop, PropsTable } from "./PropsTable";
 
 /** Why the link was not saved, in words. */
@@ -20,6 +21,8 @@ function refusal(err: unknown): string {
     "references",
     "reference",
   ];
+  if (body?.error === "owners_field_not_registered")
+    return notRegistered(body as Parameters<typeof notRegistered>[0]);
   if (body?.error && known.includes(body.error))
     return t(`quality:ownersDashboard.refused.${body.error}`);
   if (body?.error === "lint") return t("quality:ownersDashboard.refused.lint");
@@ -296,6 +299,9 @@ export const OwnersDashboardProp: Component<{
           </Show>
           <Show when={i().is_directory}>
             <p class="qd-hint">{t("quality:ownersDashboard.isDirectory")}</p>
+          </Show>
+          <Show when={directory() && !i().is_directory && i().code_fields.length === 0}>
+            <p class="qd-hint">{t("quality:ownersDashboard.noCodeFields")}</p>
           </Show>
           <For each={i().problems}>
             {(p) => <p class="qd-hint">{t(`quality:ownersDashboard.problem.${p}`)}</p>}

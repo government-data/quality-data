@@ -8,6 +8,7 @@ import {
   FROM_KINDS,
   fromKind,
   fromOf,
+  reducedYear,
   removeColumn,
   textColumn,
   trinoNames,
@@ -52,6 +53,9 @@ const From: Component<{ c: Column; earlier: string[]; onChange: (c: Column) => v
 ) => {
   const kind = () => fromKind(props.c);
   const from = () => props.c.from as Record<string, Record<string, string>> | undefined;
+  const fileDate = () =>
+    (props.c.from as { file_date?: { pattern: string; base_year?: number | null } } | undefined)
+      ?.file_date;
   return (
     <Show
       when={kind() !== "header"}
@@ -87,14 +91,45 @@ const From: Component<{ c: Column; earlier: string[]; onChange: (c: Column) => v
           <input
             size="18"
             aria-label={t("quality:files.pattern")}
-            value={from()?.file_date?.pattern ?? ""}
+            title={t("quality:files.layout.namePatternHint")}
+            value={fileDate()?.pattern ?? ""}
             onInput={(e) =>
               props.onChange({
                 ...props.c,
-                from: { file_date: { pattern: e.currentTarget.value } },
+                from: {
+                  file_date: {
+                    pattern: e.currentTarget.value,
+                    base_year: fileDate()?.base_year ?? null,
+                  },
+                },
               })
             }
           />
+          <Show when={reducedYear(fileDate()?.pattern ?? "")}>
+            {" "}
+            <input
+              type="number"
+              min="1000"
+              max="9999"
+              size="5"
+              aria-label={t("quality:files.layout.baseYear")}
+              title={t("quality:files.layout.baseYearHint")}
+              placeholder={t("quality:files.layout.baseYear")}
+              value={String(fileDate()?.base_year ?? "")}
+              onChange={(e) => {
+                const n = Number.parseInt(e.currentTarget.value, 10);
+                props.onChange({
+                  ...props.c,
+                  from: {
+                    file_date: {
+                      pattern: fileDate()?.pattern ?? "",
+                      base_year: Number.isFinite(n) ? n : null,
+                    },
+                  },
+                });
+              }}
+            />
+          </Show>
         </Match>
         <Match when={kind() === "constant"}>
           <input

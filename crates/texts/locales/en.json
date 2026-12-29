@@ -442,7 +442,19 @@
       "examplesOnTrino": "The rules' examples are not run here: a rule test runs them on Trino.",
       "error": "error",
       "warning": "warning",
-      "usage": "Usage: quality-server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · quality-server quality rules tidy|format FILE... [--check]",
+      "usage": "Usage: quality-server quality rules lint|explain FILE... --mapping FILE... [--type FIELD=email] [--lang es|en] · quality-server quality rules tidy|format FILE... [--check] · quality-server quality rules basic --repo DIR [--check]",
+      "basic": {
+        "usage": "Usage: quality-server quality rules basic --repo DIR [--check] [--every-field] [--lang es|en]",
+        "catalog": "The catalog of dimensions (catalog/dimensions.yaml) cannot be read: {{message}}",
+        "summary": "{{dataset}}: {{fields}} mapped fields, {{before}} with rules before, {{after}} after; {{added}} basic rules",
+        "added": "added {{rule}} ({{field}})",
+        "wouldAdd": "missing {{rule}} ({{field}})",
+        "skipped": "{{rule}} not added: lint would say {{errors}}",
+        "uncovered": "fields without any rule: {{fields}}",
+        "uncoveredNote": "fields without any rule (the catalog proposes no validation for their class): {{fields}}",
+        "missing": "Basic rules are missing: run quality-server quality rules basic --repo DIR.",
+        "notEveryField": "Some mapped fields have no rule at all: give their class a validation in catalog/dimensions.yaml or write them a rule."
+      },
       "mapping": {
         "parse": "The mapping cannot be read: {{message}}",
         "unknownKey": "The key {{field}} is not among the mapping's fields",
@@ -592,7 +604,9 @@
         "file": "File",
         "checks": "Controls that disagree",
         "notDerived": "Rows not derived",
-        "requestId": "Reference"
+        "requestId": "Reference",
+        "sources": "Sources",
+        "engine": "Engine"
       },
       "listing": {
         "failed": "The source {{source}} could not be listed",
@@ -703,6 +717,7 @@
         "table": "the table is not understood or the source does not list it: write it as the source names it (schema.table)",
         "table_not_listed": "the table was not in the source's last listing (it may have been being listed at that moment): list the source again and map again",
         "trino_unavailable": "Trino did not answer; it can be tried again",
+        "trino_response_unreadable": "Trino answered something that could not be read (a deeply nested query's plan, for example); trying again gets the same answer: the run's log in the orchestrator and the engine's detail say why",
         "type_mismatch": "a source column's type is not the one its bronze was made with (the source changed it); the run's log in the orchestrator names the column",
         "unauthorized": "the session ended: sign in again",
         "unavailable": "the service is not available now; try again",
@@ -736,6 +751,13 @@
         "title": "Controls of file {{file}} disagree in {{source}}",
         "detail_one": "Control {{names}} disagrees with the file's header. Its rows were loaded; check the file with whoever sent it.",
         "detail_other": "{{count}} controls disagree with the file's header: {{names}}. Its rows were loaded; check the file with whoever sent it."
+      },
+      "sameEngine": {
+        "title": "Sources “{{a}}” and “{{b}}” reach the same engine",
+        "detail": "Both reach the engine {{engine}} through different addresses or ports. Check whether both should exist.",
+        "detailDatabases": "Both reach the engine {{engine}} through different addresses or ports. Add the databases of one from the other and remove the one left over.",
+        "titlePostgres": "Sources “{{a}}” and “{{b}}” read the same database",
+        "detailPostgres": "Both read the database {{engine}} through different addresses or ports: the same PostgreSQL server or a replica of it. Check whether both should exist."
       }
     }
   },

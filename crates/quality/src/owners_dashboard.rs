@@ -110,6 +110,11 @@ pub fn mapping_of(snapshot: &CatalogSnapshot) -> Result<Mapping, MappingError> {
     Ok(mapping)
 }
 
+/// The refusal of a link to a field the directory does not register as an
+/// owner code's field (`owners.code_fields`), at the map form's publish and
+/// at the table's properties: 422, naming the field and the registered ones.
+pub const NOT_REGISTERED: &str = "owners_field_not_registered";
+
 /// The owners' directory among `mappings` (one per installation): its
 /// dataset and key.
 pub fn directory<'a, I>(mappings: I) -> Option<(String, String)>
@@ -377,6 +382,20 @@ fn add_reference(lines: &mut Vec<String>, entry: &str) -> Result<(), &'static st
     match block(lines, "references") {
         Some((start, end)) => {
             let rest = lines[start]["references:".len()..].trim();
+            // An empty flow map (`references: {}`, as the map form and the
+            // skeleton write it) is no reference yet: the key opens a block.
+            if let Some(after) = rest.strip_prefix("{}") {
+                let after = after.trim();
+                if !(after.is_empty() || after.starts_with('#')) {
+                    return Err("references");
+                }
+                lines[start] = match after {
+                    "" => "references:".to_owned(),
+                    comment => format!("references: {comment}"),
+                };
+                lines.insert(start + 1, format!("  {entry}"));
+                return Ok(());
+            }
             if !(rest.is_empty() || rest.starts_with('#')) {
                 return Err("references");
             }

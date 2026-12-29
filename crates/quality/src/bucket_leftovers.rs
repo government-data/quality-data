@@ -481,6 +481,10 @@ async fn delete_leftovers(
                 return refuse(StatusCode::SERVICE_UNAVAILABLE, "lake_unavailable");
             }
             forget_listed(&api.pool, &bucket, &l.namespace, Some(t)).await;
+            if let Some(d) = crate::setup_forgets::dataset_of_namespace(&l.namespace) {
+                let key = crate::setup_forgets::dataset_key(d);
+                crate::setup_forgets::ask_all(&api.pool, &[key]).await;
+            }
             dropped.push(format!("{}.{t}", l.namespace));
         }
     }

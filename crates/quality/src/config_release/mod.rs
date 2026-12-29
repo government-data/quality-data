@@ -15,14 +15,14 @@ use crate::rules_compile::compile_rules;
 use crate::source::valid_name;
 
 /// A rules file of the release.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RulesIn {
     pub file: String,
     pub yaml: String,
 }
 
 /// A dataset of the release.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DatasetIn {
     pub dataset: String,
     pub mapping: String,
@@ -31,7 +31,7 @@ pub struct DatasetIn {
 }
 
 /// `PUT /updater/v1/configuration/{version}`'s body.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Submission {
     pub version: String,
     pub source_tag: String,
@@ -56,6 +56,26 @@ pub struct Submission {
     /// decision 0114, amendment of 2026-12-27).
     #[serde(default)]
     pub layouts: Vec<crate::files_layouts_release::LayoutIn>,
+    /// Received to be loaded in stages from Settings (core decision 0114):
+    /// checked whole and kept, nothing written until a person loads a
+    /// stage.
+    #[serde(default)]
+    pub staged: bool,
+    /// The seed's steps it carries (`seed/steps/<step>.yaml`, decision
+    /// 0110), shown with the release; sown by the agent, never here.
+    #[serde(default)]
+    pub seed: Vec<SeedStepIn>,
+    /// How many dashboards' files it carries (imported by the agent).
+    #[serde(default)]
+    pub dashboards: u32,
+}
+
+/// A seed step of the release, as the page shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeedStepIn {
+    pub step: String,
+    #[serde(default)]
+    pub description: String,
 }
 
 /// A file changed both here and by the release since the last one.
@@ -92,6 +112,12 @@ pub struct Record {
     pub dashboards: Option<serde_json::Value>,
     pub received_at: String,
     pub decided_by: Option<String>,
+    /// A staged release's dashboards asked to be imported by a stage
+    /// (core decision 0114): the agent imports them once per value.
+    pub dashboards_requested_at: Option<String>,
+    /// Received to be loaded in stages (its body kept): the Settings page
+    /// opens only these.
+    pub staged: bool,
 }
 
 /// Why a release is refused before it reaches any branch.
@@ -155,11 +181,23 @@ pub fn check_shape(s: &Submission, version: &str) -> Result<(), Refusal> {
         }
     }
     let mut declared = std::collections::BTreeSet::new();
+    let mut servers = std::collections::BTreeMap::new();
     for src in &s.sources {
         if !declared.insert(src.name.as_str()) {
             return refuse(format!("catalog/sources/{}.yaml: twice", src.name));
         }
-        declare(src).map_err(|why| Refusal { reason: why })?;
+        let d = declare(src).map_err(|why| Refusal { reason: why })?;
+        // A source is a server (decision 0108): two declarations of one
+        // server would be refused when the second is saved.
+        if let Some(key) = crate::source_server::server_key(&d.driver, &d.fields) {
+            if let Some(first) = servers.insert(key.clone(), src.name.as_str()) {
+                return refuse(format!(
+                    "catalog/sources/{}.yaml: server {key} is already source {first}'s; \
+                     map its databases' tables from source {first} (`DB.schema.table`)",
+                    src.name
+                ));
+            }
+        }
     }
     if let Some(why) = crate::form_documents::check(&s.documents) {
         return refuse(why);
@@ -315,6 +353,10 @@ mod declared;
 mod exported;
 pub mod extras;
 pub mod flow;
+pub mod stage_items;
+pub mod stages;
+mod stages_store;
+mod stages_undo;
 mod store;
 
 pub use declared::{declare, Declared, SourceIn};

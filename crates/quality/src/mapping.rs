@@ -22,7 +22,10 @@ pub use derived_section::{Derived, NOT_DERIVED};
 #[path = "mapping_owners.rs"]
 mod owners_section;
 use owners_section::valid_label;
-pub use owners_section::{renamed_roles, OwnerLabels, Owners, Words, LABEL_WORDS, MAX_LABEL};
+pub use owners_section::{
+    code_field_registered, renamed_roles, valid_code_field, OwnerLabels, Owners, Words,
+    LABEL_WORDS, MAX_CODE_FIELDS, MAX_LABEL,
+};
 
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -351,7 +354,8 @@ pub enum MappingError {
         at: Position,
     },
     /// The `owners:` section on a dataset whose key is not one field, or
-    /// one of its labels empty, too long or with markup (decision 0112).
+    /// one of its labels empty, too long or with markup, or `code_fields`
+    /// not names (or repeated, or too many) (decision 0112).
     Owners {
         field: String,
     },
@@ -498,6 +502,16 @@ impl Mapping {
         if self.key.len() != 1 {
             return Err(MappingError::Owners {
                 field: "key".into(),
+            });
+        }
+        let mut seen = std::collections::BTreeSet::new();
+        if owners.code_fields.len() > owners_section::MAX_CODE_FIELDS
+            || owners.code_fields.iter().any(|n| {
+                !owners_section::valid_code_field(n) || !seen.insert(n.to_ascii_lowercase())
+            })
+        {
+            return Err(MappingError::Owners {
+                field: "code_fields".into(),
             });
         }
         for (locale, labels) in [("es", &owners.labels.es), ("en", &owners.labels.en)] {

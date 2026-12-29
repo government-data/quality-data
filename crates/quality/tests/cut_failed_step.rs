@@ -31,6 +31,7 @@ async fn app() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.job_bundles OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
         "ALTER TABLE quality.bundle_refusals OWNER TO app",
+        "GRANT SELECT ON quality.chain_starts, quality.received_events TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }

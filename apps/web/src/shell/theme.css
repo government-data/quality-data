@@ -53,6 +53,13 @@
   --radius-pill: 999px;
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* Type: every size is in rem, so the browser's font size setting
+     carries (admin.css sets the root as a share of it). Titles keep their
+     desktop size from about 600 px up and shrink with a phone's screen. */
+  --text-title: clamp(1.15rem, 0.6rem + 2.4vw, 1.6rem);
+  --text-title-sm: clamp(1.1rem, 0.8rem + 1.4vw, 1.25rem);
+  --text-heading-lg: clamp(1.2rem, 0.75rem + 2vw, 1.4rem);
+  --text-display: clamp(1.3rem, 0.7rem + 2.6vw, 1.75rem);
 
   /* --- Semantic tokens: light (default) ------------------------------ */
   color-scheme: light;
@@ -63,6 +70,9 @@
   --color-sidebar-fg-strong: var(--gray-0);
   --color-sidebar-hover: rgba(255, 255, 255, 0.06);
   --color-border: var(--gray-100);
+  /* A text box's edge: the panels' hairline is too faint on white to show
+     where an input is, so controls take the darker gray. */
+  --color-input-border: var(--gray-300);
   --color-text: var(--gray-800);
   --color-muted: var(--gray-500);
   --color-accent: var(--blue-500);
@@ -85,6 +95,8 @@
   --topbar-height: 60px;
   /* Institutional density: many rows on a screen (decision 0040). */
   --row-height: 36px;
+  /* One height for an input, a select and the buttons beside it. */
+  --control-height: 2.5rem;
 }
 
 /* Semantic tokens: dark. Applied when the OS prefers dark AND the app has not
@@ -100,6 +112,7 @@
     --color-sidebar-fg-strong: var(--gray-0);
     --color-sidebar-hover: rgba(255, 255, 255, 0.08);
     --color-border: #232a35;
+    --color-input-border: #3a4351;
     --color-text: #e7ebf0;
     --color-muted: #9099a8;
     --color-accent-soft: rgba(91, 130, 234, 0.2);
@@ -123,6 +136,7 @@
   --color-sidebar: #0a0d13;
   --color-sidebar-hover: rgba(255, 255, 255, 0.08);
   --color-border: #232a35;
+  --color-input-border: #3a4351;
   --color-text: #e7ebf0;
   --color-muted: #9099a8;
   --color-accent-soft: rgba(91, 130, 234, 0.2);
@@ -135,4 +149,62 @@
   --chart-grid: #232a35;
   --chart-axis: #3a4351;
   --chart-label: #9099a8;
+}
+
+/* Every text box, select and text area shows its edge at rest, in both
+   themes: on the control itself the panels' hairline (--color-border) is
+   re-pointed at the controls' gray, so each form's own rule
+   (`border: 1px solid var(--color-border)`) draws it. Zero specificity, so a
+   form's invalid or focus colour still wins. */
+:where(
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]),
+  select,
+  textarea
+) {
+  --color-border: var(--color-input-border);
+}
+
+/* A button with an edge draws it in the text boxes' gray, not the panels'
+   faint hairline: its own rule's `var(--color-border)` is re-pointed here,
+   as for the text boxes. Zero specificity, so a primary, danger or selected
+   button's own colour still wins. */
+:where(button, .fk-btn, a.fk-btn) {
+  --color-border: var(--color-input-border);
+}
+
+/* Keyboard focus: every control shows the same accent ring as Settings'
+   forms instead of the browser's own outline. Zero specificity, so a
+   control with its own focus style keeps it. */
+:where(input, select, textarea, button, summary, a):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* Controls take the page's typeface and size instead of the browser's own
+   (13.33 px Arial for a button, a fixed size the browser's font setting does
+   not move). Zero specificity: every control's own rule still wins. */
+:where(button, input, select, textarea) {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* On a phone or a touch screen a text box under 16 px makes iOS zoom the
+   page on focus: text boxes there are 16 px at least (more with a larger
+   browser font). Above every control's own size on purpose. */
+@media (max-width: 768px), (pointer: coarse) {
+  input:not(
+    [type="checkbox"],
+    [type="radio"],
+    [type="range"],
+    [type="file"],
+    [type="color"],
+    [type="button"],
+    [type="submit"],
+    [type="reset"]
+  ),
+  select,
+  textarea,
+  [contenteditable="true"] {
+    font-size: max(1rem, 16px) !important;
+  }
 }

@@ -13,16 +13,27 @@ body,
   height: 100%;
 }
 
-/* A laptop's screen: everything a little smaller, as it is all in rem. */
+/* A laptop's screen: everything a little smaller, as it is all in rem. The
+   root is a share of the browser's own font size (16 px unless the person
+   changed it), never a fixed px, so a larger browser font still carries. A
+   phone takes the browser's full size (16 px body), so the smallest texts
+   (0.75rem) stay at 12 px; its titles shrink with the screen (theme.css's
+   --text-* tokens). */
 @media (max-width: 1600px) {
   html {
-    font-size: 15px;
+    font-size: 93.75%;
   }
 }
 
 @media (max-width: 1366px) {
   html {
-    font-size: 14px;
+    font-size: 87.5%;
+  }
+}
+
+@media (max-width: 600px) {
+  html {
+    font-size: 100%;
   }
 }
 
@@ -136,12 +147,17 @@ body {
   min-height: 0;
   margin-inline: -0.5rem;
   padding: 0.5rem;
-  overflow: auto;
+  /* Up and down only: a long row is cut at the right edge. Scrolled sideways
+     (a trackpad, a row brought into view), the panel's title, filter and
+     tree lost their left edge. */
+  overflow: hidden auto;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   color-scheme: dark;
   --color-text: var(--color-sidebar-fg-strong);
   --color-muted: #9099a8;
   --color-border: rgba(255, 255, 255, 0.1);
+  /* A text box on the dark panel: a lighter edge than its hairlines. */
+  --color-input-border: rgba(255, 255, 255, 0.24);
   --color-surface: rgba(255, 255, 255, 0.04);
   --color-muted-soft: rgba(144, 153, 168, 0.18);
   --color-accent: var(--blue-300);
@@ -845,7 +861,7 @@ a.profile-menu__item {
 
 .feature__title {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: var(--text-title);
 }
 
 .feature__subtitle {
@@ -879,7 +895,7 @@ a.profile-menu__item {
 }
 
 .metric__value {
-  font-size: 1.75rem;
+  font-size: var(--text-display);
   font-weight: 700;
 }
 
@@ -917,6 +933,82 @@ a.profile-menu__item {
 
 .table__muted {
   color: var(--color-muted);
+}
+
+/* A table too wide for its card (a narrow window) scrolls inside the card,
+   never past the page's edge. */
+.card:has(> .table) {
+  overflow-x: auto;
+}
+
+/* A phone: a table's rows are cards and each cell shows its column's name
+   above its value (`data-label`, written by shell/tableLabels.ts from the
+   header row), so a list never needs a sideways scroll and every row's
+   actions stay in reach. A table of data values (`.table--grid`: a preview,
+   a test's rows) keeps its columns and scrolls in its own box. A header
+   that sorts stays, as a row of buttons above the cards. */
+@media (max-width: 600px) {
+  .table:not(.table--grid),
+  .table:not(.table--grid) tbody,
+  .table:not(.table--grid) tr {
+    display: block;
+    width: 100%;
+  }
+
+  .table:not(.table--grid) thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .table:not(.table--grid) thead th:not(:has(button)) {
+    display: none;
+  }
+
+  .table:not(.table--grid) thead:not(:has(th button)) {
+    display: none;
+  }
+
+  /* Two values side by side; the row's first cell (what it is) and a cell
+     with no column name (its actions) take the whole width. */
+  .table:not(.table--grid) tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table:not(.table--grid) tbody td:first-child,
+  .table:not(.table--grid) tbody td:not([data-label]) {
+    grid-column: 1 / -1;
+  }
+
+  .table:not(.table--grid) tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .table:not(.table--grid) td {
+    display: block;
+    padding: var(--space-1) var(--space-3);
+    border-bottom: none;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .table:not(.table--grid) td:empty {
+    display: none;
+  }
+
+  .table:not(.table--grid) td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.1rem;
+    color: var(--color-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
 }
 
 .badge {

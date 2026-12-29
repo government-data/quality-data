@@ -14,6 +14,7 @@ import {
   type Refusal,
   type SourceBody,
   type SourceTable,
+  type SourceView,
 } from "./api";
 import { LOCATION_KEYS } from "./filesLocation";
 import { t } from "./i18n";
@@ -148,15 +149,32 @@ export function filterTables(tables: SourceTable[], query: string): SourceTable[
 export const onItsWay = (l: ListingView | undefined) =>
   l?.state === "listing" || l?.state === "retrying";
 
+/** The source that already names a server another one was saved on (decision 0108). */
+export interface ServerTaken {
+  source: string;
+  server: string;
+}
+
 /**
  * Why a source was not saved: its reasons, or one line (a files source of
- * that name still being deleted, decision 0114).
+ * that name still being deleted, decision 0114; its server already linked
+ * in another source, decision 0108, with that source to open).
  */
-export function saveRefusal(err: unknown): { refusals?: Refusal[]; text?: string } {
+export function saveRefusal(err: unknown): {
+  refusals?: Refusal[];
+  text?: string;
+  taken?: ServerTaken;
+} {
   const body =
-    err instanceof QualityError ? (err.body as { errors?: Refusal[]; error?: string }) : undefined;
+    err instanceof QualityError
+      ? (err.body as { errors?: Refusal[]; error?: string; source?: string; server?: string })
+      : undefined;
   if (body?.errors) return { refusals: body.errors };
   if (body?.error === "source_deleting") return { text: t("quality:sources.stillDeleting") };
+  if (body?.error === "source_host_taken" && body.source && body.server) {
+    const taken = { source: body.source, server: body.server };
+    return { text: t("quality:sources.hostTaken", taken), taken };
+  }
   return { text: t("quality:common.saveError") };
 }
 
@@ -183,4 +201,34 @@ export function deleteRefusal(err: unknown): string {
   if (noCatalog(err)) return t("quality:common.noCatalog");
   if (err.status === 503) return t("quality:common.catalogUnavailable");
   return t("quality:common.saveError");
+}
+
+/** What a source's engine said, as the list gives it (a warning, never a refusal). */
+export type EngineView = Pick<SourceView, "name" | "driver" | "engine" | "same_engine_as">;
+
+/**
+ * The warning for a source that reaches the engine another source already
+ * reaches through another address or port; none when it shares it with no
+ * source the person may see. A SQL Server source adds the other databases
+ * of its server (decision 0108): those of the first other source.
+ */
+export function sameEngineText(s: EngineView, short = false): string | undefined {
+  const others = s.same_engine_as ?? [];
+  const first = others[0];
+  if (!first) return undefined;
+  const quoted = others.map((name) => t("quality:sources.quotedName", { name })).join(", ");
+  // PostgreSQL: the same database, on its server or on a replica of it.
+  const pg = s.driver === "postgres";
+  if (short)
+    return t(`quality:sources.${pg ? "sameEngineShortPostgres" : "sameEngineShort"}`, {
+      others: quoted,
+    });
+  const key =
+    s.driver === "sqlserver" ? "sameEngineDatabases" : pg ? "sameEnginePostgres" : "sameEngine";
+  return t(`quality:sources.${key}`, {
+    source: s.name,
+    others: quoted,
+    engine: s.engine ?? "",
+    first,
+  });
 }
