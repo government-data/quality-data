@@ -264,18 +264,22 @@ permissions:
         en: "Query the lake with SQL"
         es: "Consultar el lago con SQL"
     - name: quality:ViewOwnRecords
+      formerly: [quality:ViewOwnAdvisor]
       description:
         en: "View one's own quality as {{owner}}"
         es: "Ver su propia calidad como {{owner}}"
     - name: quality:ViewGroupOwners
+      formerly: [quality:ViewOfficeAdvisors]
       description:
         en: "View the {{owners}} of one's {{groups}}"
         es: "Ver los {{owners}} de sus {{groups}}"
     - name: quality:ViewAllOwners
+      formerly: [quality:ViewAllAdvisors]
       description:
         en: "View every {{owner}}"
         es: "Ver a todos los {{owners}}"
     - name: quality:LinkOwners
+      formerly: [quality:LinkAdvisors]
       description:
         en: "Link people to {{owner}} codes and {{groups}}"
         es: "Vincular personas a códigos de {{owner}} y {{groups}}"
@@ -366,12 +370,14 @@ permissions:
         - quality:ViewGroupOwners
         - quality:ViewAllOwners
     - name: quality:Owner
+      formerly: [quality:Advisor]
       description:
         en: "{{Owner}}: their own quality, in the {{owners}}' dashboard only."
         es: "{{Owner}}: su propia calidad, solo en el tablero de {{owners}}."
       actions:
         - quality:ViewOwnRecords
     - name: quality:GroupSupervisor
+      formerly: [quality:OfficeSupervisor]
       description:
         en: "Supervises the {{owners}} of the {{groups}} an administrator assigns them, in the {{owners}}' dashboard."
         es: "Supervisa a los {{owners}} de los {{groups}} que un administrador le asigna, en el tablero de {{owners}}."
