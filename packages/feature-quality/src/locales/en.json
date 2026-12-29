@@ -1806,7 +1806,7 @@
       "layout_positions_overlap": "Two fields overlap: their positions cross.",
       "layout_date_pivot": "A date with a two-digit year needs its pivot year (0 to 100).",
       "layout_decimal": "A rate ×100 needs at least two decimals.",
-      "layout_from": "A column's source cannot be used here: another column must come before; the sheet or record type exists only in workbooks and fixed width with records; the name's date needs a dated pattern and a date type.",
+      "layout_from": "A column's source cannot be used here: another column must come before; the sheet or record type exists only in workbooks and fixed width with records; the name's date needs a dated pattern and a date type; a one- or three-digit year in the name ({yMMdd}) needs its base year.",
       "layout_steps": "A step reads a column that does not come before.",
       "layout_records": "The record types are not valid: unique lowercase names, a single detail without a condition, header and trailer with fields, the slice's value as long as its positions.",
       "layout_record_fields": "Two header or trailer fields have the same name.",
@@ -1817,7 +1817,8 @@
       "step_split": "Split needs a separator and a part from 1.",
       "step_concat": "Concatenate needs at least one column.",
       "step_map": "A value map needs at least one value.",
-      "fixed_width_edit": "A change of a fixed-width file is not accepted as is: edit the set's layout (positions and types); it becomes a new version."
+      "fixed_width_edit": "A change of a fixed-width file is not accepted as is: edit the set's layout (positions and types); it becomes a new version.",
+      "step_pad_left": "Pad on the left needs a width from 1 to 1000 and a visible character."
     },
     "name": "Name",
     "size": "Size",
@@ -2045,12 +2046,23 @@
       "rejectLine": "Line {{line}}, {{column}}: {{reason}}.",
       "checksFailed_one": "{{count}} control disagrees",
       "checksFailed_other": "{{count}} controls disagree",
-      "metadataMasked": "Values masked: no permission to see personal data of the data this file belongs to."
+      "metadataMasked": "Values masked: no permission to see personal data of the data this file belongs to.",
+      "padWidth": "Width",
+      "padChar": "Fill character",
+      "baseYear": "Base year",
+      "baseYearHint": "A year of one, two or three digits in the name reads from this year on: with 2020, \"4\" is 2024 (2020–2029).",
+      "namePatternHint": "DateTimeFormatter letters in braces: {yyyyMMdd}, {yyyy-MM-dd}, {ddMMyyyy}, {yyMMdd}; {yMMdd} needs a base year. The rest reads as written; * any text.",
+      "countOfLabel": "What is counted",
+      "countOf": {
+        "detail": "detail records",
+        "lines": "every line (header and trailer included)"
+      }
     },
     "steps": {
       "trim": "Trim",
       "strip_zeros": "Strip leading zeros",
       "remove_spaces": "Remove inner spaces",
+      "pad_left": "Pad on the left",
       "slice": "Slice",
       "concat": "Concatenate with",
       "split": "Split by",

@@ -20,6 +20,7 @@ export type Step =
   | "trim"
   | "strip_zeros"
   | "remove_spaces"
+  | { pad_left: { width: number; char?: string } }
   | { slice: { start: number; end?: number | null } }
   | { concat: { columns: string[]; separator: string } }
   | { split: { separator: string; index: number } }
@@ -27,12 +28,21 @@ export type Step =
   | { constant: { value: string } };
 
 export type StepKind =
-  "trim" | "strip_zeros" | "remove_spaces" | "slice" | "concat" | "split" | "map" | "constant";
+  | "trim"
+  | "strip_zeros"
+  | "remove_spaces"
+  | "pad_left"
+  | "slice"
+  | "concat"
+  | "split"
+  | "map"
+  | "constant";
 
 export const STEP_KINDS: StepKind[] = [
   "trim",
   "strip_zeros",
   "remove_spaces",
+  "pad_left",
   "slice",
   "concat",
   "split",
@@ -45,7 +55,7 @@ export type ColumnFrom =
   | "field"
   | "part"
   | { column: { name: string } }
-  | { file_date: { pattern: string } }
+  | { file_date: { pattern: string; base_year?: number | null } }
   | { constant: { value: string } }
   | { header: { record: string; field: string } };
 
@@ -79,11 +89,28 @@ export interface FixedWidthFormat {
 export type ControlKind = "count" | "sum" | "distinct" | "sequence";
 export const CONTROL_KINDS: ControlKind[] = ["count", "sum", "distinct", "sequence"];
 
+/** What a count control counts: the detail records, or every line that is not blank. */
+export type CountOf = "detail" | "lines";
+export const COUNT_OF: CountOf[] = ["detail", "lines"];
+
 export interface Control {
   name: string;
   field?: string | null;
   kind: ControlKind;
   column?: string;
+  /** Count only; absent: `detail`. */
+  of?: CountOf;
+}
+
+/** A pattern's `{…}` token, without its braces ("" when none). */
+export function tokenOf(pattern: string): string {
+  return /\{([^}]*)\}/.exec(pattern)?.[1] ?? "";
+}
+
+/** Whether a name pattern's date token has a reduced year (`yy`, `y`, `yyy`). */
+export function reducedYear(pattern: string): boolean {
+  const runs = tokenOf(pattern).match(/y+/g) ?? [];
+  return runs.some((r) => r.length < 4);
 }
 
 export { ALL_DATE_FORMATS, shortYear } from "./standardNames";
@@ -115,7 +142,7 @@ export function fromOf(kind: FromKind, others: string[]): ColumnFrom {
     case "column":
       return { column: { name: others[0] ?? "" } };
     case "file_date":
-      return { file_date: { pattern: "*_{yyyymmdd}.txt" } };
+      return { file_date: { pattern: "*_{yyyyMMdd}.txt" } };
     case "constant":
       return { constant: { value: "" } };
   }
@@ -133,6 +160,8 @@ export function newStep(kind: StepKind): Step {
     case "strip_zeros":
     case "remove_spaces":
       return kind;
+    case "pad_left":
+      return { pad_left: { width: 2, char: "0" } };
     case "slice":
       return { slice: { start: 1, end: 1 } };
     case "concat":

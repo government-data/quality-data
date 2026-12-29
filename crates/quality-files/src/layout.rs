@@ -106,8 +106,13 @@ pub enum ColumnFrom {
     /// The sheet's name (a workbook) or the record type's (fixed width).
     Part,
     /// The date the file's name carries, by `pattern`
-    /// (`ventas_{yyyymmdd}.txt`).
-    FileDate { pattern: String },
+    /// (`ventas_{yyyyMMdd}.txt`); a reduced year (`EP205{yMMdd}`) reads
+    /// from `base_year` on (see [`crate::NamePattern`]).
+    FileDate {
+        pattern: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base_year: Option<i32>,
+    },
     /// Always `value` (before the column's steps).
     Constant { value: String },
     /// A header record's field, from the file's metadata (the table's

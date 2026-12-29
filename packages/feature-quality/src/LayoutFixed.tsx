@@ -5,6 +5,7 @@ import { t } from "./i18n";
 import {
   confirmed,
   CONTROL_KINDS,
+  COUNT_OF,
   controlsOf,
   fixedOf,
   metadataFields,
@@ -15,6 +16,7 @@ import {
   type Column,
   type Control,
   type ControlKind,
+  type CountOf,
   type FixedRecord,
   type LineEnd,
   type Role,
@@ -206,6 +208,24 @@ const Records: Component<{ layout: Layout; onChange: (l: Layout) => void }> = (p
   );
 };
 
+/** What a count control counts: the detail records or every line. */
+const CountOfSelect: Component<{ c: Control; onChange: (c: Control) => void }> = (props) => (
+  <select
+    aria-label={t("quality:files.layout.countOfLabel")}
+    value={props.c.of ?? "detail"}
+    onChange={(e) => {
+      const of = e.currentTarget.value as CountOf;
+      const rest: Control = { ...props.c };
+      delete rest.of;
+      props.onChange(of === "detail" ? rest : { ...rest, of });
+    }}
+  >
+    <For each={COUNT_OF}>
+      {(k) => <option value={k}>{t(`quality:files.layout.countOf.${k}`)}</option>}
+    </For>
+  </select>
+);
+
 /** The control totals: each a count, sum, distinct count or sequence against a header field. */
 const Controls: Component<{ layout: Layout; onChange: (l: Layout) => void }> = (props) => {
   const list = () => controlsOf(props.layout);
@@ -243,6 +263,9 @@ const Controls: Component<{ layout: Layout; onChange: (l: Layout) => void }> = (
               </For>
             </select>{" "}
             <Switch>
+              <Match when={c.kind === "count"}>
+                <CountOfSelect c={c} onChange={(n) => set(i(), n)} />
+              </Match>
               <Match when={c.kind !== "count"}>
                 <select
                   aria-label={t("quality:files.column")}

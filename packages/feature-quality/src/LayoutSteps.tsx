@@ -15,6 +15,34 @@ const num = (v: string, fallback: number) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
+/** `pad_left`'s width and fill character. */
+const PadOptions: Component<{
+  width: unknown;
+  fill: unknown;
+  put: (k: string, v: unknown) => void;
+}> = (props) => (
+  <>
+    <input
+      type="number"
+      min="1"
+      max="1000"
+      size="3"
+      aria-label={t("quality:files.layout.padWidth")}
+      title={t("quality:files.layout.padWidth")}
+      value={String(props.width ?? 2)}
+      onChange={(e) => props.put("width", num(e.currentTarget.value, 2))}
+    />
+    <input
+      size="1"
+      maxLength={1}
+      aria-label={t("quality:files.layout.padChar")}
+      title={t("quality:files.layout.padChar")}
+      value={String(props.fill ?? "0")}
+      onInput={(e) => props.put("char", e.currentTarget.value || "0")}
+    />
+  </>
+);
+
 /** One step's options. */
 const StepOptions: Component<{
   step: Step;
@@ -47,6 +75,9 @@ const StepOptions: Component<{
             put("end", e.currentTarget.value === "" ? null : num(e.currentTarget.value, 1))
           }
         />
+      </Match>
+      <Match when={stepKind(props.step) === "pad_left"}>
+        <PadOptions width={at("width")} fill={at("char")} put={put} />
       </Match>
       <Match when={stepKind(props.step) === "split"}>
         <input

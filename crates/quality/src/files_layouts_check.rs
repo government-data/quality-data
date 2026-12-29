@@ -72,8 +72,8 @@ fn column_invalid(c: &Column, earlier: &BTreeSet<&str>, parts: bool) -> Option<&
         ColumnFrom::Field | ColumnFrom::Constant { .. } => true,
         ColumnFrom::Column { name } => earlier.contains(name.as_str()),
         ColumnFrom::Part => parts,
-        ColumnFrom::FileDate { pattern } => {
-            NamePattern::parse(pattern).is_some_and(|p| p.dated())
+        ColumnFrom::FileDate { pattern, base_year } => {
+            NamePattern::parse_based(pattern, *base_year).is_some_and(|p| p.dated())
                 && matches!(c.ty.value, ColumnType::Date { .. })
                 && c.steps.is_empty()
         }
@@ -186,7 +186,7 @@ fn checks_invalid(layout: &Layout) -> Option<&'static str> {
             .column()
             .map(|n| layout.columns.iter().find(|col| col.name == n));
         let column_ok = match (&c.kind, column) {
-            (quality_files::ControlKind::Count, None) => true,
+            (quality_files::ControlKind::Count { .. }, None) => true,
             (quality_files::ControlKind::Distinct { .. }, Some(Some(_))) => true,
             (quality_files::ControlKind::Sum { .. }, Some(Some(col))) => {
                 matches!(
@@ -271,11 +271,66 @@ pub const CODES: [&str; 11] = [
 ];
 
 /// Step refusals ([`Step::invalid`]).
-pub const STEP_CODES: [&str; 4] = ["step_slice", "step_split", "step_concat", "step_map"];
+pub const STEP_CODES: [&str; 5] = [
+    "step_slice",
+    "step_split",
+    "step_concat",
+    "step_map",
+    "step_pad_left",
+];
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fixed(from: serde_json::Value, steps: serde_json::Value, of: &str) -> Layout {
+        let ty = |v: serde_json::Value| serde_json::json!({ "value": v, "origin": "detected", "confidence": 100 });
+        serde_json::from_value(serde_json::json!({
+            "format": { "format": "fixed_width", "line_end": ty("crlf".into()),
+              "records": [
+                { "name": "pie", "role": "trailer", "when": { "line": "last" },
+                  "fields": [{ "name": "lineas", "start": 3, "end": 8, "type": ty(serde_json::json!({ "kind": "integer" })) }] },
+                { "name": "detalle", "role": "detail" }
+              ] },
+            "encoding": ty("ISO-8859-1".into()),
+            "header": ty(false.into()),
+            "columns": [
+              { "name": "codigo", "start": 1, "end": 4, "steps": steps,
+                "type": ty(serde_json::json!({ "kind": "text", "max_chars": null })) },
+              { "name": "fecha_archivo", "from": from,
+                "type": ty(serde_json::json!({ "kind": "date", "format": "yyyyMMdd" })) }
+            ],
+            "checks": [{ "name": "lineas", "field": "pie.lineas", "kind": "count", "of": of }]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_reduced_year_needs_its_base_and_a_pad_its_width() {
+        let dated = |base: serde_json::Value| serde_json::json!({ "file_date": { "pattern": "EP205{yMMdd}", "base_year": base } });
+        let pad = serde_json::json!([{ "pad_left": { "width": 6 } }]);
+        assert_eq!(
+            invalid(&fixed(dated(2020.into()), pad.clone(), "lines")),
+            None
+        );
+        assert_eq!(
+            invalid(&fixed(dated(2020.into()), pad.clone(), "detail")),
+            None
+        );
+        assert_eq!(
+            invalid(&fixed(dated(serde_json::Value::Null), pad.clone(), "lines")),
+            Some("layout_from")
+        );
+        assert_eq!(
+            invalid(&fixed(dated(20.into()), pad, "lines")),
+            Some("layout_from")
+        );
+        let zero = serde_json::json!([{ "pad_left": { "width": 0 } }]);
+        assert_eq!(
+            invalid(&fixed(dated(2020.into()), zero, "lines")),
+            Some("step_pad_left")
+        );
+    }
 
     #[test]
     fn every_refusal_has_its_texts() {

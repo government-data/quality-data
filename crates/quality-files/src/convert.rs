@@ -195,8 +195,8 @@ pub fn read_metadata(record: &Record, chars: &[char], file: &str, meta: &mut Met
                 crate::layout::ColumnFrom::Column { name } => {
                     texts.get(name).cloned().unwrap_or_default()
                 }
-                crate::layout::ColumnFrom::FileDate { pattern } => {
-                    match cells::file_date(pattern, file) {
+                crate::layout::ColumnFrom::FileDate { pattern, base_year } => {
+                    match cells::file_date(pattern, *base_year, file) {
                         Some(d) => crate::datefmt::render(d, crate::DateFormat::Iso),
                         None => String::new(),
                     }
@@ -287,7 +287,9 @@ impl<R> Conversion<'_, R> {
     /// The layout's control totals against the metadata (call once the
     /// whole file was read).
     pub fn controls(&self) -> Vec<ControlResult> {
-        self.controls.results(&self.layout.checks, &self.meta)
+        let lines = self.tally.read + self.tally.other;
+        self.controls
+            .results(&self.layout.checks, &self.meta, lines)
     }
 
     fn count(&mut self, out: &Outcome) {

@@ -34,10 +34,10 @@ pub struct Failed {
 }
 
 /// The date a file's name carries by `pattern` (its base name tried, then
-/// the whole name).
+/// the whole name), a reduced year read from `base_year` on.
 #[must_use]
-pub fn file_date(pattern: &str, name: &str) -> Option<i32> {
-    let p = NamePattern::parse(pattern)?;
+pub fn file_date(pattern: &str, base_year: Option<i32>, name: &str) -> Option<i32> {
+    let p = NamePattern::parse_based(pattern, base_year)?;
     let base = name.rsplit('/').next().unwrap_or(name);
     let d = p.read(base).or_else(|| p.read(name))??;
     use chrono::Datelike;
@@ -69,13 +69,15 @@ pub fn build(
             ColumnFrom::Column { name } => texts.get(name.as_str()).cloned().unwrap_or_default(),
             ColumnFrom::Part => ctx.part.unwrap_or_default().to_owned(),
             ColumnFrom::Constant { value } => value.clone(),
-            ColumnFrom::FileDate { pattern } => match file_date(pattern, ctx.file) {
-                Some(d) => match &col.ty.value {
-                    ColumnType::Date { format, .. } => crate::datefmt::render(d, *format),
-                    _ => crate::datefmt::render(d, crate::DateFormat::Iso),
-                },
-                None => return Err(fail(RejectReason::ValueNotDate, ctx.file.to_owned())),
-            },
+            ColumnFrom::FileDate { pattern, base_year } => {
+                match file_date(pattern, *base_year, ctx.file) {
+                    Some(d) => match &col.ty.value {
+                        ColumnType::Date { format, .. } => crate::datefmt::render(d, *format),
+                        _ => crate::datefmt::render(d, crate::DateFormat::Iso),
+                    },
+                    None => return Err(fail(RejectReason::ValueNotDate, ctx.file.to_owned())),
+                }
+            }
             ColumnFrom::Header { record, field: f } => {
                 let v = ctx.metadata.values.get(&Metadata::key(record, f));
                 values.push(v.cloned().unwrap_or(Value::Null));

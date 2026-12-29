@@ -1806,7 +1806,7 @@
       "layout_positions_overlap": "Dos campos se pisan: sus posiciones se cruzan.",
       "layout_date_pivot": "Una fecha con año de dos dígitos necesita su año pivote (0 a 100).",
       "layout_decimal": "Una tasa ×100 necesita al menos dos decimales.",
-      "layout_from": "El origen de una columna no se puede usar aquí: otra columna debe estar antes; la hoja o el tipo de registro solo existen en libros y en ancho fijo con registros; la fecha del nombre necesita un patrón con fecha y tipo fecha.",
+      "layout_from": "El origen de una columna no se puede usar aquí: otra columna debe estar antes; la hoja o el tipo de registro solo existen en libros y en ancho fijo con registros; la fecha del nombre necesita un patrón con fecha y tipo fecha; un año de uno o tres dígitos en el nombre ({yMMdd}) necesita su año base.",
       "layout_steps": "Un paso lee una columna que no está antes.",
       "layout_records": "Los tipos de registro no son válidos: nombres en minúsculas y únicos, un solo detalle sin condición, encabezado y pie con campos, el valor del recorte del mismo largo que sus posiciones.",
       "layout_record_fields": "Dos campos del encabezado o del pie tienen el mismo nombre.",
@@ -1817,7 +1817,8 @@
       "step_split": "Dividir necesita un separador y una parte desde 1.",
       "step_concat": "Unir necesita al menos una columna.",
       "step_map": "Una tabla de equivalencias necesita al menos un valor.",
-      "fixed_width_edit": "Un cambio de un archivo de ancho fijo no se acepta tal cual: editar el formato del conjunto (posiciones y tipos); queda como una versión nueva."
+      "fixed_width_edit": "Un cambio de un archivo de ancho fijo no se acepta tal cual: editar el formato del conjunto (posiciones y tipos); queda como una versión nueva.",
+      "step_pad_left": "Rellenar a la izquierda necesita un largo de 1 a 1000 y un carácter visible."
     },
     "name": "Nombre",
     "size": "Tamaño",
@@ -2045,12 +2046,23 @@
       "rejectLine": "Línea {{line}}, {{column}}: {{reason}}.",
       "checksFailed_one": "{{count}} control no cuadra",
       "checksFailed_other": "{{count}} controles no cuadran",
-      "metadataMasked": "Valores enmascarados: sin permiso para ver datos personales de los datos a los que pertenece este archivo."
+      "metadataMasked": "Valores enmascarados: sin permiso para ver datos personales de los datos a los que pertenece este archivo.",
+      "padWidth": "Largo",
+      "padChar": "Carácter de relleno",
+      "baseYear": "Año base",
+      "baseYearHint": "Un año de uno, dos o tres dígitos en el nombre se lee desde este año: con 2020, «4» es 2024 (2020–2029).",
+      "namePatternHint": "Letras de DateTimeFormatter entre llaves: {yyyyMMdd}, {yyyy-MM-dd}, {ddMMyyyy}, {yyMMdd}; {yMMdd} pide año base. Lo demás se lee tal cual; * cualquier texto.",
+      "countOfLabel": "Qué se cuenta",
+      "countOf": {
+        "detail": "registros de detalle",
+        "lines": "todas las líneas (con encabezado y pie)"
+      }
     },
     "steps": {
       "trim": "Quitar espacios a los lados",
       "strip_zeros": "Quitar ceros a la izquierda",
       "remove_spaces": "Quitar espacios internos",
+      "pad_left": "Rellenar a la izquierda",
       "slice": "Recortar",
       "concat": "Unir con",
       "split": "Dividir por",
