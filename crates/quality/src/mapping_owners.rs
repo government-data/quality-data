@@ -12,6 +12,26 @@ pub struct Owners {
     /// (responsable / grupo / registro, owner / group / record).
     #[serde(default)]
     pub labels: OwnerLabels,
+    /// The names a table's field holding the owner code goes by
+    /// (`[CodAsesor, CodigoAsesor]`): the map form proposes the owners'
+    /// link only for a column so named, compared without case nor
+    /// separators; none registered, the form offers no link.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub code_fields: Vec<String>,
+}
+
+/// The most names `code_fields` may register.
+pub const MAX_CODE_FIELDS: usize = 20;
+
+/// A registered name: 1 to 128 letters, digits and `_`, starting with a
+/// letter or `_`.
+pub fn valid_code_field(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.len() <= 128
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// The words of each language.

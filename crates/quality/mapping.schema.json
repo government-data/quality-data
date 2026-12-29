@@ -378,6 +378,13 @@
       "description": "The owners' directory section of a mapping (decision 0112).",
       "type": "object",
       "properties": {
+        "code_fields": {
+          "description": "The names a table's field holding the owner code goes by\n(`[CodAsesor, CodigoAsesor]`): the map form proposes the owners'\nlink only for a column so named, compared without case nor\nseparators; none registered, the form offers no link.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "labels": {
           "description": "The entity's words, per language; a word left out keeps its default\n(responsable / grupo / registro, owner / group / record).",
           "$ref": "#/$defs/OwnerLabels",
