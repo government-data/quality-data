@@ -383,6 +383,7 @@ impl Module for QualityModule {
         doc.merge(<field_api::FieldDoc as utoipa::OpenApi>::openapi());
         doc.merge(<load_api::LoadDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::derived_api::DerivedDoc as utoipa::OpenApi>::openapi());
+        doc.merge(<crate::owner_codes_api::OwnerCodesDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::derived_check::DerivedCheckDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::owners_dashboard_api::OwnersDashboardDoc as utoipa::OpenApi>::openapi());
         doc.merge(<crate::relations_api::RelationsDoc as utoipa::OpenApi>::openapi());
@@ -436,6 +437,7 @@ impl Module for QualityModule {
             ))
             .merge(crate::relations_api::routes(d.clone()))
             .merge(crate::derived_api::routes(d.clone()))
+            .merge(crate::owner_codes_api::routes(d.clone()))
             .merge(crate::rule_alerts::routes(
                 self.sources.as_ref().map(|s| s.pool.clone()),
             ))

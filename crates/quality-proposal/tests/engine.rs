@@ -94,35 +94,36 @@ fn a_sampled_unique_document_is_offered_as_the_key() {
 }
 
 #[test]
-fn owners_are_a_link_not_a_role_and_only_with_a_directory_and_a_match() {
+fn owners_are_a_link_not_a_role_and_only_for_a_registered_name() {
     let p = propose(&table(), &defaults(), &Options::default());
     assert!(p.owners_dashboard.is_none());
     assert_eq!(p.with_role(Role::Dimension), ["CodAsesor"]);
-    let dir = |share| OwnersDirectory {
+    let dir = |names: &[&str], column: &str, share| OwnersDirectory {
         reference: "asesores".into(),
+        names: names.iter().map(|n| (*n).to_string()).collect(),
         matches: vec![KeyMatch {
-            column: "CodAsesor".into(),
+            column: column.into(),
             share,
         }],
     };
-    let options = Options {
-        owners: Some(dir(0.5)),
-        ..Options::default()
+    let link_of = |d: OwnersDirectory| {
+        let options = Options {
+            owners: Some(d),
+            ..Options::default()
+        };
+        propose(&table(), &defaults(), &options)
+            .owners_dashboard
+            .map(|l| (l.reference, l.field))
     };
-    assert!(propose(&table(), &defaults(), &options)
-        .owners_dashboard
-        .is_none());
-    let options = Options {
-        owners: Some(dir(0.97)),
-        ..Options::default()
-    };
-    let link = propose(&table(), &defaults(), &options)
-        .owners_dashboard
-        .unwrap();
-    assert_eq!(
-        (link.reference.as_str(), link.field.as_str()),
-        ("asesores", "CodAsesor")
-    );
+    // Nothing registered: never, not even a column whose values all join.
+    assert_eq!(link_of(dir(&[], "CodAsesor", 1.0)), None);
+    // Values that join but a name not registered: never.
+    assert_eq!(link_of(dir(&["CodResponsable"], "CodAsesor", 1.0)), None);
+    // The registered name, compared without case nor separators, whatever
+    // the sample counted.
+    let want = Some(("asesores".to_string(), "CodAsesor".to_string()));
+    assert_eq!(link_of(dir(&["cod_asesor"], "CodAsesor", 0.97)), want);
+    assert_eq!(link_of(dir(&["CODASESOR"], "Otro", 0.0)), want);
     let estado = propose(&table(), &defaults(), &Options::default());
     let roles = &estado.field("Estado").unwrap().roles;
     assert_eq!(roles.len(), 1);
