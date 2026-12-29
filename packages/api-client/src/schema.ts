@@ -3845,7 +3845,10 @@ export interface components {
         };
         /** @description The choices so far that change what is proposed. */
         ProposalBody: {
-            /** @description The key's columns; left out: the engine's candidates. */
+            /**
+             * @description The key's columns; left out: the engine's candidates (none for a
+             *     files source's table).
+             */
             key?: string[] | null;
             /** @description The amount columns that allow negatives. */
             negatives?: string[];
@@ -5795,6 +5798,13 @@ export interface operations {
                     "application/json": components["schemas"]["DeletionOut"];
                 };
             };
+            /** @description Never deleted: no body (a new table's map form asks before it exists) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5802,13 +5812,6 @@ export interface operations {
                 content?: never;
             };
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Never deleted */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7934,7 +7937,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `published` or `dataset_exists` */
+            /** @description `published`, `dataset_exists`, or a chosen key whose check has not ended (`key_check_running`) or was never asked (`key_not_checked`; `detail` names the key) */
             409: {
                 headers: {
                     [name: string]: unknown;

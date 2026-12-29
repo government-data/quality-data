@@ -305,7 +305,8 @@ async fn out(
 #[utoipa::path(get, path = "/quality/datasets/{dataset}/deletion", operation_id = "quality_dataset_deletion",
     tag = "cuts", params(("dataset" = String, Path)),
     responses((status = 200, body = DeletionOut), (status = 401), (status = 403),
-        (status = 404, description = "Never deleted"), (status = 503)))]
+        (status = 204, description = "Never deleted: no body (a new table's map form asks before it exists)"),
+        (status = 503)))]
 async fn deletion(
     State(api): State<Api>,
     Extension(caller): Extension<Caller>,
@@ -319,7 +320,10 @@ async fn deletion(
     };
     match out(&api, catalog.as_ref(), &dataset).await {
         Ok(Some(o)) => Json(o).into_response(),
-        Ok(None) => refuse(StatusCode::NOT_FOUND, "not_found"),
+        // Not a refusal: a name never deleted is the usual answer (as the
+        // core's `GET /drafts/{key}` with no draft), no error in the
+        // browser's console.
+        Ok(None) => StatusCode::NO_CONTENT.into_response(),
         Err(r) => *r,
     }
 }

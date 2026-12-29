@@ -81,6 +81,8 @@ consumes:
   events:
     - topic: orchestrator.run.started
       version: 1
+    - topic: orchestrator.run.finished
+      version: 1
     - topic: orchestrator.chain.finished
       version: 1
     - topic: core.iam.changed

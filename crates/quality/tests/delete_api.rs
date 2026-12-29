@@ -433,6 +433,20 @@ impl Fixture {
 async fn a_dataset_is_deleted_for_good() {
     let f = fixture().await;
     assert_eq!(f.rows("loans").await, 7);
+    // Never deleted: no body, not a refusal (a new table's form asks).
+    let manager = Manager {
+        all: true,
+        approves: true,
+    };
+    let (status, out) = f
+        .ask(
+            manager,
+            "GET",
+            "/quality/datasets/loans/deletion",
+            Value::Null,
+        )
+        .await;
+    assert_eq!((status, out), (StatusCode::NO_CONTENT, Value::Null));
     let (status, out) = f.delete(false, "/quality/datasets/loans", "loan").await;
     assert_eq!(
         (status, out["error"].as_str()),

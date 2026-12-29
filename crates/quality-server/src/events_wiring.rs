@@ -7,6 +7,9 @@
 //!   `quality.received_events` (which settles, at start, the opened cuts
 //!   whose chain already ended) and applied to its jobs at once; applying
 //!   one twice changes nothing.
+//! - `orchestrator.run.finished` (v1): kept only when the run failed with a
+//!   class, the cause of a chain that failed without a report (a run
+//!   interrupted until the orchestrator gave up), `quality::job_failure`.
 //! - `core.iam.changed` (v1): what each person holds is read again.
 //! - `core.account.deleted` (v1): the account's owner link and groups go.
 //! - `core.account.changed` (v1, decision 0112): an account created (an
@@ -19,7 +22,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use quality::job_events::{apply, parse, settle_ended, CHAIN_FINISHED, RUN_STARTED};
+use quality::job_events::{
+    apply, failed_run, parse, settle_ended, CHAIN_FINISHED, RUN_FINISHED, RUN_STARTED,
+};
 use quality_store::PgPool;
 use reqwest::Method;
 use serde::Deserialize;
@@ -73,6 +78,7 @@ pub(crate) fn spawn(core: Arc<Core>, handlers: Handlers) {
     });
     for topic in [
         RUN_STARTED,
+        RUN_FINISHED,
         CHAIN_FINISHED,
         IAM_CHANGED,
         ACCOUNT_DELETED,
@@ -119,6 +125,11 @@ async fn handle(h: &Handlers, e: &Received) -> Result<(), String> {
             if let Some(event) = parse(&e.topic, &e.data) {
                 apply(&h.pool, &event).await.map_err(|e| e.to_string())?;
             }
+        }
+        // Kept for the cause of a chain that failed with no report
+        // (`quality::job_failure`); every other run's end is dropped.
+        RUN_FINISHED if failed_run(&e.data) => {
+            keep(&h.pool, e).await.map_err(|e| e.to_string())?;
         }
         IAM_CHANGED => {
             if let Some(people) = &h.people {
