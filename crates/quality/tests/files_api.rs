@@ -645,4 +645,11 @@ async fn the_header_switch_reads_the_file_again_and_fixed_width_is_said() {
         serde_json::json!(["no_separator", "fixed_width"])
     );
     assert_eq!(guess["columns"], serde_json::json!(["col_1"]));
+    // Read as fixed width, nothing is left to warn about: it is not one column.
+    let body =
+        serde_json::json!({ "folder": "diario", "name": "movs_fijo.txt", "fixed_width": true });
+    let (status, fixed) = f.json(MANAGER, "POST", detect_uri, body).await;
+    assert_eq!(status, StatusCode::OK, "{fixed}");
+    assert_eq!(fixed["notes"], serde_json::json!([]));
+    assert_eq!(fixed["layout"]["format"]["format"], "fixed_width");
 }
