@@ -43,7 +43,7 @@ health:
 # its `/v1` routes as of 1.4.0), the engine its jobs run on, and who runs
 # them.
 requires:
-  core: ">=1.4.0"
+  core: ">=1.5.0"
   capabilities:
     - name: sql-query
       version: 1
