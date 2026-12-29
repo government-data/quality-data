@@ -295,6 +295,37 @@ pub async fn load(
     let n = store
         .open_stage(version, &list, before.as_deref(), account, request_id)
         .await?;
+    match land(catalog, store, &c, n, chosen, account).await {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            // Nothing half done stays: the stage is abandoned (its draft
+            // gone, `config/upstream` back), so another may be loaded.
+            if let Err(again) =
+                super::stages_undo::abandon_open(catalog, store, version, account).await
+            {
+                tracing::error!(
+                    version,
+                    stage = n,
+                    "configuration stage: not abandoned after a failure: {again:?}"
+                );
+            }
+            tracing::warn!(version, stage = n, "configuration stage: not loaded: {e:?}");
+            Err(e)
+        }
+    }
+}
+
+/// A stage opened: its items on `config/upstream`, merged into `main` (or
+/// left open with its conflicts), then finished.
+async fn land(
+    catalog: &dyn ReleaseCatalog,
+    store: &ReleaseStore,
+    c: &Context,
+    n: i32,
+    chosen: &BTreeSet<String>,
+    account: &str,
+) -> Result<Value, FlowError> {
+    let version = c.record.version.as_str();
     let sv = stage_version(version, n);
     let mut main = None;
     if items::touches_catalog(chosen) {
@@ -329,7 +360,7 @@ pub async fn load(
             main = Some(merge(catalog, &sv, account, &msg).await?);
         }
     }
-    finish_stage(store, &c, n, chosen, main.as_deref(), account).await
+    finish_stage(store, c, n, chosen, main.as_deref(), account).await
 }
 
 /// The stage's draft merged into `main`; `stale` when `main` moved so the
