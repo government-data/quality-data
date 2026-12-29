@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { QualityError } from "../apiCore";
 import type { KeyCheckOut } from "./api";
-import { followKeyCheck, keyVerdict, sameKey, type KeyCheckPorts } from "./keyCounts";
+import {
+  checkPhase,
+  followKeyCheck,
+  keyAllowsPublish,
+  keyVerdict,
+  sameKey,
+  type KeyCheckPorts,
+} from "./keyCounts";
 import { refusal } from "./refusal";
 
 const counts = (repeated_keys: number, repeated_records: number, keyless = 0) => ({
@@ -89,5 +96,39 @@ describe("a key refused", () => {
     expect(refusal(new QualityError(422, { error: "key_required", detail: ["cdc"] }))).toMatch(
       /cdc necesita una llave/,
     );
+  });
+});
+
+describe("a files table's key", () => {
+  it("warns that the newest file wins and how many records of the sample would go", () => {
+    const v = keyVerdict(counts(7, 15), true);
+    expect(v.warning).toMatch(/archivo más reciente/);
+    expect(v.warning).toContain(": 8.");
+    expect(keyVerdict(counts(0, 0), true).warning).toBeUndefined();
+  });
+});
+
+describe("Publicar and the key's check", () => {
+  const done = (repeated: number): { kind: "done"; out: KeyCheckOut } => ({
+    kind: "done",
+    out: { state: "done", read: "source", key: ["ID"], counts: counts(repeated, repeated * 2) },
+  });
+  it("waits while the key just changed or its check runs", () => {
+    expect(checkPhase(true, true, { kind: "idle" })).toEqual({ phase: "waiting" });
+    expect(checkPhase(true, false, { kind: "checking" })).toEqual({ phase: "waiting" });
+    expect(checkPhase(true, true, done(0))).toEqual({ phase: "waiting" });
+    expect(keyAllowsPublish({ phase: "waiting" })).toBe(false);
+    expect(keyAllowsPublish({ phase: "error" })).toBe(false);
+  });
+  it("goes once it ended, saying whether keys repeat, or with no key", () => {
+    expect(checkPhase(false, true, { kind: "checking" })).toEqual({ phase: "none" });
+    expect(checkPhase(true, false, done(0))).toEqual({ phase: "ended", repeated: false });
+    expect(checkPhase(true, false, done(3))).toEqual({ phase: "ended", repeated: true });
+    // A check whose run failed ended too: the form says it failed.
+    const failed = { kind: "done" as const, out: { state: "failed", read: "source", key: [] } };
+    expect(checkPhase(true, false, failed)).toEqual({ phase: "ended", repeated: false });
+    expect(checkPhase(true, false, { kind: "error" })).toEqual({ phase: "error" });
+    expect(keyAllowsPublish({ phase: "none" })).toBe(true);
+    expect(keyAllowsPublish({ phase: "ended", repeated: true })).toBe(true);
   });
 });

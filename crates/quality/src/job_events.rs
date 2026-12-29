@@ -38,7 +38,12 @@ use crate::chain_starts::ON_DEMAND;
 pub const RUN_STARTED: &str = "orchestrator.run.started";
 /// The topic of a chain's end, at version 1.
 pub const CHAIN_FINISHED: &str = "orchestrator.chain.finished";
-/// The version of both.
+/// The topic of a run's end, at version 1: kept only when the run failed
+/// with a class ([`failed_run`]), so a chain that failed with no report
+/// (a run interrupted and repeated until the orchestrator gave up) still
+/// says why ([`crate::job_failure`]).
+pub const RUN_FINISHED: &str = "orchestrator.run.finished";
+/// The version of all three.
 pub const VERSION: u32 = 1;
 /// The origin of a chain the core started for a job.
 const CORE_JOB: &str = "core-job:";
@@ -92,6 +97,16 @@ pub fn parse(topic: &str, data: &Value) -> Option<JobEvent> {
         }
         _ => None,
     }
+}
+
+/// Whether a run's end is worth keeping: it failed (or was lost or timed
+/// out) with an error class, in a chain. Ids, states and the class only:
+/// the event carries no value.
+pub fn failed_run(data: &Value) -> bool {
+    let text = |key: &str| data.get(key).and_then(Value::as_str).unwrap_or_default();
+    matches!(text("state"), "failed" | "timed_out" | "lost")
+        && !text("error_class").is_empty()
+        && !text("chain_id").is_empty()
 }
 
 /// The kind of an opened cut's chain's job.
@@ -453,5 +468,34 @@ mod tests {
         assert_eq!(finished("core-job:not-a-uuid", "succeeded"), None);
         assert_eq!(finished(&format!("core-job:{JOB}"), "lost"), None);
         assert_eq!(parse("orchestrator.run.finished", &json!({})), None);
+    }
+
+    #[test]
+    fn only_a_failed_runs_end_with_a_class_is_kept() {
+        let run = |state: &str, class: Option<&str>, chain: Option<&str>| {
+            let mut v = json!({ "run_id": "r", "state": state });
+            if let Some(c) = class {
+                v["error_class"] = json!(c);
+            }
+            if let Some(c) = chain {
+                v["chain_id"] = json!(c);
+            }
+            v
+        };
+        assert!(failed_run(&run(
+            "failed",
+            Some("trino_unavailable"),
+            Some("c")
+        )));
+        assert!(failed_run(&run(
+            "lost",
+            Some("engine_unavailable"),
+            Some("c")
+        )));
+        assert!(!failed_run(&run("succeeded", None, Some("c"))));
+        assert!(!failed_run(&run("failed", None, Some("c"))));
+        assert!(!failed_run(&run("failed", Some(""), Some("c"))));
+        assert!(!failed_run(&run("failed", Some("x"), None)));
+        assert!(!failed_run(&run("cancelled", Some("cancelled"), Some("c"))));
     }
 }

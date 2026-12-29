@@ -1055,14 +1055,14 @@
               }
             }
           },
+          "204": {
+            "description": "Never deleted: no body (a new table's map form asks before it exists)"
+          },
           "401": {
             "description": ""
           },
           "403": {
             "description": ""
-          },
-          "404": {
-            "description": "Never deleted"
           },
           "503": {
             "description": ""
@@ -3114,7 +3114,7 @@
             "description": "`not_sampled`"
           },
           "409": {
-            "description": "`published` or `dataset_exists`"
+            "description": "`published`, `dataset_exists`, or a chosen key whose check has not ended (`key_check_running`) or was never asked (`key_not_checked`; `detail` names the key)"
           },
           "422": {
             "description": "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"
@@ -11749,7 +11749,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The key's columns; left out: the engine's candidates."
+            "description": "The key's columns; left out: the engine's candidates (none for a\nfiles source's table)."
           },
           "negatives": {
             "type": "array",

@@ -438,6 +438,7 @@ fn the_module_describes_its_routes_for_the_openapi_document() {
             "/quality/owner-groups",
             "/quality/owner-people",
             "/quality/owners",
+            "/quality/owners/code-fields",
             "/quality/people/{account}/groups",
             "/quality/people/{account}/owner",
             "/quality/rules/alerts",

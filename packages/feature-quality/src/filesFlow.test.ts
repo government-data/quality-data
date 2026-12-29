@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  datasetForSet,
   changedIn,
   cutStep,
   filesIn,
@@ -188,5 +189,17 @@ describe("a files source's bucket being prepared for layers", () => {
   it("marked from the page a moment ago shows the bar before the page's state says so", () => {
     const o = pw({ layers: false, layers_progress: progress("layers", 1) });
     expect(layersBar(o, true)).toEqual({ percent: 50, stage: "queued" });
+  });
+});
+
+describe("a set's default dataset name", () => {
+  it("never says a word twice", () => {
+    expect(datasetForSet("redeban_ci", "ci")).toBe("redeban_ci");
+    expect(datasetForSet("ventas", "ventas")).toBe("ventas");
+    expect(datasetForSet("ventas", "ventas_norte")).toBe("ventas_norte");
+    expect(datasetForSet("redeban", "ci")).toBe("redeban_ci");
+    expect(datasetForSet("pagos_tc", "detalle")).toBe("pagos_tc_detalle");
+    // A word inside, not at the end, is another name.
+    expect(datasetForSet("ci_redeban", "ci")).toBe("ci_redeban_ci");
   });
 });

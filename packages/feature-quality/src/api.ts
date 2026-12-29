@@ -150,9 +150,11 @@ export const deleteApi = {
         headers: csrf(),
       }),
     ),
-  /** Its newest deletion: kept to map again, or being removed. */
-  deletion: (dataset: string) =>
-    done(api.GET("/quality/datasets/{dataset}/deletion", { params: { path: { dataset } } })),
+  /** Its newest deletion: kept to map again, or being removed; none (204) when never deleted. */
+  deletion: (dataset: string): Promise<DeletionOut | undefined> =>
+    done(api.GET("/quality/datasets/{dataset}/deletion", { params: { path: { dataset } } })).then(
+      (d) => (d as DeletionOut | undefined) ?? undefined,
+    ),
   /** What a deletion kept, written back. */
   restore: (dataset: string) =>
     done(

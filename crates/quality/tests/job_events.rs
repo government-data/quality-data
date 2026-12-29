@@ -36,6 +36,8 @@ async fn app() -> (testkit::TestDb, sqlx::PgPool) {
         "ALTER TABLE quality.cuts OWNER TO app",
         "ALTER TABLE quality.bundle_refusals OWNER TO app",
         "ALTER TABLE quality.job_reports OWNER TO app",
+        // A chain's cause also reads its runs' ends kept from the events.
+        "GRANT SELECT ON quality.received_events TO app",
     ] {
         sqlx::query(sql).execute(&db.pool).await.unwrap();
     }
@@ -438,4 +440,77 @@ async fn a_failed_chain_keeps_the_refusal_or_the_reports_cause() {
     let other = job(&app, "records", None).await;
     apply(&app, &finished(other)).await.unwrap();
     assert_eq!(state(&app, other).await.1.as_deref(), Some("engine"));
+}
+
+/// A chain that failed with no report and no refusal (its run interrupted
+/// as `trino_unavailable`, repeated until the orchestrator gave up) says
+/// the class of its newest failed run, from `orchestrator.run.finished`
+/// (2026-12-28: a map said only "the engine did not say why"); quality's
+/// own cause, with the engine's words, still comes first.
+#[tokio::test]
+async fn a_chain_with_no_report_says_its_runs_class() {
+    let (db, app) = app().await;
+    sqlx::query("GRANT SELECT ON quality.received_events TO app")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let map = job(&app, "map", Some("redeban_ea")).await;
+    sqlx::query("INSERT INTO quality.chain_starts (job, chain_id) VALUES ($1, 'chain-r')")
+        .bind(map)
+        .execute(&app)
+        .await
+        .unwrap();
+    let run_end = |seq: i64, class: &str, at: &str| {
+        let db = db.pool.clone();
+        let data = json!({ "run_id": format!("r{seq}"), "chain_id": "chain-r",
+            "state": "failed", "error_class": class });
+        let at = at.to_string();
+        async move {
+            sqlx::query(
+                "INSERT INTO quality.received_events
+                        (seq, id, topic, version, publisher, occurred_at, data)
+                 VALUES ($1, gen_random_uuid(), $2, 1, 'orchestrator', $3::timestamptz, $4)",
+            )
+            .bind(seq)
+            .bind(quality::job_events::RUN_FINISHED)
+            .bind(at)
+            .bind(data)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+    };
+    run_end(1, "trino_starting", "2026-12-29T01:07:00Z").await;
+    run_end(2, "trino_unavailable", "2026-12-29T01:37:00Z").await;
+    let cause = quality::job_failure::cause(&app, map)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (cause.class.as_str(), cause.message.as_deref()),
+        ("trino_unavailable", None)
+    );
+    // The job stored `engine` (the run's end came after the chain's): the
+    // map's error, as read, is the class.
+    assert_eq!(
+        quality::job_failure::shown_error(Some("engine".into()), Some(&cause)).as_deref(),
+        Some("trino_unavailable")
+    );
+
+    // A report of the job's own run wins over the orchestrator's class.
+    sqlx::query(
+        "INSERT INTO quality.job_reports (run, state, error_class, report, reported_by,
+                                          received_at)
+         VALUES ($1, 'failed', 'statement_failed', $2, 'engine-trino', '2026-12-29T01:00:00Z')",
+    )
+    .bind(map.to_string())
+    .bind(json!({ "statements": [{ "id": "p", "state": "failed", "message": "boom" }] }))
+    .execute(&app)
+    .await
+    .unwrap();
+    let cause = quality::job_failure::cause(&app, map)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(cause.class, "statement_failed");
 }

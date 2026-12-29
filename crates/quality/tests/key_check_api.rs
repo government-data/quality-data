@@ -39,6 +39,20 @@ impl Sealer for NoSealer {
 }
 
 /// `main` has `loans` and `cards`; nothing written here.
+/// Where a published map would land: never reached in these tests.
+struct NoMain;
+#[async_trait::async_trait]
+impl quality::job_map::Drafts for NoMain {
+    async fn publish(
+        &self,
+        _: &str,
+        _: &str,
+        _: &[(String, String)],
+    ) -> Result<Option<String>, String> {
+        Err("unused".into())
+    }
+}
+
 struct Main;
 #[async_trait::async_trait]
 impl DraftCatalog for Main {
@@ -178,6 +192,7 @@ async fn fixture() -> Fixture {
     let router = QualityModule::default()
         .with_sources(app, Arc::new(NoSealer), None)
         .with_drafts(Arc::new(Main))
+        .with_map_drafts(Arc::new(NoMain))
         .user_router();
     Fixture { db, router }
 }
@@ -374,4 +389,59 @@ async fn the_counts_are_their_askers_and_only_counts() {
 
     let (status, _) = f.call(BEN, BOTH, ("GET", &uri), Value::Null).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "another person's check");
+}
+
+/// A chosen key is published only once its check ended (the user's ruling
+/// of 2026-12-28), whoever calls: never asked, then under way, refused;
+/// counted, it passes the key's step. No key: nothing to wait for.
+#[tokio::test]
+async fn a_key_is_published_only_once_checked() {
+    let f = fixture().await;
+    let publish = (
+        "POST",
+        "/quality/maps/00000000-0000-0000-0000-0000000000c3/publish",
+    );
+    let with_key =
+        |key: Value| json!({ "key": key, "columns": [{ "column": "ID" }, { "column": "Tipo" }] });
+    let (status, out) = f.call(ANA, BOTH, publish, with_key(json!(["ID"]))).await;
+    assert_eq!(
+        (status, out["error"].as_str(), &out["detail"]),
+        (
+            StatusCode::CONFLICT,
+            Some("key_not_checked"),
+            &json!(["ID"])
+        )
+    );
+    let (_, asked) = f.call(ANA, BOTH, NEW, json!({ "key": ["ID"] })).await;
+    let job = asked["job"].as_str().unwrap().to_string();
+    let (status, out) = f.call(ANA, BOTH, publish, with_key(json!(["ID"]))).await;
+    assert_eq!(
+        (status, out["error"].as_str()),
+        (StatusCode::CONFLICT, Some("key_check_running"))
+    );
+    // Another key's check is not this one's.
+    let (_, out) = f
+        .call(ANA, BOTH, publish, with_key(json!(["ID", "Tipo"])))
+        .await;
+    assert_eq!(out["error"], "key_not_checked");
+    sqlx::query("UPDATE quality.jobs SET state = 'done', finished_at = now() WHERE id = $1::uuid")
+        .bind(&job)
+        .execute(&f.db.pool)
+        .await
+        .unwrap();
+    let (_, out) = f.call(ANA, BOTH, publish, with_key(json!(["ID"]))).await;
+    assert_eq!(out["error"], "key_check_running", "its counts on their way");
+    sqlx::query(
+        "INSERT INTO quality.key_checks (job, records, keyless, repeated_keys, repeated_records)
+         VALUES ($1::uuid, 100, 0, 0, 0)",
+    )
+    .bind(&job)
+    .execute(&f.db.pool)
+    .await
+    .unwrap();
+    for key in [json!(["ID"]), json!([])] {
+        let (status, out) = f.call(ANA, BOTH, publish, with_key(key)).await;
+        let error = out["error"].as_str().unwrap_or_default();
+        assert!(!error.starts_with("key_"), "{status} {out}");
+    }
 }
