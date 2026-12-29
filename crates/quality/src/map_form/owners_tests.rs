@@ -73,3 +73,25 @@ fn the_control_is_offered_only_where_the_values_are_the_directorys() {
     opts.owners = matches(&p, "asesores");
     assert!(control(&proposed(&p, &catalog, &opts), None).is_none());
 }
+
+#[test]
+fn the_proposed_field_is_always_in_the_list() {
+    // A column whose values joined the directory but that reads as another
+    // class than a code (a name, here): still proposed, so it must be one
+    // of the choices, once.
+    let p = profile([Some(95), None]);
+    let catalog = quality_dimensions::defaults();
+    let mut opts = options(&Choices::default());
+    opts.key = None;
+    opts.owners = matches(&p, "asesores");
+    let mut tp = proposed(&p, &catalog, &opts);
+    tp.columns[0].class = quality_columns::ColumnClass::Name;
+    let offered = control(&tp, Some("asesores")).expect("offered");
+    let chosen = offered.proposed.clone().unwrap();
+    assert_eq!(chosen, "CodResponsable");
+    assert_eq!(
+        offered.candidates.iter().filter(|c| **c == chosen).count(),
+        1,
+        "{offered:?}"
+    );
+}
