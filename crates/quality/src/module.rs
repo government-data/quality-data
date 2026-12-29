@@ -326,6 +326,7 @@ impl Module for QualityModule {
             migration!("0035_cut_wait_until"),
             migration!("0036_source_engines"),
             migration!("0037_source_engine_unread"),
+            migration!("0039_config_stages"),
         ]
     }
 
@@ -459,6 +460,10 @@ impl Module for QualityModule {
         let drafts = match &self.releases {
             Some((catalog, store)) => drafts
                 .merge(config_release_api::routes(catalog.clone(), store.clone()))
+                .merge(crate::config_stages_api::routes(
+                    catalog.clone(),
+                    store.clone(),
+                ))
                 .merge(crate::config_export_api::routes(
                     catalog.clone(),
                     store.clone(),

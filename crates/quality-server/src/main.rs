@@ -16,6 +16,8 @@ mod access;
 mod background;
 #[cfg(test)]
 mod catalog_dolt_tests;
+#[cfg(test)]
+mod config_stages_tests;
 mod catalog_wiring;
 mod config;
 mod config_release_wiring;

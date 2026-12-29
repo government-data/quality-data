@@ -142,6 +142,75 @@ impl ReleaseCatalog for DoltSnapshots {
             .map_err(|e| e.to_string())
     }
 
+    async fn snapshot(
+        &self,
+        reference: &str,
+    ) -> Result<quality::config_release::stage_items::Snapshot, String> {
+        use quality::config_release::stage_items::{Files, Snapshot};
+        let snap = self
+            .0
+            .snapshot_at(DATABASE, reference)
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(Snapshot {
+            datasets: snap
+                .datasets
+                .into_iter()
+                .map(|(d, mapping, rules)| {
+                    let files = Files {
+                        mapping,
+                        rules: rules.into_iter().collect(),
+                    };
+                    (d, files)
+                })
+                .collect(),
+            sources: snap.sources.into_iter().collect(),
+        })
+    }
+
+    async fn write_upstream_snapshot(
+        &self,
+        snapshot: &quality::config_release::stage_items::Snapshot,
+        author: &str,
+        message: &str,
+    ) -> Result<String, String> {
+        let rules: Vec<Vec<(String, String)>> = snapshot
+            .datasets
+            .values()
+            .map(|f| f.rules.iter().map(|(a, b)| (a.clone(), b.clone())).collect())
+            .collect();
+        let descriptions: Vec<Option<String>> = snapshot
+            .datasets
+            .values()
+            .map(|f| {
+                quality::mapping::Mapping::parse(&f.mapping)
+                    .ok()
+                    .and_then(|m| m.description)
+            })
+            .collect();
+        let imports: Vec<DatasetImport<'_>> = snapshot
+            .datasets
+            .iter()
+            .zip(&rules)
+            .zip(&descriptions)
+            .map(|(((d, f), rules), description)| DatasetImport {
+                dataset: d,
+                description: description.as_deref(),
+                mapping: &f.mapping,
+                rules,
+            })
+            .collect();
+        let documents: Vec<(&str, &str)> = snapshot
+            .sources
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.as_str()))
+            .collect();
+        self.0
+            .write_upstream(DATABASE, &imports, &documents, author, message)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     async fn upstream_to_main(
         &self,
         version: &str,

@@ -17,6 +17,7 @@ pub mod config_export_api;
 pub mod config_export_layouts;
 pub mod config_release;
 pub mod config_release_api;
+pub mod config_stages_api;
 pub mod console;
 pub mod console_api;
 pub mod console_run;

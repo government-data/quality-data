@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::source::{Source, SourceError};
 
 /// A source's file of the release.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 pub struct SourceIn {
     pub name: String,
     pub yaml: String,
