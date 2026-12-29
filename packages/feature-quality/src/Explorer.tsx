@@ -165,6 +165,20 @@ function explorerLists(who: () => Me | undefined) {
   return { sources, refetchSources, catalogMissing, datasets, datasetsError: () => asked.error };
 }
 
+/** The dialogs and menus the tree's rows open, mounted once. */
+const ExplorerHosts: Component = () => (
+  <>
+    <ColumnHistoryHost />
+    <ConsoleHost />
+    <DeleteHost />
+    <RuleDeleteHost />
+    <TreeMenuHost />
+    <MapTablesHost />
+    <SourceActionsHost />
+    <FilesHost />
+  </>
+);
+
 /**
  * The explorer (decisions 0043 and 0049), the quality panel in the
  * sidebar: the lake, holding every server browsed as a database client
@@ -203,14 +217,7 @@ export const Explorer: Component = () => {
 
   return (
     <div class="qd-explorer">
-      <ColumnHistoryHost />
-      <ConsoleHost />
-      <DeleteHost />
-      <RuleDeleteHost />
-      <TreeMenuHost />
-      <MapTablesHost />
-      <SourceActionsHost />
-      <FilesHost />
+      <ExplorerHosts />
       <NewSource
         manages={manages()}
         campaigns={may(who(), "quality:ViewRules")}
