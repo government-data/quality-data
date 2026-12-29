@@ -43,6 +43,8 @@ pub struct Refused {
     pub status: StatusCode,
     pub error: &'static str,
     pub detail: Vec<String>,
+    /// More of the body's members, beside `error` and `detail`.
+    pub more: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Refused {
@@ -51,7 +53,17 @@ impl Refused {
             status,
             error,
             detail: Vec::new(),
+            more: serde_json::Map::new(),
         }
+    }
+
+    /// The members of `object` (a JSON object) added to the body.
+    #[must_use]
+    pub fn naming(mut self, object: serde_json::Value) -> Self {
+        if let serde_json::Value::Object(m) = object {
+            self.more.extend(m);
+        }
+        self
     }
 
     #[must_use]
@@ -76,11 +88,16 @@ impl IntoResponse for Refused {
                 "request refused"
             );
         }
-        let body = if self.detail.is_empty() {
+        let mut body = if self.detail.is_empty() {
             json!({ "error": self.error })
         } else {
             json!({ "error": self.error, "detail": self.detail })
         };
+        if let Some(b) = body.as_object_mut() {
+            for (k, v) in self.more {
+                b.entry(k).or_insert(v);
+            }
+        }
         (self.status, Json(body)).into_response()
     }
 }

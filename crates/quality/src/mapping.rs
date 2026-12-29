@@ -23,8 +23,8 @@ pub use derived_section::{Derived, NOT_DERIVED};
 mod owners_section;
 use owners_section::valid_label;
 pub use owners_section::{
-    renamed_roles, valid_code_field, OwnerLabels, Owners, Words, LABEL_WORDS, MAX_CODE_FIELDS,
-    MAX_LABEL,
+    code_field_registered, renamed_roles, valid_code_field, OwnerLabels, Owners, Words,
+    LABEL_WORDS, MAX_CODE_FIELDS, MAX_LABEL,
 };
 
 #[derive(Debug, Clone, PartialEq, Deserialize, JsonSchema)]

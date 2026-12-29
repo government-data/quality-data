@@ -79,17 +79,24 @@ fn more(c: &Choices, fields: &BTreeMap<String, String>) -> Vec<Edit> {
 
 /// The global rules with the owners' dashboard linked to `field`, through
 /// the directory's reference (`crate::owners_dashboard::with_link`).
+/// Refused `owners_field_not_registered` unless `field` (or its source
+/// column in the written `mapping`) is one of the names the directory
+/// registers for an owner code's field (`owners.code_fields`; none
+/// registered, none may).
 async fn linked(
     catalog: &dyn DraftCatalog,
     dataset: &str,
     globals: &str,
-    field: &str,
+    (field, mapping): (&str, &str),
 ) -> Result<String, Refused> {
+    let column = crate::mapping::Mapping::parse(mapping)
+        .ok()
+        .and_then(|m| m.fields.get(field).map(|f| f.value.column.clone()));
     let directory = super::owners::directory(catalog).await?;
     let Some(super::owners::Directory {
         dataset: directory,
         key,
-        ..
+        code_fields,
     }) = directory
     else {
         return Err(Refused::new(
@@ -97,6 +104,9 @@ async fn linked(
             "no_owners_directory",
         ));
     };
+    if !crate::mapping::code_field_registered(&code_fields, field, column.as_deref()) {
+        return Err(super::owners::not_registered(field, &code_fields));
+    }
     let asked = crate::owners_dashboard::Asked {
         directory: &directory,
         key: &key,
@@ -214,7 +224,7 @@ pub async fn publish(
     .map_err(|e| Refused::new(StatusCode::UNPROCESSABLE_ENTITY, "write").with(&e.to_string()))?;
     if let Some(field) = &choices.owners_field {
         let globals = files.rules.get(GLOBAL_FILE).cloned().unwrap_or_default();
-        let with = linked(ports.catalog, &dataset, &globals, field).await?;
+        let with = linked(ports.catalog, &dataset, &globals, (field, &files.mapping)).await?;
         files.rules.insert(GLOBAL_FILE.to_string(), with);
     }
     if let Some(load) = choices.load.as_deref().filter(|l| *l != "snapshot") {

@@ -56,6 +56,19 @@ pub async fn directory(catalog: &dyn DraftCatalog) -> Result<Option<Directory>, 
         }))
 }
 
+/// The refusal of a field not registered as an owner code's field: 422
+/// `owners_field_not_registered`, naming the field (`field`, also first
+/// in `detail`) and the names registered (`registered`, none when the
+/// directory registers none).
+pub fn not_registered(field: &str, registered: &[String]) -> Refused {
+    Refused::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        crate::owners_dashboard::NOT_REGISTERED,
+    )
+    .with(field)
+    .naming(serde_json::json!({ "field": field, "registered": registered }))
+}
+
 /// The directory as the proposal reads it: `dir`'s dataset (the
 /// reference's name a link would add), the names it registers for an
 /// owner code's field and, per column of `profile` counted against its

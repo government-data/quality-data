@@ -24,6 +24,8 @@ use uuid::Uuid;
 
 const MAPPING: &str = "dataset: loans\nsource: loans\nkey: [Id]\nfields:\n  \
     Id: { column: id, type: text }\n  Doc: { column: doc, type: text, semantic: document }\n";
+const OFFICERS: &str = "dataset: officers\nsource: officers\nkey: [Code]\n\
+    owners: { code_fields: [Tipo] }\nfields:\n  Code: { column: code, type: text }\n";
 const ANA: &str = "00000000-0000-0000-0000-0000000000a1";
 const BEN: &str = "00000000-0000-0000-0000-0000000000b2";
 const MAP: &str = "00000000-0000-0000-0000-0000000000c3";
@@ -65,6 +67,19 @@ impl DraftCatalog for Main {
             mapping: MAPPING.replace("loans", dataset),
             rules: Vec::new(),
         }))
+    }
+    /// `loans`, `cards` and the owners' directory `officers`, which
+    /// registers `Tipo` as an owner code's field.
+    async fn mappings(&self) -> Result<Option<Vec<quality::catalog::DatasetMapping>>, String> {
+        let mapping = |dataset: &str, yaml: String| quality::catalog::DatasetMapping {
+            dataset: dataset.into(),
+            yaml,
+        };
+        Ok(Some(vec![
+            mapping("loans", MAPPING.into()),
+            mapping("cards", MAPPING.replace("loans", "cards")),
+            mapping("officers", OFFICERS.into()),
+        ]))
     }
     async fn approve(&self, _: &str, _: &str, _: &str) -> Result<Approval, String> {
         unreachable!("nothing here writes")
@@ -444,4 +459,29 @@ async fn a_key_is_published_only_once_checked() {
         let error = out["error"].as_str().unwrap_or_default();
         assert!(!error.starts_with("key_"), "{status} {out}");
     }
+}
+
+/// The owners' link is published only on a field the owners' directory
+/// registers as an owner code's field (`owners.code_fields`): another is
+/// refused, naming it and the registered ones.
+#[tokio::test]
+async fn an_owners_link_needs_a_registered_code_field() {
+    let f = fixture().await;
+    let publish = (
+        "POST",
+        "/quality/maps/00000000-0000-0000-0000-0000000000c3/publish",
+    );
+    let linking = |field: &str| {
+        json!({ "key": [], "owners_field": field,
+                "columns": [{ "column": "ID" }, { "column": "Tipo" }] })
+    };
+    let (status, out) = f.call(ANA, BOTH, publish, linking("ID")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{out}");
+    assert_eq!(out["error"], "owners_field_not_registered");
+    assert_eq!(out["field"], "ID");
+    assert_eq!(out["registered"], json!(["Tipo"]));
+    assert_eq!(out["detail"], json!(["ID"]));
+    // A registered one passes that step (whatever comes after).
+    let (_, out) = f.call(ANA, BOTH, publish, linking("Tipo")).await;
+    assert_ne!(out["error"], "owners_field_not_registered", "{out}");
 }

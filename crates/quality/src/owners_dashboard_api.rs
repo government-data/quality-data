@@ -89,8 +89,13 @@ pub struct OwnersDashboardOut {
     pub directory: Option<OwnersDirectoryOut>,
     /// The table is the directory itself (it is not linked to itself).
     pub is_directory: bool,
-    /// The table's text fields, which may hold the owner code.
+    /// The table's text fields that may hold the owner code: those named
+    /// (or whose source column is named) as the directory registers an
+    /// owner code's field (`code_fields`); none when it registers none.
     pub fields: Vec<String>,
+    /// The names the directory registers for an owner code's field (its
+    /// mapping's `owners.code_fields`); none without a directory.
+    pub code_fields: Vec<String>,
     /// The newest evaluated cut's records whose owner the directory knows;
     /// none before an evaluated cut of the linked field.
     pub matched: Option<OwnersMatchOut>,
@@ -155,8 +160,12 @@ type Refusal = (StatusCode, &'static str);
 /// A cut's date and the share, as the index gives them.
 type Share = (Option<String>, Option<f64>);
 
-/// The directory among the catalog's mappings, with every mapping read.
-async fn directory(catalog: &dyn DraftCatalog) -> Result<Option<(String, String)>, Refusal> {
+/// The directory among the catalog's mappings (its dataset and key), with
+/// every mapping read, and the names it registers for an owner code's
+/// field (`owners.code_fields`; none without a directory).
+async fn directory(
+    catalog: &dyn DraftCatalog,
+) -> Result<(Option<(String, String)>, Vec<String>), Refusal> {
     let all = catalog.mappings().await.map_err(|e| {
         tracing::error!("owners dashboard: catalog: {e}");
         (
@@ -169,7 +178,14 @@ async fn directory(catalog: &dyn DraftCatalog) -> Result<Option<(String, String)
         .into_iter()
         .filter_map(|m| Mapping::parse(&m.yaml).ok().map(|p| (m.dataset, p)))
         .collect();
-    Ok(link::directory(parsed.iter().map(|(d, m)| (d.as_str(), m))))
+    let dir = link::directory(parsed.iter().map(|(d, m)| (d.as_str(), m)));
+    let names = dir
+        .as_ref()
+        .and_then(|(d, _)| parsed.iter().find(|(p, _)| p == d))
+        .and_then(|(_, m)| m.owners.as_ref())
+        .map(|o| o.code_fields.clone())
+        .unwrap_or_default();
+    Ok((dir, names))
 }
 
 /// The dataset's mapping, global rules and every rules file on `main`.
@@ -217,6 +233,13 @@ async fn matched(pool: &PgPool, dataset: &str, field: &str) -> Option<OwnersMatc
     }
 }
 
+/// Whether the table's field `field` is registered as an owner code's
+/// field: its name or its source column among `names`.
+fn registered(mapping: &Mapping, names: &[String], field: &str) -> bool {
+    let column = mapping.fields.get(field).map(|f| f.value.column.as_str());
+    crate::mapping::code_field_registered(names, field, column)
+}
+
 /// The table's text fields.
 fn text_fields(mapping: &Mapping) -> Vec<String> {
     mapping
@@ -249,7 +272,7 @@ async fn read(
         Ok(read) => read,
         Err((code, why)) => return refuse(code, why),
     };
-    let dir = match directory(api.catalog.as_ref()).await {
+    let (dir, code_fields) = match directory(api.catalog.as_ref()).await {
         Ok(dir) => dir,
         Err((code, why)) => return refuse(code, why),
     };
@@ -269,7 +292,12 @@ async fn read(
         Some((d, k)) if !is_directory => link::references_to(globals.as_deref(), (d, k)),
         _ => Vec::new(),
     };
-    let texts = text_fields(&mapping);
+    // Only the fields the directory registers may be linked (as the PUT
+    // checks); the linked one is shown as `link` whatever it is.
+    let texts: Vec<String> = text_fields(&mapping)
+        .into_iter()
+        .filter(|f| registered(&mapping, &code_fields, f))
+        .collect();
     let join_of = |refs: &[String]| {
         dir.as_ref().and_then(|(_, key)| {
             link::joined(files.iter().map(String::as_str), refs, key)
@@ -305,10 +333,25 @@ async fn read(
         }),
         directory: dir.map(|(dataset, key)| OwnersDirectoryOut { dataset, key }),
         fields: texts,
+        code_fields,
         matched,
         problems: problems.into_iter().map(str::to_string).collect(),
     };
     Json(out).into_response()
+}
+
+/// 422 `owners_field_not_registered`, naming the field and the names the
+/// directory registers.
+fn not_registered(field: &str, registered: &[String]) -> Response {
+    (
+        StatusCode::UNPROCESSABLE_ENTITY,
+        Json(serde_json::json!({
+            "error": link::NOT_REGISTERED,
+            "field": field,
+            "registered": registered,
+        })),
+    )
+        .into_response()
 }
 
 /// Links the table to the owners' dashboard, or takes the link out
@@ -321,7 +364,7 @@ async fn read(
     responses((status = 201, body = crate::edit_api::SavedOut,
             description = "The draft of the global rules, to approve"),
         (status = 401), (status = 403), (status = 404),
-        (status = 422, description = "`no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings`"),
+        (status = 422, description = "`no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `owners_field_not_registered`: the field (nor its source column) is not one of the directory's `owners.code_fields` (none registered: none may), with `field` and `registered`; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings`"),
         (status = 503)))]
 async fn change(
     State(api): State<OwnersDashboardApi>,
@@ -339,9 +382,9 @@ async fn change(
     let asked = match &body {
         None => None,
         Some(b) => {
-            let dir = match directory(api.catalog.as_ref()).await {
-                Ok(Some(dir)) => dir,
-                Ok(None) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, "no_directory"),
+            let (dir, code_fields) = match directory(api.catalog.as_ref()).await {
+                Ok((Some(dir), names)) => (dir, names),
+                Ok((None, _)) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, "no_directory"),
                 Err((code, why)) => return refuse(code, why),
             };
             if b.directory != dir.0 {
@@ -352,6 +395,9 @@ async fn change(
             }
             if !text_fields(&mapping).contains(&b.field) {
                 return refuse(StatusCode::UNPROCESSABLE_ENTITY, "field");
+            }
+            if !registered(&mapping, &code_fields, &b.field) {
+                return not_registered(&b.field, &code_fields);
             }
             if mapping.owner_role().is_some() {
                 return refuse(StatusCode::UNPROCESSABLE_ENTITY, "owner_role");
