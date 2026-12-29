@@ -56,7 +56,11 @@ fn stage(r: &sqlx::postgres::PgRow) -> Result<Stage, sqlx::Error> {
 
 impl ReleaseStore {
     /// A release received to be staged: its body kept whole.
-    pub async fn keep_contents(&self, version: &str, s: &serde_json::Value) -> Result<(), sqlx::Error> {
+    pub async fn keep_contents(
+        &self,
+        version: &str,
+        s: &serde_json::Value,
+    ) -> Result<(), sqlx::Error> {
         sqlx::query("UPDATE quality.configuration_releases SET contents = $2 WHERE version = $1")
             .bind(version)
             .bind(s)
@@ -142,7 +146,13 @@ impl ReleaseStore {
     }
 
     /// A stage closed by a person (`abandoned`, `undone`).
-    pub async fn close_stage(&self, version: &str, n: i32, state: &str, by: &str) -> Result<(), sqlx::Error> {
+    pub async fn close_stage(
+        &self,
+        version: &str,
+        n: i32,
+        state: &str,
+        by: &str,
+    ) -> Result<(), sqlx::Error> {
         sqlx::query(
             "UPDATE quality.config_stages SET state = $3, closed_by = $4, closed_at = now()
               WHERE version = $1 AND n = $2",
@@ -209,12 +219,14 @@ impl ReleaseStore {
 
     /// Items back to pending.
     pub async fn unmark(&self, version: &str, items: &[String]) -> Result<(), sqlx::Error> {
-        sqlx::query("DELETE FROM quality.config_release_items WHERE version = $1 AND item = ANY ($2)")
-            .bind(version)
-            .bind(items)
-            .execute(self.pool())
-            .await
-            .map(|_| ())
+        sqlx::query(
+            "DELETE FROM quality.config_release_items WHERE version = $1 AND item = ANY ($2)",
+        )
+        .bind(version)
+        .bind(items)
+        .execute(self.pool())
+        .await
+        .map(|_| ())
     }
 
     /// A staged release's state, `main`'s and `config/upstream`'s commits.
@@ -254,9 +266,7 @@ impl ReleaseStore {
     }
 
     /// The names of the campaigns and the release schedules here.
-    pub async fn made_extras(
-        &self,
-    ) -> Result<(Vec<String>, Vec<String>), sqlx::Error> {
+    pub async fn made_extras(&self) -> Result<(Vec<String>, Vec<String>), sqlx::Error> {
         let campaigns = sqlx::query_scalar("SELECT name FROM quality.campaigns")
             .fetch_all(self.pool())
             .await?;

@@ -115,11 +115,14 @@ fn absent_at_tag<T>(done: Result<T, sqlx::Error>) -> Result<(), sqlx::Error> {
     }
 }
 
+/// A dataset's `(dataset, mapping, [(file, body)])` in a snapshot.
+pub(crate) type SnapshotDataset = (String, String, Vec<(String, String)>);
+
 /// Every dataset's files and every source's document at a reference.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CatalogSnapshot {
     /// `(dataset, mapping, [(file, body)])`, by dataset.
-    pub datasets: Vec<(String, String, Vec<(String, String)>)>,
+    pub datasets: Vec<SnapshotDataset>,
     /// `(source, document)`, by source.
     pub sources: Vec<(String, String)>,
 }

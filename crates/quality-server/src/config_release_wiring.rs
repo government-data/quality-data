@@ -177,7 +177,12 @@ impl ReleaseCatalog for DoltSnapshots {
         let rules: Vec<Vec<(String, String)>> = snapshot
             .datasets
             .values()
-            .map(|f| f.rules.iter().map(|(a, b)| (a.clone(), b.clone())).collect())
+            .map(|f| {
+                f.rules
+                    .iter()
+                    .map(|(a, b)| (a.clone(), b.clone()))
+                    .collect()
+            })
             .collect();
         let descriptions: Vec<Option<String>> = snapshot
             .datasets

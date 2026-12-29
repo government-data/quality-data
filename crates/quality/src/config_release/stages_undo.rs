@@ -161,14 +161,18 @@ pub async fn undo(
         }
     }
     store.unmark(version, &stage.items).await?;
-    store.close_stage(version, stage.n, "undone", account).await?;
+    store
+        .close_stage(version, stage.n, "undone", account)
+        .await?;
     let c = context(catalog, store, version).await?;
     let state = settle(store, &c, &BTreeSet::new(), &BTreeSet::new()).await?;
     if let Some(m) = &main {
         store.staged_state(version, state, None, Some(m)).await?;
     }
-    Ok(json!({ "state": "undone", "stage": stage.n, "main_commit": main,
-               "release": state, "kept": kept }))
+    Ok(
+        json!({ "state": "undone", "stage": stage.n, "main_commit": main,
+               "release": state, "kept": kept }),
+    )
 }
 
 /// The campaign the release names `name` deleted if it is still a draft;
@@ -243,7 +247,9 @@ pub async fn set_aside(
         if chosen.iter().any(|i| c.loaded.contains(i)) {
             return Err(FlowError::Refused("not_pending"));
         }
-        store.mark(version, &list, "set_aside", None, account).await?;
+        store
+            .mark(version, &list, "set_aside", None, account)
+            .await?;
     } else {
         if chosen.iter().any(|i| !c.set_aside.contains(i)) {
             return Err(FlowError::Refused("not_set_aside"));

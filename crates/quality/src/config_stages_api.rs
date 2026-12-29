@@ -80,13 +80,18 @@ fn failed(e: FlowError) -> Response {
 }
 
 /// Whether the caller may do `actions` on every dataset of the release.
-async fn allowed(api: &Api, caller: &Caller, version: &str, actions: &[&str]) -> Result<(), Response> {
+async fn allowed(
+    api: &Api,
+    caller: &Caller,
+    version: &str,
+    actions: &[&str],
+) -> Result<(), Box<Response>> {
     let r = api
         .store
         .get(version)
         .await
-        .map_err(|e| failed(e.into()))?
-        .ok_or_else(|| refuse(StatusCode::NOT_FOUND, "not_found"))?;
+        .map_err(|e| Box::new(failed(e.into())))?
+        .ok_or_else(|| Box::new(refuse(StatusCode::NOT_FOUND, "not_found")))?;
     let ok = r.datasets.iter().all(|d| {
         actions.iter().all(|a| {
             let resource = if *a == MANAGE {
@@ -100,27 +105,33 @@ async fn allowed(api: &Api, caller: &Caller, version: &str, actions: &[&str]) ->
     if ok {
         Ok(())
     } else {
-        Err(refuse(StatusCode::FORBIDDEN, "forbidden"))
+        Err(Box::new(refuse(StatusCode::FORBIDDEN, "forbidden")))
     }
 }
 
 /// The sources a choice changes (sources, layouts) the caller may not
 /// manage: refused.
-fn sources_allowed(caller: &Caller, chosen: &BTreeSet<String>) -> Result<(), Response> {
+fn sources_allowed(caller: &Caller, chosen: &BTreeSet<String>) -> Result<(), Box<Response>> {
     let denied = chosen.iter().any(|id| {
-        let source = id
-            .strip_prefix("source:")
-            .or_else(|| id.strip_prefix("layout:").map(|r| r.split('/').next().unwrap_or(r)));
+        let source = id.strip_prefix("source:").or_else(|| {
+            id.strip_prefix("layout:")
+                .map(|r| r.split('/').next().unwrap_or(r))
+        });
         source.is_some_and(|s| !caller.can(crate::source_api::MANAGE, &format!("source/{s}")))
     });
     if denied {
-        Err(refuse(StatusCode::FORBIDDEN, "forbidden"))
+        Err(Box::new(refuse(StatusCode::FORBIDDEN, "forbidden")))
     } else {
         Ok(())
     }
 }
 
-async fn audit(caller: &Caller, version: &str, what: String, change: Change) -> Result<(), Response> {
+async fn audit(
+    caller: &Caller,
+    version: &str,
+    what: String,
+    change: Change,
+) -> Result<(), Box<Response>> {
     let entry = AuditEntry {
         action: APPROVE,
         resource: format!("configuration/{version}/{what}"),
@@ -129,7 +140,7 @@ async fn audit(caller: &Caller, version: &str, what: String, change: Change) -> 
     caller
         .audit(entry)
         .await
-        .map_err(|e| failed(FlowError::Unavailable(e)))
+        .map_err(|e| Box::new(failed(FlowError::Unavailable(e))))
 }
 
 fn request_id(headers: &HeaderMap) -> Option<String> {
@@ -146,7 +157,7 @@ async fn view(
     Path(version): Path<String>,
 ) -> Response {
     if let Err(r) = allowed(&api, &caller, &version, &[VIEW]).await {
-        return r;
+        return *r;
     }
     match stages::view(api.catalog.as_ref(), &api.store, &version).await {
         Ok(v) => Json(v).into_response(),
@@ -161,7 +172,7 @@ async fn plan(
     Json(body): Json<Chosen>,
 ) -> Response {
     if let Err(r) = allowed(&api, &caller, &version, &[VIEW]).await {
-        return r;
+        return *r;
     }
     let chosen: BTreeSet<String> = body.items.into_iter().collect();
     match stages::plan(api.catalog.as_ref(), &api.store, &version, &chosen).await {
@@ -188,7 +199,7 @@ async fn answered(caller: &Caller, version: &str, v: Value) -> Response {
     };
     match audit(caller, version, format!("stage/{stage}/{state}"), change).await {
         Ok(()) => Json(v).into_response(),
-        Err(r) => r,
+        Err(r) => *r,
     }
 }
 
@@ -200,11 +211,11 @@ async fn load(
     Json(body): Json<Chosen>,
 ) -> Response {
     if let Err(r) = allowed(&api, &caller, &version, &[APPROVE, MANAGE]).await {
-        return r;
+        return *r;
     }
     let chosen: BTreeSet<String> = body.items.into_iter().collect();
     if let Err(r) = sources_allowed(&caller, &chosen) {
-        return r;
+        return *r;
     }
     let id = request_id(&headers);
     let who = (caller.account.as_str(), id.as_deref());
@@ -220,7 +231,7 @@ async fn finish(
     Path(version): Path<String>,
 ) -> Response {
     if let Err(r) = allowed(&api, &caller, &version, &[APPROVE, MANAGE]).await {
-        return r;
+        return *r;
     }
     match stages::finish(api.catalog.as_ref(), &api.store, &version, &caller.account).await {
         Ok(v) => answered(&caller, &version, v).await,
@@ -234,7 +245,7 @@ async fn abandon(
     Path(version): Path<String>,
 ) -> Response {
     if let Err(r) = allowed(&api, &caller, &version, &[APPROVE, MANAGE]).await {
-        return r;
+        return *r;
     }
     match stages::abandon(api.catalog.as_ref(), &api.store, &version, &caller.account).await {
         Ok(v) => answered(&caller, &version, v).await,
@@ -248,7 +259,7 @@ async fn undo(
     Path(version): Path<String>,
 ) -> Response {
     if let Err(r) = allowed(&api, &caller, &version, &[APPROVE, MANAGE]).await {
-        return r;
+        return *r;
     }
     match stages::undo(api.catalog.as_ref(), &api.store, &version, &caller.account).await {
         Ok(v) => answered(&caller, &version, v).await,
@@ -263,7 +274,7 @@ async fn resolve(
     Json(body): Json<ChoiceBody>,
 ) -> Response {
     if let Err(r) = allowed(&api, &caller, &version, &[APPROVE, MANAGE]).await {
-        return r;
+        return *r;
     }
     let choice = match body.choice.as_str() {
         "local" => Choice::Local,
@@ -278,7 +289,7 @@ async fn resolve(
             let what = format!("conflict/{dataset}/{file}/{}", body.choice);
             match audit(&caller, &version, what, Change::Changed).await {
                 Ok(()) => Json(json!({ "conflicts": open })).into_response(),
-                Err(r) => r,
+                Err(r) => *r,
             }
         }
         Err(e) => failed(e),
@@ -292,17 +303,30 @@ async fn items(
     Json(body): Json<Chosen>,
 ) -> Response {
     if let Err(r) = allowed(&api, &caller, &version, &[APPROVE, MANAGE]).await {
-        return r;
+        return *r;
     }
     let chosen: BTreeSet<String> = body.items.into_iter().collect();
     let aside = body.set_aside;
     let catalog = api.catalog.as_ref();
-    match stages::set_aside(catalog, &api.store, &version, &chosen, aside, &caller.account).await {
+    match stages::set_aside(
+        catalog,
+        &api.store,
+        &version,
+        &chosen,
+        aside,
+        &caller.account,
+    )
+    .await
+    {
         Ok(v) => {
-            let what = if aside { "items/set-aside" } else { "items/pending" };
+            let what = if aside {
+                "items/set-aside"
+            } else {
+                "items/pending"
+            };
             match audit(&caller, &version, what.into(), Change::Changed).await {
                 Ok(()) => Json(v).into_response(),
-                Err(r) => r,
+                Err(r) => *r,
             }
         }
         Err(e) => failed(e),

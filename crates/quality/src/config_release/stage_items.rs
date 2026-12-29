@@ -115,11 +115,46 @@ pub fn items(s: &Submission, main: &Snapshot, upstream: &Snapshot, ex: &Existing
             Some(f) if f.mapping == d.mapping => "same",
             Some(_) => "changed",
         };
-        let mut i = item(format!("dataset:{}", d.dataset), "datasets", &d.dataset, change);
+        let mut i = item(
+            format!("dataset:{}", d.dataset),
+            "datasets",
+            &d.dataset,
+            change,
+        );
         i.dataset = Some(d.dataset.clone());
         i.source = mapping_source(&d.mapping);
         out.push(i);
     }
+    out.extend(rule_items(s, main, upstream));
+    for l in &s.layouts {
+        let mut i = item(
+            format!("layout:{}/{}", l.source, l.series),
+            "layouts",
+            &l.series,
+            "new",
+        );
+        i.source = Some(l.source.clone());
+        out.push(i);
+    }
+    for d in &s.documents {
+        out.push(item(
+            format!("document:{}", d.path),
+            "documents",
+            &d.path,
+            "new",
+        ));
+    }
+    out.extend(extra_items(s, ex));
+    if s.dashboards > 0 {
+        out.push(item("dashboards".into(), "dashboards", "dashboards", "new"));
+    }
+    out
+}
+
+/// The rules files of every dataset, and those the last release loaded
+/// that this one no longer has.
+fn rule_items(s: &Submission, main: &Snapshot, upstream: &Snapshot) -> Vec<Item> {
+    let mut out = Vec::new();
     for d in &s.datasets {
         let on_main = main.datasets.get(&d.dataset);
         for r in &d.rules {
@@ -145,24 +180,12 @@ pub fn items(s: &Submission, main: &Snapshot, upstream: &Snapshot, ex: &Existing
             out.push(i);
         }
     }
-    for l in &s.layouts {
-        let mut i = item(
-            format!("layout:{}/{}", l.source, l.series),
-            "layouts",
-            &l.series,
-            "new",
-        );
-        i.source = Some(l.source.clone());
-        out.push(i);
-    }
-    for d in &s.documents {
-        out.push(item(
-            format!("document:{}", d.path),
-            "documents",
-            &d.path,
-            "new",
-        ));
-    }
+    out
+}
+
+/// The campaigns and schedules the release makes once.
+fn extra_items(s: &Submission, ex: &Existing) -> Vec<Item> {
+    let mut out = Vec::new();
     for c in &s.extras.campaigns {
         let name = parsed_campaign(c).map(|p| p.name).unwrap_or(c.name.clone());
         let change = if ex.campaigns.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
@@ -170,7 +193,12 @@ pub fn items(s: &Submission, main: &Snapshot, upstream: &Snapshot, ex: &Existing
         } else {
             "new"
         };
-        out.push(item(format!("campaign:{}", c.name), "campaigns", &name, change));
+        out.push(item(
+            format!("campaign:{}", c.name),
+            "campaigns",
+            &name,
+            change,
+        ));
     }
     for sc in &s.extras.schedules {
         let change = if ex.schedules.contains(&sc.name) {
@@ -178,12 +206,14 @@ pub fn items(s: &Submission, main: &Snapshot, upstream: &Snapshot, ex: &Existing
         } else {
             "new"
         };
-        let mut i = item(format!("schedule:{}", sc.name), "schedules", &sc.name, change);
+        let mut i = item(
+            format!("schedule:{}", sc.name),
+            "schedules",
+            &sc.name,
+            change,
+        );
         i.dataset = schedule_dataset(sc);
         out.push(i);
-    }
-    if s.dashboards > 0 {
-        out.push(item("dashboards".into(), "dashboards", "dashboards", "new"));
     }
     out
 }
@@ -220,7 +250,8 @@ pub fn missing(
 ) -> Vec<Missing> {
     let with = |id: &str| chosen.contains(id) || loaded.contains(id);
     let source_ready = |name: &str| ex.sources.contains(name) || with(&format!("source:{name}"));
-    let dataset_ready = |name: &str| ex.main_datasets.contains(name) || with(&format!("dataset:{name}"));
+    let dataset_ready =
+        |name: &str| ex.main_datasets.contains(name) || with(&format!("dataset:{name}"));
     let mut out = Vec::new();
     for id in chosen {
         let mut needs = Vec::new();

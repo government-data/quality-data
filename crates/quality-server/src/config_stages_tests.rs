@@ -128,14 +128,25 @@ async fn a_release_is_loaded_one_dataset_first_then_the_rest_and_undone() {
     assert!(f.on(UPSTREAM).await.is_empty());
 
     // A rules file alone needs its dataset.
-    let refused = stages::load(f.cat(), &f.store, "0.3.0", &set(&["rules:people/Id.yaml"]), ("p", None))
-        .await
-        .unwrap();
+    let refused = stages::load(
+        f.cat(),
+        &f.store,
+        "0.3.0",
+        &set(&["rules:people/Id.yaml"]),
+        ("p", None),
+    )
+    .await
+    .unwrap();
     assert_eq!(refused["state"], "refused");
-    assert_eq!(refused["refused"]["missing"][0]["needs"][0], "dataset:people");
+    assert_eq!(
+        refused["refused"]["missing"][0]["needs"][0],
+        "dataset:people"
+    );
 
     let first = set(&["dataset:loans", "rules:loans/Id.yaml"]);
-    let plan = stages::plan(f.cat(), &f.store, "0.3.0", &first).await.unwrap();
+    let plan = stages::plan(f.cat(), &f.store, "0.3.0", &first)
+        .await
+        .unwrap();
     assert!(plan["refused"].is_null(), "{plan}");
     let one = stages::load(f.cat(), &f.store, "0.3.0", &first, ("p", Some("req-1")))
         .await
@@ -146,7 +157,9 @@ async fn a_release_is_loaded_one_dataset_first_then_the_rest_and_undone() {
     assert_eq!(f.state("0.3.0").await, "staged");
 
     let rest = set(&["dataset:people", "rules:people/Id.yaml"]);
-    let two = stages::load(f.cat(), &f.store, "0.3.0", &rest, ("p", None)).await.unwrap();
+    let two = stages::load(f.cat(), &f.store, "0.3.0", &rest, ("p", None))
+        .await
+        .unwrap();
     assert_eq!(two["state"], "loaded", "{two}");
     assert_eq!(two["release"], "applied");
     assert_eq!(f.on("main").await, ["loans", "people"]);
@@ -162,7 +175,9 @@ async fn a_release_is_loaded_one_dataset_first_then_the_rest_and_undone() {
     assert_eq!(f.state("0.3.0").await, "staged");
 
     // Set aside, then the release counts as applied.
-    let aside = stages::set_aside(f.cat(), &f.store, "0.3.0", &rest, true, "p").await.unwrap();
+    let aside = stages::set_aside(f.cat(), &f.store, "0.3.0", &rest, true, "p")
+        .await
+        .unwrap();
     assert_eq!(aside["release"], "applied");
 }
 
@@ -172,7 +187,9 @@ async fn a_local_edit_meets_the_next_release_as_a_conflict_chosen_then_finished(
     let s = release("0.3.0", 'a', "Empty");
     flow::receive(f.cat(), &f.store, "0.3.0", &s).await.unwrap();
     let loans = set(&["dataset:loans", "rules:loans/Id.yaml"]);
-    stages::load(f.cat(), &f.store, "0.3.0", &loans, ("p", None)).await.unwrap();
+    stages::load(f.cat(), &f.store, "0.3.0", &loans, ("p", None))
+        .await
+        .unwrap();
 
     // Edited here.
     let local = vec![("Id.yaml".to_string(), rules("loans", "Local"))];
@@ -184,18 +201,30 @@ async fn a_local_edit_meets_the_next_release_as_a_conflict_chosen_then_finished(
     };
     f.catalog
         .0
-        .import(quality::catalog::DATABASE, &import, "Someone <s@accounts.invalid>")
+        .import(
+            quality::catalog::DATABASE,
+            &import,
+            "Someone <s@accounts.invalid>",
+        )
         .await
         .unwrap();
 
     // The next release changes the same file.
     let next = release("0.3.1", 'b', "Changed");
-    let got = flow::receive(f.cat(), &f.store, "0.3.1", &next).await.unwrap();
-    assert_eq!(got["state"], "staged");
-    assert_eq!(f.state("0.3.0").await, "superseded");
-    let stage = stages::load(f.cat(), &f.store, "0.3.1", &set(&["rules:loans/Id.yaml"]), ("p", None))
+    let got = flow::receive(f.cat(), &f.store, "0.3.1", &next)
         .await
         .unwrap();
+    assert_eq!(got["state"], "staged");
+    assert_eq!(f.state("0.3.0").await, "superseded");
+    let stage = stages::load(
+        f.cat(),
+        &f.store,
+        "0.3.1",
+        &set(&["rules:loans/Id.yaml"]),
+        ("p", None),
+    )
+    .await
+    .unwrap();
     assert_eq!(stage["state"], "conflicts", "{stage}");
     // Finishing waits for the choice.
     let early = stages::finish(f.cat(), &f.store, "0.3.1", "p").await;
@@ -211,7 +240,9 @@ async fn a_local_edit_meets_the_next_release_as_a_conflict_chosen_then_finished(
     .await
     .unwrap();
     assert!(open.is_empty());
-    let done = stages::finish(f.cat(), &f.store, "0.3.1", "p").await.unwrap();
+    let done = stages::finish(f.cat(), &f.store, "0.3.1", "p")
+        .await
+        .unwrap();
     assert_eq!(done["state"], "loaded", "{done}");
     let (_, on_main) = f.cat().files_at("main", "loans").await.unwrap().unwrap();
     assert!(on_main[0].1.contains("Local"));
@@ -227,13 +258,21 @@ async fn a_local_edit_meets_the_next_release_as_a_conflict_chosen_then_finished(
     };
     f.catalog
         .0
-        .import(quality::catalog::DATABASE, &import, "Someone <s@accounts.invalid>")
+        .import(
+            quality::catalog::DATABASE,
+            &import,
+            "Someone <s@accounts.invalid>",
+        )
         .await
         .unwrap();
     let people = set(&["dataset:people", "rules:people/Id.yaml"]);
-    let stage = stages::load(f.cat(), &f.store, "0.3.1", &people, ("p", None)).await.unwrap();
+    let stage = stages::load(f.cat(), &f.store, "0.3.1", &people, ("p", None))
+        .await
+        .unwrap();
     assert_eq!(stage["state"], "conflicts", "{stage}");
-    let gone = stages::abandon(f.cat(), &f.store, "0.3.1", "p").await.unwrap();
+    let gone = stages::abandon(f.cat(), &f.store, "0.3.1", "p")
+        .await
+        .unwrap();
     assert_eq!(gone["state"], "abandoned");
     let snap = f.cat().snapshot(UPSTREAM).await.unwrap();
     assert!(!snap.datasets.contains_key("people"));

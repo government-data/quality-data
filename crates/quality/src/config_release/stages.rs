@@ -215,36 +215,52 @@ pub async fn plan(
 /// One item's two texts: `before` (the installation's) and `after` (the
 /// release's); `null` where there is none.
 fn change(c: &Context, id: &str) -> Value {
-    let (before, after): (Option<String>, Option<String>) = if let Some(d) = id.strip_prefix("dataset:") {
-        let release = c.s.datasets.iter().find(|x| x.dataset == d);
-        (
-            c.main.datasets.get(d).map(|f| f.mapping.clone()),
-            release.map(|x| x.mapping.clone()),
-        )
-    } else if let Some(rest) = id.strip_prefix("rules:") {
-        let (d, f) = rest.split_once('/').unwrap_or((rest, ""));
-        let release = c.s.datasets.iter().find(|x| x.dataset == d);
-        (
-            c.main.datasets.get(d).and_then(|x| x.rules.get(f).cloned()),
-            release.and_then(|x| x.rules.iter().find(|r| r.file == f).map(|r| r.yaml.clone())),
-        )
-    } else if let Some(name) = id.strip_prefix("source:") {
-        (None, c.s.sources.iter().find(|x| x.name == name).map(|x| x.yaml.clone()))
-    } else if let Some(rest) = id.strip_prefix("layout:") {
-        let (src, series) = rest.split_once('/').unwrap_or((rest, ""));
-        let l = c.s.layouts.iter().find(|l| l.source == src && l.series == series);
-        (None, l.map(|l| l.yaml.clone()))
-    } else if let Some(path) = id.strip_prefix("document:") {
-        (None, c.s.documents.iter().find(|d| d.path == path).map(|d| d.yaml.clone()))
-    } else if let Some(name) = id.strip_prefix("campaign:") {
-        let x = c.s.extras.campaigns.iter().find(|x| x.name == name);
-        (None, x.map(|x| x.yaml.clone()))
-    } else if let Some(name) = id.strip_prefix("schedule:") {
-        let x = c.s.extras.schedules.iter().find(|x| x.name == name);
-        (None, x.map(|x| x.yaml.clone()))
-    } else {
-        (None, None)
-    };
+    let (before, after): (Option<String>, Option<String>) =
+        if let Some(d) = id.strip_prefix("dataset:") {
+            let release = c.s.datasets.iter().find(|x| x.dataset == d);
+            (
+                c.main.datasets.get(d).map(|f| f.mapping.clone()),
+                release.map(|x| x.mapping.clone()),
+            )
+        } else if let Some(rest) = id.strip_prefix("rules:") {
+            let (d, f) = rest.split_once('/').unwrap_or((rest, ""));
+            let release = c.s.datasets.iter().find(|x| x.dataset == d);
+            (
+                c.main.datasets.get(d).and_then(|x| x.rules.get(f).cloned()),
+                release.and_then(|x| x.rules.iter().find(|r| r.file == f).map(|r| r.yaml.clone())),
+            )
+        } else if let Some(name) = id.strip_prefix("source:") {
+            (
+                None,
+                c.s.sources
+                    .iter()
+                    .find(|x| x.name == name)
+                    .map(|x| x.yaml.clone()),
+            )
+        } else if let Some(rest) = id.strip_prefix("layout:") {
+            let (src, series) = rest.split_once('/').unwrap_or((rest, ""));
+            let l =
+                c.s.layouts
+                    .iter()
+                    .find(|l| l.source == src && l.series == series);
+            (None, l.map(|l| l.yaml.clone()))
+        } else if let Some(path) = id.strip_prefix("document:") {
+            (
+                None,
+                c.s.documents
+                    .iter()
+                    .find(|d| d.path == path)
+                    .map(|d| d.yaml.clone()),
+            )
+        } else if let Some(name) = id.strip_prefix("campaign:") {
+            let x = c.s.extras.campaigns.iter().find(|x| x.name == name);
+            (None, x.map(|x| x.yaml.clone()))
+        } else if let Some(name) = id.strip_prefix("schedule:") {
+            let x = c.s.extras.schedules.iter().find(|x| x.name == name);
+            (None, x.map(|x| x.yaml.clone()))
+        } else {
+            (None, None)
+        };
     json!({ "item": id, "before": before, "after": after })
 }
 
@@ -284,17 +300,30 @@ pub async fn load(
     if items::touches_catalog(chosen) {
         let up = items::upstream_after(&c.upstream, &c.s, chosen);
         let msg = format!("configuration {version} stage {n} by {account}");
-        let up_commit = catalog.write_upstream_snapshot(&up, &author(version), &msg).await?;
-        store.staged_state(version, "staged", Some(&up_commit), None).await?;
+        let up_commit = catalog
+            .write_upstream_snapshot(&up, &author(version), &msg)
+            .await?;
+        store
+            .staged_state(version, "staged", Some(&up_commit), None)
+            .await?;
         if c.existing.main_datasets.is_empty() {
-            match catalog.upstream_to_main(&sv, &author(version), &msg).await? {
+            match catalog
+                .upstream_to_main(&sv, &author(version), &msg)
+                .await?
+            {
                 Landing::Main(m) => main = Some(m),
-                _ => return Err(FlowError::Unavailable("the stage did not land on main".into())),
+                _ => {
+                    return Err(FlowError::Unavailable(
+                        "the stage did not land on main".into(),
+                    ))
+                }
             }
         } else {
             let (_, conflicts) = catalog.release_draft(&sv, &author(version), &msg).await?;
             if !conflicts.is_empty() {
-                store.set_stage(version, n, "conflicts", &conflicts, None).await?;
+                store
+                    .set_stage(version, n, "conflicts", &conflicts, None)
+                    .await?;
                 return Ok(json!({ "state": "conflicts", "stage": n, "conflicts": conflicts }));
             }
             main = Some(merge(catalog, &sv, account, &msg).await?);
@@ -373,11 +402,12 @@ async fn finish_stage(
         .collect();
     let (layouts, _) = crate::files_layouts_release::of_release(version, &layouts_in);
     crate::files_layouts_declared::keep(store.pool(), version, &layouts).await?;
-    let applied_layouts: Vec<String> = crate::files_layouts_declared::apply_logged(store.pool(), None)
-        .await
-        .into_iter()
-        .map(|(resource, _)| resource)
-        .collect();
+    let applied_layouts: Vec<String> =
+        crate::files_layouts_declared::apply_logged(store.pool(), None)
+            .await
+            .into_iter()
+            .map(|(resource, _)| resource)
+            .collect();
     let extras = super::Extras {
         campaigns: s
             .extras
@@ -401,12 +431,16 @@ async fn finish_stage(
         store.request_dashboards(version).await?;
     }
     let list: Vec<String> = chosen.iter().cloned().collect();
-    store.mark(version, &list, "loaded", Some(n), account).await?;
+    store
+        .mark(version, &list, "loaded", Some(n), account)
+        .await?;
     store.set_stage(version, n, "loaded", &[], main).await?;
     let state = settle(store, c, chosen, &BTreeSet::new()).await?;
-    Ok(json!({ "state": "loaded", "stage": n, "main_commit": main, "release": state,
+    Ok(
+        json!({ "state": "loaded", "stage": n, "main_commit": main, "release": state,
                "campaigns_made": campaigns, "schedules_made": schedules,
-               "layouts": applied_layouts }))
+               "layouts": applied_layouts }),
+    )
 }
 
 /// The release's state once `more` are loaded and `aside` set aside:
@@ -428,8 +462,15 @@ pub(super) async fn settle(
         })
         .count();
     let state = if pending == 0 { "applied" } else { "staged" };
-    let main = store.stages(&c.s.version).await?.into_iter().rev().find_map(|s| s.main_commit);
-    store.staged_state(&c.s.version, state, None, main.as_deref()).await?;
+    let main = store
+        .stages(&c.s.version)
+        .await?
+        .into_iter()
+        .rev()
+        .find_map(|s| s.main_commit);
+    store
+        .staged_state(&c.s.version, state, None, main.as_deref())
+        .await?;
     Ok(state)
 }
 

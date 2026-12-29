@@ -8,7 +8,8 @@ use crate::config_release::{DatasetIn, RulesIn, SourceIn, Submission};
 
 const PEOPLE: &str = "dataset: people\nsource: people\nfrom: { source: crm, table: dbo.people }\n\
 key: [Id]\nfields:\n  Id: { column: id, type: text }\n";
-const PEOPLE2: &str = "dataset: people\nsource: people\nfrom: { source: crm, table: dbo.people2 }\n\
+const PEOPLE2: &str =
+    "dataset: people\nsource: people\nfrom: { source: crm, table: dbo.people2 }\n\
 key: [Id]\nfields:\n  Id: { column: id, type: text }\n";
 
 fn set(ids: &[&str]) -> BTreeSet<String> {
@@ -60,9 +61,12 @@ fn every_part_of_the_release_is_an_item_compared_with_main() {
         "people".into(),
         Files {
             mapping: PEOPLE2.into(),
-            rules: [("Id.yaml".to_string(), "dataset: people\nrules: []\n".to_string())]
-                .into_iter()
-                .collect(),
+            rules: [(
+                "Id.yaml".to_string(),
+                "dataset: people\nrules: []\n".to_string(),
+            )]
+            .into_iter()
+            .collect(),
         },
     );
     let mut upstream = Snapshot::default();
@@ -70,7 +74,9 @@ fn every_part_of_the_release_is_an_item_compared_with_main() {
         "people".into(),
         Files {
             mapping: PEOPLE.into(),
-            rules: [("Old.yaml".to_string(), "x".to_string())].into_iter().collect(),
+            rules: [("Old.yaml".to_string(), "x".to_string())]
+                .into_iter()
+                .collect(),
         },
     );
     let list = items(&s, &main, &upstream, &Existing::default());
@@ -99,8 +105,22 @@ fn a_dataset_needs_its_source_and_rules_their_dataset() {
     let dataset = missing(&s, &set(&["dataset:people"]), &set(&[]), &none, &ex);
     assert_eq!(dataset[0].needs, ["source:crm"]);
     // Chosen together, or the source loaded by an earlier stage: met.
-    assert!(missing(&s, &set(&["dataset:people", "source:crm"]), &set(&[]), &none, &ex).is_empty());
-    assert!(missing(&s, &set(&["dataset:people"]), &set(&["source:crm"]), &none, &ex).is_empty());
+    assert!(missing(
+        &s,
+        &set(&["dataset:people", "source:crm"]),
+        &set(&[]),
+        &none,
+        &ex
+    )
+    .is_empty());
+    assert!(missing(
+        &s,
+        &set(&["dataset:people"]),
+        &set(&["source:crm"]),
+        &none,
+        &ex
+    )
+    .is_empty());
     // A source saved here meets it too.
     let saved = Existing {
         sources: set(&["crm"]),

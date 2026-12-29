@@ -157,6 +157,40 @@ pub fn answer(r: &Record) -> Value {
     })
 }
 
+/// The release against the installation: its rules compile with what is on
+/// `main`, no dataset changes bucket, its campaigns and schedules are
+/// well made. Why not, in words.
+async fn checks(
+    store: &ReleaseStore,
+    s: &Submission,
+    on_main: &[DatasetMapping],
+) -> Result<Result<(), String>, FlowError> {
+    let moved = bucket_moved(store, &s.datasets).await?;
+    Ok(check_compiles(s, on_main)
+        .map_err(|r| r.reason)
+        .and_then(|()| moved.map_or(Ok(()), Err))
+        .and_then(|()| {
+            let mut datasets: Vec<&str> = s.datasets.iter().map(|d| d.dataset.as_str()).collect();
+            datasets.extend(on_main.iter().map(|m| m.dataset.as_str()));
+            extras::check(&s.extras, &datasets, Utc::now())
+        }))
+}
+
+/// A dry run's answer: what would change, and what the release declares.
+async fn checked_answer(
+    catalog: &dyn ReleaseCatalog,
+    s: &Submission,
+    (missing, names, layouts): (&[String], &[&str], &[String]),
+) -> Result<Value, FlowError> {
+    let changes = changes(catalog, s).await?;
+    Ok(
+        json!({ "version": s.version, "state": "checked", "changes": changes,
+               "missing_sources": missing, "declared_sources": names, "declared_layouts": layouts,
+               "campaigns": s.extras.campaigns.iter().map(|c| &c.name).collect::<Vec<_>>(),
+               "schedules": s.extras.schedules.iter().map(|c| &c.name).collect::<Vec<_>>() }),
+    )
+}
+
 /// `PUT /updater/v1/configuration/{version}`: the release checked whole,
 /// then landed (or, in a dry run, only checked). Again with the same bytes,
 /// where it is; with other bytes, refused.
@@ -184,15 +218,7 @@ pub async fn receive(
     }
     let on_main = catalog.mappings().await?;
     let missing = missing_sources(store, s).await?;
-    let moved = bucket_moved(store, &s.datasets).await?;
-    let checked = check_compiles(s, &on_main)
-        .map_err(|r| r.reason)
-        .and_then(|()| moved.map_or(Ok(()), Err))
-        .and_then(|()| {
-            let mut datasets: Vec<&str> = s.datasets.iter().map(|d| d.dataset.as_str()).collect();
-            datasets.extend(on_main.iter().map(|m| m.dataset.as_str()));
-            extras::check(&s.extras, &datasets, Utc::now())
-        });
+    let checked = checks(store, s, &on_main).await?;
     if let Err(reason) = checked {
         if !s.dry_run && existing.is_none() {
             store.insert(s, "refused", Some(&reason)).await?;
@@ -207,13 +233,12 @@ pub async fn receive(
         return super::stages::receive(catalog, store, s, existing.is_none()).await;
     }
     if s.dry_run {
-        let changes = changes(catalog, s).await?;
-        return Ok(
-            json!({ "version": version, "state": "checked", "changes": changes,
-                          "missing_sources": missing, "declared_sources": names, "declared_layouts": layout_paths,
-                          "campaigns": s.extras.campaigns.iter().map(|c| &c.name).collect::<Vec<_>>(),
-                          "schedules": s.extras.schedules.iter().map(|c| &c.name).collect::<Vec<_>>() }),
+        let listed = (
+            missing.as_slice(),
+            names.as_slice(),
+            layout_paths.as_slice(),
         );
+        return checked_answer(catalog, s, listed).await;
     }
     store.declare(version, &declared).await?;
     store.documents(version, &s.documents).await?;
@@ -432,7 +457,10 @@ pub async fn approve(
 }
 
 /// The sources a release's mappings read that are not saved yet.
-pub(super) async fn missing_sources(store: &ReleaseStore, s: &Submission) -> Result<Vec<String>, FlowError> {
+pub(super) async fn missing_sources(
+    store: &ReleaseStore,
+    s: &Submission,
+) -> Result<Vec<String>, FlowError> {
     let mut missing = Vec::new();
     for source in sources(s) {
         if !store.source_exists(&source).await? {
