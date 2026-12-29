@@ -2307,6 +2307,7 @@
       "catalog_unreachable": "no se pudo leer el catálogo (Dolt) de la configuración; intentar de nuevo",
       "catalog_not_configured": "la instalación aún no tiene catálogo de configuración",
       "trino_unavailable": "Trino no respondió; se puede intentar de nuevo",
+      "trino_response_unreadable": "Trino respondió algo que no se pudo leer (el plan de una consulta muy anidada, por ejemplo); repetir no cambia la respuesta: el log de la ejecución en el orquestador y el detalle del motor dicen por qué",
       "core_unavailable": "la plataforma no respondió; se puede intentar de nuevo",
       "statement_failed": "una consulta del motor falló",
       "dataset_exists": "ya hay un dataset con ese nombre",

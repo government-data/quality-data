@@ -717,6 +717,7 @@
         "table": "the table is not understood or the source does not list it: write it as the source names it (schema.table)",
         "table_not_listed": "the table was not in the source's last listing (it may have been being listed at that moment): list the source again and map again",
         "trino_unavailable": "Trino did not answer; it can be tried again",
+        "trino_response_unreadable": "Trino answered something that could not be read (a deeply nested query's plan, for example); trying again gets the same answer: the run's log in the orchestrator and the engine's detail say why",
         "type_mismatch": "a source column's type is not the one its bronze was made with (the source changed it); the run's log in the orchestrator names the column",
         "unauthorized": "the session ended: sign in again",
         "unavailable": "the service is not available now; try again",
