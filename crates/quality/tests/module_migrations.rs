@@ -61,6 +61,7 @@ async fn the_module_schema_is_created_once() {
             "quality::0036_source_engines",
             "quality::0037_source_engine_unread",
             "quality::0038_setup_forgets",
+            "quality::0039_config_stages",
         ]
     );
     assert_eq!(migrate(&registry, &db.pool).await, Vec::<String>::new());
@@ -170,6 +171,7 @@ async fn two_processes_migrating_together_apply_each_migration_once() {
             "quality::0036_source_engines",
             "quality::0037_source_engine_unread",
             "quality::0038_setup_forgets",
+            "quality::0039_config_stages",
         ]
     );
 }
