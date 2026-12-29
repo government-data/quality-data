@@ -15,6 +15,7 @@ import {
   counts,
   fromProposal,
   reproposed,
+  offeredOwners,
   restoredState,
   toggled,
   type NewTableState,
@@ -233,7 +234,11 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
     setError(undefined);
     try {
       const bucket = bucketFor(p()!, now.bucket);
-      const out = await mapFormApi.publish(props.table.job, choices({ ...now, bucket }));
+      const ownersField = offeredOwners(p()!, now.ownersField);
+      const out = await mapFormApi.publish(
+        props.table.job,
+        choices({ ...now, bucket, ownersField }),
+      );
       const text = t(`quality:mapForm.published.${out.rules === "live" ? "live" : "draft"}`, {
         dataset: out.dataset,
       });
