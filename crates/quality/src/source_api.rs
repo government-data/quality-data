@@ -595,6 +595,13 @@ async fn delete_source(
     }
     // Its Trino catalogs go with it (decisions 0090, point 7.5, and 0108).
     crate::source_catalog::drop_after_delete(&api.pool, &keys).await;
+    // ...so a source made again with the same properties makes them again
+    // (the orchestrator forgets their `catalog` steps).
+    let setups: Vec<String> = keys
+        .iter()
+        .map(|k| crate::setup_forgets::source_key(k))
+        .collect();
+    crate::setup_forgets::ask_all(&api.pool, &setups).await;
     // Its process goes from the orchestrator with its tasks' history
     // (decision 0118, amended 2026-12-26), declared without it at once.
     if let Err(e) = crate::orchestrator_forgets::ask(&api.pool, &name).await {

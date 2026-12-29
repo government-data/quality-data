@@ -321,6 +321,7 @@ async fn fire(
                     before_extract(&api.pool, &mapping, &mut steps)
                         .await
                         .map_err(internal)?;
+                    crate::prepare_check::check(&mapping, &mut steps).await;
                     steps
                 }
             }

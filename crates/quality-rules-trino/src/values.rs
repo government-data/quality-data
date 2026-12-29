@@ -95,8 +95,13 @@ pub fn source_profile(
             "count(*) FILTER (WHERE {empty}) AS {}",
             name("empty")?
         ));
+        // Distinct values through a histogram, one plain aggregation: a
+        // `count(DISTINCT …)` per column is a mark-distinct step each, and a
+        // wide table's profile (65 columns of a fixed-width file) ran past
+        // Trino's 5 minutes where this answers in seconds; same count, the
+        // empty values left out by the filter.
         parts.push(format!(
-            "count(DISTINCT CASE WHEN NOT {empty} THEN {v} END) AS {}",
+            "coalesce(cardinality(histogram({v}) FILTER (WHERE NOT {empty})), 0) AS {}",
             name("distinct")?
         ));
         parts.push(format!(
@@ -270,6 +275,10 @@ mod tests {
             "count(*) FILTER (WHERE regexp_like(CAST(\"email\" AS varchar), '^(?:\\d{5,12})$')) AS \"c0_pattern_0\""
         ));
         assert!(s.sql.contains("AS \"c0_max_length\", count(*)"));
+        assert!(s.sql.contains(
+            "coalesce(cardinality(histogram(CAST(\"email\" AS varchar)) FILTER (WHERE NOT (CAST(\"email\" AS varchar) IS NULL OR regexp_like(CAST(\"email\" AS varchar), '^[\\s\\x{00A0}]*$')))), 0) AS \"c0_distinct\""
+        ));
+        assert!(!s.sql.contains("DISTINCT"));
         assert!(s.sql.ends_with("AS \"c0_pattern_0\" FROM s"));
         assert!(source_profile(&table(), &cols, 1, &["a'b"], &[])
             .unwrap()

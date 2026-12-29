@@ -78,10 +78,17 @@ pub fn control(p: &TableProposal, directory: Option<&str>) -> Option<ProposedOwn
         .collect();
     // Owner codes first: the likeliest link.
     candidates.sort_by_key(|c| c.class != ColumnClass::OwnerCode);
+    let mut candidates: Vec<String> = candidates.into_iter().map(|c| c.field.clone()).collect();
+    // The proposed field is always one to choose: a column whose values
+    // joined the directory but that reads as another class would
+    // otherwise be chosen without showing in the list.
+    if !candidates.contains(&proposed.field) {
+        candidates.insert(0, proposed.field.clone());
+    }
     Some(ProposedOwnersOut {
         directory: directory.to_string(),
         proposed: Some(proposed.field.clone()),
-        candidates: candidates.into_iter().map(|c| c.field.clone()).collect(),
+        candidates,
     })
 }
 

@@ -212,6 +212,9 @@ pub async fn all(
     .fetch_one(&mut **tx)
     .await?;
     crate::firing::queue_job(tx, RETRACT, Some(dataset), &serde_json::json!({})).await?;
+    // Its tables go from the lake: one made again with the same columns
+    // prepares them again (the orchestrator forgets its prepare).
+    crate::setup_forgets::ask(&mut **tx, &crate::setup_forgets::dataset_key(dataset)).await?;
     Ok(id)
 }
 

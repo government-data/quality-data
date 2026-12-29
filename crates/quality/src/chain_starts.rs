@@ -406,6 +406,7 @@ async fn opened_cuts(
         }
         let mut steps = cut_steps(&dataset, &cut, &mapping, domains);
         before_extract(pool, &mapping, &mut steps).await?;
+        crate::prepare_check::check(&mapping, &mut steps).await;
         if let Some(setup) = catalog_of_cut(pool, &mapping).await? {
             steps.insert(0, setup);
         }

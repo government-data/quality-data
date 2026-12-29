@@ -118,6 +118,10 @@ pub(crate) async fn drop_from_lake(
     if let Err(e) = forgotten {
         tracing::error!("delete: lake listing: {e}");
     }
+    // A dataset's layer table gone: its next cut prepares its tables again.
+    if let Some(dataset) = crate::setup_forgets::dataset_of_namespace(namespace) {
+        crate::setup_forgets::ask_all(pool, &[crate::setup_forgets::dataset_key(dataset)]).await;
+    }
     Ok(dropped)
 }
 
