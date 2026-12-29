@@ -23,6 +23,7 @@ import { NewSource, SourceActionsHost } from "./SourceActions";
 import { t } from "./i18n";
 import { LoadFailed, NoCatalog } from "./Notify";
 import { datasetsOrNone, declaredOrNone, sourcesOrNone } from "./explorerLoad";
+import { titleIfCut } from "./treeTitles";
 
 /**
  * The datasets read from no source yet (decision 0108: the tree holds the
@@ -230,7 +231,13 @@ export const Explorer: Component = () => {
         <NoCatalog />
       </Show>
       <Show when={sources() && datasets()}>
-        <ul class="qd-tree" role="tree" aria-label={t("quality:explorer.title")}>
+        <ul
+          class="qd-tree"
+          role="tree"
+          aria-label={t("quality:explorer.title")}
+          onPointerOver={(e) => titleIfCut(e.target)}
+          onFocusIn={(e) => titleIfCut(e.target)}
+        >
           <Branch
             id="lake"
             class="qd-tree-source qd-tree-lake"

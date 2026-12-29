@@ -1173,6 +1173,84 @@ li.qd-tree-column {
   white-space: nowrap;
 }
 
+/* The explorer's side panel scrolls up and down only: each row stays on one
+   line within it. A long name (or its note) ends in "…", its full text in a
+   tooltip (treeTitles.ts); what follows it (type, marks, +, ⋯, a button)
+   stays in view. The disclosure triangle is drawn here, as a flex row has
+   none. */
+.qd-explorer .qd-tree summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  list-style: none;
+}
+
+.qd-explorer .qd-tree summary::-webkit-details-marker {
+  display: none;
+}
+
+.qd-explorer .qd-tree summary::before {
+  content: "▶";
+  flex: none;
+  width: 0.9rem;
+  font-size: 0.6rem;
+  text-align: center;
+}
+
+.qd-explorer .qd-tree details[open] > summary::before {
+  content: "▼";
+}
+
+.qd-explorer .qd-tree summary > :is(span, em):first-child,
+.qd-explorer li.qd-tree-rule,
+.qd-explorer li.qd-tree-leaf,
+.qd-explorer li.qd-tree-column {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.qd-explorer .qd-tree summary > :is(span, em):first-child {
+  flex: 0 1 auto;
+}
+
+.qd-explorer .qd-tree summary > :first-child > *,
+.qd-explorer li.qd-tree-rule > *,
+.qd-explorer li.qd-tree-leaf > *,
+.qd-explorer li.qd-tree-column > * {
+  flex: none;
+}
+
+.qd-explorer .qd-tree summary > :is(.qd-mono, em):first-child,
+.qd-explorer .qd-tree summary > :first-child > :is(.qd-mono, .qd-hint),
+.qd-explorer li.qd-tree-rule > :is(.qd-mono, .qd-hint),
+.qd-explorer li.qd-tree-leaf > a.qd-link,
+.qd-explorer li.qd-tree-column > :is(.qd-mono, .qd-hint) {
+  flex: 0 1 auto;
+  min-width: 3ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A note gives way before the name it is about, down to nothing. */
+.qd-explorer .qd-tree summary > :first-child > .qd-hint,
+.qd-explorer li.qd-tree-rule > .qd-hint,
+.qd-explorer li.qd-tree-column > .qd-hint {
+  flex-shrink: 100;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* A rule's note ends its row: it takes only the room the rule's name
+   leaves. */
+.qd-explorer li.qd-tree-rule > .qd-hint {
+  flex: 1 1 0;
+}
+
 .qd-tree,
 .qd-tree ul {
   margin: 0;
