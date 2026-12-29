@@ -63,8 +63,19 @@ const TableOptions: Component<{
             value={props.s.ownersField ?? ""}
             onChange={(e) => props.set({ ownersField: e.currentTarget.value || null })}
           >
-            <option value="">{t("quality:mapForm.ownersNone")}</option>
-            <For each={o().candidates}>{(f) => <option value={f}>{f}</option>}</For>
+            {/* Each option says whether it is chosen: the select's own value,
+                set before its options exist, showed a blank box while a
+                proposed field was chosen. */}
+            <option value="" selected={!props.s.ownersField}>
+              {t("quality:mapForm.ownersNone")}
+            </option>
+            <For each={o().candidates}>
+              {(f) => (
+                <option value={f} selected={props.s.ownersField === f}>
+                  {f}
+                </option>
+              )}
+            </For>
           </select>
           <small>{t("quality:mapForm.ownersHint", { directory: o().directory })}</small>
         </label>
