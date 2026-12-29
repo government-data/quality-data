@@ -22,7 +22,7 @@ use tower::ServiceExt;
 const LOANS: &str = "dataset: loans\nsource: loans\nkey: [Id]\nfields:\n  \
     Id: { column: id, type: text }\n  Officer: { column: officer, type: text }\n  \
     Amount: { column: amount, type: number }\n";
-const OFFICERS: &str = "dataset: officers\nsource: officers\nkey: [Code]\nowners: {}\nfields:\n  \
+const OFFICERS: &str = "dataset: officers\nsource: officers\nkey: [Code]\nowners: { code_fields: [Officer] }\nfields:\n  \
     Code: { column: code, type: text }\n  Mail: { column: mail, type: text, roles: [owner_email] }\n";
 const GLOBALS: &str =
     "dataset: loans\n\nreferences:\n  officers: { dataset: officers, key: Code }\n\n\
@@ -33,14 +33,25 @@ const GLOBALS: &str =
 struct Memory {
     globals: Option<&'static str>,
     directory: bool,
+    /// The directory's mapping (`OFFICERS` unless said).
+    officers: &'static str,
     saved: Mutex<Vec<(String, String, String)>>,
 }
 
 impl Memory {
     fn new(globals: Option<&'static str>, directory: bool) -> Arc<Self> {
+        Self::with_directory(globals, directory, OFFICERS)
+    }
+
+    fn with_directory(
+        globals: Option<&'static str>,
+        directory: bool,
+        officers: &'static str,
+    ) -> Arc<Self> {
         Arc::new(Self {
             globals,
             directory,
+            officers,
             saved: Mutex::default(),
         })
     }
@@ -72,7 +83,7 @@ impl DraftCatalog for Memory {
         if self.directory {
             all.push(DatasetMapping {
                 dataset: "officers".into(),
-                yaml: OFFICERS.into(),
+                yaml: self.officers.into(),
             });
         }
         Ok(Some(all))
@@ -170,7 +181,9 @@ async fn the_link_the_global_rules_declare_is_read_with_the_directory() {
         out["directory"],
         json!({"dataset": "officers", "key": "Code"})
     );
-    assert_eq!(out["fields"], json!(["Id", "Officer"]));
+    // Only the text fields the directory registers as an owner code's field.
+    assert_eq!(out["fields"], json!(["Officer"]));
+    assert_eq!(out["code_fields"], json!(["Officer"]));
     assert_eq!(out["is_directory"], false);
     assert_eq!(out["problems"], json!([]));
     // Offered: the global rules read the directory whole by its key.
@@ -261,4 +274,43 @@ async fn each_reference_proposes_the_field_its_rules_join() {
     let join = json!({"field": "Officer", "reference": "officers", "rule": "L-1"});
     assert_eq!(out["joined"], join);
     assert_eq!(out["joins"], json!([join]));
+}
+
+/// A field the directory's `owners.code_fields` does not name (by the field
+/// or its source column, without case nor separators) is refused, naming
+/// it and the registered ones; none registered, every field is.
+#[tokio::test]
+async fn a_field_not_registered_as_an_owner_code_is_refused() {
+    const OTHER: &str = "dataset: officers\nsource: officers\nkey: [Code]\n\
+        owners: { code_fields: [CodAsesor, Agent] }\nfields:\n  \
+        Code: { column: code, type: text }\n";
+    const NONE: &str = "dataset: officers\nsource: officers\nkey: [Code]\nowners: {}\n\
+        fields:\n  Code: { column: code, type: text }\n";
+    const BY_COLUMN: &str = "dataset: officers\nsource: officers\nkey: [Code]\n\
+        owners: { code_fields: [OFFICER] }\nfields:\n  Code: { column: code, type: text }\n";
+    let log = Arc::new(Log::default());
+    let ask = Some(json!({"directory": "officers", "field": "Officer"}));
+    let other = Memory::with_directory(None, true, OTHER);
+    let (status, out) = call(&other, &log, true, "PUT", ask.clone()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{out}");
+    assert_eq!(out["error"], "owners_field_not_registered");
+    assert_eq!(out["field"], "Officer");
+    assert_eq!(out["registered"], json!(["CodAsesor", "Agent"]));
+    let (_, read) = call(&other, &log, false, "GET", None).await;
+    assert_eq!(read["fields"], json!([]));
+    let none = Memory::with_directory(None, true, NONE);
+    let (status, out) = call(&none, &log, true, "PUT", ask.clone()).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(out["error"], "owners_field_not_registered");
+    assert_eq!(out["registered"], json!([]));
+    assert!(other.saved.lock().unwrap().is_empty());
+    assert!(none.saved.lock().unwrap().is_empty());
+    // Registered by its source column (`officer`), whatever the case.
+    let by_column = Memory::with_directory(None, true, BY_COLUMN);
+    let (status, out) = call(&by_column, &log, true, "PUT", ask).await;
+    assert_eq!(status, StatusCode::CREATED, "{out}");
+    // Taking the link out is never refused for it.
+    let linked = Memory::with_directory(Some(GLOBALS), true, NONE);
+    let (status, _) = call(&linked, &log, true, "PUT", Some(Value::Null)).await;
+    assert_eq!(status, StatusCode::CREATED);
 }

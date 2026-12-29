@@ -3783,8 +3783,17 @@ export interface components {
              *     rules do not read the directory.
              */
             available: boolean;
+            /**
+             * @description The names the directory registers for an owner code's field (its
+             *     mapping's `owners.code_fields`); none without a directory.
+             */
+            code_fields: string[];
             directory?: null | components["schemas"]["OwnersDirectoryOut"];
-            /** @description The table's text fields, which may hold the owner code. */
+            /**
+             * @description The table's text fields that may hold the owner code: those named
+             *     (or whose source column is named) as the directory registers an
+             *     owner code's field (`code_fields`); none when it registers none.
+             */
             fields: string[];
             /** @description The table is the directory itself (it is not linked to itself). */
             is_directory: boolean;
@@ -6586,7 +6595,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings` */
+            /** @description `no_directory`: no directory declared; `directory`: not the installation's; `self`: the directory itself; `field`: not a text field of the table; `owners_field_not_registered`: the field (nor its source column) is not one of the directory's `owners.code_fields` (none registered: none may), with `field` and `registered`; `reference`: not one of the global rules' references to the directory; `owner_role`: the mapping still marks the old `owner` role; `globals`: the global rules do not read; `references`: written on one line; `lint`: with `findings` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7978,7 +7987,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what) */
+            /** @description `no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `owners_field_not_registered` (`field` and `registered`: the field and the directory's `owners.code_fields`), `write` or `lint` (`detail` names what) */
             422: {
                 headers: {
                     [name: string]: unknown;

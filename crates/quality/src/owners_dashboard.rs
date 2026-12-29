@@ -110,6 +110,11 @@ pub fn mapping_of(snapshot: &CatalogSnapshot) -> Result<Mapping, MappingError> {
     Ok(mapping)
 }
 
+/// The refusal of a link to a field the directory does not register as an
+/// owner code's field (`owners.code_fields`), at the map form's publish and
+/// at the table's properties: 422, naming the field and the registered ones.
+pub const NOT_REGISTERED: &str = "owners_field_not_registered";
+
 /// The owners' directory among `mappings` (one per installation): its
 /// dataset and key.
 pub fn directory<'a, I>(mappings: I) -> Option<(String, String)>

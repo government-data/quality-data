@@ -196,7 +196,7 @@ async fn proposal_of(
     responses((status = 201, body = PublishOut), (status = 401), (status = 403),
         (status = 404, description = "`not_sampled`"),
         (status = 409, description = "`published`, `dataset_exists`, or a chosen key whose check has not ended (`key_check_running`) or was never asked (`key_not_checked`; `detail` names the key)"),
-        (status = 422, description = "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `write` or `lint` (`detail` names what)"),
+        (status = 422, description = "`no_column`, `unknown_name`, `no_validation`, `no_column_mapped`, `key_repeated`, `owners_link`, `no_owners_directory`, `owners_field_not_registered` (`field` and `registered`: the field and the directory's `owners.code_fields`), `write` or `lint` (`detail` names what)"),
         (status = 503)))]
 async fn publish_map(
     State(api): State<Api>,
