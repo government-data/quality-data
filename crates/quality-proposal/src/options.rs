@@ -2,8 +2,9 @@
 
 use std::collections::BTreeSet;
 
-/// The least share of a column's sampled values found among the owners'
-/// directory's keys for the form to propose it as the owners' link.
+/// The share of a column's sampled values found among the owners'
+/// directory's keys from which a registered name's column is preferred to
+/// another so named.
 pub const OWNER_MATCH: f64 = 0.8;
 
 /// The choices the proposal follows.
@@ -22,6 +23,10 @@ pub struct Options {
 pub struct OwnersDirectory {
     /// The `references:` entry that names the directory.
     pub reference: String,
+    /// The names a table's field holding the owner code goes by, as the
+    /// directory registers them (`owners.code_fields`, decision 0112): only
+    /// a column so named is proposed; none registered, nothing proposed.
+    pub names: Vec<String>,
     /// Per sampled column, the share of its values found among the keys.
     pub matches: Vec<KeyMatch>,
 }

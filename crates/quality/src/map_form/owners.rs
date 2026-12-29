@@ -1,9 +1,12 @@
 //! The «Tablero de {{owners}}» control (decisions 0111 and 0112): offered
-//! only when the installation has an owners' directory and the sample
-//! found a column whose values are the directory's keys (the proposal's
-//! `owners_dashboard`): a table that does not read the directory gets no
-//! control. The fields that may be linked are the table's text codes. The link itself is written by
-//! `crate::owners_dashboard::with_link`.
+//! only when the installation has an owners' directory that registers the
+//! names an owner code's field goes by (its mapping's `owners.code_fields`)
+//! and the table has a column so named (the proposal's `owners_dashboard`):
+//! a table with none, or an installation that registered none, gets no
+//! control (a column is never proposed only because its sampled values
+//! look like the directory's keys: short numeric codes meet them by
+//! chance). The fields that may be linked are the table's text codes. The
+//! link itself is written by `crate::owners_dashboard::with_link`.
 
 use axum::http::StatusCode;
 use quality_columns::{ColumnClass, SilverType};
@@ -14,8 +17,17 @@ use super::Refused;
 use crate::draft_api::DraftCatalog;
 use crate::mapping::Mapping;
 
-/// The owners' directory among `main`'s mappings: its dataset and key.
-pub async fn directory(catalog: &dyn DraftCatalog) -> Result<Option<(String, String)>, Refused> {
+/// The owners' directory among `main`'s mappings.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Directory {
+    pub dataset: String,
+    pub key: String,
+    /// The names an owner code's field goes by (`owners.code_fields`).
+    pub code_fields: Vec<String>,
+}
+
+/// The owners' directory among `main`'s mappings.
+pub async fn directory(catalog: &dyn DraftCatalog) -> Result<Option<Directory>, Refused> {
     let all = catalog.mappings().await.map_err(|e| {
         tracing::error!("map form: catalog: {e}");
         Refused::new(
@@ -28,17 +40,35 @@ pub async fn directory(catalog: &dyn DraftCatalog) -> Result<Option<(String, Str
         .into_iter()
         .filter_map(|m| Mapping::parse(&m.yaml).ok().map(|p| (m.dataset, p)))
         .collect();
-    Ok(crate::owners_dashboard::directory(
-        parsed.iter().map(|(d, m)| (d.as_str(), m)),
-    ))
+    Ok(parsed
+        .iter()
+        .find(|(_, m)| m.is_owners_directory())
+        .and_then(|(d, m)| {
+            Some(Directory {
+                dataset: d.clone(),
+                key: m.key.first()?.clone(),
+                code_fields: m
+                    .owners
+                    .as_ref()
+                    .map(|o| o.code_fields.clone())
+                    .unwrap_or_default(),
+            })
+        }))
 }
 
-/// The directory as the proposal reads it (`dataset`, the reference's
-/// name a link would add): per column of `profile` counted against the
-/// directory's keys, the share of its non-empty sampled values that are
-/// one. None when the map counted none (no directory when it was queued,
-/// or a profile kept before).
-pub fn matches(profile: &crate::proposal::TableProfile, dataset: &str) -> Option<OwnersDirectory> {
+/// The directory as the proposal reads it: `dir`'s dataset (the
+/// reference's name a link would add), the names it registers for an
+/// owner code's field and, per column of `profile` counted against its
+/// keys, the share of its non-empty sampled values that are one (none
+/// when the map counted none). None when it registers no name: then the
+/// form offers no link.
+pub fn matches(
+    profile: &crate::proposal::TableProfile,
+    dir: &Directory,
+) -> Option<OwnersDirectory> {
+    if dir.code_fields.is_empty() {
+        return None;
+    }
     let matches: Vec<KeyMatch> = profile
         .columns
         .iter()
@@ -53,8 +83,9 @@ pub fn matches(profile: &crate::proposal::TableProfile, dataset: &str) -> Option
             })
         })
         .collect();
-    (!matches.is_empty()).then(|| OwnersDirectory {
-        reference: dataset.to_owned(),
+    Some(OwnersDirectory {
+        reference: dir.dataset.clone(),
+        names: dir.code_fields.clone(),
         matches,
     })
 }

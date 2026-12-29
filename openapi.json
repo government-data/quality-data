@@ -3342,6 +3342,80 @@
         }
       }
     },
+    "/quality/owners/code-fields": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "The directory and its registered names.",
+        "operationId": "quality_read_owner_codes",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerCodesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "Registers the names an owner code's field goes by, on `main`.",
+        "operationId": "quality_change_owner_codes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerCodesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerCodesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "`no_owners_directory`: the installation has no owners' directory"
+          },
+          "422": {
+            "description": "`code_fields`: a name not of letters, digits and `_`, repeated, or more than 20; `mapping`: the result does not read"
+          },
+          "503": {
+            "description": ""
+          }
+        }
+      }
+    },
     "/quality/people/{account}/groups": {
       "put": {
         "tags": [
@@ -11112,6 +11186,50 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "OwnerCodesBody": {
+        "type": "object",
+        "description": "The names to register (none: the map form offers no link).",
+        "required": [
+          "code_fields"
+        ],
+        "properties": {
+          "code_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnerCodesOut": {
+        "type": "object",
+        "description": "The directory and the names it registers.",
+        "required": [
+          "code_fields",
+          "may_edit"
+        ],
+        "properties": {
+          "code_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names an owner code's field goes by, in the order registered."
+          },
+          "directory": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The owners' directory's dataset; none when the installation has\nnone (then nothing may be registered)."
+          },
+          "may_edit": {
+            "type": "boolean",
+            "description": "Whether the caller may change them."
           }
         }
       },

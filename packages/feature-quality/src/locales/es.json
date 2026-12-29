@@ -2632,5 +2632,14 @@
       "derived_unknown_field": "«{{subject}}» no es un campo mapeado.",
       "derived_function": "La función «{{subject}}» no está entre las admitidas o lleva otro número de argumentos."
     }
+  },
+  "ownerCodes": {
+    "title": "Campos con el código de {{owner}}",
+    "placeholder": "CodAsesor, CodigoAsesor",
+    "none": "Sin registrar",
+    "saved": "Nombres registrados.",
+    "bad": "Nombres no válidos (solo letras, dígitos y _, empezando por letra o _): {{names}}",
+    "hint": "Al mapear una tabla, se propone vincular al tablero de {{owners}} el campo con uno de estos nombres (sin distinguir mayúsculas ni separadores); si ninguno coincide, no se propone nada.",
+    "hintNone": "Registrar, separados por comas, los nombres que lleva en las otras tablas el campo con el código de {{owner}}. Mientras no haya ninguno, el formulario de mapeo no propone tablero de {{owners}}."
   }
 }

@@ -2632,5 +2632,14 @@
       "derived_unknown_field": "\"{{subject}}\" is not a mapped field.",
       "derived_function": "The function \"{{subject}}\" is not among those accepted or takes another number of arguments."
     }
+  },
+  "ownerCodes": {
+    "title": "Fields holding the {{owner}} code",
+    "placeholder": "OwnerCode, AdvisorCode",
+    "none": "None registered",
+    "saved": "Names registered.",
+    "bad": "Names not valid (letters, digits and _ only, starting with a letter or _): {{names}}",
+    "hint": "When a table is mapped, the field with one of these names (case and separators aside) is proposed for the {{owners}} dashboard; if none matches, nothing is proposed.",
+    "hintNone": "Register, separated by commas, the names the field holding the {{owner}} code goes by in the other tables. While none is registered, the map form proposes no {{owners}} dashboard."
   }
 }
