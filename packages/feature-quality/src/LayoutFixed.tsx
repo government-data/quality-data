@@ -23,6 +23,7 @@ import {
   type When,
 } from "./layoutModel";
 import { Positions } from "./LayoutColumns";
+import { Steps } from "./LayoutSteps";
 import { TypeCell } from "./LayoutTypes";
 
 const ROLES: Role[] = ["header", "trailer", "detail", "skip"];
@@ -91,7 +92,7 @@ const WhenCell: Component<{ when?: When; onChange: (w?: When) => void }> = (prop
   );
 };
 
-/** A header's or trailer's fields: name, positions and type each. */
+/** A header's or trailer's fields: name, positions, type and steps each. */
 const RecordFields: Component<{ fields: Column[]; onChange: (f: Column[]) => void }> = (props) => {
   const set = (i: number, c: Column) =>
     props.onChange(props.fields.map((x, j) => (j === i ? c : x)));
@@ -110,6 +111,11 @@ const RecordFields: Component<{ fields: Column[]; onChange: (f: Column[]) => voi
             <TypeCell
               ty={f.type.value}
               onChange={(ty) => set(i(), { ...f, type: confirmed(ty) })}
+            />{" "}
+            <Steps
+              steps={f.steps ?? []}
+              earlier={props.fields.slice(0, i()).map((x) => x.name)}
+              onChange={(steps) => set(i(), { ...f, steps })}
             />{" "}
             <button
               type="button"
