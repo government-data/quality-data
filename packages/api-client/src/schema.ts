@@ -1065,6 +1065,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/quality/owners/code-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The directory and its registered names. */
+        get: operations["quality_read_owner_codes"];
+        /** Registers the names an owner code's field goes by, on `main`. */
+        put: operations["quality_change_owner_codes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/quality/people/{account}/groups": {
         parameters: {
             query?: never;
@@ -3671,6 +3689,22 @@ export interface components {
         /** @description An administrator's override: an owner code, or none to link to none. */
         OwnerBody: {
             owner?: string | null;
+        };
+        /** @description The names to register (none: the map form offers no link). */
+        OwnerCodesBody: {
+            code_fields: string[];
+        };
+        /** @description The directory and the names it registers. */
+        OwnerCodesOut: {
+            /** @description The names an owner code's field goes by, in the order registered. */
+            code_fields: string[];
+            /**
+             * @description The owners' directory's dataset; none when the installation has
+             *     none (then nothing may be registered).
+             */
+            directory?: string | null;
+            /** @description Whether the caller may change them. */
+            may_edit: boolean;
         };
         /** @description An owner of the directory. */
         OwnerEntry: {
@@ -8170,6 +8204,98 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_read_owner_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerCodesOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    quality_change_owner_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerCodesBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerCodesOut"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `no_owners_directory`: the installation has no owners' directory */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `code_fields`: a name not of letters, digits and `_`, repeated, or more than 20; `mapping`: the result does not read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

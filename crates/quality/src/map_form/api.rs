@@ -163,9 +163,9 @@ async fn proposal_of(
         let directory = owners::directory(api.catalog.as_ref()).await?;
         opts.owners = directory
             .as_ref()
-            .and_then(|(d, _)| owners::matches(&kept.profile, d));
+            .and_then(|d| owners::matches(&kept.profile, d));
         let p = proposal::proposed(&kept.profile, &catalog, &opts);
-        let control = owners::control(&p, directory.as_ref().map(|(d, _)| d.as_str()));
+        let control = owners::control(&p, directory.as_ref().map(|d| d.dataset.as_str()));
         let texts = Patterns::of_job(&kept.parameters).texts();
         let shown = super::dto::Shown {
             catalog: &catalog,

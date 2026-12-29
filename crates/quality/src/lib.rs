@@ -111,6 +111,7 @@ pub mod orchestrator_flows;
 pub mod orchestrator_flows_read;
 pub mod orchestrator_forgets;
 pub mod orchestrator_strays;
+pub mod owner_codes_api;
 pub mod owner_delegations;
 pub mod owner_directory;
 pub mod owner_grants;

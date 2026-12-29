@@ -86,7 +86,12 @@ async fn linked(
     field: &str,
 ) -> Result<String, Refused> {
     let directory = super::owners::directory(catalog).await?;
-    let Some((directory, key)) = directory else {
+    let Some(super::owners::Directory {
+        dataset: directory,
+        key,
+        ..
+    }) = directory
+    else {
         return Err(Refused::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "no_owners_directory",
