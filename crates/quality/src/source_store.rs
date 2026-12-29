@@ -257,13 +257,17 @@ pub async fn put(pool: &PgPool, sealer: &dyn Sealer, source: &Source) -> Result<
             Put::SecretsChanged
         }
     };
-    // Its engine is asked again by the next listing once its server or
-    // database may have changed.
+    // Its engine is asked again by the listing a save queues
+    // (`tables_api::list_after_save`): forgotten at once when its server or
+    // database may have changed; otherwise one that could not be read is
+    // asked again (saving it is how a person says "try again").
     if held
         .as_ref()
         .is_some_and(|r| r.driver != merged.driver || r.fields.0 != merged.fields)
     {
         crate::source_engine_store::forget(&mut *tx, &merged.name).await?;
+    } else if held.is_some() {
+        crate::source_engine_store::retry(&mut *tx, &merged.name).await?;
     }
     tx.commit().await?;
     Ok(put)

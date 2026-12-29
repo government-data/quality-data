@@ -1,14 +1,15 @@
 //! Two sources that reach one database engine through different addresses
 //! or ports (`quality::source_engine`): one notification per pair
 //! (`quality:same-engine:<a>:<b>`, `notice`), removed once they no longer
-//! share it. It names both sources, so it is for whoever manages every
-//! source (`quality:ManageSources` on `source/*`): someone who may see only
-//! one of them is not told the other's name.
+//! share it. It names both sources, so it is for whoever may manage both
+//! (`quality:ManageSources` on `source/<a>` and on `source/<b>`, an "all
+//! of" audience; a core without it is told `source/*`, as before): someone
+//! who may see only one of them is not told the other's name.
 
 use serde_json::json;
 use sqlx::PgPool;
 
-use super::{audience, body, both, fact, key, Notice, State};
+use super::{audience_all, body, both, fact, key, Notice, State};
 
 /// Two sources on one engine, the names in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,14 +28,27 @@ pub fn same_engine(p: &SameEngine) -> Notice {
         ("b", p.b.clone()),
         ("engine", p.engine.clone()),
     ];
+    // A PostgreSQL source is the same database, on the server or on a
+    // replica of it (they share its system identifier).
+    let postgres = p.driver == "postgres";
+    let title = if postgres {
+        "sameEngine.titlePostgres"
+    } else {
+        "sameEngine.title"
+    };
     let mut b = body(
         State::Notice,
-        both("sameEngine.title", &values, 200),
-        audience(crate::source_api::MANAGE, "source/*"),
+        both(title, &values, 200),
+        audience_all(&[
+            (crate::source_api::MANAGE, &format!("source/{}", p.a)),
+            (crate::source_api::MANAGE, &format!("source/{}", p.b)),
+        ]),
     );
     // A SQL Server source adds the other databases of its server (0108).
     let detail = if p.driver == "sqlserver" {
         "sameEngine.detailDatabases"
+    } else if postgres {
+        "sameEngine.detailPostgres"
     } else {
         "sameEngine.detail"
     };
@@ -84,7 +98,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_pair_is_told_once_to_whoever_manages_every_source() {
+    fn a_pair_is_told_once_to_whoever_manages_both_sources() {
         let p = SameEngine {
             a: "agencias".into(),
             b: "sqlserver".into(),
@@ -97,7 +111,15 @@ mod tests {
         assert_eq!(n.body["state"], "notice");
         assert_eq!(
             n.body["audience"],
-            json!({"action": "quality:ManageSources", "resource": "source/*"})
+            json!({"all": [
+                {"action": "quality:ManageSources", "resource": "source/agencias"},
+                {"action": "quality:ManageSources", "resource": "source/sqlserver"}
+            ]})
+        );
+        // An older core is told whoever manages every source.
+        assert_eq!(
+            crate::notices::older_audience(&n.body["audience"]),
+            Some(json!({"action": "quality:ManageSources", "resource": "source/*"}))
         );
         let es = n.body["title"]["es"].as_str().unwrap();
         assert!(es.contains("agencias") && es.contains("sqlserver"), "{es}");
@@ -114,10 +136,14 @@ mod tests {
             driver: "postgres".into(),
             ..p
         });
-        assert!(!pg.body["detail"]["en"]
+        assert!(pg.body["detail"]["en"]
             .as_str()
             .unwrap()
-            .contains("databases"));
+            .contains("replica"));
+        assert!(pg.body["title"]["es"]
+            .as_str()
+            .unwrap()
+            .contains("misma base"));
         for lang in ["es", "en"] {
             for part in ["title", "detail"] {
                 let t = pg.body[part][lang].as_str().unwrap();

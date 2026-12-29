@@ -22,6 +22,20 @@ pub(super) fn engine_identity(driver: &str) -> Option<&'static str> {
     kind(driver).and_then(SourceKind::engine_identity)
 }
 
+/// The question a source's listing asks of which engine it reaches: with
+/// its own listing only (`own`), and not once it could not be read (best
+/// effort, migration 0037).
+pub(super) async fn engine_question(
+    pool: &quality_store::PgPool,
+    (source, own): (&str, bool),
+    driver: &str,
+) -> Result<Option<&'static str>, sqlx::Error> {
+    if !own || !quality::source_engine_store::asks(pool, source).await? {
+        return Ok(None);
+    }
+    Ok(engine_identity(driver))
+}
+
 /// The engine a `fingerprint` job reads the source with; refused for a
 /// kind that has none.
 pub(super) fn fingerprint_engine(

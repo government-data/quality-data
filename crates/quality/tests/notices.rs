@@ -19,6 +19,8 @@ struct Kept {
     puts: Mutex<Vec<(String, Value)>>,
     removed: Mutex<Vec<String>>,
     down: Mutex<bool>,
+    /// A core without "all of" audiences: refuses them.
+    old_core: Mutex<bool>,
 }
 
 #[async_trait]
@@ -26,6 +28,9 @@ impl Bell for Kept {
     async fn put(&self, key: &str, body: &Value) -> Result<(), BellError> {
         if *self.down.lock().unwrap() {
             return Err(BellError::Down("no answer".into()));
+        }
+        if *self.old_core.lock().unwrap() && body["audience"].get("all").is_some() {
+            return Err(BellError::Refused("body: invalid".into()));
         }
         self.puts
             .lock()
@@ -258,4 +263,47 @@ async fn a_release_waiting_is_removed_once_approved() {
     // Removed once.
     round(pool, &bell).await.unwrap();
     assert_eq!(bell.removed.lock().unwrap().len(), 1);
+}
+
+/// Two sources on one engine are told to whoever may manage both; a core
+/// without "all of" audiences gets whoever manages every source, once.
+#[tokio::test]
+async fn a_pair_on_one_engine_is_for_whoever_manages_both() {
+    let db = db().await;
+    let pool = &db.pool;
+    exec(
+        pool,
+        "INSERT INTO quality.sources (name, driver, fields, secrets) VALUES
+           ('sqlserver', 'sqlserver', '{}', ''), ('agencias', 'sqlserver', '{}', '')",
+    )
+    .await;
+    exec(
+        pool,
+        "INSERT INTO quality.source_engines (source, engine_id, label) VALUES
+           ('sqlserver', 'srv01|srv01|', 'SRV01'), ('agencias', 'srv01|srv01|', 'SRV01')",
+    )
+    .await;
+    let key = "quality:same-engine:agencias:sqlserver";
+    let bell = Kept::default();
+    round(pool, &bell).await.unwrap();
+    let body = bell.last(key).unwrap();
+    assert_eq!(
+        body["audience"],
+        json!({"all": [
+            {"action": "quality:ManageSources", "resource": "source/agencias"},
+            {"action": "quality:ManageSources", "resource": "source/sqlserver"}
+        ]})
+    );
+    let old = Kept::default();
+    *old.old_core.lock().unwrap() = true;
+    exec(pool, "DELETE FROM quality.notifications_sent").await;
+    let done = round(pool, &old).await.unwrap();
+    assert_eq!(done.failed, 0);
+    assert_eq!(
+        old.last(key).unwrap()["audience"],
+        json!({"action": "quality:ManageSources", "resource": "source/*"})
+    );
+    let n = old.count();
+    round(pool, &old).await.unwrap();
+    assert_eq!(old.count(), n, "not sent again");
 }

@@ -160,6 +160,8 @@
     "sameEngine": "Source “{{source}}” reaches the same engine as {{others}} ({{engine}}). Check whether both should exist.",
     "sameEngineDatabases": "Source “{{source}}” reaches the same engine as {{others}} ({{engine}}). Add its databases from “{{first}}”.",
     "sameEngineShort": "Same engine as {{others}}",
+    "sameEnginePostgres": "Source “{{source}}” reads the same database as {{others}} ({{engine}}): the same server or a replica of it. Check whether both should exist.",
+    "sameEngineShortPostgres": "Same database as {{others}}",
     "quotedName": "“{{name}}”",
     "location": {
       "landing": "Uploaded to the platform",

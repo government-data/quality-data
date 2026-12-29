@@ -742,7 +742,9 @@
       "sameEngine": {
         "title": "Las fuentes «{{a}}» y «{{b}}» llegan al mismo motor",
         "detail": "Ambas llegan al motor {{engine}} por direcciones o puertos distintos. Conviene revisar si las dos deben existir.",
-        "detailDatabases": "Ambas llegan al motor {{engine}} por direcciones o puertos distintos. Conviene agregar las bases de una desde la otra y retirar la que sobra."
+        "detailDatabases": "Ambas llegan al motor {{engine}} por direcciones o puertos distintos. Conviene agregar las bases de una desde la otra y retirar la que sobra.",
+        "titlePostgres": "Las fuentes «{{a}}» y «{{b}}» leen la misma base",
+        "detailPostgres": "Ambas leen la base {{engine}} por direcciones o puertos distintos: el mismo servidor de PostgreSQL o una réplica suya. Conviene revisar si las dos deben existir."
       }
     }
   },

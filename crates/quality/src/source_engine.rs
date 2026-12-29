@@ -13,13 +13,26 @@
 //! - SQL Server: `@@SERVERNAME`, `SERVERPROPERTY('MachineName')` and
 //!   `SERVERPROPERTY('InstanceName')`: one instance; its databases are
 //!   added from one source (decision 0108);
-//! - PostgreSQL: `pg_control_system()`'s `system_identifier`, the port and
-//!   the database: a source reads one database, so two databases of one
-//!   cluster are two sources by design and not warned about;
+//! - PostgreSQL: `pg_control_system()`'s `system_identifier` and the
+//!   database: a source reads one database, so two databases of one
+//!   cluster are two sources by design and not warned about. A physical
+//!   replica shares its primary's identifier, so a source on the primary
+//!   and one on a replica are told as reaching the same data (the note
+//!   says "or a replica of it"): the least surprising choice, as both
+//!   read the same rows; the port is left out so that this holds whatever
+//!   port each listens on, and the label says `standby` for a replica
+//!   (`pg_is_in_recovery()`);
 //! - MySQL: `@@hostname` and `@@port` (`@@server_uuid` is MySQL's only,
 //!   MariaDB has none and would fail the listing);
 //! - Oracle: `SYS_CONTEXT('USERENV', …)`'s unique database name, host,
 //!   instance and container (a pluggable database is a source of its own).
+//!
+//! Every query reads only what any login may read (checked through Trino
+//! 484's `system.query` against SQL Server 2022, PostgreSQL 16, MySQL 8.4,
+//! MariaDB 11 and Oracle Free 23 with unprivileged logins). Still, it is
+//! asked best effort: a listing whose `engine` statement alone failed is
+//! kept and the source's identity left unknown
+//! ([`crate::source_engine_store::unread`]).
 //!
 //! The answer is two columns: `engine_id`, what is compared (trimmed, lower
 //! case), and `label`, the engine's own name, shown in the warning.
@@ -32,12 +45,14 @@ pub const SQLSERVER: &str = "SELECT CAST(CONCAT(@@SERVERNAME, N'|', \
      CAST(SERVERPROPERTY(N'InstanceName') AS nvarchar(128))) AS nvarchar(400)) AS engine_id, \
      CAST(@@SERVERNAME AS nvarchar(128)) AS label";
 
-/// PostgreSQL: the cluster, its port and the source's database.
-pub const POSTGRES: &str = "SELECT CAST(s.system_identifier AS text) || '|' || \
-     COALESCE(CAST(inet_server_port() AS text), '') || '|' || current_database() AS engine_id, \
+/// PostgreSQL: the cluster (a replica's is its primary's) and the
+/// source's database.
+pub const POSTGRES: &str = "SELECT CAST(s.system_identifier AS text) || '|' || current_database() \
+     AS engine_id, \
      COALESCE(NULLIF(current_setting('cluster_name', true), ''), \
      host(inet_server_addr()) || ':' || CAST(inet_server_port() AS text), \
-     CAST(s.system_identifier AS text)) || '/' || current_database() AS label \
+     CAST(s.system_identifier AS text)) || '/' || current_database() || \
+     CASE WHEN pg_is_in_recovery() THEN ' (standby)' ELSE '' END AS label \
      FROM pg_control_system() s";
 
 /// MySQL (and MariaDB): the server's host name and port.

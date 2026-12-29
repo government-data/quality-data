@@ -160,6 +160,8 @@
     "sameEngine": "La fuente «{{source}}» llega al mismo motor que {{others}} ({{engine}}). Conviene revisar si las dos deben existir.",
     "sameEngineDatabases": "La fuente «{{source}}» llega al mismo motor que {{others}} ({{engine}}). Conviene agregar sus bases desde «{{first}}».",
     "sameEngineShort": "Mismo motor que {{others}}",
+    "sameEnginePostgres": "La fuente «{{source}}» lee la misma base que {{others}} ({{engine}}): el mismo servidor o una réplica suya. Conviene revisar si las dos deben existir.",
+    "sameEngineShortPostgres": "Misma base que {{others}}",
     "quotedName": "«{{name}}»",
     "location": {
       "landing": "Subidos a la plataforma",
