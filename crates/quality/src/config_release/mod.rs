@@ -115,6 +115,9 @@ pub struct Record {
     /// A staged release's dashboards asked to be imported by a stage
     /// (core decision 0114): the agent imports them once per value.
     pub dashboards_requested_at: Option<String>,
+    /// Received to be loaded in stages (its body kept): the Settings page
+    /// opens only these.
+    pub staged: bool,
 }
 
 /// Why a release is refused before it reaches any branch.

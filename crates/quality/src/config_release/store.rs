@@ -19,7 +19,8 @@ const COLUMNS: &str = "version, sha256, repository, source_tag, source_commit, o
     to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS received_at,
     decided_by,
     to_char(dashboards_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')
-        AS dashboards_requested_at";
+        AS dashboards_requested_at,
+    contents IS NOT NULL AS staged";
 
 fn record(r: &sqlx::postgres::PgRow) -> Result<Record, sqlx::Error> {
     let conflicts: serde_json::Value = r.try_get("conflicts")?;
@@ -40,6 +41,7 @@ fn record(r: &sqlx::postgres::PgRow) -> Result<Record, sqlx::Error> {
         received_at: r.try_get("received_at")?,
         decided_by: r.try_get("decided_by")?,
         dashboards_requested_at: r.try_get("dashboards_requested_at")?,
+        staged: r.try_get("staged")?,
     })
 }
 
