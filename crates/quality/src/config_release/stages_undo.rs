@@ -12,10 +12,15 @@ use super::flow::{author, Choice, FlowError, ReleaseCatalog, UPSTREAM};
 use super::stages::{context, open, settle, stage_version};
 use super::{Conflict, ReleaseStore};
 
-/// `config/upstream` written back as it was at `commit` (the commit before
-/// a stage); nothing when it was never made.
+/// `config/upstream` back as it was at `commit` (the commit before a
+/// stage); nothing when it was never made. While the branch is still at
+/// this release's last commit it is moved back, so `main`'s next merge
+/// reads the release's changes again (written over instead, a merge would
+/// take the stage's commit as its base and keep `main`'s text as undone);
+/// elsewhere (a newer release wrote it) the old files are written over.
 async fn upstream_back(
     catalog: &dyn ReleaseCatalog,
+    store: &ReleaseStore,
     version: &str,
     commit: Option<&str>,
     message: &str,
@@ -23,6 +28,13 @@ async fn upstream_back(
     let Some(commit) = commit else {
         return Ok(());
     };
+    let last = store.get(version).await?.and_then(|r| r.upstream_commit);
+    if let Some(last) = last {
+        if catalog.upstream_reset(commit, &last).await? {
+            store.upstream_moved(version, commit).await?;
+            return Ok(());
+        }
+    }
     let snapshot = catalog.snapshot(commit).await?;
     catalog
         .write_upstream_snapshot(&snapshot, &author(version), message)
@@ -44,7 +56,14 @@ pub async fn abandon_open(
     };
     catalog.discard(&stage_version(version, stage.n)).await?;
     let msg = format!("configuration {version} stage {} abandoned", stage.n);
-    upstream_back(catalog, version, stage.upstream_before.as_deref(), &msg).await?;
+    upstream_back(
+        catalog,
+        store,
+        version,
+        stage.upstream_before.as_deref(),
+        &msg,
+    )
+    .await?;
     store.close_stage(version, stage.n, "abandoned", by).await?;
     Ok(())
 }
@@ -145,7 +164,14 @@ pub async fn undo(
         main = catalog.restore(&sv, landed, &by).await?;
     }
     let msg = format!("configuration {version} stage {} undone", stage.n);
-    upstream_back(catalog, version, stage.upstream_before.as_deref(), &msg).await?;
+    upstream_back(
+        catalog,
+        store,
+        version,
+        stage.upstream_before.as_deref(),
+        &msg,
+    )
+    .await?;
     let mut kept = Vec::new();
     for id in &stage.items {
         if let Some(name) = id.strip_prefix("campaign:") {

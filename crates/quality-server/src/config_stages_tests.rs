@@ -279,3 +279,49 @@ async fn a_local_edit_meets_the_next_release_as_a_conflict_chosen_then_finished(
     assert_ne!(f.cat().commit_of(UPSTREAM).await.unwrap(), None);
     let _ = before;
 }
+
+#[tokio::test]
+async fn a_change_undone_then_loaded_again_reaches_main_again() {
+    let f = fixture().await;
+    let first = release("0.3.0", 'a', "Empty");
+    flow::receive(f.cat(), &f.store, "0.3.0", &first)
+        .await
+        .unwrap();
+    let all = set(&[
+        "dataset:loans",
+        "rules:loans/Id.yaml",
+        "dataset:people",
+        "rules:people/Id.yaml",
+    ]);
+    stages::load(f.cat(), &f.store, "0.3.0", &all, ("p", None))
+        .await
+        .unwrap();
+    let alert_on_main = || async {
+        let (_, rules) = f.cat().files_at("main", "loans").await.unwrap().unwrap();
+        rules[0].1.clone()
+    };
+    assert!(alert_on_main().await.contains("Empty"));
+
+    // The next release changes loans' rules: loaded, undone, loaded again.
+    let next = release("0.3.1", 'b', "Changed");
+    flow::receive(f.cat(), &f.store, "0.3.1", &next)
+        .await
+        .unwrap();
+    let change = set(&["rules:loans/Id.yaml"]);
+    let one = stages::load(f.cat(), &f.store, "0.3.1", &change, ("p", None))
+        .await
+        .unwrap();
+    assert_eq!(one["state"], "loaded", "{one}");
+    assert!(alert_on_main().await.contains("Changed"));
+    let undone = stages::undo(f.cat(), &f.store, "0.3.1", "p").await.unwrap();
+    assert_eq!(undone["state"], "undone", "{undone}");
+    assert!(alert_on_main().await.contains("Empty"));
+    let again = stages::load(f.cat(), &f.store, "0.3.1", &change, ("p", None))
+        .await
+        .unwrap();
+    assert_eq!(again["state"], "loaded", "{again}");
+    assert!(
+        alert_on_main().await.contains("Changed"),
+        "the release's change is on main again"
+    );
+}

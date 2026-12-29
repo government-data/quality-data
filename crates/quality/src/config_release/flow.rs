@@ -81,6 +81,11 @@ pub trait ReleaseCatalog: Send + Sync {
     ) -> Result<String, String> {
         Err("this catalog does not stage releases".into())
     }
+    /// `config/upstream` moved back to `commit` when it is at `expected`;
+    /// whether it moved (core decision 0114).
+    async fn upstream_reset(&self, _commit: &str, _expected: &str) -> Result<bool, String> {
+        Ok(false)
+    }
     async fn upstream_to_main(
         &self,
         version: &str,

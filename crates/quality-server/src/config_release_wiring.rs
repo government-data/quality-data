@@ -76,6 +76,13 @@ impl ReleaseCatalog for DoltSnapshots {
             .map_err(|e| e.to_string())
     }
 
+    async fn upstream_reset(&self, commit: &str, expected: &str) -> Result<bool, String> {
+        self.0
+            .upstream_reset(DATABASE, commit, expected)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     async fn commit_of(&self, reference: &str) -> Result<Option<String>, String> {
         self.0
             .branch_commit(DATABASE, reference)

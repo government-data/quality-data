@@ -253,6 +253,19 @@ impl ReleaseStore {
         .map(|_| ())
     }
 
+    /// `config/upstream` moved back to `commit` (an undone or abandoned
+    /// stage).
+    pub async fn upstream_moved(&self, version: &str, commit: &str) -> Result<(), sqlx::Error> {
+        sqlx::query(
+            "UPDATE quality.configuration_releases SET upstream_commit = $2 WHERE version = $1",
+        )
+        .bind(version)
+        .bind(commit)
+        .execute(self.pool())
+        .await
+        .map(|_| ())
+    }
+
     /// A stage asked the agent to import the release's dashboards.
     pub async fn request_dashboards(&self, version: &str) -> Result<(), sqlx::Error> {
         sqlx::query(
