@@ -76,12 +76,12 @@ pub use numbers::written_scale;
 pub use preview::{preview, preview_workbook, Preview, PreviewReject};
 pub use records::{line_at, RawRecord, ReadError, Records, MAX_RECORD};
 pub use records_fixed::{
-    Align, Control, ControlKind, ControlResult, LineEnd, Metadata, Record, Role, When,
+    Align, Control, ControlKind, ControlResult, CountOf, LineEnd, Metadata, Record, Role, When,
 };
 pub use select::{
-    dated, file_date, file_value, files_for_cut, files_read, loads_read, readable_only, reload_due,
-    rows_read, Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded, NamePattern, Pick, Picked,
-    Reload,
+    dated, file_date, file_value, files_for_cut, files_read, loads_read, readable_only,
+    reduced_year, reload_due, rows_read, Arrived, CdcNotSupported, FileRead, LoadStrategy, Loaded,
+    NamePattern, Pick, Picked, Reload,
 };
 pub use sniff::{binary_format, BinaryFormat, ACCEPTED, SNIFF_BYTES};
 pub use split::{join, records, split};

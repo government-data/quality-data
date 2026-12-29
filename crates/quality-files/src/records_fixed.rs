@@ -110,8 +110,13 @@ pub struct Record {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum ControlKind {
-    /// Detail records (loaded or rejected).
-    Count,
+    /// Detail records (loaded or rejected), or, `of: lines`, every line of
+    /// the file that is not blank: header, trailer and skipped lines too,
+    /// as a trailer that counts the whole file says it.
+    Count {
+        #[serde(default, skip_serializing_if = "CountOf::is_detail")]
+        of: CountOf,
+    },
     /// The sum of a numeric column over the loaded rows.
     Sum { column: String },
     /// Distinct values of a column over the loaded rows.
@@ -120,11 +125,29 @@ pub enum ControlKind {
     Sequence { column: String },
 }
 
+/// What a count control counts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CountOf {
+    /// The detail records.
+    #[default]
+    Detail,
+    /// Every line that is not blank.
+    Lines,
+}
+
+impl CountOf {
+    #[must_use]
+    pub fn is_detail(&self) -> bool {
+        *self == Self::Detail
+    }
+}
+
 impl ControlKind {
     #[must_use]
     pub fn code(&self) -> &'static str {
         match self {
-            Self::Count => "count",
+            Self::Count { .. } => "count",
             Self::Sum { .. } => "sum",
             Self::Distinct { .. } => "distinct",
             Self::Sequence { .. } => "sequence",
@@ -135,7 +158,7 @@ impl ControlKind {
     #[must_use]
     pub fn column(&self) -> Option<&str> {
         match self {
-            Self::Count => None,
+            Self::Count { .. } => None,
             Self::Sum { column } | Self::Distinct { column } | Self::Sequence { column } => {
                 Some(column)
             }
@@ -318,7 +341,7 @@ impl ControlTally {
         let mut t = Self::default();
         for c in controls {
             match &c.kind {
-                ControlKind::Count => {}
+                ControlKind::Count { .. } => {}
                 ControlKind::Sum { column } => {
                     t.sums.insert(column.clone(), (0, 0));
                 }
@@ -361,15 +384,19 @@ impl ControlTally {
         }
     }
 
-    /// Each control against the metadata.
+    /// Each control against the metadata; `lines`: the file's lines that
+    /// are not blank (what `of: lines` counts).
     #[must_use]
-    pub fn results(&self, controls: &[Control], meta: &Metadata) -> Vec<ControlResult> {
+    pub fn results(&self, controls: &[Control], meta: &Metadata, lines: u64) -> Vec<ControlResult> {
         controls
             .iter()
             .map(|c| {
                 let expected = c.field.as_ref().and_then(|f| meta.get(f));
                 let found: (i128, u8) = match &c.kind {
-                    ControlKind::Count => (i128::from(self.count), 0),
+                    ControlKind::Count {
+                        of: CountOf::Detail,
+                    } => (i128::from(self.count), 0),
+                    ControlKind::Count { of: CountOf::Lines } => (i128::from(lines), 0),
                     ControlKind::Sum { column } => self.sums.get(column).copied().unwrap_or((0, 0)),
                     ControlKind::Distinct { column } => {
                         (self.distinct.get(column).map_or(0, |s| s.len() as i128), 0)

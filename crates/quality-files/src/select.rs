@@ -32,54 +32,175 @@ enum Piece {
     Literal(String),
     /// `*`: any run of characters, possibly none.
     Any,
-    /// `{yyyy-mm-dd}`, `{yyyymmdd}`, `{yyyy-mm}` (the month's last day).
+    /// `{…}`: a date written by pattern letters (`{yyyyMMdd}`).
     Date(Token),
 }
 
+/// One element of a date token: a run of a pattern letter, or a literal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Token {
-    IsoDay,
-    CompactDay,
+enum Part {
+    /// `y` × width (1–4): 4 the whole year, fewer a reduced year.
+    Year(usize),
+    /// `MM`.
     Month,
+    /// `dd`.
+    Day,
+    /// `-`, `_` or `.` between them.
+    Sep(char),
 }
+
+/// A date token by `java.time.format.DateTimeFormatter` pattern letters
+/// (`yyyyMMdd`, `yyyy-MM-dd`, `yyMMdd`, `yMMdd`, `ddMMyyyy`, `yyyy-MM`):
+/// a year, a month and maybe a day, each once, `-`, `_`, `.` between them.
+/// Without a day the month's last day. A year of fewer than four digits is
+/// a reduced value, as `DateTimeFormatterBuilder::appendValueReduced`
+/// reads one: the year in `base .. base + 10^width` ending in those
+/// digits (`yy`: base 2000 unless one is given; `y` and `yyy` need one).
+/// The first names, `{yyyymmdd}`, `{yyyy-mm-dd}` and `{yyyy-mm}`, still
+/// read as `{yyyyMMdd}`, `{yyyy-MM-dd}` and `{yyyy-MM}`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Token {
+    parts: Vec<Part>,
+    base: i32,
+}
+
+/// The base of `yy` when none is given, as `DateTimeFormatter`'s.
+const BASE_YY: i32 = 2000;
 
 impl Token {
-    fn width(self) -> usize {
-        match self {
-            Self::IsoDay => 10,
-            Self::CompactDay => 8,
-            Self::Month => 7,
+    fn parse(text: &str, base: Option<i32>) -> Option<Self> {
+        let text = match text {
+            "yyyymmdd" => "yyyyMMdd",
+            "yyyy-mm-dd" => "yyyy-MM-dd",
+            "yyyy-mm" => "yyyy-MM",
+            t => t,
+        };
+        let mut parts = Vec::new();
+        let chars: Vec<char> = text.chars().collect();
+        let mut i = 0;
+        while i < chars.len() {
+            let c = chars[i];
+            let run = chars[i..].iter().take_while(|x| **x == c).count();
+            let part = match (c, run) {
+                ('y', 1..=4) => Part::Year(run),
+                ('M', 2) => Part::Month,
+                ('d', 2) => Part::Day,
+                ('-' | '_' | '.', 1) => Part::Sep(c),
+                _ => return None,
+            };
+            if !matches!(part, Part::Sep(_))
+                && parts
+                    .iter()
+                    .any(|p| std::mem::discriminant(p) == std::mem::discriminant(&part))
+            {
+                return None;
+            }
+            parts.push(part);
+            i += run;
+        }
+        let year = parts.iter().find_map(|p| match p {
+            Part::Year(w) => Some(*w),
+            _ => None,
+        })?;
+        if !parts.contains(&Part::Month) {
+            return None;
+        }
+        let base = match (year, base) {
+            (4, _) => 0,
+            (_, Some(b)) if (1000..=9999).contains(&b) => b,
+            (2, None) => BASE_YY,
+            _ => return None,
+        };
+        Some(Self { parts, base })
+    }
+
+    fn width(&self) -> usize {
+        self.parts
+            .iter()
+            .map(|p| match p {
+                Part::Year(w) => *w,
+                Part::Month | Part::Day => 2,
+                Part::Sep(_) => 1,
+            })
+            .sum()
+    }
+
+    fn read(&self, s: &str) -> Option<NaiveDate> {
+        let b = s.as_bytes();
+        let (mut y, mut m, mut d) = (None, None, None);
+        let mut at = 0;
+        for p in &self.parts {
+            let w = match p {
+                Part::Year(w) => *w,
+                Part::Month | Part::Day => 2,
+                Part::Sep(c) => {
+                    if b.get(at) != Some(&(*c as u8)) {
+                        return None;
+                    }
+                    at += 1;
+                    continue;
+                }
+            };
+            let digits = b.get(at..at + w)?;
+            if !digits.iter().all(u8::is_ascii_digit) {
+                return None;
+            }
+            let v = digits
+                .iter()
+                .fold(0i32, |a, c| a * 10 + i32::from(c - b'0'));
+            match p {
+                Part::Year(w) => y = Some(reduced_year(v, *w, self.base)),
+                Part::Month => m = Some(v),
+                _ => d = Some(v),
+            }
+            at += w;
+        }
+        let (y, m) = (y?, u32::try_from(m?).ok()?);
+        match d {
+            Some(d) => NaiveDate::from_ymd_opt(y, m, u32::try_from(d).ok()?),
+            None => {
+                let first = NaiveDate::from_ymd_opt(y, m, 1)?;
+                first.checked_add_months(chrono::Months::new(1))?.pred_opt()
+            }
         }
     }
 
-    fn read(self, s: &str) -> Option<NaiveDate> {
-        let b = s.as_bytes();
-        let digits = |r: std::ops::Range<usize>| {
-            b[r.clone()]
-                .iter()
-                .all(u8::is_ascii_digit)
-                .then(|| s[r].parse::<u32>().ok())
-                .flatten()
-        };
-        match self {
-            Self::IsoDay if b[4] == b'-' && b[7] == b'-' => {
-                NaiveDate::from_ymd_opt(digits(0..4)? as i32, digits(5..7)?, digits(8..10)?)
-            }
-            Self::CompactDay => {
-                NaiveDate::from_ymd_opt(digits(0..4)? as i32, digits(4..6)?, digits(6..8)?)
-            }
-            Self::Month if b[4] == b'-' => {
-                let first = NaiveDate::from_ymd_opt(digits(0..4)? as i32, digits(5..7)?, 1)?;
-                let next = first.checked_add_months(chrono::Months::new(1))?;
-                next.pred_opt()
-            }
-            _ => None,
-        }
+    fn render(&self, date: NaiveDate) -> String {
+        self.parts
+            .iter()
+            .map(|p| match p {
+                Part::Year(4) => format!("{:04}", date.year()),
+                Part::Year(w) => {
+                    let m = 10i32.pow(*w as u32);
+                    format!("{:0w$}", date.year().rem_euclid(m), w = *w)
+                }
+                Part::Month => format!("{:02}", date.month()),
+                Part::Day => format!("{:02}", date.day()),
+                Part::Sep(c) => c.to_string(),
+            })
+            .collect()
     }
 }
 
-/// A series' name pattern: `ventas_{yyyy-mm-dd}.csv`, `clientes_*.txt`,
-/// `maestro.csv`; at most one date token.
+/// The year in `base .. base + 10^width` whose last `width` digits are `v`
+/// (a whole year when `width` is 4).
+#[must_use]
+pub fn reduced_year(v: i32, width: usize, base: i32) -> i32 {
+    if width >= 4 {
+        return v;
+    }
+    let m = 10i32.pow(width as u32);
+    let y = base - base.rem_euclid(m) + v;
+    if y < base {
+        y + m
+    } else {
+        y
+    }
+}
+
+/// A series' name pattern: `ventas_{yyyy-MM-dd}.csv`, `clientes_*.txt`,
+/// `maestro.csv`, `EP205{yMMdd}` (with a base year); at most one date
+/// token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamePattern {
     pieces: Vec<Piece>,
@@ -87,8 +208,14 @@ pub struct NamePattern {
 
 impl NamePattern {
     /// Parses a pattern; `None` for an unknown `{…}` token, an unclosed
-    /// one, or two date tokens.
+    /// one, two date tokens, or a reduced year of one or three digits.
     pub fn parse(pattern: &str) -> Option<Self> {
+        Self::parse_based(pattern, None)
+    }
+
+    /// Parses a pattern whose reduced year (`{yMMdd}`, `{yyMMdd}`) reads
+    /// from `base_year` on (1000–9999); `None` as [`Self::parse`].
+    pub fn parse_based(pattern: &str, base_year: Option<i32>) -> Option<Self> {
         let mut pieces = Vec::new();
         let mut lit = String::new();
         let mut rest = pattern;
@@ -104,12 +231,7 @@ impl NamePattern {
                 rest = &rest[1..];
             } else if c == '{' {
                 let end = rest.find('}')?;
-                let token = match &rest[1..end] {
-                    "yyyy-mm-dd" => Token::IsoDay,
-                    "yyyymmdd" => Token::CompactDay,
-                    "yyyy-mm" => Token::Month,
-                    _ => return None,
-                };
+                let token = Token::parse(&rest[1..end], base_year)?;
                 flush(&mut lit, &mut pieces);
                 pieces.push(Piece::Date(token));
                 rest = &rest[end + 1..];
@@ -145,9 +267,7 @@ impl NamePattern {
             .map(|p| match p {
                 Piece::Literal(l) => l.clone(),
                 Piece::Any => String::new(),
-                Piece::Date(Token::IsoDay) => date.format("%Y-%m-%d").to_string(),
-                Piece::Date(Token::CompactDay) => date.format("%Y%m%d").to_string(),
-                Piece::Date(Token::Month) => format!("{:04}-{:02}", date.year(), date.month()),
+                Piece::Date(t) => t.render(date),
             })
             .collect()
     }

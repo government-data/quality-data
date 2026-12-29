@@ -2,7 +2,7 @@
 //! closed list of pure functions run, in order, on a cell's text before
 //! its type reads it. No code runs: each step is one of these. A step that
 //! cannot do its work sends the row to the rejects with its reason, never
-//! a silent null; an empty cell passes through every step but `map`,
+//! a silent null; an empty cell passes through every step (`pad_left` too) but `map`,
 //! `concat` and `constant` (an empty field is a null, whatever its steps).
 
 use std::collections::BTreeMap;
@@ -29,6 +29,14 @@ pub enum Step {
     StripZeros,
     /// Every space inside taken out.
     RemoveSpaces,
+    /// `char` (`0` unless given) put on the left until the text is `width`
+    /// characters long, as Python's `zfill` or COBOL's `PIC 9(n)` write
+    /// it; a text already that long or longer is left as it is.
+    PadLeft {
+        width: u32,
+        #[serde(rename = "char", default = "zero")]
+        fill: char,
+    },
     /// The text, then each named column's text (as its own steps left it;
     /// the columns come earlier in the layout), joined by `separator`.
     Concat {
@@ -49,6 +57,13 @@ pub enum Step {
     Constant { value: String },
 }
 
+fn zero() -> char {
+    '0'
+}
+
+/// The widest `pad_left` (characters).
+pub const MAX_PAD: u32 = 1000;
+
 impl Step {
     /// The step's name, as the texts and the audit say it.
     #[must_use]
@@ -58,6 +73,7 @@ impl Step {
             Self::Trim => "trim",
             Self::StripZeros => "strip_zeros",
             Self::RemoveSpaces => "remove_spaces",
+            Self::PadLeft { .. } => "pad_left",
             Self::Concat { .. } => "concat",
             Self::Split { .. } => "split",
             Self::Map { .. } => "map",
@@ -89,6 +105,9 @@ impl Step {
             }
             Self::Concat { columns, .. } => columns.is_empty().then_some("step_concat"),
             Self::Map { values, .. } => values.is_empty().then_some("step_map"),
+            Self::PadLeft { width, fill } => {
+                (*width == 0 || *width > MAX_PAD || fill.is_control()).then_some("step_pad_left")
+            }
             _ => None,
         }
     }
@@ -145,6 +164,16 @@ pub fn apply(
             })
         }
         Step::RemoveSpaces => Ok(text.chars().filter(|c| !spaces(*c)).collect()),
+        Step::PadLeft { width, fill } => {
+            let len = text.chars().count();
+            let want = *width as usize;
+            if empty || len >= want {
+                return Ok(text.to_owned());
+            }
+            let mut out: String = std::iter::repeat_n(*fill, want - len).collect();
+            out.push_str(text);
+            Ok(out)
+        }
         Step::Concat { columns, separator } => {
             let mut parts = vec![text.to_owned()];
             for c in columns {
