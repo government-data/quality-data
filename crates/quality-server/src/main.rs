@@ -19,6 +19,8 @@ mod catalog_dolt_tests;
 mod catalog_wiring;
 mod config;
 mod config_release_wiring;
+#[cfg(test)]
+mod config_stages_tests;
 mod configuration_api;
 mod configuration_decide;
 mod converter_wiring;

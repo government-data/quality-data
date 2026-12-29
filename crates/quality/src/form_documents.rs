@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use crate::governed::{self, Governed};
 
 /// A document of the release: its path and its YAML.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, serde::Serialize)]
 pub struct DocumentIn {
     pub path: String,
     pub yaml: String,

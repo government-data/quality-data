@@ -24,6 +24,7 @@ mod history;
 mod password;
 mod releases;
 mod releases_restore;
+pub use releases_restore::CatalogSnapshot;
 mod restart;
 mod sources;
 

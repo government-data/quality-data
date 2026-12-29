@@ -17,7 +17,10 @@ pub struct ReleaseStore {
 const COLUMNS: &str = "version, sha256, repository, source_tag, source_commit, operator, state,
     datasets, conflicts, reason, upstream_commit, main_commit, dashboards,
     to_char(received_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS received_at,
-    decided_by";
+    decided_by,
+    to_char(dashboards_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')
+        AS dashboards_requested_at,
+    contents IS NOT NULL AS staged";
 
 fn record(r: &sqlx::postgres::PgRow) -> Result<Record, sqlx::Error> {
     let conflicts: serde_json::Value = r.try_get("conflicts")?;
@@ -37,6 +40,8 @@ fn record(r: &sqlx::postgres::PgRow) -> Result<Record, sqlx::Error> {
         dashboards: r.try_get("dashboards")?,
         received_at: r.try_get("received_at")?,
         decided_by: r.try_get("decided_by")?,
+        dashboards_requested_at: r.try_get("dashboards_requested_at")?,
+        staged: r.try_get("staged")?,
     })
 }
 
@@ -282,7 +287,7 @@ impl ReleaseStore {
     pub async fn supersede_others(&self, version: &str) -> Result<Vec<String>, sqlx::Error> {
         sqlx::query_scalar(
             "UPDATE quality.configuration_releases SET state = 'superseded', decided_at = now()
-              WHERE state = 'pending_approval' AND version <> $1 RETURNING version",
+              WHERE state IN ('pending_approval', 'staged') AND version <> $1 RETURNING version",
         )
         .bind(version)
         .fetch_all(&self.pool)
@@ -386,7 +391,7 @@ impl ReleaseStore {
     pub async fn last_applied(&self) -> Result<Option<Record>, sqlx::Error> {
         let sql = format!(
             "SELECT {COLUMNS} FROM quality.configuration_releases
-              WHERE state = 'applied' AND upstream_commit IS NOT NULL
+              WHERE state IN ('applied', 'staged') AND upstream_commit IS NOT NULL
               ORDER BY received_at DESC, version DESC LIMIT 1"
         );
         let row = sqlx::query(&sql).fetch_optional(&self.pool).await?;
