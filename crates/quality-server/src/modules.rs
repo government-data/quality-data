@@ -71,6 +71,9 @@ pub(crate) fn serving(
     let sealer: Arc<dyn Sealer> = Arc::new(BoxSealer(secret_box));
     let watch = load_watch(dolt.as_ref(), outside, catalog.clone());
     let lake = outside.core.clone().map(|c| Arc::new(CoreLake(c)));
+    if let Some(l) = &lake {
+        quality::prepare_check::install(l.clone() as Arc<dyn TableCatalog>);
+    }
     let manifests = lake.clone().map(|l| l as Arc<dyn ManifestStore>);
     let quality = match &lake {
         Some(l) => QualityModule::default().with_tables(l.clone() as Arc<dyn TableCatalog>),

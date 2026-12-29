@@ -326,6 +326,7 @@ impl Module for QualityModule {
             migration!("0035_cut_wait_until"),
             migration!("0036_source_engines"),
             migration!("0037_source_engine_unread"),
+            migration!("0038_setup_forgets"),
         ]
     }
 
