@@ -254,6 +254,44 @@ impl Orchestrator {
         }
     }
 
+    /// Asks the orchestrator to forget the setups whose work is gone
+    /// ([`quality::setup_forgets`]): a dataset deleted with its lake
+    /// tables, a source with its catalogs. An orchestrator without the
+    /// route (404) is asked again later; meanwhile a cut whose tables are
+    /// missing prepares them anyway ([`quality::prepare_check`]).
+    async fn forget_setups(&self, pool: &PgPool) {
+        let pending = match quality::setup_forgets::pending(pool).await {
+            Ok(p) if p.is_empty() => return,
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!("the setups to forget: {e}");
+                return;
+            }
+        };
+        let body = quality::setup_forgets::body(&pending);
+        match self.post("/setups/forget", &body).await {
+            Ok(r) if r.status().is_success() => {
+                let answer: Value = r.json().await.unwrap_or(Value::Null);
+                if let Err(e) = quality::setup_forgets::done(pool, &pending).await {
+                    tracing::warn!("the setups to forget: {e}");
+                    return;
+                }
+                tracing::info!(forgotten = ?answer["forgotten"], newer = ?answer["newer"],
+                    "setups forgotten by the orchestrator: their next chains run them again");
+            }
+            Ok(r) if r.status().as_u16() == 404 => {
+                tracing::debug!("the orchestrator forgets no setup: asked again later");
+            }
+            Ok(r) => {
+                tracing::warn!(
+                    status = r.status().as_u16(),
+                    "the setups to forget: not taken"
+                );
+            }
+            Err(e) => tracing::warn!("the setups to forget: {e}"),
+        }
+    }
+
     /// Declares the module's processes and tasks. An orchestrator that
     /// takes no `permission` on a process (older than decision 0118's
     /// permissions: it refuses the field, 422) gets them without it, logged:
@@ -574,6 +612,7 @@ impl Tasks {
             .is_some_and(|(t, at)| *t == text && at.elapsed() < every);
         if fresh {
             orchestrator.forget_deleted(pool, &topology).await;
+            orchestrator.forget_setups(pool).await;
             return Some(Declared::Taken);
         }
         let declared = orchestrator.declare(&body).await;
@@ -582,6 +621,7 @@ impl Tasks {
             self.taken = true;
             orchestrator.adopt_strays(&topology).await;
             orchestrator.forget_deleted(pool, &topology).await;
+            orchestrator.forget_setups(pool).await;
             quality::orchestrator_flows::set_current(Some(topology));
         }
         Some(declared)
