@@ -255,6 +255,10 @@ const Names: Component<{
  * marked detected or confirmed. Saving confirms it all and lists the
  * source again with the part's table.
  */
+/** Whether the guess may be saved: read as fixed width, it is not one column. */
+const savable = (l: Layout, notes: string[], oneColumn: boolean) =>
+  !!fixedOf(l) || mayConfirm(notes, oneColumn);
+
 /** _Save_ the format, and _Cancel_ beside it when the caller offers one. */
 const SaveRow: Component<{ disabled: boolean; onCancel?: () => void }> = (props) => (
   <div class="qd-end">
@@ -311,7 +315,7 @@ const Reading: Component<{
       />
     </Show>
     <NoSeparator
-      notes={props.notes}
+      notes={fixedOf(props.layout) ? [] : props.notes}
       oneColumn={props.oneColumn}
       onOneColumn={props.onOneColumn}
       onFixed={props.onFixed}
@@ -424,7 +428,7 @@ export const LayoutEditor: Component<{
         {(err) => <p class="qd-error">{refusedWith("quality:files.refused", err().e)}</p>}
       </Show>
       <SaveRow
-        disabled={!valid() || saving() || busy() || !mayConfirm(notes(), oneColumn())}
+        disabled={!valid() || saving() || busy() || !savable(layout(), notes(), oneColumn())}
         onCancel={props.onCancel}
       />
     </form>
