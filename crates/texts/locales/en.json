@@ -754,7 +754,9 @@
       "sameEngine": {
         "title": "Sources “{{a}}” and “{{b}}” reach the same engine",
         "detail": "Both reach the engine {{engine}} through different addresses or ports. Check whether both should exist.",
-        "detailDatabases": "Both reach the engine {{engine}} through different addresses or ports. Add the databases of one from the other and remove the one left over."
+        "detailDatabases": "Both reach the engine {{engine}} through different addresses or ports. Add the databases of one from the other and remove the one left over.",
+        "titlePostgres": "Sources “{{a}}” and “{{b}}” read the same database",
+        "detailPostgres": "Both read the database {{engine}} through different addresses or ports: the same PostgreSQL server or a replica of it. Check whether both should exist."
       }
     }
   },

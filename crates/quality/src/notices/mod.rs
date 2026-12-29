@@ -150,6 +150,36 @@ pub fn audience(action: &str, resource: &str) -> Value {
     json!({ "action": action, "resource": resource })
 }
 
+/// The audience of whoever may do every one of `all` (`action`,
+/// `resource`): a notification naming two subjects is for whoever may see
+/// both (core feature `notification-audience-all`); a core without it
+/// refuses it, and [`older_audience`] is sent instead.
+pub fn audience_all(all: &[(&str, &str)]) -> Value {
+    let all: Vec<Value> = all.iter().map(|(a, r)| audience(a, r)).collect();
+    json!({ "all": all })
+}
+
+/// What a core without "all of" audiences is told instead of
+/// `audience`: its one action on the resources' common kind (`source/a`
+/// and `source/b` → `source/*`), the audience before 2026-12-28; none
+/// when it is not an "all of" of one action and one kind.
+pub fn older_audience(audience: &Value) -> Option<Value> {
+    let all = audience.get("all")?.as_array()?;
+    let mut action: Option<&str> = None;
+    let mut kind: Option<&str> = None;
+    for p in all {
+        let a = p.get("action")?.as_str()?;
+        let r = p.get("resource")?.as_str()?;
+        let k = &r[..=r.find('/')?];
+        if action.is_some_and(|x| x != a) || kind.is_some_and(|x| x != k) {
+            return None;
+        }
+        action = Some(a);
+        kind = Some(k);
+    }
+    Some(self::audience(action?, &format!("{}*", kind?)))
+}
+
 /// What every body carries; the rest (`detail`, `progress`, `facts`,
 /// `link`) is added by each producer.
 pub fn body(state: State, title: Value, audience: Value) -> Value {

@@ -215,10 +215,18 @@ describe("a source that reaches the engine another source reaches", () => {
   });
 
   it("does not ask to add databases where a source reads one", () => {
-    const pg = { ...agencias, driver: "postgres", same_engine_as: ["a", "b"] };
-    expect(sameEngineText(pg)).toBe(
+    const my = { ...agencias, driver: "mysql", same_engine_as: ["a", "b"] };
+    expect(sameEngineText(my)).toBe(
       "La fuente «agencias» llega al mismo motor que «a», «b» (SQLSRV01). Conviene revisar si las dos deben existir.",
     );
+  });
+
+  it("tells PostgreSQL's same database, on its server or a replica", () => {
+    const pg = { ...agencias, driver: "postgres", engine: "pg01/app" };
+    expect(sameEngineText(pg)).toBe(
+      "La fuente «agencias» lee la misma base que «sqlserver» (pg01/app): el mismo servidor o una réplica suya. Conviene revisar si las dos deben existir.",
+    );
+    expect(sameEngineText(pg, true)).toBe("Misma base que «sqlserver»");
   });
 
   it("says nothing when it shares its engine with no source the person sees", () => {

@@ -217,8 +217,14 @@ export function sameEngineText(s: EngineView, short = false): string | undefined
   const first = others[0];
   if (!first) return undefined;
   const quoted = others.map((name) => t("quality:sources.quotedName", { name })).join(", ");
-  if (short) return t("quality:sources.sameEngineShort", { others: quoted });
-  const key = s.driver === "sqlserver" ? "sameEngineDatabases" : "sameEngine";
+  // PostgreSQL: the same database, on its server or on a replica of it.
+  const pg = s.driver === "postgres";
+  if (short)
+    return t(`quality:sources.${pg ? "sameEngineShortPostgres" : "sameEngineShort"}`, {
+      others: quoted,
+    });
+  const key =
+    s.driver === "sqlserver" ? "sameEngineDatabases" : pg ? "sameEnginePostgres" : "sameEngine";
   return t(`quality:sources.${key}`, {
     source: s.name,
     others: quoted,

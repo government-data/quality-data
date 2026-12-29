@@ -1,8 +1,9 @@
 import "./quality.css";
-import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import { createResource, createSignal, For, onCleanup, Show, type Component } from "solid-js";
 import { Status } from "@knime-orchestador/feature-kit/ui";
 import { A } from "@solidjs/router";
 import { may, me, sourcesApi, type SourceView } from "./api";
+import { followEngine } from "./engineFollow";
 import { t } from "./i18n";
 import { loadsPagePath } from "./loadsApi";
 import { LoadFailed, notify } from "./Notify";
@@ -30,11 +31,16 @@ export const SourcesPage: Component = () => {
   const [mapping, setMapping] = createSignal<{ source: string; table: string }>();
   const manages = () => may(who(), "quality:ManageSources");
 
+  // Its listing, queued by the save, says which engine it reaches.
+  let following: (() => void) | undefined;
+  onCleanup(() => following?.());
   const saved = (text: string, name: string) => {
     setForm(undefined);
     notify(text);
     void refetch();
     setBrowsing(name);
+    following?.();
+    following = followEngine(refetch, name);
   };
 
   const pick = (table: string) => {

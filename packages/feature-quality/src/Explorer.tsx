@@ -1,7 +1,8 @@
 import "./quality.css";
-import { createResource, createSignal, For, Show, type Component } from "solid-js";
+import { createResource, createSignal, For, onCleanup, Show, type Component } from "solid-js";
 import { may, me, type Me, type DatasetOut, type DeclaredSource, type SourceView } from "./api";
 import { fromUnseen, lakeOnly } from "./explorer";
+import { followEngine } from "./engineFollow";
 import { Branch } from "./Branch";
 import { ColumnHistoryHost } from "./ColumnHistory";
 import { ConsoleHost } from "./Console";
@@ -189,9 +190,14 @@ export const Explorer: Component = () => {
     () => manages() || undefined,
     declaredOrNone,
   );
+  // A saved source's listing says which engine it reaches a moment later.
+  let following: (() => void) | undefined;
+  onCleanup(() => following?.());
   const changed = () => {
     void refetchSources();
     void refetchDeclared();
+    following?.();
+    following = followEngine(refetchSources);
   };
 
   return (

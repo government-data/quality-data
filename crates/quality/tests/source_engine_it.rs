@@ -214,6 +214,19 @@ impl Fixture {
 
     /// A done listing of `source`'s own catalog whose engine said `engine`.
     async fn listed(&self, run: &str, source: &str, engine: Value) {
+        let report = json!({ "state": "done", "statements": [
+            { "id": "listing", "state": "done", "rows": [["dbo", "T", "c", "varchar", "NO"]] },
+            { "id": "engine", "state": "done", "rows": [engine] },
+        ]});
+        assert_eq!(
+            self.report(run, source, report).await,
+            StatusCode::NO_CONTENT
+        );
+    }
+
+    /// `report` (its digest added) of a listing of `source`'s own catalog
+    /// with its `engine` statement.
+    async fn report(&self, run: &str, source: &str, mut report: Value) -> StatusCode {
         let b = Bundle {
             job_id: run.into(),
             kind: "tables".into(),
@@ -250,17 +263,40 @@ impl Fixture {
         .execute(&self.app)
         .await
         .unwrap();
-        let report = json!({ "digest": b.digest(), "state": "done", "statements": [
-            { "id": "listing", "state": "done", "rows": [["dbo", "T", "c", "varchar", "NO"]] },
-            { "id": "engine", "state": "done", "rows": [engine] },
-        ]});
+        report["digest"] = json!(b.digest());
         let req = Request::post(format!("/internal/quality/v1/runs/{run}/report"))
             .header("content-type", "application/json")
             .header("authorization", "Bearer token-runner")
             .body(Body::from(report.to_string()))
             .unwrap();
         let res = self.reports.clone().oneshot(req).await.unwrap();
-        assert_eq!(res.status(), StatusCode::NO_CONTENT, "{source}");
+        res.status()
+    }
+
+    async fn asks(&self, source: &str) -> bool {
+        quality::source_engine_store::asks(&self.app, source)
+            .await
+            .unwrap()
+    }
+
+    /// The listings of `source` queued (a save queues one).
+    async fn queued(&self, source: &str) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM quality.jobs
+              WHERE kind = 'tables' AND parameters->>'source' = $1 AND state = 'queued'",
+        )
+        .bind(source)
+        .fetch_one(&self.app)
+        .await
+        .unwrap()
+    }
+
+    async fn kept_listing(&self, source: &str) -> Option<String> {
+        sqlx::query_scalar("SELECT job::text FROM quality.source_tables WHERE source = $1")
+            .bind(source)
+            .fetch_optional(&self.app)
+            .await
+            .unwrap()
     }
 }
 
@@ -305,12 +341,13 @@ async fn two_sources_on_one_engine_are_warned_about_not_refused() {
     let one = f.list(Some("agencias")).await;
     assert_eq!(one.len(), 1);
     assert_eq!(of(&one, "agencias")["same_engine_as"], json!([]));
-    // One notification for the pair, for whoever manages every source.
+    // One notification for the pair, for whoever may manage both.
     let pairs = quality::notices::engines::read(&f.app).await.unwrap();
     assert_eq!(pairs.len(), 1);
     let n = quality::notices::engines::same_engine(&pairs[0]);
     assert_eq!(n.key, "quality:same-engine:agencias:sqlserver");
-    assert_eq!(n.body["audience"]["resource"], "source/*");
+    assert_eq!(n.body["audience"]["all"][0]["resource"], "source/agencias");
+    assert_eq!(n.body["audience"]["all"][1]["resource"], "source/sqlserver");
     // Its server changed: what its engine said is forgotten until the next
     // listing asks again.
     assert_eq!(f.put("agencias", "1437").await, StatusCode::NO_CONTENT);
@@ -329,4 +366,59 @@ async fn two_sources_on_one_engine_are_warned_about_not_refused() {
     )
     .await;
     assert!(of(&f.list(None).await, "otro").get("engine").is_none());
+}
+
+/// Which engine is asked best effort: a listing whose `engine` statement
+/// alone failed is kept, the identity left unknown and no longer asked
+/// until the source is saved again; a save queues the listing that asks.
+#[tokio::test]
+async fn an_engine_that_cannot_be_asked_leaves_the_listing_whole() {
+    let f = fixture().await;
+    assert_eq!(f.put("pg_like", "1433").await, StatusCode::CREATED);
+    // Saving queued its listing, which asks the engine (item 4).
+    assert_eq!(f.queued("pg_like").await, 1);
+    assert!(f.asks("pg_like").await);
+    let run = "0b9c6a1e-0000-4000-8000-000000000061";
+    let failed = json!({ "state": "failed", "error_class": "permission_denied", "statements": [
+        { "id": "listing", "state": "done", "rows": [["dbo", "T", "c", "varchar", "NO"]] },
+        { "id": "engine", "state": "failed", "message": "permission denied" },
+    ]});
+    assert_eq!(
+        f.report(run, "pg_like", failed).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(f.kept_listing("pg_like").await.as_deref(), Some(run));
+    assert!(!f.asks("pg_like").await, "not asked again");
+    let all = f.list(None).await;
+    assert!(of(&all, "pg_like").get("engine").is_none());
+    assert_eq!(of(&all, "pg_like")["same_engine_as"], json!([]));
+    assert!(quality::notices::engines::read(&f.app)
+        .await
+        .unwrap()
+        .is_empty());
+    // Saved again (even unchanged): asked again by the listing it queues.
+    assert_eq!(f.put("pg_like", "1433").await, StatusCode::NO_CONTENT);
+    assert!(f.asks("pg_like").await);
+    // A read identity stays across a save that changes nothing ...
+    f.listed(
+        "0b9c6a1e-0000-4000-8000-000000000062",
+        "pg_like",
+        json!(["SRV09||", "SRV09"]),
+    )
+    .await;
+    assert_eq!(f.put("pg_like", "1433").await, StatusCode::NO_CONTENT);
+    assert_eq!(of(&f.list(None).await, "pg_like")["engine"], "SRV09");
+    // ... and is forgotten when its server changes (item 3).
+    assert_eq!(f.put("pg_like", "1440").await, StatusCode::NO_CONTENT);
+    assert!(of(&f.list(None).await, "pg_like").get("engine").is_none());
+    // A listing that failed itself is not kept.
+    let run = "0b9c6a1e-0000-4000-8000-000000000063";
+    let failed = json!({ "state": "failed", "error_class": "statement_failed", "statements": [
+        { "id": "listing", "state": "failed", "message": "no" },
+    ]});
+    assert_eq!(
+        f.report(run, "pg_like", failed).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_ne!(f.kept_listing("pg_like").await.as_deref(), Some(run));
 }

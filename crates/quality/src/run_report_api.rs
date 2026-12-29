@@ -288,6 +288,9 @@ async fn report(
     if kind == "tables" && r.state == RunState::Done {
         listed(&mut tx, &run, source.as_deref(), &r).await?;
     }
+    if kind == "tables" && only_engine_failed(&r) {
+        engine_unread(&mut tx, &run, source.as_deref(), &r).await?;
+    }
     if let (crate::bundle::FINGERPRINT, RunState::Done, Some(dataset), Some(cut)) =
         (kind.as_str(), r.state, dataset.as_deref(), cut)
     {
@@ -404,13 +407,57 @@ fn rows_of<'a>(r: &'a RunReport, id: &str) -> Option<&'a Vec<Vec<Value>>> {
         .and_then(|s| s.rows.as_ref())
 }
 
-/// A `tables` run's listing into `quality.source_tables` (ruling 68).
-async fn listed(
+/// Which engine it reaches is asked best effort: a listing whose `engine`
+/// statement alone failed is kept, its identity left unknown (and no longer
+/// asked until the source is saved again).
+async fn engine_unread(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     run: &str,
     source: Option<&str>,
     r: &RunReport,
 ) -> Result<(), Refusal> {
+    let Some((owner, driver)) = listed(tx, run, source, r).await? else {
+        return Ok(());
+    };
+    let class = r.error_class.as_deref().unwrap_or("unknown");
+    crate::source_engine_store::unread(tx, &owner, class)
+        .await
+        .map_err(internal)?;
+    tracing::warn!(
+        run,
+        source = owner,
+        driver,
+        error = class,
+        "the engine's identity could not be read: the listing is kept, \
+         the identity left unknown until the source is saved again"
+    );
+    Ok(())
+}
+
+/// Whether a failed run failed at its `engine` statement only, every other
+/// one done: a `tables` run whose listing holds (best effort,
+/// [`crate::source_engine`]).
+fn only_engine_failed(r: &RunReport) -> bool {
+    r.state == RunState::Failed
+        && r.statements.iter().all(|s| {
+            (s.id == crate::source_engine::STATEMENT && s.state == StatementState::Failed)
+                || (s.id != crate::source_engine::STATEMENT && s.state == StatementState::Done)
+        })
+        && r.statements
+            .iter()
+            .any(|s| s.id == crate::source_engine::STATEMENT)
+        && rows_of(r, LISTING).is_some()
+}
+
+/// A `tables` run's listing into `quality.source_tables` (ruling 68); the
+/// source it is of and its driver, when it still exists and it is its own
+/// listing (not another database's of its server).
+async fn listed(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    run: &str,
+    source: Option<&str>,
+    r: &RunReport,
+) -> Result<Option<(String, String)>, Refusal> {
     let job =
         uuid::Uuid::parse_str(run).map_err(|_| refused(StatusCode::BAD_REQUEST, "invalid_run"))?;
     let source = source.ok_or_else(|| refused(StatusCode::UNPROCESSABLE_ENTITY, "no_source"))?;
@@ -431,7 +478,7 @@ async fn listed(
     .await
     .map_err(internal)?;
     let Some((owner, driver, own)) = target else {
-        return Ok(());
+        return Ok(None);
     };
     if !listing.is_valid(&driver) {
         return Err(refused(StatusCode::UNPROCESSABLE_ENTITY, "listing_invalid"));
@@ -458,7 +505,7 @@ async fn listed(
                 .map_err(internal)?;
         }
     }
-    Ok(())
+    Ok(own.then_some((owner, driver)))
 }
 
 /// The index from the run's read-back rows (ruling 76): its summary and
