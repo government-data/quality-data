@@ -69,6 +69,8 @@ void i18next.init({
   returnNull: false,
 });
 
+if (typeof document !== "undefined") document.documentElement.lang = current();
+
 /** The active language (reactive). */
 export const lang = current;
 
@@ -83,6 +85,33 @@ export function setLang(next: Lang): void {
   void i18next.changeLanguage(next);
   if (typeof document !== "undefined") document.documentElement.lang = next;
   setCurrent(next);
+}
+
+/**
+ * Whether a `storage` event changed the language: its key, or every key at
+ * once (`clear()`, a null key).
+ */
+export function touchesLang(key: string | null): boolean {
+  return key === null || key === STORAGE_KEY;
+}
+
+/** What {@link followStoredLang} listens on, given so tests run without a page. */
+export interface StorageEvents {
+  addEventListener(type: "storage", listener: (e: StorageEvent) => void): void;
+}
+
+/**
+ * Follow the language when it is chosen in another document of this origin:
+ * the core's shell around a module's frame, or another tab. The browser
+ * tells every other document of the origin (`storage` event), not the one
+ * that wrote it; the texts change at once, without reloading.
+ */
+export function followStoredLang(target: StorageEvents | undefined = globalThis.window): void {
+  target?.addEventListener("storage", (e) => {
+    if (!touchesLang(e.key)) return;
+    const next = stored();
+    if (next && next !== current()) setLang(next);
+  });
 }
 
 /** Registers a package's texts under its namespace. */

@@ -49,10 +49,18 @@
 
 .qd-row-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: flex-end;
   align-items: center;
-  height: var(--row-height);
+  min-height: var(--row-height);
+}
+
+/* A row's actions cell is as narrow as its buttons let it be on a narrow
+   page: they go onto a second line instead of past the page's edge. */
+.qd-table td.qd-row-actions {
+  height: auto;
+  white-space: normal;
 }
 
 .qd-form {
@@ -2616,7 +2624,7 @@ summary:hover > .qd-tree-more,
 }
 .qd-dim-hint {
   flex-basis: 100%;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
 }
 
 /* A column's validations: kept or not on the left, the severity on the right. */
@@ -3445,9 +3453,12 @@ a.qd-rule-add:hover span {
 .qd-board__row {
   align-items: center;
 }
+/* In a list's row: the state, the count and the actions wrap within the
+   cell, so the row's own actions stay on the page. */
 .qd-board--compact .qd-board__row {
-  flex-wrap: nowrap;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
 }
 .qd-board-card {
   display: flex;
@@ -3718,4 +3729,30 @@ a.qd-rule-add:hover span {
 }
 .qd-same-engine .fk-btn + .fk-btn {
   margin-left: 0.25rem;
+}
+
+/* A phone: a list's rows are cards (the shell's admin.css), so a cell's
+   text wraps instead of keeping the desktop's one line. */
+@media (max-width: 600px) {
+  .qd-table:not(.table--grid) td {
+    height: auto;
+    white-space: normal;
+  }
+
+  .qd-table:not(.table--grid) td .qd-mono {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .qd-table:not(.table--grid) td.qd-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    height: auto;
+  }
+
+  .qd-table:not(.table--grid) td .fk-status {
+    max-width: 100%;
+    white-space: normal;
+  }
 }

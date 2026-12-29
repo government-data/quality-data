@@ -164,6 +164,22 @@
   --color-border: var(--color-input-border);
 }
 
+/* A button with an edge draws it in the text boxes' gray, not the panels'
+   faint hairline: its own rule's `var(--color-border)` is re-pointed here,
+   as for the text boxes. Zero specificity, so a primary, danger or selected
+   button's own colour still wins. */
+:where(button, .fk-btn, a.fk-btn) {
+  --color-border: var(--color-input-border);
+}
+
+/* Keyboard focus: every control shows the same accent ring as Settings'
+   forms instead of the browser's own outline. Zero specificity, so a
+   control with its own focus style keeps it. */
+:where(input, select, textarea, button, summary, a):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 /* Controls take the page's typeface and size instead of the browser's own
    (13.33 px Arial for a button, a fixed size the browser's font setting does
    not move). Zero specificity: every control's own rule still wins. */

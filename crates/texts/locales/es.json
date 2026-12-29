@@ -442,7 +442,19 @@
       "examplesOnTrino": "Los ejemplos de las reglas no se ejecutan aquí: una prueba de reglas los ejecuta en Trino.",
       "error": "error",
       "warning": "aviso",
-      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy|format ARCHIVO... [--check]",
+      "usage": "Uso: quality-server quality rules lint|explain ARCHIVO... --mapping ARCHIVO... [--type CAMPO=email] [--lang es|en] · quality-server quality rules tidy|format ARCHIVO... [--check] · quality-server quality rules basic --repo DIRECTORIO [--check]",
+      "basic": {
+        "usage": "Uso: quality-server quality rules basic --repo DIRECTORIO [--check] [--every-field] [--lang es|en]",
+        "catalog": "El catálogo de dimensiones (catalog/dimensions.yaml) no se puede leer: {{message}}",
+        "summary": "{{dataset}}: {{fields}} campos mapeados, {{before}} con reglas antes, {{after}} después; {{added}} reglas básicas",
+        "added": "agregada {{rule}} ({{field}})",
+        "wouldAdd": "falta {{rule}} ({{field}})",
+        "skipped": "no se agregó {{rule}}: el lint daría {{errors}}",
+        "uncovered": "campos sin ninguna regla: {{fields}}",
+        "uncoveredNote": "campos sin ninguna regla (el catálogo no propone validación para su clase): {{fields}}",
+        "missing": "Faltan reglas básicas: correr quality-server quality rules basic --repo DIRECTORIO.",
+        "notEveryField": "Hay campos mapeados sin ninguna regla: dar a su clase una validación en catalog/dimensions.yaml o escribirles una regla."
+      },
       "mapping": {
         "parse": "No se puede leer el mapeo: {{message}}",
         "unknownKey": "La llave {{field}} no está entre los campos del mapeo",

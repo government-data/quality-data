@@ -26,7 +26,7 @@ const Grid: Component<{ out: RecordsOut }> = (props) => (
   <Show when={props.out.page}>
     {(page) => (
       <div class="qd-scroll">
-        <table class="table qd-table qd-records">
+        <table class="table table--grid qd-table qd-records">
           <thead>
             <tr>
               <For each={page().columns}>{(c) => <th class="qd-mono">{c}</th>}</For>
