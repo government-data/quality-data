@@ -183,8 +183,10 @@ pub async fn publish(
     if kept.published {
         return Err(Refused::new(StatusCode::CONFLICT, "published"));
     }
-    // A key's parts are distinct (decision 0111).
+    // A key's parts are distinct (decision 0111), and a chosen key is
+    // published only once its check ended (the user's ruling of 2026-12-28).
     super::key_check::repeated_in(&choices.key)?;
+    super::key_check::publishable(ports.pool, job, &choices.key).await?;
     let catalog = crate::form_documents::catalog(ports.pool)
         .await
         .map_err(internal)?;

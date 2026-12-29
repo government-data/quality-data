@@ -22,8 +22,8 @@ export type KeyVerdict = {
 
 const n = (v: number) => v.toLocaleString();
 
-/** The words for `c`. */
-export function keyVerdict(c: KeyCounts): KeyVerdict {
+/** The words for `c`; `files`: a files source's table, where the latest file wins. */
+export function keyVerdict(c: KeyCounts, files = false): KeyVerdict {
   const summary = t("quality:mapForm.keyCheck.summary", {
     repeated: counted("repeatedKeys", c.repeated_keys),
     records: counted("recordsOf", c.repeated_records, { total: n(c.records) }),
@@ -31,7 +31,14 @@ export function keyVerdict(c: KeyCounts): KeyVerdict {
   return {
     summary,
     keyless: c.keyless > 0 ? t("quality:mapForm.keyCheck.keyless", { n: n(c.keyless) }) : undefined,
-    warning: c.repeated_keys > 0 ? t("quality:mapForm.keyCheck.warning") : undefined,
+    warning:
+      c.repeated_keys > 0
+        ? files
+          ? t("quality:mapForm.keyCheck.warningFiles", {
+              dropped: n(c.repeated_records - c.repeated_keys),
+            })
+          : t("quality:mapForm.keyCheck.warning")
+        : undefined,
   };
 }
 
@@ -65,3 +72,30 @@ export async function followKeyCheck(
   }
   return null;
 }
+
+/**
+ * Where a key's check stands, as the form waits on it: `none` (no key),
+ * `waiting` (the key just changed, or its check runs), `ended` (counted:
+ * `repeated` when keys repeat; or its run failed, which says so), or
+ * `error` (it could not be asked or took too long: to ask again).
+ */
+export type KeyCheckPhase =
+  | { phase: "none" }
+  | { phase: "waiting" }
+  | { phase: "ended"; repeated: boolean }
+  | { phase: "error" };
+
+/** The phase of a check from its state. */
+export function checkPhase(
+  hasKey: boolean,
+  settling: boolean,
+  state: { kind: "idle" | "checking" | "done" | "error"; out?: KeyCheckOut },
+): KeyCheckPhase {
+  if (!hasKey) return { phase: "none" };
+  if (settling || state.kind === "checking" || state.kind === "idle") return { phase: "waiting" };
+  if (state.kind === "error") return { phase: "error" };
+  return { phase: "ended", repeated: (state.out?.counts?.repeated_keys ?? 0) > 0 };
+}
+
+/** Whether Publicar may go with the key's check at `p`. */
+export const keyAllowsPublish = (p: KeyCheckPhase) => p.phase === "none" || p.phase === "ended";

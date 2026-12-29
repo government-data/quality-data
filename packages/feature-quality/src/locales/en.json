@@ -1612,7 +1612,13 @@
       "summary": "With this key: {{repeated}} {{records}}",
       "keyless": "records without a whole key: {{n}}",
       "warning": "Some keys repeat: records of different entities would be merged into one, their findings and comparisons mixed. You may still save, or add to the key the field that tells them apart.",
-      "failed": "The key could not be checked."
+      "failed": "The key could not be checked.",
+      "warningFiles": "Some keys repeat: a files table keeps one record per key, the one from the newest file; records of this sample that would be dropped: {{dropped}}. You may still publish, remove the key, or add to the key the field that tells them apart.",
+      "tookTooLong": "Checking the key took too long.",
+      "again": "Check again",
+      "publishWaits": "Publish is enabled once the key check has finished.",
+      "publishAfterError": "To publish with this key, check it again or remove it.",
+      "publishRepeated": "The chosen key has repeated values (see the key's warning)."
     },
     "publish": "Publish",
     "publishing": "Publishing…",
@@ -1725,7 +1731,9 @@
       "key_empty": "Choose at least one field for the key.",
       "no_cut": "The key is checked on the newest cut, and the dataset has none yet.",
       "no_silver": "The key cannot be checked: the dataset has no silver layer.",
-      "other": "It could not be saved."
+      "other": "It could not be saved.",
+      "key_check_running": "The key check ({{detail}}) has not finished yet: wait for it before publishing.",
+      "key_not_checked": "The key ({{detail}}) was not checked: wait for its check in the form, or remove it, and publish again."
     },
     "editMapping": "Edit mapping",
     "editMappingHint": "The table's fields, key, roles, dimensions, validations and dashboard.",
@@ -1769,7 +1777,8 @@
       "snapshotHint": "Each cut reads the set's newest file.",
       "replaceHint": "Each cut reads the newest file; earlier files' rows are no longer read.",
       "incrementalHint": "Each cut adds the new or replaced files, whole; no date window is needed."
-    }
+    },
+    "keyFiles": "On a files table the key makes the newest file win: one record stays per key, the one from the last file that brings it, and earlier records with the same key are replaced. With no key, every row of every file is kept."
   },
   "files": {
     "menu": "Files and layouts",

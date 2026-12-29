@@ -8,6 +8,7 @@ import { mapFormApi, type ProposalOut } from "./api";
 import { BucketChoice } from "./BucketChoice";
 import { ColumnRow } from "./ColumnRow";
 import { KeyCheck } from "./KeyCheck";
+import { keyAllowsPublish, type KeyCheckPhase } from "./keyCounts";
 import type { NewTable } from "./host";
 import {
   bucketFor,
@@ -188,6 +189,63 @@ function newTableDraft(
   return { draft, cancel };
 }
 
+/** Why Publicar waits, when it does: the key's check not ended yet (ruling of 2026-12-28). */
+function publishWaits(k: KeyCheckPhase): string | undefined {
+  if (keyAllowsPublish(k)) return undefined;
+  return k.phase === "error"
+    ? t("quality:mapForm.keyCheck.publishAfterError")
+    : t("quality:mapForm.keyCheck.publishWaits");
+}
+
+/**
+ * The form's foot: what is published, Cancel, and Publicar, disabled with
+ * its reason while the key's check runs; repeated keys said beside it.
+ */
+const Actions: Component<{
+  s: NewTableState;
+  busy: boolean;
+  keyPhase: KeyCheckPhase;
+  cancel: () => void;
+  publish: () => void;
+}> = (props) => {
+  const waits = () => publishWaits(props.keyPhase);
+  const repeated = () => props.keyPhase.phase === "ended" && props.keyPhase.repeated;
+  return (
+    <div class="qd-actions">
+      <span class="qd-hint">
+        {t("quality:mapForm.summary", {
+          fields: counted("fields", counts(props.s).fields),
+          validations: counted("validations", counts(props.s).validations),
+        })}
+      </span>
+      <button type="button" class="fk-btn" onClick={() => props.cancel()}>
+        {t("quality:common.cancel")}
+      </button>
+      <Show when={waits()}>
+        {(why) => (
+          <span class="qd-hint" role="status" data-testid="publish-waits">
+            {why()}
+          </span>
+        )}
+      </Show>
+      <Show when={!waits() && repeated()}>
+        <span class="qd-warning" role="status" data-testid="publish-repeated">
+          ⚠ {t("quality:mapForm.keyCheck.publishRepeated")}
+        </span>
+      </Show>
+      <button
+        type="button"
+        class="fk-btn fk-btn--primary"
+        disabled={props.busy || counts(props.s).fields === 0 || waits() !== undefined}
+        title={waits()}
+        onClick={() => props.publish()}
+      >
+        {props.busy ? t("quality:mapForm.publishing") : t("quality:mapForm.publish")}
+      </button>
+    </div>
+  );
+};
+
 /**
  * A new table's form (decision 0111, point 3): the server's proposal for
  * the map's sample, one row per column, published with what the person
@@ -198,7 +256,11 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
   const [s, setS] = createSignal<NewTableState>();
   const [error, setError] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
+  const [keyPhase, setKeyPhase] = createSignal<KeyCheckPhase>({ phase: "none" });
   const set = (patch: Partial<NewTableState>) => setS((was) => was && { ...was, ...patch });
+  /** The key as published: its mapped columns only (as `choices` sends it). */
+  const publishedKey = () => choices(s()!).key ?? [];
+  const waitsFor = () => publishWaits(keyPhase());
 
   onMount(async () => {
     try {
@@ -229,7 +291,7 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
 
   const publish = async () => {
     const now = s();
-    if (!now) return;
+    if (!now || waitsFor()) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -261,31 +323,26 @@ export const NewTableForm: Component<{ table: NewTable; onClose: () => void }> =
       <DraftOffer draft={draft} />
       <Show when={p() && s()} fallback={<p>{error() ?? t("quality:mapForm.loading")}</p>}>
         <TableOptions p={p()!} s={s()!} set={set} />
+        <Show when={p()!.files && publishedKey().length > 0}>
+          <p class="qd-hint qd-key-files" data-testid="key-files-note">
+            {t("quality:mapForm.keyFiles")}
+          </p>
+        </Show>
         <KeyCheck
-          keyFields={s()!.key}
+          keyFields={publishedKey()}
+          files={p()!.files}
           ask={(key) => mapFormApi.checkMapKey(props.table.job, key)}
+          onPhase={setKeyPhase}
         />
         <Columns s={s()!} set={set} propose={(k, n) => void propose(k, n)} />
         <Show when={error()}>{(e) => <p class="qd-error">{e()}</p>}</Show>
-        <div class="qd-actions">
-          <span class="qd-hint">
-            {t("quality:mapForm.summary", {
-              fields: counted("fields", counts(s()!).fields),
-              validations: counted("validations", counts(s()!).validations),
-            })}
-          </span>
-          <button type="button" class="fk-btn" onClick={cancel}>
-            {t("quality:common.cancel")}
-          </button>
-          <button
-            type="button"
-            class="fk-btn fk-btn--primary"
-            disabled={busy() || counts(s()!).fields === 0}
-            onClick={() => void publish()}
-          >
-            {busy() ? t("quality:mapForm.publishing") : t("quality:mapForm.publish")}
-          </button>
-        </div>
+        <Actions
+          s={s()!}
+          busy={busy()}
+          keyPhase={keyPhase()}
+          cancel={cancel}
+          publish={() => void publish()}
+        />
       </Show>
     </div>
   );
